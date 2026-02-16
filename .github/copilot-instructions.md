@@ -164,7 +164,7 @@ python scripts/run_benchmark.py \
 **Creating Task Definitions**:
 - Follow JSON format in `examples/simple_rust_task.json`
 - Required fields: id, problem_statement, difficulty, expected_properties
-- Difficulty must be: easy, medium, hard, or expert
+- Difficulty must be: easy, medium, hard, or expert (validated in `BenchmarkTask.__post_init__`)
 
 ### Code Patterns to Follow
 
