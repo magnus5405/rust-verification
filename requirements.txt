@@ -1,0 +1,11 @@
+# Core dependencies (currently using only standard library)
+# In production, you would add:
+# - GitHub Copilot SDK when available
+# - Additional async/API libraries as needed
+
+# Development dependencies
+pytest>=7.0
+pytest-asyncio>=0.21
+black>=23.0
+ruff>=0.1
+mypy>=1.0
