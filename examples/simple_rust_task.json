@@ -1,0 +1,16 @@
+{
+  "id": "simple_sum",
+  "problem_statement": "Implement a function that computes the sum of all integers from 1 to n (inclusive). The function should handle edge cases where n is 0 or negative.",
+  "difficulty": "easy",
+  "expected_properties": [
+    "Returns 0 when n <= 0",
+    "Returns n*(n+1)/2 for positive n",
+    "Does not overflow for reasonable inputs",
+    "Has O(1) time complexity"
+  ],
+  "language": "rust",
+  "metadata": {
+    "category": "arithmetic",
+    "tags": ["math", "basic"]
+  }
+}
