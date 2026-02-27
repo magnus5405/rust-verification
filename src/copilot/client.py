@@ -8,6 +8,8 @@ from src.models.model_interface import ModelInterface
 logger = logging.getLogger(__name__)
 
 
+# TODO add copilot SDK
+
 class CopilotClient(ModelInterface):
     """
     Wrapper around GitHub Copilot SDK for code generation.
