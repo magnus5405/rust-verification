@@ -2,13 +2,27 @@
 // README at: https://github.com/devcontainers/templates/tree/main/src/rust
 {
     "name": "Rust",
-    // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-    "image": "mcr.microsoft.com/devcontainers/rust:2-1-trixie",
-    "features": {
-        "ghcr.io/stu-bell/devcontainer-features/node:0": {},
-        "ghcr.io/devcontainers-extra/features/ocaml-opam:1": {},
-        "ghcr.io/eitsupi/devcontainer-features/jq-likes:2": {}
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
     },
+    "mounts": [
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan",
+            "target": "/home/vscode/.elan",
+            "type": "bind"
+        },
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan-tmp",
+            "target": "/home/vscode/.elan/tmp",
+            "type": "bind"
+        },
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan-toolchains",
+            "target": "/home/vscode/.elan/toolchains",
+            "type": "bind"
+        }
+    ]
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [
@@ -17,20 +31,11 @@
     //         "target": "/usr/local/cargo",
     //         "type": "volume"
     //     }
-    // ]
+    // ],
 
-    // Features to add to the dev container. More info: https://containers.dev/features.
-    // "features": {},
-
-    // Use 'forwardPorts' to make a list of ports inside the container available locally.
-    // "forwardPorts": [],
-
-    // Use 'postCreateCommand' to run commands after the container is created.
-    
-    
     // Installation script for hax
-    //"postCreateCommand": "/workspaces/hax/setup.sh"
-    
+    // "postCreateCommand": "/workspaces/hax/setup.sh"
+
     // Configure tool-specific properties.
     // "customizations": {},
 
