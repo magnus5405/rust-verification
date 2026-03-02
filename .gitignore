@@ -211,3 +211,7 @@ benchmark_result.json
 results/
 workspaces/
 bench_*
+
+# Devcontainer local mounts
+.devcontainer/elan-bin/
+.devcontainer/.elan/bin/
