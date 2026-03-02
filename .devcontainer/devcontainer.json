@@ -6,6 +6,11 @@
         "dockerfile": "Dockerfile",
         "context": ".."
     },
+
+    "features": {
+		"ghcr.io/devcontainers/features/nix:1": {}
+	},
+
     "mounts": [
         {
             "source": "${localWorkspaceFolder}/.devcontainer/elan",
@@ -22,7 +27,9 @@
             "target": "/home/vscode/.elan/toolchains",
             "type": "bind"
         }
-    ]
+    ],
+
+    "postCreateCommand": "nix --experimental-features 'nix-command flakes' profile add github:hacspec/hax"
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [
@@ -32,9 +39,6 @@
     //         "type": "volume"
     //     }
     // ],
-
-    // Installation script for hax
-    // "postCreateCommand": "/workspaces/hax/setup.sh"
 
     // Configure tool-specific properties.
     // "customizations": {},
