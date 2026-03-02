@@ -12,6 +12,7 @@ RUN apt-get update \
         npm \
         opam \
         ocaml \
+        z3 \
     && rm -rf /var/lib/apt/lists/
 RUN su - vscode -c "opam init --disable-sandboxing --yes --no-setup"
 RUN su - vscode -c "eval \"$(opam env --switch=default)\" && opam install -y fstar"
