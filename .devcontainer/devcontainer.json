@@ -22,7 +22,20 @@
             "target": "/home/vscode/.elan/toolchains",
             "type": "bind"
         }
-    ]
+    ],
+
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.black-formatter",
+                "charliermarsh.ruff"
+            ],
+            "settings": {
+                "python.defaultInterpreterPath": "/opt/venv/bin/python3"
+            }
+        }
+    },
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [
