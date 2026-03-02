@@ -1,3 +1,62 @@
+<<<<<<< dev/github-sdk
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/rust
+{
+    "name": "Rust",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "mounts": [
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan",
+            "target": "/home/vscode/.elan",
+            "type": "bind"
+        },
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan-tmp",
+            "target": "/home/vscode/.elan/tmp",
+            "type": "bind"
+        },
+        {
+            "source": "${localWorkspaceFolder}/.devcontainer/elan-toolchains",
+            "target": "/home/vscode/.elan/toolchains",
+            "type": "bind"
+        }
+    ],
+
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.black-formatter",
+                "charliermarsh.ruff"
+            ],
+            "settings": {
+                "python.defaultInterpreterPath": "/opt/venv/bin/python3"
+            }
+        }
+    },
+
+    // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
+    // "mounts": [
+    //     {
+    //         "source": "devcontainer-cargo-cache-${devcontainerId}",
+    //         "target": "/usr/local/cargo",
+    //         "type": "volume"
+    //     }
+    // ],
+
+    // Installation script for hax
+    // "postCreateCommand": "/workspaces/hax/setup.sh"
+
+    // Configure tool-specific properties.
+    // "customizations": {},
+
+    // Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
+    // "remoteUser": "root"
+}
+=======
 // For format details, see https://aka.ms/devcontainer.json. For config options, see the
 // README at: https://github.com/devcontainers/templates/tree/main/src/rust
 {
@@ -46,3 +105,4 @@
     // Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
     // "remoteUser": "root"
 }
+>>>>>>> main
