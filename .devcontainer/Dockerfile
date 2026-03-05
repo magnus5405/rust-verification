@@ -5,6 +5,7 @@ ENV ELAN_HOME="/home/vscode/.elan"
 ENV VIRTUAL_ENV="/opt/venv"
 ENV PATH="${ELAN_HOME}/bin:/opt/my-tools:${VIRTUAL_ENV}/bin:${PATH}"
 
+USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         jq \
@@ -16,12 +17,28 @@ RUN apt-get update \
         python3-pip \
         python3-venv \
         z3 \
-        nix-bin \
+        just \
+        ocaml-dune \
     && rm -rf /var/lib/apt/lists/
 
-COPY requirements.txt /tmp/requirements.txt
+COPY ../requirements.txt /tmp/requirements.txt
 RUN python3 -m venv ${VIRTUAL_ENV} \
     && ${VIRTUAL_ENV}/bin/pip install --no-cache-dir -r /tmp/requirements.txt
-RUN su - vscode -c "opam init --disable-sandboxing --yes --no-setup"
-RUN su - vscode -c "eval \"$(opam env --switch=default)\" && opam install -y fstar"
-RUN su - vscode -c "ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar"
+
+USER vscode
+RUN opam init --disable-sandboxing --yes --no-setup
+RUN eval $(opam env --switch=default)
+RUN opam install -y \
+    base core batteries ocamlgraph angstrom ppx_yojson_conv ppxlib \
+    ppx_deriving ppx_deriving_yojson ppx_inline_test sedlex yojson fstar
+RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
+
+WORKDIR /tmp/
+RUN git clone https://github.com/cryspen/hax.git
+WORKDIR /tmp/hax/
+RUN ./setup.sh
+
+WORKDIR /workspaces/hax
+COPY . .
+
+CMD ["bash"]
