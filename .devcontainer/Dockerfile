@@ -16,6 +16,7 @@ RUN apt-get update \
         python3-pip \
         python3-venv \
         z3 \
+        nix-bin \
     && rm -rf /var/lib/apt/lists/
 
 COPY requirements.txt /tmp/requirements.txt
