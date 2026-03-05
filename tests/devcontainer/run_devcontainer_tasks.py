@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Run devcontainer tasks to verify that the environment is set up correctly for development.
+
+This script:
+1. Verifies it is running as the `vscode` user.
+2. Checks the different tools needed for the project work correctly (e.g. cargo-hax, Python imports).
+3. Reports pass/fail totals.
+4. Prints stdout/stderr for failed tasks.
+"""
+
+from __future__ import annotations
+
+import getpass
+import re
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+REQUIREMENTS_FILE = PROJECT_ROOT / "requirements.txt"
+
+
+@dataclass
+class TaskResult:
+    """Store the execution result for a single task."""
+
+    name: str
+    success: bool
+    stdout: str
+    stderr: str
+    details: str
+
+
+def _run_command(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """Run a command and capture output for task reporting."""
+    return subprocess.run(
+        command,
+        cwd=str(cwd) if cwd else None,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _parse_requirement_package(requirement_line: str) -> str | None:
+    """Extract the package name from a requirements.txt line."""
+    line = requirement_line.strip()
+    if not line or line.startswith("#"):
+        return None
+
+    # Drop environment markers and inline comments.
+    line = line.split(";", 1)[0].split("#", 1)[0].strip()
+    if not line:
+        return None
+
+    # Keep only package name before version specifiers.
+    package = re.split(r"[<>=!~]", line, maxsplit=1)[0].strip()
+    return package or None
+
+
+def _to_import_name(package_name: str) -> str:
+    """Map package names from requirements.txt to importable module names."""
+    overrides = {
+        "pyyaml": "yaml",
+        "github-copilot-sdk": "copilot",
+        "python-dotenv": "dotenv",
+    }
+    if package_name.lower() in overrides:
+        return overrides[package_name.lower()]
+
+    # Most package names are importable after replacing dashes with underscores.
+    return package_name.replace("-", "_")
+
+
+def task_hax_chacha20() -> TaskResult:
+    """Run cargo-hax in on the hax/examples/chacha20 to verify that hax can correctly generate a F* proof."""
+    task_name = "Task 1: cargo-hax chacha20 -> fstar"
+    workdir = Path("/mnt/hax/examples/chacha20")
+    expected_file = workdir / "proofs/fstar/extraction/Chacha20.fst"
+
+    result = _run_command(["cargo-hax", "into", "fstar"], cwd=workdir)
+    if result.returncode != 0:
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=f"cargo-hax failed with exit code {result.returncode}",
+        )
+
+    if not expected_file.exists():
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=f"Expected file not found: {expected_file}",
+        )
+
+    return TaskResult(
+        name=task_name,
+        success=True,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        details=f"Verified generated file exists: {expected_file}",
+    )
+
+
+def task_import_requirements() -> TaskResult:
+    """Create and run a Python script containing all imports in requirements.txt."""
+    task_name = "Task 2: import all requirements and run"
+
+    if not REQUIREMENTS_FILE.exists():
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout="",
+            stderr="",
+            details=f"requirements.txt not found at {REQUIREMENTS_FILE}",
+        )
+
+    package_names: list[str] = []
+    for line in REQUIREMENTS_FILE.read_text(encoding="utf-8").splitlines():
+        package = _parse_requirement_package(line)
+        if package:
+            package_names.append(package)
+
+    imports = [_to_import_name(pkg) for pkg in package_names]
+
+    generated_lines = [
+        '"""Generated import smoke test for requirements.txt packages."""',
+        "",
+    ]
+    generated_lines.extend([f"import {name}" for name in imports])
+    generated_lines.extend(["", 'print("Hello, World")', ""])
+
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        suffix="_requirements_import_check.py",
+        dir=Path(__file__).resolve().parent,
+        delete=False,
+    ) as generated_file:
+        generated_file.write("\n".join(generated_lines))
+        generated_path = Path(generated_file.name)
+
+    try:
+        result = _run_command([sys.executable, str(generated_path)], cwd=PROJECT_ROOT)
+    finally:
+        generated_path.unlink(missing_ok=True)
+
+    if result.returncode != 0:
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=(
+                f"Generated file failed with exit code {result.returncode}: "
+                f"{generated_path}"
+            ),
+        )
+
+    return TaskResult(
+        name=task_name,
+        success=True,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        details=f"Successfully ran generated file: {generated_path}",
+    )
+
+
+def _require_vscode_user() -> tuple[bool, str]:
+    """Check that the current user is the expected devcontainer user."""
+    current_user = getpass.getuser()
+    if current_user != "vscode":
+        return False, f"This script must run as 'vscode'. Current user: '{current_user}'"
+    return True, "User check passed (running as 'vscode')."
+
+
+def _print_result(result: TaskResult) -> None:
+    status = "PASS" if result.success else "FAIL"
+    print(f"[{status}] {result.name}: {result.details}")
+    if not result.success:
+        print("--- stdout ---")
+        print(result.stdout.rstrip() or "<empty>")
+        print("--- stderr ---")
+        print(result.stderr.rstrip() or "<empty>")
+
+
+def main() -> int:
+    """Run all devcontainer tasks and return process exit code."""
+    ok, message = _require_vscode_user()
+    if not ok:
+        print(f"[FAIL] User check: {message}")
+        return 1
+
+    print(f"[PASS] User check: {message}")
+
+    tasks: list[Callable[[], TaskResult]] = [
+        task_hax_chacha20,
+        task_import_requirements,
+    ]
+
+    results = [task() for task in tasks]
+    for result in results:
+        _print_result(result)
+
+    passed = sum(1 for result in results if result.success)
+    failed = len(results) - passed
+    print(f"\nSummary: {passed} succeeded, {failed} failed, {len(results)} total")
+
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
