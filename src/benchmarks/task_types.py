@@ -1,5 +1,7 @@
 """Data structures for benchmark tasks and results."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -118,3 +120,47 @@ class BenchmarkRunResult:
             "error": self.error,
             "metadata": self.metadata,
         }
+
+
+# ---------------------------------------------------------------------------
+# Benchmark pipeline config (per-benchmark config.yaml)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class BenchmarkConfig:
+    """Typed representation of a benchmark's ``config.yaml``."""
+
+    name: str
+    input_type: str = "rust_code"  # "rust_code" | "natural_language" | "verina"
+    input_file: str = "input.rs"
+    generate_tests: bool = True
+    generate_specs: bool = True
+    generate_proofs: bool = True
+    max_retries_per_step: int = 3
+    backends: list[str] = field(default_factory=lambda: ["lean"])
+    hax_timeout: int = 120
+    lean_timeout: int = 300
+    save_logs: bool = True
+    save_metrics: bool = True
+    metrics_file: str = "results/metrics.json"
+    log_file: str = "results/pipeline.log"
+
+
+# ---------------------------------------------------------------------------
+# Verina dataset entry
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class VerinaEntry:
+    """A single entry from the ``benchmarks/verina/`` dataset."""
+
+    id: str
+    difficulty: str  # "basic" | "advanced"
+    description: str
+    signature: Dict[str, Any]  # name, parameters, return_type
+    lean_code_skeleton: str  # full lean_code.lean contents
+    tests: Any  # tests.json structure
+    reject_inputs: Any
+    metadata: Dict[str, Any]

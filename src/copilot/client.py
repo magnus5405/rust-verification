@@ -183,6 +183,15 @@ class CopilotClient(ModelInterface):
         if not self._started:
             await self.start()
 
+    async def create_session(self, config: Dict[str, Any]):
+        """Create a new session with custom configuration (e.g., tools).
+        
+        Exposes the underlying SDK's create_session for advanced use cases
+        like the TUI that need custom tools and streaming.
+        """
+        await self._ensure_started()
+        return await self._sdk.create_session(config)
+
     # agent runner
     async def _run_agent(
         self,

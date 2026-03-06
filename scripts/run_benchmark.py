@@ -26,7 +26,19 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Run AI model benchmarks for Rust code generation and verification"
     )
-    
+
+    parser.add_argument(
+        "--tui",
+        action="store_true",
+        help="Launch the interactive benchmark TUI instead of CLI mode",
+    )
+
+    parser.add_argument(
+        "--list-verina",
+        action="store_true",
+        help="List all Verina benchmark IDs grouped by difficulty",
+    )
+
     parser.add_argument(
         "--model",
         type=str,
@@ -37,7 +49,7 @@ def parse_args():
     parser.add_argument(
         "--task",
         type=Path,
-        required=True,
+        default=None,
         help="Path to the benchmark task JSON file",
     )
     
@@ -97,6 +109,28 @@ def get_validators(validator_names):
 async def main():
     """Main entry point."""
     args = parse_args()
+
+    # --tui mode
+    if args.tui:
+        from src.benchmarks.tui import BenchmarkApp
+        BenchmarkApp().run()
+        return
+
+    # --list-verina mode
+    if args.list_verina:
+        from src.benchmarks.verina_loader import VerinaLoader
+        loader = VerinaLoader()
+        for diff in ("basic", "advanced"):
+            ids = loader.list_ids(difficulty=diff)
+            print(f"\n{diff.upper()} ({len(ids)}):")
+            for bid in ids:
+                print(f"  {bid}")
+        return
+
+    # Classic CLI — require --task
+    if not args.task:
+        print("Error: --task is required in CLI mode. Use --tui for interactive mode.")
+        sys.exit(1)
     
     # Setup logging
     setup_logging(

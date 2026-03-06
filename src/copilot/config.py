@@ -316,6 +316,7 @@ class CopilotConfiguration(App):
             "[bold green]Agent:[/bold green] [dim].[/dim]",
             classes="assistant-msg",
         )
+        
         await container.mount(widget)
         container.scroll_end(animate=False)
         self._streaming_widget = widget
