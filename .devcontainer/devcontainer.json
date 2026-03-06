@@ -6,23 +6,6 @@
         "dockerfile": "Dockerfile",
         "context": ".."
     },
-    "mounts": [
-        {
-            "source": "${localWorkspaceFolder}/.devcontainer/elan",
-            "target": "/home/vscode/.elan",
-            "type": "bind"
-        },
-        {
-            "source": "${localWorkspaceFolder}/.devcontainer/elan-tmp",
-            "target": "/home/vscode/.elan/tmp",
-            "type": "bind"
-        },
-        {
-            "source": "${localWorkspaceFolder}/.devcontainer/elan-toolchains",
-            "target": "/home/vscode/.elan/toolchains",
-            "type": "bind"
-        }
-    ],
 
     "customizations": {
         "vscode": {
@@ -48,8 +31,6 @@
 
     // Installation script for hax
     // "postCreateCommand": "/workspaces/hax/setup.sh"
-
-    "postCreateCommand": "nix --experimental-features 'nix-command flakes' profile add github:hacspec/hax"
 
     // Configure tool-specific properties.
     // "customizations": {},
