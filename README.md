@@ -2,6 +2,34 @@
 
 A Python-based benchmarking framework for evaluating AI models on Rust code generation and formal verification tasks.
 
+## Credit
+
+This project builds on the excellent work of the following languages, tools, and verification frameworks:
+
+- **Rust** – https://www.rust-lang.org  
+  Systems programming language focused on safety, concurrency, and performance.
+
+- **Cargo** – https://doc.rust-lang.org/cargo  
+  Rust’s package manager and build system.
+
+- **Lean** – https://lean-lang.org  
+  A theorem prover and programming language for formal mathematics and verification.
+
+- **Verus** – https://verus-lang.github.io/verus/guide/  
+  A verification tool for Rust that allows proving correctness properties of Rust programs.
+
+- **hax** – https://hax.cryspen.com  
+  A verification toolchain translating Rust programs to multiple proof backends.
+
+- **Aeneas** – https://github.com/AeneasVerif/aeneas  
+  A Rust verification tool that extracts a verification-friendly intermediate representation.
+
+- **Lake** – https://github.com/leanprover/lake  
+  The Lean 4 build system and package manager.
+
+- **F\*** – https://fstar-lang.org  
+  A proof-oriented functional programming language aimed at program verification.
+
 ## Overview
 
 This framework uses the GitHub Copilot SDK to benchmark AI models for:
@@ -249,3 +277,4 @@ MIT License - see LICENSE file for details
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
+
