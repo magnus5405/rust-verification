@@ -15,6 +15,9 @@ This project builds on the excellent work of the following languages, tools, and
 - **Lean** – https://lean-lang.org  
   A theorem prover and programming language for formal mathematics and verification.
 
+- **Lake** – https://github.com/leanprover/lake  
+  The Lean 4 build system and package manager.
+
 - **Verus** – https://verus-lang.github.io/verus/guide/  
   A verification tool for Rust that allows proving correctness properties of Rust programs.
 
@@ -24,11 +27,17 @@ This project builds on the excellent work of the following languages, tools, and
 - **Aeneas** – https://github.com/AeneasVerif/aeneas  
   A Rust verification tool that extracts a verification-friendly intermediate representation.
 
-- **Lake** – https://github.com/leanprover/lake  
-  The Lean 4 build system and package manager.
-
 - **F\*** – https://fstar-lang.org  
   A proof-oriented functional programming language aimed at program verification.
+
+- **OCaml** – https://ocaml.org  
+  A functional programming language widely used in compilers, formal methods, and verification tooling.
+
+- **Dune** – https://dune.build  
+  A fast and reliable build system for OCaml projects.
+
+- **Python** – https://www.python.org  
+  The language used to implement the benchmarking framework and orchestration scripts.
 
 ## Overview
 
@@ -277,4 +286,5 @@ MIT License - see LICENSE file for details
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
+
 
