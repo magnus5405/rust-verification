@@ -83,9 +83,7 @@ src/
 
 ### Prerequisites
 
-- Python 3.11 or higher
-- (Optional) Rust toolchain with cargo
-- (Optional) Verification tools: lean, verus, cargo-hax
+- Docker
 
 ### Setup
 
@@ -286,5 +284,6 @@ MIT License - see LICENSE file for details
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
+
 
 
