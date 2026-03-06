@@ -11,6 +11,7 @@ This script:
 from __future__ import annotations
 
 import getpass
+import shutil
 import re
 import subprocess
 import sys
@@ -79,7 +80,11 @@ def task_hax_chacha20() -> TaskResult:
     """Run cargo-hax in on the hax/examples/chacha20 to verify that hax can correctly generate a F* proof."""
     task_name = "Task 1: cargo-hax chacha20 -> fstar"
     workdir = Path("/mnt/hax/examples/chacha20")
+    fstar_output_dir = workdir / "proofs/fstar"
     expected_file = workdir / "proofs/fstar/extraction/Chacha20.fst"
+
+    # Ensure output is generated from a clean state for this test run.
+    shutil.rmtree(fstar_output_dir, ignore_errors=True)
 
     result = _run_command(["cargo-hax", "into", "fstar"], cwd=workdir)
     if result.returncode != 0:
@@ -109,9 +114,47 @@ def task_hax_chacha20() -> TaskResult:
     )
 
 
+def task_hax_chacha20_lean() -> TaskResult:
+    """Run cargo-hax on hax/examples/chacha20 to verify that Lean extraction works."""
+    task_name = "Task 2: cargo-hax chacha20 -> lean"
+    workdir = Path("/mnt/hax/examples/chacha20")
+    lean_output_dir = workdir / "proofs/lean"
+    expected_file = workdir / "proofs/lean/extraction/chacha20.lean"
+
+    # Ensure output is generated from a clean state for this test run.
+    shutil.rmtree(lean_output_dir, ignore_errors=True)
+
+    result = _run_command(["cargo-hax", "into", "lean"], cwd=workdir)
+    if result.returncode != 0:
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=f"cargo-hax failed with exit code {result.returncode}",
+        )
+
+    if not expected_file.exists():
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=f"Expected file not found: {expected_file}",
+        )
+
+    return TaskResult(
+        name=task_name,
+        success=True,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        details=f"Verified generated file exists: {expected_file}",
+    )
+
+
 def task_import_requirements() -> TaskResult:
     """Create and run a Python script containing all imports in requirements.txt."""
-    task_name = "Task 2: import all requirements and run"
+    task_name = "Task 3: import all requirements and run"
 
     if not REQUIREMENTS_FILE.exists():
         return TaskResult(
@@ -202,6 +245,7 @@ def main() -> int:
 
     tasks: list[Callable[[], TaskResult]] = [
         task_hax_chacha20,
+        task_hax_chacha20_lean,
         task_import_requirements,
     ]
 
