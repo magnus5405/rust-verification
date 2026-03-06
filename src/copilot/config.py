@@ -51,7 +51,7 @@ def _save_config(model_id: str, reasoning_effort: str | None = None) -> None:
         yaml.dump(cfg, f, default_flow_style=False)
 
 class CopilotConfiguration(App):
-    TITLE = "Copilot Configuration"
+    TITLE = "Agent Configuration"
     BINDINGS = [Binding("ctrl+q", "quit", "Quit")]
 
     CSS = """
@@ -313,7 +313,7 @@ class CopilotConfiguration(App):
 
         # Streaming widget with animated dots
         widget = Static(
-            "[bold green]Copilot:[/bold green] [dim].[/dim]",
+            "[bold green]Agent:[/bold green] [dim].[/dim]",
             classes="assistant-msg",
         )
         await container.mount(widget)
