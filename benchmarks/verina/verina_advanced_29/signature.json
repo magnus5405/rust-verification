@@ -1,0 +1,14 @@
+{
+  "name": "longestGoodSubarray",
+  "parameters": {
+    "param_name": [
+      "nums",
+      "k"
+    ],
+    "param_type": [
+      "List Nat",
+      "Nat"
+    ]
+  },
+  "return_type": "Nat"
+}

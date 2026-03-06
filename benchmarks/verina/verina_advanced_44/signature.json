@@ -1,0 +1,14 @@
+{
+  "name": "maxSubarraySumDivisibleByK",
+  "parameters": {
+    "param_name": [
+      "arr",
+      "k"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int"
+    ]
+  },
+  "return_type": "Int"
+}

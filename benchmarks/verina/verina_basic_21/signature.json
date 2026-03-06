@@ -1,0 +1,14 @@
+{
+  "name": "isSublist",
+  "parameters": {
+    "param_name": [
+      "sub",
+      "main"
+    ],
+    "param_type": [
+      "List Int",
+      "List Int"
+    ]
+  },
+  "return_type": "Bool"
+}

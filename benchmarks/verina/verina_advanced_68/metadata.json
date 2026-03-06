@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "inspired by: https://leetcode.com/problems/string-compression/description/",
+    "task_id": "lab_runLengthEncoder_325008552",
+    "student_id": [
+      49
+    ]
+  }
+}

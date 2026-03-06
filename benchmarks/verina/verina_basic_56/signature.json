@@ -1,0 +1,20 @@
+{
+  "name": "copy",
+  "parameters": {
+    "param_name": [
+      "src",
+      "sStart",
+      "dest",
+      "dStart",
+      "len"
+    ],
+    "param_type": [
+      "Array Int",
+      "Nat",
+      "Array Int",
+      "Nat",
+      "Nat"
+    ]
+  },
+  "return_type": "Array Int"
+}

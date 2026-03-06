@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "this is a leetcode style problem but not a specifc one. similar to this: https://leetcode.com/problems/count-the-digits-that-divide-a-number/description/",
+    "task_id": "lab_countSumDivisibleBy_325011347",
+    "student_id": [
+      7
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "IsPalindrome",
+  "parameters": {
+    "param_name": [
+      "x"
+    ],
+    "param_type": [
+      "List Char"
+    ]
+  },
+  "return_type": "Bool"
+}

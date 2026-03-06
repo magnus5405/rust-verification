@@ -1,0 +1,20 @@
+{
+  "name": "insert",
+  "parameters": {
+    "param_name": [
+      "oline",
+      "l",
+      "nl",
+      "p",
+      "atPos"
+    ],
+    "param_type": [
+      "Array Char",
+      "Nat",
+      "Array Char",
+      "Nat",
+      "Nat"
+    ]
+  },
+  "return_type": "Array Char"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "findExponents",
+  "parameters": {
+    "param_name": [
+      "n",
+      "primes"
+    ],
+    "param_type": [
+      "Nat",
+      "List Nat"
+    ]
+  },
+  "return_type": "List (Nat × Nat)"
+}

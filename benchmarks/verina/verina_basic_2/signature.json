@@ -1,0 +1,12 @@
+{
+  "name": "findSmallest",
+  "parameters": {
+    "param_name": [
+      "s"
+    ],
+    "param_type": [
+      "Array Nat"
+    ]
+  },
+  "return_type": "Option Nat"
+}

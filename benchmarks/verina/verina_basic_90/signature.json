@@ -1,0 +1,14 @@
+{
+  "name": "SlopeSearch",
+  "parameters": {
+    "param_name": [
+      "a",
+      "key"
+    ],
+    "param_type": [
+      "Array (Array Int)",
+      "Int"
+    ]
+  },
+  "return_type": "(Int × Int)"
+}

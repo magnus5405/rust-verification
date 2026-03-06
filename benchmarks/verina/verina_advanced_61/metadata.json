@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/product-of-array-except-self/description/",
+    "task_id": "lab_productExceptSelf_325619864",
+    "student_id": [
+      45
+    ]
+  }
+}

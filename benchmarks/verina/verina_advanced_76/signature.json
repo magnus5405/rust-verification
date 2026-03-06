@@ -1,0 +1,14 @@
+{
+  "name": "topKFrequent",
+  "parameters": {
+    "param_name": [
+      "nums",
+      "k"
+    ],
+    "param_type": [
+      "List Int",
+      "Nat"
+    ]
+  },
+  "return_type": "List Int"
+}

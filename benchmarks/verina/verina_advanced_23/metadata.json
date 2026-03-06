@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/power-of-two/description/",
+    "task_id": "lab_isPowerOfTwo_324854887",
+    "student_id": [
+      18
+    ]
+  }
+}

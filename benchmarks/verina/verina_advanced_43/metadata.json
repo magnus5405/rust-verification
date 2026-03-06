@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "Livecodebench has problem, but couldn't find that link so using leetcode: https://leetcode.com/problems/maximum-product-subarray/description/",
+    "task_id": "lab_maxStrength_324857110",
+    "student_id": [
+      35
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/gas-station",
+    "task_id": "lab_canCompleteCircuit_324678911",
+    "student_id": [
+      6
+    ]
+  }
+}

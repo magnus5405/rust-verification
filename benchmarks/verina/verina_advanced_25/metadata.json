@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/longest-increasing-subsequence/description/",
+    "task_id": "lab_lengthOfLIS_325743927",
+    "student_id": [
+      19
+    ]
+  }
+}

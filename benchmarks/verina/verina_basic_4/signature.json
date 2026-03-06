@@ -1,0 +1,14 @@
+{
+  "name": "kthElement",
+  "parameters": {
+    "param_name": [
+      "arr",
+      "k"
+    ],
+    "param_type": [
+      "Array Int",
+      "Nat"
+    ]
+  },
+  "return_type": "Int"
+}

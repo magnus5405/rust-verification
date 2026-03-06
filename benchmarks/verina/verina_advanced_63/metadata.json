@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/remove-duplicates-from-sorted-array/description/",
+    "task_id": "lab_removeDuplicates_325739229",
+    "student_id": [
+      30
+    ]
+  }
+}

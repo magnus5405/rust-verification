@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/longest-common-subsequence/description/",
+    "task_id": "lab_longestCommonSubsequence_325767793",
+    "student_id": [
+      21
+    ]
+  }
+}

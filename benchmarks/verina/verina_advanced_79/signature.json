@@ -1,0 +1,14 @@
+{
+  "name": "twoSum",
+  "parameters": {
+    "param_name": [
+      "nums",
+      "target"
+    ],
+    "param_type": [
+      "List Int",
+      "Int"
+    ]
+  },
+  "return_type": "Option (Nat × Nat)"
+}

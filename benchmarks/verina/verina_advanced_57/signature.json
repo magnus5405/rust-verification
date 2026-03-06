@@ -1,0 +1,14 @@
+{
+  "name": "nextGreaterElement",
+  "parameters": {
+    "param_name": [
+      "nums1",
+      "nums2"
+    ],
+    "param_type": [
+      "List Int",
+      "List Int"
+    ]
+  },
+  "return_type": "List Int"
+}

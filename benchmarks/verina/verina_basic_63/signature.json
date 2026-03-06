@@ -1,0 +1,14 @@
+{
+  "name": "has_close_elements",
+  "parameters": {
+    "param_name": [
+      "numbers",
+      "threshold"
+    ],
+    "param_type": [
+      "List Float",
+      "Float"
+    ]
+  },
+  "return_type": "Bool"
+}

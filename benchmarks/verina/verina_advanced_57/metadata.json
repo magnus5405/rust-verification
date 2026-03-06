@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/spiral-matrix-ii/",
+    "task_id": "lab_nextGreaterElement_324720188",
+    "student_id": [
+      42
+    ]
+  }
+}

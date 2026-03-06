@@ -1,0 +1,14 @@
+{
+  "name": "elementWiseModulo",
+  "parameters": {
+    "param_name": [
+      "a",
+      "b"
+    ],
+    "param_type": [
+      "Array Int",
+      "Array Int"
+    ]
+  },
+  "return_type": "Array Int"
+}

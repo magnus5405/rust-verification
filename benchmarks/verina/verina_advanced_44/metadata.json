@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/maximum-subarray-sum-with-length-divisible-by-k/description/",
+    "task_id": "lab_maxSubarraySumDivisibleByK_325772368",
+    "student_id": [
+      36
+    ]
+  }
+}

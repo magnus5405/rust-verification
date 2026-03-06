@@ -1,0 +1,14 @@
+{
+  "name": "canCompleteCircuit",
+  "parameters": {
+    "param_name": [
+      "gas",
+      "cost"
+    ],
+    "param_type": [
+      "List Int",
+      "List Int"
+    ]
+  },
+  "return_type": "Int"
+}

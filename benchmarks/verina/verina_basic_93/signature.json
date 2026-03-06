@@ -1,0 +1,14 @@
+{
+  "name": "SwapBitvectors",
+  "parameters": {
+    "param_name": [
+      "X",
+      "Y"
+    ],
+    "param_type": [
+      "UInt8",
+      "UInt8"
+    ]
+  },
+  "return_type": "UInt8 × UInt8"
+}

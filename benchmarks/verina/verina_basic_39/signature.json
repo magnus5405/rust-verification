@@ -1,0 +1,14 @@
+{
+  "name": "rotateRight",
+  "parameters": {
+    "param_name": [
+      "l",
+      "n"
+    ],
+    "param_type": [
+      "List Int",
+      "Nat"
+    ]
+  },
+  "return_type": "List Int"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "uniqueProduct",
+  "parameters": {
+    "param_name": [
+      "arr"
+    ],
+    "param_type": [
+      "Array Int"
+    ]
+  },
+  "return_type": "Int"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "countSumDivisibleBy",
+  "parameters": {
+    "param_name": [
+      "n",
+      "d"
+    ],
+    "param_type": [
+      "Nat",
+      "Nat"
+    ]
+  },
+  "return_type": "Nat"
+}

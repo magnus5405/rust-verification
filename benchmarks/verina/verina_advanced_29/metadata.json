@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/length-of-longest-subarray-with-at-most-k-frequency/description/",
+    "task_id": "lab_longestGoodSubarray_325744111",
+    "student_id": [
+      23
+    ]
+  }
+}

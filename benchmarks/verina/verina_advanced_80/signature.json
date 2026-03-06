@@ -1,0 +1,14 @@
+{
+  "name": "twoSum",
+  "parameters": {
+    "param_name": [
+      "nums",
+      "target"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int"
+    ]
+  },
+  "return_type": "Array Nat"
+}

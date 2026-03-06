@@ -1,0 +1,33 @@
+{
+  "input": [
+    "{\"numbers\": \"[1.0, 2.0, 3.0]\", \"threshold\": 1.5}",
+    "{\"numbers\": \"[10.0, 12.0, 15.0]\", \"threshold\": 1.5}",
+    "{\"numbers\": \"[5.0, 5.0]\", \"threshold\": 0.1}",
+    "{\"numbers\": \"[]\", \"threshold\": 2.0}",
+    "{\"numbers\": \"[0.0, 0.5, 1.1, 2.2]\", \"threshold\": 0.6}"
+  ],
+  "expected": [
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ]
+  ],
+  "unexpected": [
+    [],
+    [],
+    [],
+    [],
+    []
+  ]
+}

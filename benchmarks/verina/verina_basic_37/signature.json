@@ -1,0 +1,14 @@
+{
+  "name": "findFirstOccurrence",
+  "parameters": {
+    "param_name": [
+      "arr",
+      "target"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int"
+    ]
+  },
+  "return_type": "Int"
+}

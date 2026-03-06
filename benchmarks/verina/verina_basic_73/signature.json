@@ -1,0 +1,14 @@
+{
+  "name": "Match",
+  "parameters": {
+    "param_name": [
+      "s",
+      "p"
+    ],
+    "param_type": [
+      "String",
+      "String"
+    ]
+  },
+  "return_type": "Bool"
+}

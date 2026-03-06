@@ -1,0 +1,16 @@
+{
+  "name": "replaceChars",
+  "parameters": {
+    "param_name": [
+      "s",
+      "oldChar",
+      "newChar"
+    ],
+    "param_type": [
+      "String",
+      "Char",
+      "Char"
+    ]
+  },
+  "return_type": "String"
+}

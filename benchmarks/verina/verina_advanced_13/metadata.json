@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://huggingface.co/spaces/livecodebench/code_generation_samples",
+    "task_id": "lab_hasChordIntersection_325324847",
+    "student_id": [
+      11
+    ]
+  }
+}

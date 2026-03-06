@@ -1,0 +1,12 @@
+{
+  "name": "findFirstRepeatedChar",
+  "parameters": {
+    "param_name": [
+      "s"
+    ],
+    "param_type": [
+      "String"
+    ]
+  },
+  "return_type": "Option Char"
+}

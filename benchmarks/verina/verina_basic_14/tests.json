@@ -1,0 +1,71 @@
+{
+  "input": [
+    "{\"s\": \"hello\"}",
+    "{\"s\": \"zebra\"}",
+    "{\"s\": \"Zebra\"}",
+    "{\"s\": \"\"}",
+    "{\"s\": \"crazy\"}",
+    "{\"s\": \"AZ\"}",
+    "{\"s\": \"abc\"}",
+    "{\"s\": \"Zz\"}",
+    "{\"s\": \"no letter\"}"
+  ],
+  "expected": [
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ]
+  ],
+  "unexpected": [
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ]
+  ]
+}

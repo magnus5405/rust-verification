@@ -1,0 +1,14 @@
+{
+  "name": "multiply",
+  "parameters": {
+    "param_name": [
+      "a",
+      "b"
+    ],
+    "param_type": [
+      "Int",
+      "Int"
+    ]
+  },
+  "return_type": "Int"
+}

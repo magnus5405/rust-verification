@@ -1,0 +1,14 @@
+{
+  "name": "removeElement",
+  "parameters": {
+    "param_name": [
+      "lst",
+      "target"
+    ],
+    "param_type": [
+      "List Nat",
+      "Nat"
+    ]
+  },
+  "return_type": "List Nat"
+}

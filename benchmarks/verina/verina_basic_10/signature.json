@@ -1,0 +1,14 @@
+{
+  "name": "isGreater",
+  "parameters": {
+    "param_name": [
+      "n",
+      "a"
+    ],
+    "param_type": [
+      "Int",
+      "Array Int"
+    ]
+  },
+  "return_type": "Bool"
+}

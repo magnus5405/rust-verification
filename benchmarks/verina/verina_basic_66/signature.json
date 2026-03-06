@@ -1,0 +1,12 @@
+{
+  "name": "ComputeIsEven",
+  "parameters": {
+    "param_name": [
+      "x"
+    ],
+    "param_type": [
+      "Int"
+    ]
+  },
+  "return_type": "Bool"
+}

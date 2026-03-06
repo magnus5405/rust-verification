@@ -1,0 +1,14 @@
+{
+  "name": "BinarySearch",
+  "parameters": {
+    "param_name": [
+      "a",
+      "key"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int"
+    ]
+  },
+  "return_type": "Nat"
+}
