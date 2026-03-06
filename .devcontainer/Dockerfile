@@ -4,6 +4,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV ELAN_HOME="/home/vscode/.elan"
 ENV VIRTUAL_ENV="/opt/venv"
 ENV PATH="${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
+ENV ELAN_FILENAME="elan-x86_64-unknown-linux-gnu.tar.gz"
 
 USER root
 RUN apt-get update \
@@ -40,6 +41,12 @@ RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/b
 
 WORKDIR /mnt/hax/
 RUN ./setup.sh
+
+WORKDIR /tmp/
+RUN curl -OL https://github.com/leanprover/elan/releases/download/v4.2.0/$ELAN_FILENAME
+RUN tar -xzf $ELAN_FILENAME
+WORKDIR /tmp/
+RUN /tmp/elan-init -y --no-modify-path
 
 WORKDIR /workspaces/hax
 COPY . .
