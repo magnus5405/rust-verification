@@ -152,9 +152,55 @@ def task_hax_chacha20_lean() -> TaskResult:
     )
 
 
+def _tool_version_task(task_name: str, tool_name: str) -> TaskResult:
+    """Run `<tool> --version` and report whether the tool is callable."""
+    try:
+        result = _run_command([tool_name, "--version"], cwd=PROJECT_ROOT)
+    except FileNotFoundError as exc:
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout="",
+            stderr=str(exc),
+            details=f"{tool_name} command not found",
+        )
+
+    if result.returncode != 0:
+        return TaskResult(
+            name=task_name,
+            success=False,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            details=f"{tool_name} --version failed with exit code {result.returncode}",
+        )
+
+    return TaskResult(
+        name=task_name,
+        success=True,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        details=f"{tool_name} --version succeeded",
+    )
+
+
+def task_lean_command() -> TaskResult:
+    """Verify Lean exists and runs via `lean --version`."""
+    return _tool_version_task("Task 3: lean --version", "lean")
+
+
+def task_lake_command() -> TaskResult:
+    """Verify Lake exists and runs via `lake --version`."""
+    return _tool_version_task("Task 4: lake --version", "lake")
+
+
+def task_fstar_command() -> TaskResult:
+    """Verify F* exists and runs via `fstar --version`."""
+    return _tool_version_task("Task 5: fstar --version", "fstar")
+
+
 def task_import_requirements() -> TaskResult:
     """Create and run a Python script containing all imports in requirements.txt."""
-    task_name = "Task 3: import all requirements and run"
+    task_name = "Task 6: import all requirements and run"
 
     if not REQUIREMENTS_FILE.exists():
         return TaskResult(
@@ -246,6 +292,9 @@ def main() -> int:
     tasks: list[Callable[[], TaskResult]] = [
         task_hax_chacha20,
         task_hax_chacha20_lean,
+        task_lean_command,
+        task_lake_command,
+        task_fstar_command,
         task_import_requirements,
     ]
 
