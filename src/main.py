@@ -16,7 +16,7 @@ from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
 from src.benchmark.benchmark import BenchmarkApp
-from src.benchmark.task_runner import TaskRunner, load_task_from_json
+from src.task import TaskRunner, load_task_from_json
 from src.benchmark.verina_loader import VerinaLoader
 from src.copilot.client import CopilotClient
 from src.copilot.config import CopilotConfiguration

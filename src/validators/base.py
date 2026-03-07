@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Optional
 
-from src.benchmark.task_types import ValidationResult, ValidationStatus
+from src.task.types import ValidationResult, ValidationStatus
 
 logger = logging.getLogger(__name__)
 
