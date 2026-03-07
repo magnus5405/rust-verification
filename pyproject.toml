@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rust-verification-benchmark"
+name = "rust-verification"
 version = "0.1.0"
 description = "Benchmarking AI models for Rust code generation and formal verification"
 readme = "README.md"
@@ -22,8 +22,11 @@ classifiers = [
 ]
 
 dependencies = [
-    # Core dependencies would go here
-    # For now, using only standard library
+    "github-copilot-sdk>=0.1.29",
+    "pydantic>=2.0",
+    "python-dotenv>=1.0",
+    "PyYAML>=6.0",
+    "textual>=1.0",
 ]
 
 [project.optional-dependencies]
@@ -36,7 +39,8 @@ dev = [
 ]
 
 [project.scripts]
-run-benchmark = "scripts.run_benchmark:main"
+rust-verification = "src.main:main"
+run-benchmark = "src.main:main"
 
 [tool.black]
 line-length = 100

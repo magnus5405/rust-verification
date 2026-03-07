@@ -1,6 +1,6 @@
 # Rust Verification Benchmark Framework
 
-A Python-based benchmarking framework for evaluating AI models on Rust code generation and formal verification tasks.
+A Python toolkit for running Rust verification benchmarks through GitHub Copilot, with a single launcher TUI for both benchmark execution and Copilot model configuration.
 
 ## Credit
 
@@ -18,14 +18,14 @@ This project builds on the excellent work of the following languages, tools, and
 - **Lake** – https://github.com/leanprover/lake  
   The Lean 4 build system and package manager.
 
-- **Verus** – https://verus-lang.github.io/verus/guide/  
-  A verification tool for Rust that allows proving correctness properties of Rust programs.
+- ~~**Verus** – https://verus-lang.github.io/verus/guide/~~ <br>
+  ~~A verification tool for Rust that allows proving correctness properties of Rust programs.~~
 
 - **hax** – https://hax.cryspen.com  
   A verification toolchain translating Rust programs to multiple proof backends.
 
-- **Aeneas** – https://github.com/AeneasVerif/aeneas  
-  A Rust verification tool that extracts a verification-friendly intermediate representation.
+- ~~**Aeneas** – https://github.com/AeneasVerif/aeneas~~ <br>
+  ~~A Rust verification tool that extracts a verification-friendly intermediate representation.~~
 
 - **F\*** – https://fstar-lang.org  
   A proof-oriented functional programming language aimed at program verification.
@@ -41,83 +41,99 @@ This project builds on the excellent work of the following languages, tools, and
 
 ## Overview
 
-This framework uses the GitHub Copilot SDK to benchmark AI models for:
-- **Code Generation**: Generating Rust implementations
-- **Specification Generation**: Creating formal specifications
-- **Test Generation**: Producing comprehensive tests
-- **Proof Generation**: Generating formal proofs or verification artifacts
+The maintained runtime has three main parts:
 
-The framework validates results using multiple verification tools:
-- **cargo test**: Standard Rust testing
-- **Lean**: Theorem proving and formal reasoning
-- **Verus**: Rust verification
-- **Hax**: Rust to proof-oriented translation
-- **Aeneas**: Rust semantics and translation support
+- `src/main.py`: the unified entry point. By default it opens a home TUI where you can launch the benchmark TUI or the Copilot config TUI.
+- `src/benchmark/`: benchmark workspaces, task loading, Verina dataset support, Copilot tools, and the benchmark TUI.
+- `src/copilot/`: Copilot SDK integration, config persistence, and the config TUI.
 
-## Architecture
+Benchmark runs can still be executed non-interactively by passing `--task` to the main executable.
 
-The framework is organized into clear modules:
+## Project Structure
 
 ```
 src/
-├── copilot/          # GitHub Copilot SDK wrapper
-│   └── client.py     # Model client implementation
-├── benchmarks/       # Benchmark core
-│   ├── task_types.py # Data structures
-│   └── task_runner.py # Task orchestration
-├── validators/       # Validation pipeline
-│   ├── base.py       # Validator interface
-│   ├── cargo.py      # Cargo test validator
-│   ├── lean.py       # Lean theorem prover
-│   ├── verus.py      # Verus verifier
-│   ├── hax.py        # Hax pipeline
-│   └── aeneas.py     # Aeneas integration
-├── models/           # Model interfaces
-│   └── model_interface.py
-└── utils/            # Utilities
-    ├── logging.py    # Logging setup
-    └── timing.py     # Timing utilities
+├── __main__.py       # Supports `python -m src`
+├── main.py           # Unified launcher + CLI entry point
+├── benchmark/        # Benchmark TUI, workspace management, Verina loader, task runner
+├── copilot/          # Copilot SDK client, config TUI, logging helpers
+├── models/           # Shared model interface used by TaskRunner and CopilotClient
+├── utils/            # Shared utilities
+└── validators/       # cargo, lean, and hax validators
+
+benchmarks/           # Generated benchmark workspaces and results
+examples/             # Task JSON files and the Verina dataset
+tests/                # Split by area: benchmark/, copilot/, devcontainer/
 ```
 
 ## Installation
 
 ### Prerequisites
 
-- Docker
+- Docker with the repository opened in the provided devcontainer
+- Python 3.11 or higher inside the container
+- Optional verifier tooling if you want the full validator pipeline available
 
 ### Setup
 
+Use the devcontainer environment. The container already points VS Code to `/opt/venv/bin/python3`.
+
+Do not create a local `.venv` in the repository.
+
 ```bash
-# Clone the repository
-git clone https://github.com/magnus5405/rust-verification.git
-cd rust-verification
-
-# Install Python dependencies
 pip install -r requirements.txt
-
-# Or install in development mode
-pip install -e .
+# or
+pip install -e ".[dev]"
 ```
 
 ## Usage
 
-### Running a Benchmark
+### Start the Main TUI
 
-Use the CLI script to run a benchmark:
+Open the launcher TUI:
 
 ```bash
-python scripts/run_benchmark.py --model gpt-4 --task examples/simple_rust_task.json
+python -m src
+```
+
+If installed as a package, the same entry point is available as:
+
+```bash
+rust-verification
+```
+
+From the launcher you can open either:
+
+- the benchmark TUI
+- the Copilot config TUI
+
+### Open a Specific TUI Directly
+
+```bash
+python -m src --tui
+python -m src --config-tui
+```
+
+### Run a Benchmark Non-Interactively
+
+Use the unified executable with `--task`:
+
+```bash
+python -m src --model gpt-4 --task examples/simple_rust_task.json
 ```
 
 ### Command Line Options
 
 ```
---model MODEL         Model to use (default: gpt-4)
---task PATH          Path to benchmark task JSON (required)
+--tui                Open the benchmark TUI directly
+--config-tui         Open the Copilot config TUI directly
+--list-verina        List available Verina benchmark IDs
+--model MODEL        Model to use (default: gpt-4)
+--task PATH          Path to a benchmark task JSON file
 --output PATH        Output JSON file (default: benchmark_result.json)
 --workspace PATH     Persistent workspace directory (optional)
---validators NAMES   Validators to run: cargo, lean, verus, hax, aeneas, all (default: all)
---log-level LEVEL    Logging level: DEBUG, INFO, WARNING, ERROR (default: INFO)
+--validators NAMES   Validators to run: cargo, lean, hax, all
+--log-level LEVEL    Logging level: DEBUG, INFO, WARNING, ERROR
 --log-file PATH      Optional log file path
 ```
 
@@ -125,10 +141,10 @@ python scripts/run_benchmark.py --model gpt-4 --task examples/simple_rust_task.j
 
 ```bash
 # Run with specific validators
-python scripts/run_benchmark.py \
+python -m src \
   --model gpt-4 \
   --task examples/simple_rust_task.json \
-  --validators cargo verus \
+  --validators cargo hax \
   --output results/my_benchmark.json \
   --log-level DEBUG
 ```
@@ -202,38 +218,11 @@ The framework outputs a JSON file with:
 }
 ```
 
-## Extending the Framework
+## Notes
 
-### Adding a New Validator
-
-1. Create a new file in `src/validators/`
-2. Inherit from `ValidatorBase`
-3. Implement the `validate()` method
-4. Add to the validators list in `run_benchmark.py`
-
-Example:
-
-```python
-from src.validators.base import ValidatorBase, ValidationResult
-
-class MyValidator(ValidatorBase):
-    def __init__(self):
-        super().__init__("my_validator")
-    
-    async def validate(self, workspace: Path) -> ValidationResult:
-        # Your validation logic here
-        pass
-```
-
-### Adding a New Model
-
-1. Create a new file in `src/copilot/` or `src/models/`
-2. Inherit from `ModelInterface`
-3. Implement the required methods:
-   - `generate_code()`
-   - `generate_spec()`
-   - `generate_tests()`
-   - `generate_proof()`
+- `benchmarks/` contains generated workspaces, not framework source code.
+- `examples/` is now limited to maintained task inputs and the Verina dataset.
+- `src/models/model_interface.py` is still relevant: it is the shared contract between the benchmark runner and the Copilot-backed model implementation.
 
 ## Development
 
@@ -247,10 +236,10 @@ pytest tests/
 
 ```bash
 # Format code
-black src/ scripts/
+black src/ tests/
 
 # Lint code
-ruff check src/ scripts/
+ruff check src/ tests/
 ```
 
 ### Type Checking
