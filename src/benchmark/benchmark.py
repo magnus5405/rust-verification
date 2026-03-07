@@ -49,9 +49,9 @@ from copilot.generated.session_events import SessionEventType
 from src.copilot import CopilotClient
 from src.copilot.log import log_to_file as _log
 
-from src.benchmarks.tools import create_benchmark_tools
-from src.benchmarks.verina_loader import VerinaLoader
-from src.benchmarks.workspace import BenchmarkWorkspace
+from src.benchmark.tools import create_benchmark_tools
+from src.benchmark.verina_loader import VerinaLoader
+from src.benchmark.workspace import BenchmarkWorkspace
 
 # Copilot model config written by the config TUI.
 _COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"

@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
-from src.benchmarks.task_types import BenchmarkConfig
+from src.benchmark.task_types import BenchmarkConfig
 
 # Location of the benchmarks root (repo-level, not inside src/).
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent

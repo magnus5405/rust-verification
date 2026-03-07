@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
-from src.benchmarks.task_types import BenchmarkConfig, VerinaEntry
+from src.benchmark.task_types import BenchmarkConfig, VerinaEntry
 
 # Default location of the verina dataset.
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent

@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
-from src.benchmarks.task_types import (
+from src.benchmark.task_types import (
     BenchmarkRunResult,
     BenchmarkTask,
     GenerationArtifacts,
