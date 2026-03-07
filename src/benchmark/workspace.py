@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
+from src.benchmark.tools import PipelineState
 from src.task.types import BenchmarkConfig
 
 # Location of the benchmarks root (repo-level, not inside src/).
@@ -149,7 +150,7 @@ class BenchmarkWorkspace:
             max_retries_per_step=gen.get("max_retries_per_step", 3),
             backends=ver.get("backends", ["lean"]),
             hax_timeout=ver.get("hax_timeout_seconds", 120),
-            lean_timeout=ver.get("lean_timeout_seconds", 300),
+            lean_timeout=ver.get("lean_timeout_seconds", 600),
             save_logs=rep.get("save_logs", True),
             save_metrics=rep.get("save_metrics", True),
             metrics_file=rep.get("metrics_file", "results/metrics.json"),
@@ -174,6 +175,29 @@ class BenchmarkWorkspace:
         ts = datetime.now(timezone.utc).isoformat()
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"_ts": ts, **result}, default=str) + "\n")
+
+    @staticmethod
+    def save_pipeline_log(ws: Path, state: PipelineState) -> None:
+        """Write the full pipeline execution log to ``results/pipeline_stages.json``."""
+        results_dir = ws / "results"
+        results_dir.mkdir(parents=True, exist_ok=True)
+
+        log_path = results_dir / "pipeline_stages.json"
+        stages_data = []
+        for record in state.log:
+            stages_data.append({
+                "stage": record.stage,
+                "exit_code": record.exit_code,
+                "stdout": record.stdout,
+                "stderr": record.stderr,
+            })
+
+        data = {
+            "summary": state.summary(),
+            "stages": stages_data,
+        }
+        with open(log_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, default=str)
 
     # ------------------------------------------------------------------
     # Listing / cleanup

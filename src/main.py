@@ -33,9 +33,9 @@ class LauncherApp(App[str | None]):
 
     TITLE = "Rust Verification"
     BINDINGS = [
+        Binding("q", "quit", "Quit"),
         Binding("b", "open_benchmark", "Benchmark"),
         Binding("c", "open_config", "Config"),
-        Binding("q", "quit", "Quit"),
     ]
 
     CSS = """
@@ -66,13 +66,13 @@ class LauncherApp(App[str | None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="home"):
-            yield Static("[b]Rust Verification Toolkit[/b]", id="title")
+            yield Static("[b]Rust Verification Benchmark Framework[/b]", id="title")
             yield Static(
-                "Choose the interface you want to open. Quit any sub-TUI to return here.",
+                "Generating, translating, and validating Rust code using AI agents to generate formal verifications, specifications, and proofs.",
                 id="subtitle",
             )
-            yield Button("Open Benchmark TUI", id="open-benchmark", classes="home-button")
-            yield Button("Open Copilot Config TUI", id="open-config", classes="home-button")
+            yield Button("Start Benchmarking", id="open-benchmark", classes="home-button")
+            yield Button("Configuration", id="open-config", classes="home-button")
             yield Button("Exit", id="exit-app", classes="home-button")
         yield Footer()
 

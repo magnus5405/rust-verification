@@ -2,17 +2,87 @@
 
 Provides cargo build, cargo test, cargo hax into lean, lake build,
 and file read/write tools that the AI can invoke during a benchmark session.
+
+Tools enforce a strict sequential pipeline:
+  cargo_build → cargo_test → cargo_hax_into_lean → lake_build
+
+Each stage must complete with exit_code 0 before the next stage can run.
+On success (exit_code 0) only stdout is returned; on failure both stdout
+and full stderr are included so the AI can diagnose and fix the issue.
 """
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 from pathlib import Path
 import tomllib
-from typing import Any, Dict
+from typing import Any, Callable, Dict, List
 
 from copilot.tools import define_tool
 from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Pipeline state tracker
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class PipelineStageRecord:
+    """A single recorded stage execution."""
+
+    stage: str
+    exit_code: int
+    stdout: str
+    stderr: str
+
+
+@dataclass
+class PipelineState:
+    """Tracks which pipeline stages have completed successfully.
+
+    Enforces the sequential ordering:
+      cargo_build → cargo_test → cargo_hax_into_lean → lake_build
+
+    Writing to source files resets dependent stages so the AI must
+    rebuild / retest before proceeding.
+    """
+
+    build_passed: bool = False
+    tests_passed: bool = False
+    hax_passed: bool = False
+    lake_passed: bool = False
+    log: List[PipelineStageRecord] = field(default_factory=list)
+
+    def on_src_written(self) -> None:
+        """Source code changed — rebuild required before anything else."""
+        self.build_passed = False
+        self.tests_passed = False
+        self.hax_passed = False
+        self.lake_passed = False
+
+    def on_tests_written(self) -> None:
+        """Test files changed — retest required."""
+        self.tests_passed = False
+
+    def record(self, stage: str, exit_code: int, stdout: str, stderr: str) -> None:
+        self.log.append(PipelineStageRecord(
+            stage=stage, exit_code=exit_code, stdout=stdout, stderr=stderr,
+        ))
+
+    def summary(self) -> Dict[str, Any]:
+        """Return a JSON-safe summary of stage pass/fail status."""
+        return {
+            "build_passed": self.build_passed,
+            "tests_passed": self.tests_passed,
+            "hax_passed": self.hax_passed,
+            "lake_passed": self.lake_passed,
+            "stages": [
+                {"stage": r.stage, "exit_code": r.exit_code}
+                for r in self.log
+            ],
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -68,9 +138,14 @@ class ListFilesParams(BaseModel):
 async def _run_cmd(
     *args: str,
     cwd: Path | None = None,
-    timeout: int = 300,
+    timeout: int = 600,
+    on_output: Callable[[str], None] | None = None,
 ) -> Dict[str, Any]:
-    """Run a subprocess and capture output."""
+    """Run a subprocess and capture output.
+
+    When *on_output* is provided, stdout and stderr lines are streamed to
+    the callback as they arrive (for live TUI display).
+    """
     try:
         proc = await asyncio.create_subprocess_exec(
             *args,
@@ -78,27 +153,83 @@ async def _run_cmd(
             stderr=asyncio.subprocess.PIPE,
             cwd=str(cwd) if cwd else None,
         )
-        stdout_bytes, stderr_bytes = await asyncio.wait_for(
-            proc.communicate(), timeout=timeout
-        )
-        return {
-            "exit_code": proc.returncode,
-            "stdout": stdout_bytes.decode("utf-8", errors="replace"),
-            "stderr": stderr_bytes.decode("utf-8", errors="replace"),
-        }
-    except asyncio.TimeoutError:
-        proc.kill()  # type: ignore[union-attr]
-        return {
-            "exit_code": -1,
-            "stdout": "",
-            "stderr": f"Command timed out after {timeout}s",
-        }
     except FileNotFoundError as exc:
         return {
             "exit_code": -1,
             "stdout": "",
             "stderr": f"Command not found: {exc}",
         }
+
+    if on_output is None:
+        # Original non-streaming path
+        try:
+            stdout_bytes, stderr_bytes = await asyncio.wait_for(
+                proc.communicate(), timeout=timeout
+            )
+        except asyncio.TimeoutError:
+            proc.kill()
+            return {
+                "exit_code": -1,
+                "stdout": "",
+                "stderr": f"Command timed out after {timeout}s",
+            }
+        return {
+            "exit_code": proc.returncode,
+            "stdout": stdout_bytes.decode("utf-8", errors="replace"),
+            "stderr": stderr_bytes.decode("utf-8", errors="replace"),
+        }
+
+    # Streaming path: read lines and call on_output for each
+    stdout_parts: list[str] = []
+    stderr_parts: list[str] = []
+
+    async def _read_stream(
+        stream: asyncio.StreamReader, acc: list[str],
+    ) -> None:
+        while True:
+            line = await stream.readline()
+            if not line:
+                break
+            decoded = line.decode("utf-8", errors="replace")
+            acc.append(decoded)
+            try:
+                on_output(decoded.rstrip("\n\r"))
+            except Exception:
+                pass  # Never let callback errors kill the reader
+
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(
+                _read_stream(proc.stdout, stdout_parts),  # type: ignore[arg-type]
+                _read_stream(proc.stderr, stderr_parts),  # type: ignore[arg-type]
+            ),
+            timeout=timeout,
+        )
+        await proc.wait()
+    except asyncio.TimeoutError:
+        proc.kill()
+        return {
+            "exit_code": -1,
+            "stdout": "".join(stdout_parts),
+            "stderr": f"Command timed out after {timeout}s",
+        }
+
+    return {
+        "exit_code": proc.returncode,
+        "stdout": "".join(stdout_parts),
+        "stderr": "".join(stderr_parts),
+    }
+
+
+def _format_result(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """Format tool result based on exit code.
+
+    exit_code 0  → return stdout only (drop stderr).
+    exit_code != 0 → return both stdout and full stderr.
+    """
+    if raw["exit_code"] == 0:
+        return {"exit_code": 0, "stdout": raw.get("stdout", "")}
+    return raw
 
 
 # ---------------------------------------------------------------------------
@@ -171,43 +302,108 @@ def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 # Tool factory
 # ---------------------------------------------------------------------------
 
-def create_benchmark_tools(workspace: Path) -> list:
-    """Return a list of Copilot SDK tools bound to *workspace*.
+def create_benchmark_tools(
+    workspace: Path,
+    on_output: Callable[[str], None] | None = None,
+) -> tuple[list, PipelineState]:
+    """Return a list of Copilot SDK tools bound to *workspace* and the pipeline state.
 
-    The returned list can be passed straight into
-    ``client.create_session({"tools": tools, ...})``.
+    Tools enforce a strict sequential pipeline. Each stage must succeed
+    (exit_code 0) before the next stage can be invoked.
+
+    When *on_output* is provided, command tools stream stdout/stderr lines
+    to the callback for live TUI display.
+
+    Returns ``(tools, pipeline_state)`` so callers can inspect stage
+    results and logs after the session completes.
     """
     ws = workspace.resolve()
+    state = PipelineState()
 
     # -- cargo build --------------------------------------------------------
     @define_tool(
         name="cargo_build",
         description=(
             "Run `cargo build` on the Rust project in the benchmark workspace. "
-            "Returns exit_code, stdout, and stderr. Use this to check whether "
-            "the code compiles. If exit_code != 0 read stderr for error details."
+            "Returns exit_code and stdout on success. On failure returns "
+            "exit_code, stdout, and stderr. "
+            "PREREQUISITE: src/lib.rs must exist and contain code. "
+            "This must succeed (exit_code 0) before cargo_test can be run."
         ),
     )
     async def cargo_build(params: CargoBuildParams) -> dict:
-        return await _run_cmd(
+        lib_rs = ws / "src" / "lib.rs"
+        if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: src/lib.rs is missing or empty. "
+                    "Write source code to src/lib.rs with write_file first."
+                ),
+            }
+        raw = await _run_cmd(
             "cargo", "build",
             "--manifest-path", str(ws / "Cargo.toml"),
+            on_output=on_output,
         )
+        state.record("cargo_build", raw["exit_code"], raw["stdout"], raw["stderr"])
+        if raw["exit_code"] == 0:
+            state.build_passed = True
+        return _format_result(raw)
 
     # -- cargo test ---------------------------------------------------------
     @define_tool(
         name="cargo_test",
         description=(
             "Run `cargo test` on the Rust project in the benchmark workspace. "
-            "Returns exit_code, stdout, and stderr. If tests fail, read stdout "
-            "for assertion details and fix the code or tests accordingly."
+            "PREREQUISITE: cargo_build must have succeeded (exit_code 0) first. "
+            "Returns exit_code and stdout on success. On failure returns "
+            "exit_code, stdout, and stderr."
         ),
     )
     async def cargo_test(params: CargoTestParams) -> dict:
-        return await _run_cmd(
+        if not state.build_passed:
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: cargo_build must succeed (exit_code 0) before "
+                    "running cargo_test. Run cargo_build first."
+                ),
+            }
+        # Check that at least one test file with #[test] exists
+        tests_dir = ws / "tests"
+        has_tests = False
+        if tests_dir.is_dir():
+            for tf in tests_dir.rglob("*.rs"):
+                content = tf.read_text(encoding="utf-8", errors="replace")
+                if "#[test]" in content:
+                    has_tests = True
+                    break
+        # Also check for inline tests in src/lib.rs
+        if not has_tests:
+            lib_rs = ws / "src" / "lib.rs"
+            if lib_rs.exists():
+                src = lib_rs.read_text(encoding="utf-8", errors="replace")
+                if "#[test]" in src:
+                    has_tests = True
+        if not has_tests:
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: No tests found. Write at least one test file "
+                    "containing #[test] functions to tests/test_main.rs "
+                    "using write_file before running cargo_test."
+                ),
+            }
+        raw = await _run_cmd(
             "cargo", "test",
             "--manifest-path", str(ws / "Cargo.toml"),
+            on_output=on_output,
         )
+        state.record("cargo_test", raw["exit_code"], raw["stdout"], raw["stderr"])
+        if raw["exit_code"] == 0:
+            state.tests_passed = True
+        return _format_result(raw)
 
     # -- cargo hax into lean ------------------------------------------------
     @define_tool(
@@ -215,16 +411,55 @@ def create_benchmark_tools(workspace: Path) -> list:
         description=(
             "Run `cargo hax into lean` to translate Rust code (with hax macros) "
             "into Lean 4 proof files. Output lands in the proofs/ directory. "
-            "Returns exit_code, stdout, and stderr."
+            "PREREQUISITES: cargo_build AND cargo_test must both have succeeded "
+            "(exit_code 0) first. You should add hax annotations and rebuild "
+            "before calling this."
         ),
     )
     async def cargo_hax_into_lean(params: CargoHaxIntoLeanParams) -> dict:
-        result = await _run_cmd(
+        if not state.build_passed:
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: cargo_build must succeed (exit_code 0) before "
+                    "running cargo_hax_into_lean. Run cargo_build first."
+                ),
+            }
+        if not state.tests_passed:
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: cargo_test must succeed (exit_code 0) before "
+                    "running cargo_hax_into_lean. Write tests and run "
+                    "cargo_test first."
+                ),
+            }
+        # Check that hax annotations are present in src/lib.rs
+        lib_rs = ws / "src" / "lib.rs"
+        if lib_rs.exists():
+            src = lib_rs.read_text(encoding="utf-8", errors="replace")
+            if "hax_lib::" not in src:
+                return {
+                    "exit_code": -1,
+                    "error": (
+                        "BLOCKED: src/lib.rs does not contain hax annotations. "
+                        "Add hax macro annotations (e.g. #[hax_lib::requires(...)], "
+                        "#[hax_lib::ensures(...)]) to your Rust code, rebuild "
+                        "with cargo_build, then run this tool."
+                    ),
+                }
+        raw = await _run_cmd(
             "cargo", "hax", "into", "lean",
             cwd=ws,
             timeout=120,
+            on_output=on_output,
         )
-        if result["exit_code"] == 0:
+        state.record(
+            "cargo_hax_into_lean", raw["exit_code"], raw["stdout"], raw["stderr"],
+        )
+        result = _format_result(raw)
+        if raw["exit_code"] == 0:
+            state.hax_passed = True
             lean_dir = _default_lake_dir(ws, "proofs")
             result["generated_lakefile"] = _ensure_hax_lakefile(ws, lean_dir)
             result["lean_project_dir"] = str(lean_dir.relative_to(ws))
@@ -235,27 +470,47 @@ def create_benchmark_tools(workspace: Path) -> list:
         name="lake_build",
         description=(
             "Run `lake build` in the Lean project directory to verify proofs. "
-            "Returns exit_code, stdout, and stderr. If exit_code != 0 read "
-            "stderr for Lean type-checking or proof errors."
+            "PREREQUISITE: cargo_hax_into_lean must have succeeded (exit_code 0) "
+            "first. On failure returns exit_code, stdout, and stderr with Lean "
+            "type-checking or proof errors."
         ),
     )
     async def lake_build(params: LakeBuildParams) -> dict:
+        if not state.hax_passed:
+            return {
+                "exit_code": -1,
+                "error": (
+                    "BLOCKED: cargo_hax_into_lean must succeed (exit_code 0) "
+                    "before running lake_build."
+                ),
+            }
         lean_dir = _default_lake_dir(ws, params.lean_dir)
         _ensure_hax_lakefile(ws, lean_dir)
-        return await _run_cmd("lake", "build", cwd=lean_dir, timeout=300)
+        raw = await _run_cmd("lake", "build", cwd=lean_dir, timeout=600, on_output=on_output)
+        state.record("lake_build", raw["exit_code"], raw["stdout"], raw["stderr"])
+        if raw["exit_code"] == 0:
+            state.lake_passed = True
+        return _format_result(raw)
 
     # -- write file ---------------------------------------------------------
     @define_tool(
         name="write_file",
         description=(
             "Write (create or overwrite) a file in the benchmark workspace. "
-            "Use relative paths like 'src/lib.rs', 'tests/test_main.rs', etc."
+            "Use relative paths like 'src/lib.rs', 'tests/test_main.rs', etc. "
+            "Writing to src/ resets the build — you must re-run cargo_build. "
+            "Writing to tests/ resets test status — you must re-run cargo_test."
         ),
     )
     async def write_file(params: WriteFileParams) -> dict:
         target = _safe_resolve(ws, params.path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(params.content, encoding="utf-8")
+        # Reset dependent pipeline stages
+        if params.path.startswith("src/"):
+            state.on_src_written()
+        elif params.path.startswith("tests/"):
+            state.on_tests_written()
         return {"status": "ok", "path": str(target.relative_to(ws))}
 
     # -- read file ----------------------------------------------------------
@@ -292,12 +547,15 @@ def create_benchmark_tools(workspace: Path) -> list:
             entries.append(name)
         return {"path": params.path, "entries": entries}
 
-    return [
-        cargo_build,
-        cargo_test,
-        cargo_hax_into_lean,
-        lake_build,
-        write_file,
-        read_file,
-        list_files,
-    ]
+    return (
+        [
+            cargo_build,
+            cargo_test,
+            cargo_hax_into_lean,
+            lake_build,
+            write_file,
+            read_file,
+            list_files,
+        ],
+        state,
+    )

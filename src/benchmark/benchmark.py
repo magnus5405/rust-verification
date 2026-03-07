@@ -11,8 +11,11 @@ test, cargo hax into lean, lake build, read/write file) and reacts to errors.
 
 from __future__ import annotations
 
+import ast
+import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -49,7 +52,7 @@ from copilot.generated.session_events import SessionEventType
 from src.copilot import CopilotClient
 from src.copilot.log import log_to_file as _log
 
-from src.benchmark.tools import create_benchmark_tools
+from src.benchmark.tools import create_benchmark_tools, PipelineState
 from src.benchmark.verina_loader import VerinaLoader
 from src.benchmark.workspace import BenchmarkWorkspace
 
@@ -72,41 +75,129 @@ _RUST_CODE_PROMPT = """\
 You are an expert Rust developer and formal-verification engineer.
 The user has provided Rust source code in `src/lib.rs` inside the benchmark workspace.
 
-Your task — execute each step, reacting to errors (retry up to {max_retries} times per step):
+PIPELINE RULES — STRICTLY ENFORCED BY THE TOOLS:
+- Each stage MUST complete with exit_code 0 before the next stage can run.
+- If you call a tool before its prerequisite succeeds, it will return a
+  BLOCKED error. You must go back and complete the prerequisite first.
+- Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
+- Retry up to {max_retries} times per step on failure before moving on.
+- You MUST complete ALL 7 stages. Do NOT stop early or give up.
 
-1. Read the code with `read_file` path="src/lib.rs".
-2. Run `cargo_build`. If it fails, read the errors, fix the code with `write_file`, and retry.
-3. Write comprehensive unit tests to `tests/test_main.rs` (a `#[cfg(test)] mod tests` block).
-   Then run `cargo_test`. If tests fail, fix code or tests and retry.
-4. Add hax macro annotations (`#[hax_lib::requires(...)]`, `#[hax_lib::ensures(...)]`, etc.)
-   to `src/lib.rs` for formal verification.
-5. Run `cargo_hax_into_lean` to translate the annotated Rust into Lean 4 proofs.
-   If it fails, adjust annotations and retry.
-6. Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
-   If it fails, read errors, adjust, and retry.
-7. Summarise the final status: which steps passed and which failed.
+STAGE 1 — READ CODE:
+  Use `read_file` (path="src/lib.rs") to read the provided code.
 
-Important: always use `write_file` and `read_file` to interact with workspace files.
-Never output raw code in your message — write it to files via tools.
+STAGE 2 — CARGO BUILD:
+  Run `cargo_build`. If exit_code != 0, fix the code with `write_file` and retry.
+  Do NOT proceed until cargo_build returns exit_code 0.
+
+STAGE 3 — GENERATE AND RUN UNIT TESTS:
+  Write REAL, MEANINGFUL unit tests to `tests/test_main.rs` using `write_file`.
+  NEVER write smoke tests, trivial pass-through tests, or tests that just
+  call a function without asserting on the result.
+  Include `use <crate_name>::*;` and multiple `#[test]` functions that:
+    - Assert specific expected return values with `assert_eq!`
+    - Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
+    - Test failure modes or invalid inputs where applicable
+    - Cover ALL public functions in the crate
+  Then run `cargo_test`. If tests fail, fix code or tests and retry.
+  Do NOT proceed until cargo_test returns exit_code 0.
+
+STAGE 4 — ADD HAX ANNOTATIONS (MANDATORY — DO NOT SKIP):
+  This stage is REQUIRED. You MUST add hax annotations before proceeding.
+  Read the current `src/lib.rs`, then add hax macro annotations:
+    - `#[hax_lib::requires(...)]` for preconditions on function parameters
+    - `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
+    - `#[hax_lib::decreases(...)]` for loop/recursion termination if applicable
+  Write the updated file with `write_file`.
+  Also write annotation descriptions to `specs/hax_annotations.txt`.
+  Then run `cargo_build` to verify the annotated code still compiles.
+  Do NOT proceed until cargo_build returns exit_code 0.
+  If the annotated code fails to compile, fix the annotations and retry.
+
+STAGE 5 — HAX TRANSLATION:
+  Run `cargo_hax_into_lean` to translate annotated Rust into Lean 4.
+  If it returns BLOCKED, you forgot to add hax annotations — go back to stage 4.
+  If it fails, adjust annotations and retry.
+  Do NOT proceed until cargo_hax_into_lean returns exit_code 0.
+
+STAGE 6 — LEAN VERIFICATION:
+  Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
+  If it fails, read errors, adjust annotations, and retry from stage 4.
+
+STAGE 7 — SUMMARY:
+  Summarise the final status of each stage: PASSED or FAILED.
+  Every stage must have a conclusive result. Do NOT end early.
+
+IMPORTANT:
+- You MUST complete ALL 7 stages. Do NOT stop at stage 3 or 5.
+- Always use `write_file` and `read_file` to interact with workspace files.
+- Never output raw code in your message — write it to files via tools.
+- Execute ONE tool call at a time and wait for its result.
 """
 
 _NATURAL_LANGUAGE_PROMPT = """\
 You are an expert Rust developer and formal-verification engineer.
 The user has provided a natural-language description of the desired program.
 
-Your task — execute each step, reacting to errors (retry up to {max_retries} times per step):
+PIPELINE RULES — STRICTLY ENFORCED BY THE TOOLS:
+- Each stage MUST complete with exit_code 0 before the next stage can run.
+- If you call a tool before its prerequisite succeeds, it will return a
+  BLOCKED error. You must go back and complete the prerequisite first.
+- Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
+- Retry up to {max_retries} times per step on failure before moving on.
+- You MUST complete ALL 7 stages. Do NOT stop early or give up.
 
-1. Generate correct, idiomatic, safe Rust code that solves the problem.
-   Write it to `src/lib.rs` using `write_file`.
-2. Run `cargo_build`. If it fails, read error output, fix the code, and retry.
-3. Write comprehensive unit tests to `tests/test_main.rs`.
-   Run `cargo_test`. If tests fail, fix and retry.
-4. Add hax macro annotations for formal verification to `src/lib.rs`.
-5. Run `cargo_hax_into_lean`. Fix errors and retry if needed.
-6. Run `lake_build` (lean_dir="proofs") to verify proofs. Fix and retry if needed.
-7. Summarise the final status.
+STAGE 1 — GENERATE CODE:
+  Generate correct, idiomatic, safe Rust code that solves the problem.
+  Write it to `src/lib.rs` using `write_file`.
 
-Important: always use `write_file` and `read_file` — never output raw code in your message.
+STAGE 2 — CARGO BUILD:
+  Run `cargo_build`. If exit_code != 0, fix the code with `write_file` and retry.
+  Do NOT proceed until cargo_build returns exit_code 0.
+
+STAGE 3 — GENERATE AND RUN UNIT TESTS:
+  Write REAL, MEANINGFUL unit tests to `tests/test_main.rs` using `write_file`.
+  NEVER write smoke tests, trivial pass-through tests, or tests that just
+  call a function without asserting on the result.
+  Include `use <crate_name>::*;` and multiple `#[test]` functions that:
+    - Assert specific expected return values with `assert_eq!`
+    - Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
+    - Test failure modes or invalid inputs where applicable
+    - Cover ALL public functions in the crate
+  Then run `cargo_test`. If tests fail, fix code or tests and retry.
+  Do NOT proceed until cargo_test returns exit_code 0.
+
+STAGE 4 — ADD HAX ANNOTATIONS (MANDATORY — DO NOT SKIP):
+  This stage is REQUIRED. You MUST add hax annotations before proceeding.
+  Read the current `src/lib.rs`, then add hax macro annotations:
+    - `#[hax_lib::requires(...)]` for preconditions on function parameters
+    - `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
+    - `#[hax_lib::decreases(...)]` for loop/recursion termination if applicable
+  Write the updated file with `write_file`.
+  Also write annotation descriptions to `specs/hax_annotations.txt`.
+  Then run `cargo_build` to verify the annotated code still compiles.
+  Do NOT proceed until cargo_build returns exit_code 0.
+  If the annotated code fails to compile, fix the annotations and retry.
+
+STAGE 5 — HAX TRANSLATION:
+  Run `cargo_hax_into_lean` to translate annotated Rust into Lean 4.
+  If it returns BLOCKED, you forgot to add hax annotations — go back to stage 4.
+  If it fails, adjust annotations and retry.
+  Do NOT proceed until cargo_hax_into_lean returns exit_code 0.
+
+STAGE 6 — LEAN VERIFICATION:
+  Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
+  If it fails, read errors, adjust annotations, and retry from stage 4.
+
+STAGE 7 — SUMMARY:
+  Summarise the final status of each stage: PASSED or FAILED.
+  Every stage must have a conclusive result. Do NOT end early.
+
+IMPORTANT:
+- You MUST complete ALL 7 stages. Do NOT stop at stage 3 or 5.
+- Always use `write_file` and `read_file` to interact with workspace files.
+- Never output raw code in your message — write it to files via tools.
+- Execute ONE tool call at a time and wait for its result.
 """
 
 _VERINA_PROMPT = """\
@@ -139,20 +230,20 @@ Important: do NOT delete or move any `-- !benchmark` markers.
 _PIPELINE_STEPS: dict[str, list[str]] = {
     "rust_code": [
         "Read the provided Rust source.",
-        "Build with cargo and fix compile errors.",
-        "Create and run comprehensive unit tests.",
-        "Add hax pre/post-condition annotations.",
-        "Translate Rust+hax to Lean with cargo hax.",
-        "Build Lean proofs with lake.",
+        "Build with cargo.",
+        "Generate and run unit tests.",
+        "Add hax annotations and rebuild.",
+        "Translate Rust+hax to Lean.",
+        "Verify Lean proofs with lake.",
         "Summarise pass/fail status.",
     ],
     "natural_language": [
-        "Generate Rust code from the problem description.",
-        "Build with cargo and fix compile errors.",
-        "Create and run comprehensive unit tests.",
-        "Add hax pre/post-condition annotations.",
-        "Translate Rust+hax to Lean with cargo hax.",
-        "Build Lean proofs with lake.",
+        "Generate Rust code from description.",
+        "Build with cargo.",
+        "Generate and run unit tests.",
+        "Add hax annotations and rebuild.",
+        "Translate Rust+hax to Lean.",
+        "Verify Lean proofs with lake.",
         "Summarise pass/fail status.",
     ],
     "verina": [
@@ -247,6 +338,23 @@ class BenchmarkApp(App):
     }
     .tool-msg {
         margin: 0 0 0 2;
+        color: $warning;
+    }
+    .tool-result-msg {
+        margin: 0 0 0 4;
+        color: $text;
+    }
+    .reasoning-msg {
+        margin: 0 0 0 2;
+        color: $text-muted;
+    }
+    .error-msg {
+        margin: 0 0 0 0;
+        color: $error;
+    }
+    .session-msg {
+        margin: 0 0 0 0;
+        color: $accent;
     }
     .meta-msg {
         margin: 0 0 1 0;
@@ -276,6 +384,15 @@ class BenchmarkApp(App):
         self._verina_loader = VerinaLoader()
         self._verina_ids: list[str] = []
         self._input_mode = "rust_code"
+        self._reasoning_widget: Static | None = None
+        self._reasoning_buf: list[str] = []
+        self._container: VerticalScroll | None = None
+        self._tool_names: dict[str, str] = {}  # tool_call_id -> tool_name
+        self._pending_writes: dict[str, str] = {}  # tool_call_id -> content
+        self._pending_edits: dict[str, dict[str, str]] = {}  # call_id -> {old_str, new_str}
+        self._live_output_widget: Static | None = None
+        self._live_output_lines: list[str] = []
+        self._bench_log_file: io.TextIOWrapper | None = None
 
     # ------------------------------------------------------------------
     # Layout
@@ -357,12 +474,12 @@ class BenchmarkApp(App):
         user = self._fetch_github_user(token) or "token"
         _log({"event": "benchmark_tui_authenticated", "user": user}, source="benchmark")
 
-        # Load model config from copilot/config.yaml
-        copilot_cfg = _load_copilot_config()
-        self._model_id = copilot_cfg.get("model")
-        self._reasoning = copilot_cfg.get("reasoning_effort")
+        # Read model config from the already-initialised client (avoids
+        # showing "default" when config.yaml exists but was just created).
+        self._model_id = self._client.model_name
+        self._reasoning = self._client._reasoning_effort
 
-        model_label = self._model_id or "default"
+        model_label = self._model_id
         status.update(
             f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  "
             f"· model: [b]{escape(model_label)}[/b]"
@@ -424,21 +541,21 @@ class BenchmarkApp(App):
             self._input_mode = "rust_code"
             sel.remove_class("show")
             sel.disabled = True
-            ta.remove_class("hidden")
+            ta.display = True
             ta.disabled = False
             ta.language = "rust"
         elif btn_id == "rb-nl":
             self._input_mode = "natural_language"
             sel.remove_class("show")
             sel.disabled = True
-            ta.remove_class("hidden")
+            ta.display = True
             ta.disabled = False
             ta.language = "markdown"
         elif btn_id == "rb-verina":
             self._input_mode = "verina"
             sel.add_class("show")
             sel.disabled = False
-            ta.add_class("hidden")
+            ta.display = False
             ta.disabled = True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -457,9 +574,9 @@ class BenchmarkApp(App):
         self.query_one("#verina-select", Select).disabled = disabled or self._input_mode != "verina"
         ta = self.query_one("#input-area", TextArea)
         if disabled:
-            ta.add_class("collapsed")
+            ta.display = False
         else:
-            ta.remove_class("collapsed")
+            ta.display = self._input_mode != "verina"
         self._update_run_button_state()
 
     # ------------------------------------------------------------------
@@ -624,7 +741,15 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         """Create a Copilot session with tools and run a single prompt."""
-        tools = create_benchmark_tools(workspace)
+        # Open benchmark log file
+        log_path = workspace / "benchmark.log"
+        self._bench_log_file = open(log_path, "w", encoding="utf-8")
+        self._bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
+        self._bench_log(f"Workspace: {workspace}")
+        self._bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        self._bench_log("")
+
+        tools, pipeline_state = create_benchmark_tools(workspace, on_output=self._on_tool_output)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -670,14 +795,10 @@ class BenchmarkApp(App):
             return
 
         # Streaming state
-        widget = Static(
-            "[bold green]Agent:[/bold green] [dim].[/dim]",
-            classes="assistant-msg",
-        )
-        await container.mount(widget)
-        container.scroll_end(animate=False)
-
-        self._streaming_widget = widget
+        self._container = container
+        self._streaming_widget = None
+        self._reasoning_widget = None
+        self._reasoning_buf = []
         self._response_buf = []
         self._got_first_token = False
         self._dot_count = 0
@@ -686,22 +807,33 @@ class BenchmarkApp(App):
         self._input_tokens = 0
         self._output_tokens = 0
 
+        # Mount a waiting indicator
+        widget = Static(
+            "[bold green]Agent:[/bold green] [dim].[/dim]",
+            classes="assistant-msg",
+        )
+        await container.mount(widget)
+        container.scroll_end(animate=False)
+        self._streaming_widget = widget
+
         self._session.on(self._on_stream_event)
 
         try:
-            await self._session.send_and_wait({"prompt": user_prompt})
+            await self._session.send_and_wait({"prompt": user_prompt}, timeout=1200)
         except Exception as exc:
             widget.update(
                 f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]"
             )
+            self._bench_log(f"ERROR: {exc}")
             _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
         finally:
             elapsed = time.monotonic() - self._t0
+            model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
             _log({
                 "event": "benchmark_session_done",
                 "workspace": str(workspace),
-                "model": self._model_id,
+                "model": model_used,
                 "response_length": len(response_text),
                 "input_tokens": self._input_tokens,
                 "output_tokens": self._output_tokens,
@@ -712,9 +844,23 @@ class BenchmarkApp(App):
                 self._dot_timer.stop()
                 self._dot_timer = None
             self._streaming_widget = None
+            self._reasoning_widget = None
+            self._reasoning_buf = []
             self._step_widget = None
             self._step_mode = None
             self._step_index = 0
+            self._container = None
+            self._tool_names = {}
+            self._pending_writes = {}
+            self._pending_edits = {}
+            self._live_output_widget = None
+            self._live_output_lines = []
+
+            # Close benchmark log file
+            self._bench_log(f"\n=== Benchmark finished: {elapsed:.1f}s ===")
+            if self._bench_log_file and not self._bench_log_file.closed:
+                self._bench_log_file.close()
+            self._bench_log_file = None
 
             # Meta line
             meta_parts = [f"{elapsed:.1f}s"]
@@ -726,14 +872,18 @@ class BenchmarkApp(App):
                 Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
             )
 
-            # Save results
+            # Save results with pipeline state and full log
             self._workspace_mgr.save_result(workspace, {
-                "model": self._model_id,
+                "model": model_used,
                 "elapsed_seconds": round(elapsed, 3),
                 "input_tokens": self._input_tokens,
                 "output_tokens": self._output_tokens,
                 "response_length": len(response_text),
+                "pipeline": pipeline_state.summary(),
             })
+
+            # Save full pipeline log as separate file
+            self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
             container.scroll_end(animate=False)
 
@@ -794,37 +944,601 @@ class BenchmarkApp(App):
             f"[bold green]Agent:[/bold green] [dim]{'.' * n}[/dim]"
         )
 
-    def _on_stream_event(self, event: Any) -> None:
-        if event.type == SessionEventType.ASSISTANT_USAGE:
-            self._input_tokens += int(getattr(event.data, "input_tokens", 0))
-            self._output_tokens += int(getattr(event.data, "output_tokens", 0))
+    @staticmethod
+    def _strip_markup(text: str) -> str:
+        """Remove Rich markup tags for plain-text logging."""
+        return re.sub(r"\[/?[^\]]*\]", "", text)
 
+    def _bench_log(self, text: str) -> None:
+        """Append a plain-text line to the benchmark log file."""
+        f = self._bench_log_file
+        if f is None or f.closed:
+            return
+        try:
+            f.write(self._strip_markup(text) + "\n")
+            f.flush()
+        except Exception:
+            pass
+
+    def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
+        """Create a Static widget, log its content, and mount into output container."""
+        self._bench_log(content)
+        self._mount_widget(Static(content, classes=css_class))
+
+    def _mount_widget(self, widget: Static) -> None:
+        """Mount a pre-built Static widget into the output container."""
+        container = self._container
+        if not container:
+            return
+
+        async def _do_mount() -> None:
+            await container.mount(widget)
+            container.scroll_end(animate=False)
+
+        self.call_later(_do_mount)
+
+    def _scroll_output(self) -> None:
+        """Schedule a scroll-to-end on the output container."""
+        try:
+            container = self.query_one("#output-container", VerticalScroll)
+            container.scroll_end(animate=False)
+        except Exception:
+            pass
+
+    def _on_tool_output(self, line: str) -> None:
+        """Handle a live output line from a running command tool.
+
+        Called from within async subprocess readers (possibly off the
+        Textual event-loop thread), so all widget mutations go through
+        ``call_later`` to stay thread-safe.
+        """
+        self._bench_log(line)
+        self._live_output_lines.append(line)
+        # Show last N lines to keep the widget manageable
+        display_lines = self._live_output_lines[-50:]
+        prefix = ""
+        if len(self._live_output_lines) > 50:
+            prefix = f"… ({len(self._live_output_lines) - 50} lines above)\n"
+        text = prefix + "\n".join(display_lines)
+        markup = f"[dim]{escape(text)}[/dim]"
+
+        if self._live_output_widget is not None:
+            widget = self._live_output_widget
+            try:
+                self.call_later(lambda: widget.update(markup))
+            except Exception:
+                pass
+        else:
+            self._live_output_widget = Static(markup, classes="tool-result-msg")
+            self._mount_widget(self._live_output_widget)
+
+    @staticmethod
+    def _truncate(text: str, max_len: int = 500) -> str:
+        """Truncate long text for display, preserving useful prefix/suffix."""
+        if len(text) <= max_len:
+            return text
+        half = max_len // 2
+        return text[:half] + f"\n… ({len(text) - max_len} chars truncated) …\n" + text[-half:]
+
+    # ------------------------------------------------------------------
+    # Tool display formatters
+    # ------------------------------------------------------------------
+
+    _TOOL_ICONS: dict[str, str] = {
+        "read_file": "📄",
+        "write_file": "📝",
+        "edit": "✏️",
+        "list_files": "📂",
+        "cargo_build": "📦",
+        "cargo_test": "🧪",
+        "cargo_hax_into_lean": "🔀",
+        "lake_build": "🛠️",
+    }
+
+    _LIVE_OUTPUT_TOOLS: set[str] = {
+        "cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build",
+    }
+
+    def _format_tool_start(self, tool_name: str, args: Any) -> str:
+        """Format tool invocation start for pretty TUI display."""
+        icon = self._TOOL_ICONS.get(tool_name, "⚙")
+        args_dict = self._parse_tool_args(args)
+
+        if tool_name == "read_file":
+            path = args_dict.get("path", "?")
+            return f"{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
+
+        if tool_name == "write_file":
+            path = args_dict.get("path", "?")
+            return f"{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
+
+        if tool_name == "edit":
+            path = args_dict.get("path", "?")
+            return f"{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
+
+        if tool_name == "list_files":
+            path = args_dict.get("path", ".")
+            return f"{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
+
+        if tool_name == "cargo_build":
+            return f"{icon} [bold]Running cargo build…[/bold]"
+
+        if tool_name == "cargo_test":
+            return f"{icon} [bold]Running cargo test…[/bold]"
+
+        if tool_name == "cargo_hax_into_lean":
+            return f"{icon} [bold]Translating Rust → Lean with hax…[/bold]"
+
+        if tool_name == "lake_build":
+            lean_dir = args_dict.get("lean_dir", "proofs")
+            return f"{icon} [bold]Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
+
+        # Fallback for unknown tools
+        args_str = ""
+        if args_dict:
+            try:
+                args_str = json.dumps(args_dict, indent=None, default=str)
+            except Exception:
+                args_str = str(args_dict)
+            args_str = self._truncate(args_str, 600)
+        label = f"\n⚙ [bold yellow]Tool call:[/bold yellow] [b]{escape(tool_name)}[/b]"
+        if args_str:
+            label += f"\n[dim]{escape(args_str)}[/dim]"
+        return label
+
+    @staticmethod
+    def _parse_tool_args(args: Any) -> dict[str, Any]:
+        """Parse tool arguments into a dict from various SDK formats."""
+        if not args:
+            return {}
+        if isinstance(args, dict):
+            return args
+        if isinstance(args, str):
+            try:
+                parsed = json.loads(args)
+                if isinstance(parsed, dict):
+                    return parsed
+            except (json.JSONDecodeError, ValueError):
+                pass
+        # Try extracting from object attributes
+        result: dict[str, Any] = {}
+        for attr in ("path", "content", "lean_dir", "description", "query",
+                       "old_str", "new_str"):
+            val = getattr(args, attr, None)
+            if val is not None:
+                result[attr] = val
+        return result
+
+    @staticmethod
+    def _parse_tool_result(result_text: str) -> dict[str, Any]:
+        """Try to parse tool result text as JSON dict."""
+        if not result_text:
+            return {}
+        try:
+            parsed = json.loads(result_text)
+            if isinstance(parsed, dict):
+                return parsed
+        except (json.JSONDecodeError, ValueError):
+            pass
+        # Handle Python dict repr (e.g. {'key': 'value'})
+        try:
+            parsed = ast.literal_eval(result_text)
+            if isinstance(parsed, dict):
+                return parsed
+        except (ValueError, SyntaxError):
+            pass
+        return {}
+
+    def _format_tool_result(
+        self, tool_name: str, result_text: str, *,
+        written_content: str = "",
+        edit_info: dict[str, str] | None = None,
+    ) -> str:
+        """Format tool result for pretty TUI display based on tool type."""
+        parsed = self._parse_tool_result(result_text)
+
+        # -- edit result: show mini diff --
+        if tool_name == "edit":
+            return self._format_edit_result(parsed, result_text, edit_info or {})
+
+        # -- write_file result: show what was written --
+        if tool_name == "write_file":
+            status = parsed.get("status", "")
+            path = parsed.get("path", "")
+            if "error" in parsed:
+                return f"[red]✘ Write failed: {escape(parsed['error'])}[/red]"
+            header = (
+                f"[green]✔ Written to[/green] [cyan]{escape(path)}[/cyan]"
+                if status == "ok" and path
+                else f"[green]✔[/green] {escape(tool_name)}"
+            )
+            if written_content:
+                preview = self._truncate(written_content.strip(), 800)
+                return (
+                    f"{header}\n"
+                    f"[dim]{'─' * 40}[/dim]\n"
+                    f"[dim]{escape(preview)}[/dim]\n"
+                    f"[dim]{'─' * 40}[/dim]"
+                )
+            return header
+
+        # -- list_files result: compact listing --
+        if tool_name == "list_files":
+            if "error" in parsed:
+                return f"[red]✘ {escape(parsed['error'])}[/red]"
+            entries = parsed.get("entries", [])
+            path = parsed.get("path", ".")
+            if entries:
+                listing = "  ".join(entries[:30])
+                extra = f" (+{len(entries) - 30} more)" if len(entries) > 30 else ""
+                return (
+                    f"[green]✔[/green] [dim]{escape(path)}/[/dim]\n"
+                    f"[dim]{escape(listing)}{extra}[/dim]"
+                )
+            return f"[green]✔[/green] [dim]{escape(path)}/ (empty)[/dim]"
+
+        # -- Command results (cargo_build, cargo_test, hax, lake) --
+        if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build"):
+            return self._format_command_result(tool_name, parsed, result_text)
+
+        # -- Fallback --
+        if result_text:
+            truncated = self._truncate(result_text, 800)
+            return (
+                f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
+                f"[dim]{escape(truncated)}[/dim]"
+            )
+        return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
+
+    def _format_command_result(
+        self, tool_name: str, parsed: dict[str, Any], raw: str
+    ) -> str:
+        """Format a command tool result with exit code awareness."""
+        _CMD_LABELS = {
+            "cargo_build": "Build",
+            "cargo_test": "Tests",
+            "cargo_hax_into_lean": "Hax translation",
+            "lake_build": "Lean verification",
+        }
+        label = _CMD_LABELS.get(tool_name, tool_name)
+
+        exit_code = parsed.get("exit_code")
+        error_msg = parsed.get("error", "")
+
+        # BLOCKED error (prerequisite not met)
+        if error_msg and exit_code == -1:
+            return f"[bold red]⛔ {escape(label)}:[/bold red] {escape(error_msg)}"
+
+        # Exit code 0: success — show stdout
+        if exit_code == 0:
+            stdout = parsed.get("stdout", "").strip()
+            if stdout:
+                preview = self._truncate(stdout, 1200)
+                return (
+                    f"[bold green]✔ {escape(label)} succeeded[/bold green]\n"
+                    f"[dim]{escape(preview)}[/dim]"
+                )
+            return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
+
+        # Non-zero exit code: failure — show stderr
+        if exit_code is not None and exit_code != 0:
+            stderr = parsed.get("stderr", "").strip()
+            stdout = parsed.get("stdout", "").strip()
+            output = stderr or stdout or "(no output)"
+            preview = self._truncate(output, 800)
+            return (
+                f"[bold red]✘ {escape(label)} failed[/bold red] "
+                f"[dim](exit code {exit_code})[/dim]\n"
+                f"[red]{escape(preview)}[/red]"
+            )
+
+        # Couldn't parse — show raw
+        truncated = self._truncate(raw, 800)
+        return (
+            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
+            f"[dim]{escape(truncated)}[/dim]"
+        )
+
+    def _format_edit_result(
+        self,
+        parsed: dict[str, Any],
+        raw: str,
+        edit_info: dict[str, str],
+    ) -> str:
+        """Format an edit tool result as a compact inline diff."""
+        # Check for errors
+        if "error" in parsed:
+            return f"[red]✘ Edit failed: {escape(str(parsed['error']))}[/red]"
+
+        old_str = edit_info.get("old_str", "")
+        new_str = edit_info.get("new_str", "")
+
+        if old_str or new_str:
+            old_preview = self._truncate(old_str.strip(), 600)
+            new_preview = self._truncate(new_str.strip(), 600)
+            return (
+                f"[green]✔ Edit applied[/green]\n"
+                f"[dim]{'─' * 40}[/dim]\n"
+                f"[red]- {escape(old_preview)}[/red]\n"
+                f"[green]+ {escape(new_preview)}[/green]\n"
+                f"[dim]{'─' * 40}[/dim]"
+            )
+
+        return f"[green]✔ Edit applied[/green]"
+
+    def _on_stream_event(self, event: Any) -> None:  # noqa: C901
+        etype = event.type
+        data = event.data
+
+        # --- Token usage ---
+        if etype == SessionEventType.ASSISTANT_USAGE:
+            self._input_tokens += int(getattr(data, "input_tokens", 0))
+            self._output_tokens += int(getattr(data, "output_tokens", 0))
+            return
+
+        # --- Step tracking (existing heuristic) ---
         step = self._step_from_tool_event(event)
         if step:
             self._set_step(step)
 
-        if (
-            event.type == SessionEventType.ASSISTANT_MESSAGE_DELTA
-            and self._streaming_widget
-        ):
+        # --- Turn boundaries (reset state, no UI noise) ---
+        if etype == SessionEventType.ASSISTANT_TURN_START:
+            self._streaming_widget = None
+            self._response_buf = []
+            self._got_first_token = False
+            self._reasoning_widget = None
+            self._reasoning_buf = []
+            return
+
+        if etype == SessionEventType.ASSISTANT_TURN_END:
+            # Log final reasoning and response text
+            if self._reasoning_buf:
+                self._bench_log(f"Thinking: {''.join(self._reasoning_buf)}")
+            if self._response_buf:
+                self._bench_log(f"Agent: {''.join(self._response_buf)}")
+            return
+
+        # --- Reasoning (thinking) ---
+        if etype == SessionEventType.ASSISTANT_REASONING_DELTA:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text:
+                self._reasoning_buf.append(text)
+                full = "".join(self._reasoning_buf)
+                if self._reasoning_widget:
+                    self._reasoning_widget.update(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
+                    )
+                else:
+                    self._reasoning_widget = Static(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
+                        classes="reasoning-msg",
+                    )
+                    self._bench_log(f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]")
+                    self._mount_widget(self._reasoning_widget)
+                self._scroll_output()
+            return
+
+        if etype == SessionEventType.ASSISTANT_REASONING:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text and not self._reasoning_buf:
+                self._mount_output(
+                    f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                    "reasoning-msg",
+                )
+            return
+
+        # --- Tool execution start ---
+        if etype == SessionEventType.TOOL_EXECUTION_START:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            call_id = getattr(data, "tool_call_id", None)
+            if call_id:
+                self._tool_names[call_id] = tool_name
+            args = getattr(data, "arguments", None)
+
+            # report_intent: display as bold intent title, skip tool chrome
+            if tool_name == "report_intent":
+                args_dict = self._parse_tool_args(args)
+                intent = args_dict.get("intent", "")
+                if intent:
+                    self._mount_output(
+                        f"\n[bold]{escape(intent)}[/bold]",
+                        "meta-msg",
+                    )
+                return
+
+            # Store write_file content for display in the result handler
+            if tool_name == "write_file":
+                args_dict = self._parse_tool_args(args)
+                content = args_dict.get("content", "")
+                if call_id and content:
+                    self._pending_writes[call_id] = content
+
+            # Store edit args for display in the result handler
+            if tool_name == "edit":
+                args_dict = self._parse_tool_args(args)
+                if call_id:
+                    self._pending_edits[call_id] = {
+                        "old_str": args_dict.get("old_str", ""),
+                        "new_str": args_dict.get("new_str", ""),
+                    }
+
+            label = self._format_tool_start(tool_name, args)
+            self._mount_output(label, "tool-msg")
+
+            # Reset live output state for command tools
+            if tool_name in self._LIVE_OUTPUT_TOOLS:
+                self._live_output_lines = []
+                self._live_output_widget = None
+
+            return
+
+        # --- Tool execution complete ---
+        if etype == SessionEventType.TOOL_EXECUTION_COMPLETE:
+            call_id = getattr(data, "tool_call_id", None)
+            tool_name = getattr(data, "tool_name", None)
+            if not tool_name and call_id:
+                tool_name = self._tool_names.get(call_id)
+            tool_name = tool_name or "tool"
+
+            # report_intent: silently consume the result
+            if tool_name in ("report_intent", "sql"):
+                return
+
+            # read_file: silently consume (no display needed)
+            if tool_name == "read_file":
+                return
+
+            # Stop live output updates for command tools
+            if tool_name in self._LIVE_OUTPUT_TOOLS:
+                self._live_output_widget = None
+
+            result = getattr(data, "result", None)
+            result_text = ""
+            if result:
+                content = getattr(result, "content", None)
+                if content:
+                    result_text = str(content)
+
+            # For write_file, attach the written content for display
+            written_content = ""
+            if tool_name == "write_file" and call_id:
+                written_content = self._pending_writes.pop(call_id, "")
+
+            # For edit, attach the old/new strings for display
+            edit_info: dict[str, str] = {}
+            if tool_name == "edit" and call_id:
+                edit_info = self._pending_edits.pop(call_id, {})
+
+            label = self._format_tool_result(
+                tool_name, result_text,
+                written_content=written_content,
+                edit_info=edit_info,
+            )
+            self._mount_output(label, "tool-result-msg")
+            return
+
+        # --- Tool execution progress ---
+        if etype == SessionEventType.TOOL_EXECUTION_PROGRESS:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            progress = getattr(data, "progress_message", "") or ""
+            if progress:
+                self._mount_output(
+                    f"[dim]⚙ {escape(tool_name)}: {escape(progress)}[/dim]",
+                    "tool-msg",
+                )
+            return
+
+        # --- Session errors ---
+        if etype == SessionEventType.SESSION_ERROR:
+            msg = getattr(data, "message", "") or "Unknown error"
+            err_type = getattr(data, "error_type", "") or ""
+            label = f"[bold red]✘ Error:[/bold red] {escape(msg)}"
+            if err_type:
+                label += f" [dim]({escape(err_type)})[/dim]"
+            self._mount_output(label, "error-msg")
+            return
+
+        # --- Session warnings / info ---
+        if etype == SessionEventType.SESSION_WARNING:
+            msg = getattr(data, "message", "") or str(data)
+            self._mount_output(
+                f"[bold yellow]⚠ Warning:[/bold yellow] {escape(msg)}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SESSION_INFO:
+            msg = getattr(data, "message", "") or str(data)
+            self._mount_output(
+                f"[dim]ℹ {escape(msg)}[/dim]",
+                "session-msg",
+            )
+            return
+
+        # --- Compaction ---
+        if etype == SessionEventType.SESSION_COMPACTION_START:
+            self._mount_output(
+                "[dim]⟳ Context compaction starting…[/dim]",
+                "meta-msg",
+            )
+            return
+
+        if etype == SessionEventType.SESSION_COMPACTION_COMPLETE:
+            pre = getattr(data, "pre_compaction_tokens", "?")
+            post = getattr(data, "post_compaction_tokens", "?")
+            self._mount_output(
+                f"[dim]⟳ Context compacted: {pre} → {post} tokens[/dim]",
+                "meta-msg",
+            )
+            return
+
+        # --- Assistant message delta (streaming reply) ---
+        if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+            delta = getattr(data, "delta_content", "") or ""
+            if not delta:
+                return
             if not self._got_first_token:
                 self._got_first_token = True
-                if self._step_mode:
-                    self._set_step(len(_PIPELINE_STEPS.get(self._step_mode, [])))
                 if self._dot_timer:
                     self._dot_timer.stop()
                     self._dot_timer = None
-            self._response_buf.append(event.data.delta_content)
-            full = "".join(self._response_buf)
-            self._streaming_widget.update(
-                f"[bold green]Agent:[/bold green] {escape(full)}"
-            )
-            try:
-                self.query_one("#output-container", VerticalScroll).scroll_end(
-                    animate=False
+                # Start a fresh widget for assistant reply text
+                self._streaming_widget = Static(
+                    f"[bold green]Agent:[/bold green] {escape(delta)}",
+                    classes="assistant-msg",
                 )
-            except Exception:
-                pass
+                self._response_buf = [delta]
+                container = self._container
+                if container:
+                    async def _do_mount_msg(w: Static = self._streaming_widget) -> None:
+                        await container.mount(w)  # type: ignore[union-attr]
+                        container.scroll_end(animate=False)  # type: ignore[union-attr]
+                    self.call_later(_do_mount_msg)
+                return
+            self._response_buf.append(delta)
+            full = "".join(self._response_buf)
+            if self._streaming_widget:
+                self._streaming_widget.update(
+                    f"[bold green]Agent:[/bold green] {escape(full)}"
+                )
+            self._scroll_output()
+            return
+
+        # --- Intent ---
+        # Suppressed: report_intent tool already displays bold intent titles.
+        if etype == SessionEventType.ASSISTANT_INTENT:
+            return
+
+        # --- Subagent events ---
+        if etype == SessionEventType.SUBAGENT_STARTED:
+            name = getattr(data, "agent_name", "") or getattr(
+                data, "agent_display_name", "?"
+            )
+            self._mount_output(
+                f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SUBAGENT_COMPLETED:
+            name = getattr(data, "agent_name", "") or getattr(
+                data, "agent_display_name", "?"
+            )
+            self._mount_output(
+                f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SUBAGENT_FAILED:
+            name = getattr(data, "agent_name", "") or getattr(
+                data, "agent_display_name", "?"
+            )
+            self._mount_output(
+                f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
+                "error-msg",
+            )
+            return
 
     # ------------------------------------------------------------------
     # Actions

@@ -137,7 +137,7 @@ class BenchmarkConfig:
     max_retries_per_step: int = 3
     backends: list[str] = field(default_factory=lambda: ["lean"])
     hax_timeout: int = 120
-    lean_timeout: int = 300
+    lean_timeout: int = 600
     save_logs: bool = True
     save_metrics: bool = True
     metrics_file: str = "results/metrics.json"
