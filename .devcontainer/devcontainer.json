@@ -18,7 +18,7 @@
                 "python.defaultInterpreterPath": "/opt/venv/bin/python3"
             }
         }
-    },
+    }
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [
