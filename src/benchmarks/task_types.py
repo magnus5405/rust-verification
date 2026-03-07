@@ -154,7 +154,7 @@ class BenchmarkConfig:
 
 @dataclass
 class VerinaEntry:
-    """A single entry from the ``benchmarks/verina/`` dataset."""
+    """A single entry from the ``examples/verina/`` dataset."""
 
     id: str
     difficulty: str  # "basic" | "advanced"

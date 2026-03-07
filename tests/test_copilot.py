@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from src.copilot.client import CopilotClient
+from src.benchmarks.tui import BenchmarkApp
 from src.copilot.config import (
     CopilotConfiguration,
     _load_config,
@@ -452,3 +453,46 @@ class TestCopilotConfigurationTui:
                 await pilot.pause(0.5)
                 chat_input = app.query_one("#chat-input", Input)
                 assert not chat_input.disabled
+
+
+class TestBenchmarkAppTui:
+    """Widget-state tests for the benchmark runner TUI."""
+
+    @pytest.mark.asyncio
+    async def test_run_button_stays_enabled_when_idle(self):
+        """The run button should remain enabled when idle, even without a name."""
+        from textual.widgets import Button, Input
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                run_button = app.query_one("#run-btn", Button)
+                bench_name = app.query_one("#bench-name", Input)
+
+                assert not run_button.disabled
+
+                bench_name.value = "demo-benchmark"
+                await pilot.pause(0.2)
+
+                assert not run_button.disabled
+
+    @pytest.mark.asyncio
+    async def test_keyboard_run_with_empty_name_shows_warning(self):
+        """Ctrl+Enter path should warn instead of trying to start a benchmark."""
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                with (
+                    patch.object(app, "notify") as notify_mock,
+                    patch.object(app, "_start_benchmark") as start_mock,
+                ):
+                    app.action_run_benchmark()
+
+                notify_mock.assert_called_once_with(
+                    "Enter a benchmark name.", severity="warning"
+                )
+                start_mock.assert_not_called()

@@ -301,7 +301,7 @@ class BenchmarkApp(App):
                 id="verina-select",
                 disabled=True,
             )
-            yield Button("▶ Run", id="run-btn", variant="success", disabled=True)
+            yield Button("▶ Run", id="run-btn", variant="success")
 
         yield TextArea(
             id="input-area",
@@ -372,11 +372,7 @@ class BenchmarkApp(App):
         self._verina_ids = self._verina_loader.list_ids()
         sel = self.query_one("#verina-select", Select)
         sel.set_options([(vid, vid) for vid in self._verina_ids])
-
-        # Enable/disable run button based on whether benchmark name is provided
-        name_input = self.query_one("#bench-name", Input)
-        has_name = bool(name_input.value.strip())
-        self.query_one("#run-btn", Button).disabled = not has_name
+        self._update_run_button_state()
 
     @staticmethod
     def _fetch_github_user(token: str) -> str | None:
@@ -393,6 +389,28 @@ class BenchmarkApp(App):
         except Exception:
             return None
 
+    def _get_benchmark_name(self) -> str:
+        """Return the trimmed benchmark name from the input field."""
+        return self.query_one("#bench-name", Input).value.strip()
+
+    def _update_run_button_state(self) -> None:
+        """Keep the run button in sync with app busy state."""
+        run_button = self.query_one("#run-btn", Button)
+        run_button.disabled = self._busy
+
+    def _request_benchmark_start(self) -> None:
+        """Validate required fields before launching a benchmark run."""
+        if self._busy:
+            self.notify("A benchmark is still running.", severity="warning")
+            return
+
+        if not self._get_benchmark_name():
+            self.notify("Enter a benchmark name.", severity="warning")
+            self._update_run_button_state()
+            return
+
+        self._start_benchmark()
+
     # ------------------------------------------------------------------
     # Event handlers
     # ------------------------------------------------------------------
@@ -405,34 +423,35 @@ class BenchmarkApp(App):
         if btn_id == "rb-rust":
             self._input_mode = "rust_code"
             sel.remove_class("show")
+            sel.disabled = True
             ta.remove_class("hidden")
             ta.disabled = False
             ta.language = "rust"
         elif btn_id == "rb-nl":
             self._input_mode = "natural_language"
             sel.remove_class("show")
+            sel.disabled = True
             ta.remove_class("hidden")
             ta.disabled = False
             ta.language = "markdown"
         elif btn_id == "rb-verina":
             self._input_mode = "verina"
             sel.add_class("show")
+            sel.disabled = False
             ta.add_class("hidden")
             ta.disabled = True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id in {"run-btn"} and not self._busy:
-            self._start_benchmark()
+        if event.button.id == "run-btn":
+            self._request_benchmark_start()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         """Enable/disable run button based on benchmark name."""
         if event.input.id == "bench-name":
-            has_name = bool(event.input.value.strip())
-            self.query_one("#run-btn", Button).disabled = not has_name
+            self._update_run_button_state()
 
     def _set_run_buttons_disabled(self, disabled: bool) -> None:
         """Disable/enable all benchmark controls (used during benchmark execution)."""
-        self.query_one("#run-btn", Button).disabled = disabled
         self.query_one("#bench-name", Input).disabled = disabled
         self.query_one("#mode-radio", RadioSet).disabled = disabled
         self.query_one("#verina-select", Select).disabled = disabled or self._input_mode != "verina"
@@ -441,10 +460,7 @@ class BenchmarkApp(App):
             ta.add_class("collapsed")
         else:
             ta.remove_class("collapsed")
-            # Re-check if run button should be enabled based on name
-            name_input = self.query_one("#bench-name", Input)
-            has_name = bool(name_input.value.strip())
-            self.query_one("#run-btn", Button).disabled = not has_name
+        self._update_run_button_state()
 
     # ------------------------------------------------------------------
     # Benchmark entry point
@@ -453,9 +469,6 @@ class BenchmarkApp(App):
     @work(exclusive=True, group="benchmark")
     async def _start_benchmark(self) -> None:
         name = self.query_one("#bench-name", Input).value.strip()
-        if not name:
-            self.notify("Enter a benchmark name.", severity="warning")
-            return
 
         mode = self._input_mode
         container = self.query_one("#output-container", VerticalScroll)
@@ -825,8 +838,7 @@ class BenchmarkApp(App):
 
     def action_run_benchmark(self) -> None:
         """Trigger benchmark run via keyboard shortcut."""
-        if not self._busy:
-            self._start_benchmark()
+        self._request_benchmark_start()
 
     def action_new_benchmark(self) -> None:
         """Reset the UI for a new benchmark."""
@@ -836,6 +848,7 @@ class BenchmarkApp(App):
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
         self._session = None
+        self._update_run_button_state()
 
     async def action_quit(self) -> None:
         _log({"event": "benchmark_tui_quit"}, source="benchmark")

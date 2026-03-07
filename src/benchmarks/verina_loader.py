@@ -1,6 +1,6 @@
 """Loader for the Verina benchmark dataset.
 
-Reads the pre-existing ``benchmarks/verina/`` folder structure and provides
+Reads the pre-existing ``examples/verina/`` folder structure and provides
 helpers to enumerate, load, and prepare workspaces from Verina entries.
 """
 
@@ -16,14 +16,24 @@ from src.benchmarks.task_types import BenchmarkConfig, VerinaEntry
 
 # Default location of the verina dataset.
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VERINA_DIR = _REPO_ROOT / "benchmarks" / "verina"
+VERINA_DIR = _REPO_ROOT / "examples" / "verina"
+LEGACY_VERINA_DIR = _REPO_ROOT / "benchmarks" / "verina"
+
+
+def _resolve_default_verina_dir() -> Path:
+    """Resolve dataset location, preferring examples and supporting legacy layout."""
+    if VERINA_DIR.is_dir():
+        return VERINA_DIR
+    if LEGACY_VERINA_DIR.is_dir():
+        return LEGACY_VERINA_DIR
+    return VERINA_DIR
 
 
 class VerinaLoader:
-    """Read-only loader for the ``benchmarks/verina/`` dataset."""
+    """Read-only loader for the ``examples/verina/`` dataset."""
 
     def __init__(self, verina_dir: Optional[Path] = None) -> None:
-        self.verina_dir = (verina_dir or VERINA_DIR).resolve()
+        self.verina_dir = (verina_dir or _resolve_default_verina_dir()).resolve()
 
     # ------------------------------------------------------------------
     # Enumeration
