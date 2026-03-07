@@ -207,6 +207,7 @@ marimo/_lsp/
 __marimo__/
 
 # Benchmark workspaces and results
+benchmarks/
 benchmark_result.json
 results/
 workspaces/
@@ -215,3 +216,6 @@ bench_*
 # Devcontainer local mounts
 .devcontainer/elan-bin/
 .devcontainer/.elan/bin/
+
+# Copilot configuration file, which may contain sensitive information such as API keys or user preferences.
+src/copilot/config.yaml
