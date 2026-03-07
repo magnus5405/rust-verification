@@ -6,7 +6,7 @@ import shutil
 import time
 from pathlib import Path
 
-from src.benchmarks.task_types import ValidationStatus
+from src.benchmark.task_types import ValidationStatus
 from src.validators.base import ValidatorBase, ValidationResult
 
 logger = logging.getLogger(__name__)
