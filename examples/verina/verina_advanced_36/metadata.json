@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/majority-element/description/",
+    "task_id": "lab_majorityElement_325005413",
+    "student_id": [
+      29
+    ]
+  }
+}

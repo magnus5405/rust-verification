@@ -1,0 +1,14 @@
+{
+  "name": "MultipleReturns",
+  "parameters": {
+    "param_name": [
+      "x",
+      "y"
+    ],
+    "param_type": [
+      "Int",
+      "Int"
+    ]
+  },
+  "return_type": "(Int × Int)"
+}

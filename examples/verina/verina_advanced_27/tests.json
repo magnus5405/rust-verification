@@ -1,0 +1,52 @@
+{
+  "input": [
+    "{\"s1\": \"abcde\", \"s2\": \"ace\"}",
+    "{\"s1\": \"aaaa\", \"s2\": \"bbaaa\"}",
+    "{\"s1\": \"xyz\", \"s2\": \"abc\"}",
+    "{\"s1\": \"axbxc\", \"s2\": \"abxc\"}",
+    "{\"s1\": \"AGGTAB\", \"s2\": \"GXTXAYB\"}"
+  ],
+  "expected": [
+    [
+      "ace"
+    ],
+    [
+      "aaa"
+    ],
+    [
+      ""
+    ],
+    [
+      "abxc"
+    ],
+    [
+      "GTAB"
+    ]
+  ],
+  "unexpected": [
+    [
+      "ab",
+      "abc",
+      "bce"
+    ],
+    [
+      "aaaaa",
+      "b",
+      "aaab"
+    ],
+    [
+      "x",
+      "y",
+      "a",
+      "abc"
+    ],
+    [
+      "axc",
+      "abcx"
+    ],
+    [
+      "GGTAB",
+      "AGGTA"
+    ]
+  ]
+}

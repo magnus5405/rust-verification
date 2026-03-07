@@ -1,0 +1,14 @@
+{
+  "name": "mergeSortedLists",
+  "parameters": {
+    "param_name": [
+      "arr1",
+      "arr2"
+    ],
+    "param_type": [
+      "List Int",
+      "List Int"
+    ]
+  },
+  "return_type": "List Int"
+}

@@ -1,0 +1,8 @@
+{
+  "upstream": {
+    "name": "clover",
+    "link": "https://github.com/ChuyueSun/Clover",
+    "task_id": "Clover_remove_front",
+    "student_id": null
+  }
+}

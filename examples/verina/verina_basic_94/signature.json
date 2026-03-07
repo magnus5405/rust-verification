@@ -1,0 +1,12 @@
+{
+  "name": "iter_copy",
+  "parameters": {
+    "param_name": [
+      "s"
+    ],
+    "param_type": [
+      "Array Int"
+    ]
+  },
+  "return_type": "Array Int"
+}

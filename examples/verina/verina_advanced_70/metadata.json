@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "Found on livecodebench, but similar problem on leetcode: https://leetcode.com/problems/minimum-adjacent-swaps-to-make-a-valid-array/description/",
+    "task_id": "lab_semiOrderedPermutation_324857110",
+    "student_id": [
+      35
+    ]
+  }
+}

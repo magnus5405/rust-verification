@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/search-insert-position/",
+    "task_id": "lab_searchInsert_325772357",
+    "student_id": [
+      50
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "[{\"text_file_id\"=>804930699}]",
+    "task_id": "lab_longestIncreasingSubsequence_325684656",
+    "student_id": [
+      27
+    ]
+  }
+}

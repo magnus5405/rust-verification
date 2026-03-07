@@ -1,0 +1,14 @@
+{
+  "name": "LinearSearch3",
+  "parameters": {
+    "param_name": [
+      "a",
+      "P"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int -> Bool"
+    ]
+  },
+  "return_type": "Nat"
+}

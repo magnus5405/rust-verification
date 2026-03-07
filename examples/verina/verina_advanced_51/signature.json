@@ -1,0 +1,14 @@
+{
+  "name": "mergeSorted",
+  "parameters": {
+    "param_name": [
+      "a",
+      "b"
+    ],
+    "param_type": [
+      "List Int",
+      "List Int"
+    ]
+  },
+  "return_type": "List Int"
+}

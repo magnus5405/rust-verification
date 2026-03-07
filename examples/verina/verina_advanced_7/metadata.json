@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/convert-binary-number-in-a-linked-list-to-integer/description/",
+    "task_id": "lab_binaryToDecimal_325751702",
+    "student_id": [
+      5
+    ]
+  }
+}

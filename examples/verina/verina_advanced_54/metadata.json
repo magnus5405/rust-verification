@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/missing-number/description/",
+    "task_id": "lab_missingNumber_324976035",
+    "student_id": [
+      22
+    ]
+  }
+}

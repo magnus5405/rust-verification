@@ -1,0 +1,16 @@
+{
+  "name": "swap",
+  "parameters": {
+    "param_name": [
+      "arr",
+      "i",
+      "j"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int",
+      "Int"
+    ]
+  },
+  "return_type": "Array Int"
+}

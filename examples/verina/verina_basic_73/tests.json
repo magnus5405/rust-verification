@@ -1,0 +1,43 @@
+{
+  "input": [
+    "{\"s\": \"abc\", \"p\": \"a?c\"}",
+    "{\"s\": \"hello\", \"p\": \"he?lo\"}",
+    "{\"s\": \"world\", \"p\": \"w?rld\"}",
+    "{\"s\": \"test\", \"p\": \"te?t\"}",
+    "{\"s\": \"abc\", \"p\": \"abd\"}"
+  ],
+  "expected": [
+    [
+      "True"
+    ],
+    [
+      "True"
+    ],
+    [
+      "True"
+    ],
+    [
+      "True"
+    ],
+    [
+      "False"
+    ]
+  ],
+  "unexpected": [
+    [
+      "False"
+    ],
+    [
+      "False"
+    ],
+    [
+      "False"
+    ],
+    [
+      "False"
+    ],
+    [
+      "True"
+    ]
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "TestArrayElements",
+  "parameters": {
+    "param_name": [
+      "a",
+      "j"
+    ],
+    "param_type": [
+      "Array Int",
+      "Nat"
+    ]
+  },
+  "return_type": "Array Int"
+}

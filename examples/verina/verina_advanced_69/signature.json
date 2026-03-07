@@ -1,0 +1,14 @@
+{
+  "name": "searchInsert",
+  "parameters": {
+    "param_name": [
+      "xs",
+      "target"
+    ],
+    "param_type": [
+      "List Int",
+      "Int"
+    ]
+  },
+  "return_type": "Nat"
+}

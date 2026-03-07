@@ -1,0 +1,14 @@
+{
+  "name": "SwapArithmetic",
+  "parameters": {
+    "param_name": [
+      "X",
+      "Y"
+    ],
+    "param_type": [
+      "Int",
+      "Int"
+    ]
+  },
+  "return_type": "(Int × Int)"
+}

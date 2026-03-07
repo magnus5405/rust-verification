@@ -1,0 +1,12 @@
+{
+  "name": "ToArray",
+  "parameters": {
+    "param_name": [
+      "xs"
+    ],
+    "param_type": [
+      "List Int"
+    ]
+  },
+  "return_type": "Array Int"
+}

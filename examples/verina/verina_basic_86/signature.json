@@ -1,0 +1,14 @@
+{
+  "name": "rotate",
+  "parameters": {
+    "param_name": [
+      "a",
+      "offset"
+    ],
+    "param_type": [
+      "Array Int",
+      "Int"
+    ]
+  },
+  "return_type": "Array Int"
+}

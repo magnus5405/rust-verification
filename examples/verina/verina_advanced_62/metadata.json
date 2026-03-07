@@ -1,0 +1,10 @@
+{
+  "upstream": {
+    "name": "lab_assignment",
+    "link": "https://leetcode.com/problems/trapping-rain-water/description/",
+    "task_id": "lab_rain_327045007",
+    "student_id": [
+      46
+    ]
+  }
+}
