@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - master
   pull_request:
   workflow_dispatch:
 
@@ -27,9 +26,21 @@ jobs:
       run:
         shell: bash
 
+    env:
+      REPO_DIR_NAME: rust-verification
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Show workspace mapping
+        run: |
+          echo "github.workspace=${{ github.workspace }}"
+          echo "HOST_WORKDIR=$HOST_WORKDIR"
+          echo "Expected host repo path: $HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME"
+          ls -la "${{ github.workspace }}" || true
+          ls -la "$HOST_WORKDIR" || true
+          ls -la "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME" || true
 
       - name: Verify local devcontainer image exists
         run: |
@@ -57,7 +68,7 @@ jobs:
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "${{ github.workspace }}:/workspaces/hax" \
+            -v "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python tests/devcontainer/run_devcontainer_tasks.py'
@@ -69,7 +80,7 @@ jobs:
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "${{ github.workspace }}:/workspaces/hax" \
+            -v "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
