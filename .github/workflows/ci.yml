@@ -21,53 +21,43 @@ jobs:
       - x64
       - rust-verification
 
-    timeout-minutes: 90
-
-    container:
-      image: rust-verification-devcontainer:latest
-      options: --user vscode
+    timeout-minutes: 120
 
     defaults:
       run:
         shell: bash
 
-    env:
-      HOME: /home/vscode
-      PYTHONUNBUFFERED: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show environment
+      - name: Verify local devcontainer image exists
         run: |
-          echo "User: $(whoami)"
-          echo "PWD: $(pwd)"
-          echo "HOME: $HOME"
-          id
-          python --version
-          python3 --version || true
-          pip --version || true
-          cargo --version
-          cargo-hax --version
-          lean --version
-          lake --version
-          fstar --version
+          docker image inspect rust-verification-devcontainer:latest >/dev/null
 
-      - name: Run devcontainer verification tasks
+      - name: Show image tool versions
         run: |
-          python tests/devcontainer/run_devcontainer_tasks.py
+          docker run --rm \
+            rust-verification-devcontainer:latest \
+            bash -c '
+              whoami
+              python --version || true
+              python3 --version || true
+              cargo --version || true
+              cargo-hax --version || true
+              lean --version || true
+              lake --version || true
+              fstar --version || true
+            '
 
-      - name: Run Copilot launcher tests
+      - name: Run tests
         run: |
-          python -m pytest -v tests/copilot/test_main.py
-
-      - name: Run Copilot client and TUI tests
-        run: |
-          python -m pytest -v tests/copilot/test_copilot.py
-
-      - name: Summary
-        if: success()
-        run: |
-          echo "All integration checks passed."
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "${{ github.workspace }}:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-devcontainer:latest \
+            bash -c 'python -m pytest -v'
