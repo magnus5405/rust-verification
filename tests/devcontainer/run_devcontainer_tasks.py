@@ -230,7 +230,7 @@ def task_import_requirements() -> TaskResult:
         mode="w",
         encoding="utf-8",
         suffix="_requirements_import_check.py",
-        dir=Path(__file__).resolve().parent,
+        dir="/tmp",
         delete=False,
     ) as generated_file:
         generated_file.write("\n".join(generated_lines))
