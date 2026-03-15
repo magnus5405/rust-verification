@@ -1,0 +1,73 @@
+name: Integration
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: Devcontainer integration tests
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - rust-verification
+
+    timeout-minutes: 90
+
+    container:
+      image: rust-verification-devcontainer:latest
+      options: --user vscode
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      HOME: /home/vscode
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show environment
+        run: |
+          echo "User: $(whoami)"
+          echo "PWD: $(pwd)"
+          echo "HOME: $HOME"
+          id
+          python --version
+          python3 --version || true
+          pip --version || true
+          cargo --version
+          cargo-hax --version
+          lean --version
+          lake --version
+          fstar --version
+
+      - name: Run devcontainer verification tasks
+        run: |
+          python tests/devcontainer/run_devcontainer_tasks.py
+
+      - name: Run Copilot launcher tests
+        run: |
+          python -m pytest -v tests/copilot/test_main.py
+
+      - name: Run Copilot client and TUI tests
+        run: |
+          python -m pytest -v tests/copilot/test_copilot.py
+
+      - name: Summary
+        if: success()
+        run: |
+          echo "All integration checks passed."
