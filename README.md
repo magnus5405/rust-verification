@@ -266,13 +266,3 @@ mypy src/
 - Support distributed execution
 - Add retry logic and error recovery
 
-## License
-
-MIT License - see LICENSE file for details
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit issues or pull requests.
-
-
-
