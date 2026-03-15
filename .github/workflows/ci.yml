@@ -40,10 +40,6 @@ jobs:
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
 
-      - name: Devcontainer
-        run: |
-          docker image inspect rust-verification-devcontainer:latest >/dev/null
-
       - name: Verify Devcontainer
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
