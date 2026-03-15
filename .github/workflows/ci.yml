@@ -35,8 +35,16 @@ jobs:
 
       - name: Workspace permissions
         run: |
-          REPO_HOST_PATH="$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME"
-          echo "Fixing ownership on: $REPO_HOST_PATH"
+          echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
+          echo "HOST_WORKDIR=$HOST_WORKDIR"
+      
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+          echo "Translated host repo path: $REPO_HOST_PATH"
+      
+          ls -la "$HOST_WORKDIR" || true
+          ls -la "$(dirname "$REPO_HOST_PATH")" || true
+          ls -la "$REPO_HOST_PATH" || true
+      
           chown -R 1000:1000 "$REPO_HOST_PATH"
           chmod -R u+rwX "$REPO_HOST_PATH"
           ls -ld "$REPO_HOST_PATH"
@@ -54,24 +62,28 @@ jobs:
 
       - name: Verify Devcontainer
         run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+      
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME:/workspaces/hax" \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python -u tests/devcontainer/run_devcontainer_tasks.py'
 
       - name: Run tests
         run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+      
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME:/workspaces/hax" \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
