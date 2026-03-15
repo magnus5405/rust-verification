@@ -33,35 +33,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show workspace mapping
+      - name: Workspace permissions
+        run: |
+          REPO_HOST_PATH="$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME"
+          echo "Fixing ownership on: $REPO_HOST_PATH"
+          chown -R 1000:1000 "$REPO_HOST_PATH"
+          chmod -R u+rwX "$REPO_HOST_PATH"
+          ls -ld "$REPO_HOST_PATH"
+
+      - name: Workspace mapping
         run: |
           echo "github.workspace=${{ github.workspace }}"
           echo "HOST_WORKDIR=$HOST_WORKDIR"
           echo "Expected host repo path: $HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME"
-          ls -la "${{ github.workspace }}" || true
-          ls -la "$HOST_WORKDIR" || true
           ls -la "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME" || true
 
-      - name: Verify local devcontainer image exists
+      - name: Devcontainer
         run: |
           docker image inspect rust-verification-devcontainer:latest >/dev/null
 
-      - name: Show image tool versions
-        run: |
-          docker run --rm \
-            rust-verification-devcontainer:latest \
-            bash -c '
-              whoami
-              python --version || true
-              python3 --version || true
-              cargo --version || true
-              cargo-hax --version || true
-              lean --version || true
-              lake --version || true
-              fstar --version || true
-            '
-
-      - name: Run devcontainer verification
+      - name: Verify Devcontainer
         run: |
           docker run --rm \
             --user vscode \
@@ -71,7 +62,7 @@ jobs:
             -v "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
-            bash -c 'python tests/devcontainer/run_devcontainer_tasks.py'
+            bash -c 'python -u tests/devcontainer/run_devcontainer_tasks.py'
 
       - name: Run tests
         run: |
