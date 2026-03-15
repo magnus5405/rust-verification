@@ -26,9 +26,6 @@ jobs:
       run:
         shell: bash
 
-    env:
-      REPO_DIR_NAME: rust-verification
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,24 +34,11 @@ jobs:
         run: |
           echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
           echo "HOST_WORKDIR=$HOST_WORKDIR"
-      
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-          echo "Translated host repo path: $REPO_HOST_PATH"
-      
-          ls -la "$HOST_WORKDIR" || true
-          ls -la "$(dirname "$REPO_HOST_PATH")" || true
-          ls -la "$REPO_HOST_PATH" || true
-      
-          chown -R 1000:1000 "$REPO_HOST_PATH"
-          chmod -R u+rwX "$REPO_HOST_PATH"
-          ls -ld "$REPO_HOST_PATH"
 
-      - name: Workspace mapping
-        run: |
-          echo "github.workspace=${{ github.workspace }}"
-          echo "HOST_WORKDIR=$HOST_WORKDIR"
-          echo "Expected host repo path: $HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME"
-          ls -la "$HOST_WORKDIR/$REPO_DIR_NAME/$REPO_DIR_NAME" || true
+          ls -la "$GITHUB_WORKSPACE"
+          chown -R 1000:1000 "$GITHUB_WORKSPACE"
+          chmod -R u+rwX "$GITHUB_WORKSPACE"
+          ls -ld "$GITHUB_WORKSPACE"
 
       - name: Devcontainer
         run: |
@@ -63,7 +47,7 @@ jobs:
       - name: Verify Devcontainer
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-      
+
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
@@ -77,7 +61,7 @@ jobs:
       - name: Run tests
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-      
+
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
