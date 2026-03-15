@@ -50,6 +50,18 @@ jobs:
               fstar --version || true
             '
 
+      - name: Run devcontainer verification
+        run: |
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "${{ github.workspace }}:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-devcontainer:latest \
+            bash -c 'python tests/devcontainer/run_devcontainer_tasks.py'
+
       - name: Run tests
         run: |
           docker run --rm \
@@ -60,4 +72,4 @@ jobs:
             -v "${{ github.workspace }}:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
-            bash -c 'python -m pytest -v'
+            bash -c 'python -m pytest -v -p no:cacheprovider tests'
