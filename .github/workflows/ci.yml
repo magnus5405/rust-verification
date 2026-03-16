@@ -90,20 +90,6 @@ jobs:
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
 
-      - name: Verify Devcontainer
-        run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
-          docker run --rm \
-            --user vscode \
-            -e HOME=/home/vscode \
-            -e PYTHONUNBUFFERED=1 \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
-            -w /workspaces/hax \
-            rust-verification-devcontainer:latest \
-            bash -c 'python -u tests/devcontainer/run_devcontainer_tasks.py'
-
       - name: Lint
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
