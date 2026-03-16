@@ -32,9 +32,10 @@ jobs:
 
       - name: Rebuild local devcontainer image
         run: |
-          docker build \
+          docker buildx build \
             -f .devcontainer/Dockerfile \
             -t rust-verification-devcontainer:latest \
+            --load \
             .
 
       - name: Show built image
