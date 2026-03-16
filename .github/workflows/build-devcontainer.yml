@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - ".devcontainer/**"
+      - ".github/workflows/build-devcontainer.yml"
       - "requirements.txt"
       - "pyproject.toml"
   workflow_dispatch:
@@ -31,12 +32,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Rebuild local devcontainer image
-        run: |
-          docker buildx build \
-            -f .devcontainer/Dockerfile \
-            -t rust-verification-devcontainer:latest \
-            --load \
-            .
+        run: docker build -f .devcontainer/Dockerfile -t rust-verification-devcontainer:latest .
 
       - name: Show built image
         run: |
