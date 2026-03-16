@@ -4,16 +4,29 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - ".devcontainer/**"
+      - "requirements.txt"
+      - "pyproject.toml"
   pull_request:
+  workflow_run:
+    workflows: ["Build Devcontainer Image"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: integration-${{ github.ref }}
-  cancel-in-progress: true
+  group: rust-verification-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
   integration:
     name: Devcontainer integration tests
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on:
       - self-hosted
       - linux
@@ -29,6 +42,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull latest devcontainer image
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+          docker pull "$IMAGE"
+          docker tag "$IMAGE" rust-verification-devcontainer:latest
 
       - name: Workspace permissions
         run: |

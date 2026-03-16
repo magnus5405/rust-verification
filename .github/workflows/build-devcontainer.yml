@@ -11,8 +11,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-devcontainer
-  cancel-in-progress: true
+  group: rust-verification-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
