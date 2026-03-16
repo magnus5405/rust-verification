@@ -6,7 +6,7 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
-      - "devcontainer"
+      - "docker"
     commit-message:
       prefix: "deps(devcontainer)"
     groups:
