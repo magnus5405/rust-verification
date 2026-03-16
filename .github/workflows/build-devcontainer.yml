@@ -14,6 +14,10 @@ concurrency:
   group: build-devcontainer
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build-devcontainer:
     runs-on:
@@ -51,3 +55,16 @@ jobs:
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python -u tests/devcontainer/run_devcontainer_tasks.py'
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push devcontainer image to GHCR
+        run: |
+          IMAGE_NAME="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+          docker tag rust-verification-devcontainer:latest "$IMAGE_NAME"
+          docker push "$IMAGE_NAME"
