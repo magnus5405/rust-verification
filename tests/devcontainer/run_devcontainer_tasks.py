@@ -62,8 +62,16 @@ def _parse_requirement_package(requirement_line: str) -> str | None:
     return package or None
 
 
-def _to_import_name(package_name: str) -> str:
-    """Map package names from requirements.txt to importable module names."""
+def _to_import_name(package_name: str) -> str | None:
+    """Map package names from requirements.txt to importable module names.
+
+    Returns None for packages that are not importable at runtime (e.g. type stubs).
+    """
+    # Type stub packages (types-*) install .pyi files for static analysis only;
+    # they do not provide importable runtime modules.
+    if package_name.lower().startswith("types-"):
+        return None
+
     overrides = {
         "pyyaml": "yaml",
         "github-copilot-sdk": "copilot",
@@ -217,7 +225,7 @@ def task_import_requirements() -> TaskResult:
         if package:
             package_names.append(package)
 
-    imports = [_to_import_name(pkg) for pkg in package_names]
+    imports = [name for pkg in package_names if (name := _to_import_name(pkg)) is not None]
 
     generated_lines = [
         '"""Generated import smoke test for requirements.txt packages."""',
