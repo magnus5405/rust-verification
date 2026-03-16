@@ -9,6 +9,7 @@ on:
       - ".github/workflows/build-devcontainer.yml"
       - "requirements.txt"
       - "pyproject.toml"
+      - "tests/devcontainer/**"
   workflow_dispatch:
 
 concurrency:
