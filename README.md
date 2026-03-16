@@ -248,6 +248,19 @@ ruff check src/ tests/
 mypy src/
 ```
 
+## Dependency Automation
+
+Dependabot is configured in `.github/dependabot.yml` and runs weekly for:
+
+- Docker image dependencies in `.devcontainer/Dockerfile`
+- Python dependencies from `requirements.txt` and `pyproject.toml`
+- GitHub Actions workflow dependencies
+
+Dependabot pull requests are labeled for easier review and grouped by ecosystem. For devcontainer
+dependency updates, `.github/workflows/build-devcontainer.yml` automatically rebuilds and publishes
+the devcontainer image to GHCR after changes are merged to `main`, and integration CI runs on pull
+requests.
+
 ## Current Limitations
 
 - The Copilot SDK integration is a placeholder (actual SDK integration needed)
