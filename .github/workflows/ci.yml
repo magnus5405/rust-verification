@@ -54,7 +54,7 @@ jobs:
             rust-verification-devcontainer:latest \
             bash -c 'python -u tests/devcontainer/run_devcontainer_tasks.py'
 
-      - name: Type check and lint
+      - name: Lint
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
 
@@ -66,7 +66,20 @@ jobs:
             -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
-            bash -c 'pip install -e ".[dev]" && ruff check src && mypy src'
+            bash -c 'ruff check src'
+
+      - name: Type check
+        run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+
+          docker run --rm \
+            --user vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-devcontainer:latest \
+            bash -c 'mypy src'
 
       - name: Run tests
         run: |
