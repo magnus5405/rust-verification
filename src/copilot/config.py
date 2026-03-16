@@ -19,8 +19,8 @@ import os
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
-from textual.widgets import Header, Footer, Select, Input, Static, Button
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.widgets import Header, Footer, Select, Input, Static, Button, Label, LoadingIndicator
 from textual import work
 
 from copilot import CopilotClient, ModelInfo, PermissionHandler
@@ -102,6 +102,38 @@ class CopilotConfiguration(App):
         color: $text-muted;
         background: transparent;
     }
+    #boot-overlay {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        align: center middle;
+        background: $background;
+    }
+    #boot-card {
+        width: auto;
+        height: auto;
+        min-width: 40;
+        padding: 1 2;
+        border: round $primary;
+        background: $panel;
+        layout: vertical;
+        align-horizontal: center;
+    }
+    #boot-card LoadingIndicator {
+        width: 100%;
+        height: 3;
+        content-align: center middle;
+        text-align: center;
+    }
+    #boot-message {
+        margin-top: 1;
+        width: auto;
+        height: 1;
+        text-align: center;
+        content-align: center middle;
+        color: ansi_bright_white;
+        text-style: bold;
+    }
     """
 
     def __init__(self) -> None:
@@ -134,55 +166,75 @@ class CopilotConfiguration(App):
             placeholder="Type a message and press Enter...", id="chat-input", disabled=True
         )
         yield Footer()
+        with Container(id="boot-overlay"):
+            with Vertical(id="boot-card"):
+                yield LoadingIndicator()
+                yield Label("Connecting to GitHub SDK...", id="boot-message")
 
     # Boot
     async def on_mount(self) -> None:
         self._boot()
 
+    def _set_boot_message(self, message: str) -> None:
+        """Update the full-screen boot loading message."""
+        self.query_one("#boot-message", Label).update(message)
+
+    def _hide_boot_overlay(self) -> None:
+        """Hide the full-screen boot loading overlay after initialization."""
+        self.query_one("#boot-overlay", Container).display = False
+
     @work(exclusive=True, group="boot")
     async def _boot(self) -> None:
         status = self.query_one("#status-bar", Static)
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
-            status.update(
-                "[red]✘ GITHUB_TOKEN not found.[/red]  "
-                "Add it to [b].env[/b] in the project root."
-            )
-            return
         try:
-            self._client = CopilotClient({
-                "use_logged_in_user": False,
-                "github_token": token,
-            })
-            await self._client.start()
-        except Exception as exc:
-            status.update(f"[red]✘ Failed to start Copilot CLI: {escape(str(exc))}[/red]")
-            return
+            self._set_boot_message("Checking GitHub token...")
+            token = os.environ.get("GITHUB_TOKEN")
+            if not token:
+                status.update(
+                    "[red]✘ GITHUB_TOKEN not found.[/red]  "
+                    "Add it to [b].env[/b] in the project root."
+                )
+                return
 
-        auth = await self._client.get_auth_status()
-        if not auth.isAuthenticated:
-            status.update(
-                "[red]✘ Not authenticated.[/red]  "
-                "Add GITHUB_TOKEN to .env  "
-            )
-            return
-        user = auth.login or self._fetch_github_user(token) or "token"
-        status.update(f"[green]\u2714[/green] Authenticated as [b]{escape(user)}[/b] via token")
-        _log({"event": "tui_authenticated", "user": user}, source="config")
+            self._set_boot_message("Connecting to GitHub SDK...")
+            try:
+                self._client = CopilotClient({
+                    "use_logged_in_user": False,
+                    "github_token": token,
+                })
+                await self._client.start()
+            except Exception as exc:
+                status.update(f"[red]✘ Failed to start Copilot CLI: {escape(str(exc))}[/red]")
+                return
 
-        models = await self._client.list_models()
-        self._models = [m for m in models if not m.policy or m.policy.state != "disabled"]
+            self._set_boot_message("Authenticating and loading username...")
+            auth = await self._client.get_auth_status()
+            if not auth.isAuthenticated:
+                status.update(
+                    "[red]✘ Not authenticated.[/red]  "
+                    "Add GITHUB_TOKEN to .env  "
+                )
+                return
+            user = auth.login or self._fetch_github_user(token) or "token"
+            status.update(f"[green]\u2714[/green] Authenticated as [b]{escape(user)}[/b] via token")
+            _log({"event": "tui_authenticated", "user": user}, source="config")
 
-        sel = self.query_one("#model-select", Select)
-        sel.set_options([(f"{m.name}", m.id) for m in self._models])
-        sel.disabled = False
-        self.query_one("#save-btn", Button).disabled = False
-        self.query_one("#chat-input", Input).disabled = False
+            self._set_boot_message("Loading model list and saved config...")
+            models = await self._client.list_models()
+            self._models = [m for m in models if not m.policy or m.policy.state != "disabled"]
 
-        cfg = _load_config()
-        saved_model = cfg.get("model")
-        if saved_model and any(m.id == saved_model for m in self._models):
-            sel.value = saved_model
+            sel = self.query_one("#model-select", Select)
+            sel.set_options([(f"{m.name}", m.id) for m in self._models])
+            sel.disabled = False
+            self.query_one("#save-btn", Button).disabled = False
+            self.query_one("#chat-input", Input).disabled = False
+
+            cfg = _load_config()
+            saved_model = cfg.get("model")
+            if saved_model and any(m.id == saved_model for m in self._models):
+                sel.value = saved_model
+        finally:
+            self._hide_boot_overlay()
 
     @staticmethod
     def _fetch_github_user(token: str) -> str | None:

@@ -26,12 +26,15 @@ import yaml
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import (
     Button,
     Footer,
     Header,
     Input,
+    Label,
+    LoadingIndicator,
+    ProgressBar,
     RadioButton,
     RadioSet,
     Select,
@@ -52,7 +55,7 @@ from copilot.generated.session_events import SessionEventType
 from src.copilot import CopilotClient
 from src.copilot.log import log_to_file as _log
 
-from src.benchmark.tools import create_benchmark_tools, PipelineState
+from src.benchmark.tools import create_benchmark_tools
 from src.benchmark.verina_loader import VerinaLoader
 from src.benchmark.workspace import BenchmarkWorkspace
 
@@ -286,8 +289,18 @@ class BenchmarkApp(App):
         background: $surface;
     }
     #config-row {
-        height: auto;
+        width: 1fr;
+        height: 6;
         padding: 1 1;
+        layout: grid;
+        grid-size: 2;
+        grid-columns: 1fr auto;
+        grid-gutter: 1;
+        align: left middle;
+    }
+    #idle-panel {
+        width: 1fr;
+        height: 3;
         align: left middle;
     }
     #bench-name {
@@ -299,6 +312,13 @@ class BenchmarkApp(App):
         min-width: 28;
         layout: horizontal;
         padding: 0 1;
+    }
+    #mode-progress {
+        height: 1;
+        width: auto;
+        min-width: 20;
+        margin: 0;
+        display: none;
     }
     #verina-select {
         width: 24;
@@ -325,6 +345,34 @@ class BenchmarkApp(App):
     #run-btn {
         min-width: 12;
         margin-left: 1;
+    }
+    #run-control {
+        height: 3;
+        width: auto;
+        align: center middle;
+    }
+    #running-panel {
+        width: 1fr;
+        min-width: 20;
+        height: 3;
+        align: center middle;
+        layout: grid;
+        grid-size: 2;
+        grid-columns: 1fr auto;
+        grid-gutter: 1;
+        display: none;
+    }
+    #progress-wrap {
+        width: 1fr;
+        min-width: 20;
+        align: center middle;
+    }
+    #run-meta {
+        color: $text-muted;
+        width: 8;
+        height: 3;
+        content-align: center middle;
+        text-align: center;
     }
     #output-container {
         height: 1fr;
@@ -360,6 +408,38 @@ class BenchmarkApp(App):
         margin: 0 0 1 0;
         color: $text-muted;
     }
+    #boot-overlay {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        align: center middle;
+        background: $background;
+    }
+    #boot-card {
+        width: auto;
+        height: auto;
+        min-width: 40;
+        padding: 1 2;
+        border: round $primary;
+        background: $panel;
+        layout: vertical;
+        align-horizontal: center;
+    }
+    #boot-card LoadingIndicator {
+        width: 100%;
+        height: 3;
+        content-align: center middle;
+        text-align: center;
+    }
+    #boot-message {
+        margin-top: 1;
+        width: auto;
+        height: 1;
+        text-align: center;
+        content-align: center middle;
+        color: ansi_bright_white;
+        text-style: bold;
+    }
     """
 
     def __init__(self) -> None:
@@ -393,6 +473,10 @@ class BenchmarkApp(App):
         self._live_output_widget: Static | None = None
         self._live_output_lines: list[str] = []
         self._bench_log_file: io.TextIOWrapper | None = None
+        self._running_started_at: float | None = None
+        self._running_timer = None
+        self._progress_total_steps = 0
+        self._progress_completed_steps = 0
 
     # ------------------------------------------------------------------
     # Layout
@@ -404,21 +488,27 @@ class BenchmarkApp(App):
         yield Static("Starting…", id="status-bar")
 
         with Horizontal(id="config-row"):
-            yield Input(
-                placeholder="benchmark-name",
-                id="bench-name",
-            )
-            with RadioSet(id="mode-radio"):
-                yield RadioButton("Rust Code", value=True, id="rb-rust")
-                yield RadioButton("Natural Language", id="rb-nl")
-                yield RadioButton("Verina", id="rb-verina")
-            yield Select(
-                [],
-                prompt="Select verina benchmark…",
-                id="verina-select",
-                disabled=True,
-            )
-            yield Button("▶ Run", id="run-btn", variant="success")
+            with Horizontal(id="idle-panel"):
+                yield Input(
+                    placeholder="benchmark-name",
+                    id="bench-name",
+                )
+                with RadioSet(id="mode-radio"):
+                    yield RadioButton("Rust Code", value=True, id="rb-rust")
+                    yield RadioButton("Natural Language", id="rb-nl")
+                    yield RadioButton("Verina", id="rb-verina")
+                yield Select(
+                    [],
+                    prompt="Select verina benchmark…",
+                    id="verina-select",
+                    disabled=True,
+                )
+            with Horizontal(id="running-panel"):
+                with Horizontal(id="progress-wrap"):
+                    yield ProgressBar(total=100, show_eta=False, id="mode-progress")
+                yield Static("0% · 00:00", id="run-meta")
+            with Horizontal(id="run-control"):
+                yield Button("▶ Run", id="run-btn", variant="success")
 
         yield TextArea(
             id="input-area",
@@ -435,6 +525,10 @@ class BenchmarkApp(App):
             )
 
         yield Footer()
+        with Container(id="boot-overlay"):
+            with Vertical(id="boot-card"):
+                yield LoadingIndicator()
+                yield Label("Connecting to GitHub SDK...", id="boot-message")
 
     # ------------------------------------------------------------------
     # Boot
@@ -443,53 +537,72 @@ class BenchmarkApp(App):
     async def on_mount(self) -> None:
         self._boot()
 
+    def _set_boot_message(self, message: str) -> None:
+        """Update the full-screen boot loading message."""
+        self.query_one("#boot-message", Label).update(message)
+
+    def _hide_boot_overlay(self) -> None:
+        """Hide the full-screen boot loading overlay after initialization."""
+        self.query_one("#boot-overlay", Container).display = False
+
     @work(exclusive=True, group="boot")
     async def _boot(self) -> None:
         status = self.query_one("#status-bar", Static)
 
-        # Load environment
         try:
-            from dotenv import load_dotenv
-            load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
-        except ImportError:
-            pass
+            self._set_boot_message("Checking GitHub token...")
 
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
+            # Load environment
+            try:
+                from dotenv import load_dotenv
+                load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
+            except ImportError:
+                pass
+
+            token = os.environ.get("GITHUB_TOKEN")
+            if not token:
+                status.update(
+                    "[red]✘ GITHUB_TOKEN not found.[/red]  "
+                    "Add it to [b].env[/b] in the project root."
+                )
+                return
+
+            self._set_boot_message("Connecting to GitHub SDK...")
+
+            # Start SDK - CopilotClient reads token from environment and validates auth
+            try:
+                self._client = CopilotClient()
+                await self._client.start()
+            except Exception as exc:
+                status.update(f"[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
+                return
+
+            self._set_boot_message("Loading GitHub username and model config...")
+
+            # Get GitHub username for display
+            user = self._fetch_github_user(token) or "token"
+            _log({"event": "benchmark_tui_authenticated", "user": user}, source="benchmark")
+
+            # Read model config from the already-initialised client (avoids
+            # showing "default" when config.yaml exists but was just created).
+            self._model_id = self._client.model_name
+            self._reasoning = self._client._reasoning_effort
+
+            model_label = self._model_id
             status.update(
-                "[red]✘ GITHUB_TOKEN not found.[/red]  "
-                "Add it to [b].env[/b] in the project root."
+                f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  "
+                f"· model: [b]{escape(model_label)}[/b]"
             )
-            return
 
-        # Start SDK - CopilotClient reads token from environment and validates auth
-        try:
-            self._client = CopilotClient()
-            await self._client.start()
-        except Exception as exc:
-            status.update(f"[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
-            return
+            self._set_boot_message("Loading Verina benchmark index...")
 
-        # Get GitHub username for display
-        user = self._fetch_github_user(token) or "token"
-        _log({"event": "benchmark_tui_authenticated", "user": user}, source="benchmark")
-
-        # Read model config from the already-initialised client (avoids
-        # showing "default" when config.yaml exists but was just created).
-        self._model_id = self._client.model_name
-        self._reasoning = self._client._reasoning_effort
-
-        model_label = self._model_id
-        status.update(
-            f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  "
-            f"· model: [b]{escape(model_label)}[/b]"
-        )
-
-        # Load verina benchmarks
-        self._verina_ids = self._verina_loader.list_ids()
-        sel = self.query_one("#verina-select", Select)
-        sel.set_options([(vid, vid) for vid in self._verina_ids])
-        self._update_run_button_state()
+            # Load verina benchmarks
+            self._verina_ids = self._verina_loader.list_ids()
+            sel = self.query_one("#verina-select", Select)
+            sel.set_options([(vid, vid) for vid in self._verina_ids])
+            self._update_run_button_state()
+        finally:
+            self._hide_boot_overlay()
 
     @staticmethod
     def _fetch_github_user(token: str) -> str | None:
@@ -521,8 +634,18 @@ class BenchmarkApp(App):
             self.notify("A benchmark is still running.", severity="warning")
             return
 
-        if not self._get_benchmark_name():
+        name = self._get_benchmark_name()
+        if not name:
             self.notify("Enter a benchmark name.", severity="warning")
+            self._update_run_button_state()
+            return
+
+        existing = self._workspace_mgr.base_dir / name
+        if existing.exists():
+            self.notify(
+                f"Benchmark '{name}' already exists under benchmarks/. Choose a different name.",
+                severity="error",
+            )
             self._update_run_button_state()
             return
 
@@ -540,6 +663,7 @@ class BenchmarkApp(App):
         if btn_id == "rb-rust":
             self._input_mode = "rust_code"
             sel.remove_class("show")
+            sel.display = False
             sel.disabled = True
             ta.display = True
             ta.disabled = False
@@ -547,6 +671,7 @@ class BenchmarkApp(App):
         elif btn_id == "rb-nl":
             self._input_mode = "natural_language"
             sel.remove_class("show")
+            sel.display = False
             sel.disabled = True
             ta.display = True
             ta.disabled = False
@@ -554,6 +679,7 @@ class BenchmarkApp(App):
         elif btn_id == "rb-verina":
             self._input_mode = "verina"
             sel.add_class("show")
+            sel.display = True
             sel.disabled = False
             ta.display = False
             ta.disabled = True
@@ -569,15 +695,99 @@ class BenchmarkApp(App):
 
     def _set_run_buttons_disabled(self, disabled: bool) -> None:
         """Disable/enable all benchmark controls (used during benchmark execution)."""
-        self.query_one("#bench-name", Input).disabled = disabled
-        self.query_one("#mode-radio", RadioSet).disabled = disabled
-        self.query_one("#verina-select", Select).disabled = disabled or self._input_mode != "verina"
+        bench_name = self.query_one("#bench-name", Input)
+        mode_radio = self.query_one("#mode-radio", RadioSet)
+        mode_progress = self.query_one("#mode-progress", ProgressBar)
+        sel = self.query_one("#verina-select", Select)
+        idle_panel = self.query_one("#idle-panel", Horizontal)
+        run_control = self.query_one("#run-control", Horizontal)
+        running_panel = self.query_one("#running-panel", Horizontal)
+        run_btn = self.query_one("#run-btn", Button)
+        run_meta = self.query_one("#run-meta", Static)
+        welcome = self.query_one("#welcome-msg", Static)
+
+        bench_name.disabled = disabled
+        bench_name.display = not disabled
+
+        mode_radio.disabled = disabled
+        mode_radio.display = not disabled
+        mode_progress.display = disabled
+        idle_panel.display = not disabled
+        run_control.display = True
+        running_panel.display = disabled
+        welcome.display = not disabled
+
+        if disabled:
+            mode_progress.update(total=100, progress=0)
+            sel.remove_class("show")
+            sel.display = False
+            sel.disabled = True
+            run_btn.label = "Running"
+            run_meta.update("00:00")
+
+            self._running_started_at = time.monotonic()
+            if self._running_timer:
+                self._running_timer.stop()
+            self._running_timer = self.set_interval(1.0, self._update_running_elapsed)
+        else:
+            show_verina = self._input_mode == "verina"
+            if show_verina:
+                sel.add_class("show")
+            else:
+                sel.remove_class("show")
+            sel.display = show_verina
+            sel.disabled = not show_verina
+            run_btn.label = "▶ Run"
+            run_meta.update("00:00")
+
+            if self._running_timer:
+                self._running_timer.stop()
+                self._running_timer = None
+            self._running_started_at = None
+            mode_progress.update(total=100, progress=0)
+
         ta = self.query_one("#input-area", TextArea)
         if disabled:
             ta.display = False
+            ta.disabled = True
         else:
             ta.display = self._input_mode != "verina"
+            ta.disabled = self._input_mode == "verina"
         self._update_run_button_state()
+
+    def _update_running_elapsed(self) -> None:
+        """Update elapsed benchmark runtime while a run is active."""
+        if self._running_started_at is None:
+            return
+        elapsed = int(time.monotonic() - self._running_started_at)
+        minutes, seconds = divmod(elapsed, 60)
+        hours, minutes = divmod(minutes, 60)
+        if hours:
+            elapsed_text = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        else:
+            elapsed_text = f"{minutes:02d}:{seconds:02d}"
+        self.query_one("#run-meta", Static).update(elapsed_text)
+
+    def _set_progress_completed_steps(self, completed_steps: int) -> None:
+        """Update the determinate progress bar based on completed pipeline steps."""
+        total = self._progress_total_steps
+        if total <= 0:
+            return
+        clamped = max(0, min(completed_steps, total))
+        self._progress_completed_steps = clamped
+        percent = (clamped / total) * 100
+        self.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
+        elapsed_text = "00:00"
+        if self._running_started_at is not None:
+            elapsed = int(time.monotonic() - self._running_started_at)
+            minutes, seconds = divmod(elapsed, 60)
+            hours, minutes = divmod(minutes, 60)
+            elapsed_text = (
+                f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+                if hours
+                else f"{minutes:02d}:{seconds:02d}"
+            )
+        self.query_one("#run-meta", Static).update(elapsed_text)
 
     # ------------------------------------------------------------------
     # Benchmark entry point
@@ -767,6 +977,8 @@ class BenchmarkApp(App):
 
         self._step_mode = mode
         self._step_index = 1
+        self._progress_total_steps = len(steps)
+        self._set_progress_completed_steps(0)
         self._step_widget = Static(
             f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
             classes="meta-msg",
@@ -849,6 +1061,8 @@ class BenchmarkApp(App):
             self._step_widget = None
             self._step_mode = None
             self._step_index = 0
+            self._set_progress_completed_steps(self._progress_total_steps)
+            self._progress_total_steps = 0
             self._container = None
             self._tool_names = {}
             self._pending_writes = {}
@@ -868,9 +1082,10 @@ class BenchmarkApp(App):
                 meta_parts.append(
                     f"{self._input_tokens:d} → {self._output_tokens:d} tokens"
                 )
-            await container.mount(
-                Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
-            )
+            if container.is_attached:
+                await container.mount(
+                    Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
+                )
 
             # Save results with pipeline state and full log
             self._workspace_mgr.save_result(workspace, {
@@ -885,7 +1100,8 @@ class BenchmarkApp(App):
             # Save full pipeline log as separate file
             self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
-            container.scroll_end(animate=False)
+            if container.is_attached:
+                container.scroll_end(animate=False)
 
     def _set_step(self, step_index: int) -> None:
         if not self._step_widget or not self._step_mode:
@@ -895,6 +1111,7 @@ class BenchmarkApp(App):
             return
         if step_index <= self._step_index or step_index > len(steps):
             return
+        self._set_progress_completed_steps(step_index - 1)
         self._step_index = step_index
         self._step_widget.update(
             f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] "
@@ -1484,7 +1701,7 @@ class BenchmarkApp(App):
                     self._dot_timer = None
                 # Start a fresh widget for assistant reply text
                 self._streaming_widget = Static(
-                    f"[bold green]Agent:[/bold green] {escape(delta)}",
+                    f"\n[bold green]Agent:[/bold green] {escape(delta)}",
                     classes="assistant-msg",
                 )
                 self._response_buf = [delta]
