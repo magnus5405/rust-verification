@@ -8,6 +8,8 @@ on:
       - ".devcontainer/**"
       - "requirements.txt"
       - "pyproject.toml"
+      - ".github/workflows/build-devcontainer.yml"
+      - "tests/devcontainer/**"
   pull_request:
   workflow_run:
     workflows: ["Build Devcontainer Image"]
@@ -49,14 +51,31 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
+          username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull latest devcontainer image
+      - name: Ensure devcontainer image is available
         run: |
           IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
-          docker pull "$IMAGE"
-          docker tag "$IMAGE" rust-verification-devcontainer:latest
+
+          if docker image inspect rust-verification-devcontainer:latest >/dev/null 2>&1; then
+            echo "Local devcontainer image already exists."
+          else
+            echo "Local image missing, trying GHCR..."
+            docker pull "$IMAGE"
+            docker tag "$IMAGE" rust-verification-devcontainer:latest
+          fi
+
+      - name: Refresh from GHCR if available
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+
+          if docker pull "$IMAGE"; then
+            docker tag "$IMAGE" rust-verification-devcontainer:latest
+            echo "Updated local image from GHCR."
+          else
+            echo "GHCR image not available or not accessible, using local image."
+          fi
 
       - name: Workspace permissions
         run: |
@@ -102,6 +121,7 @@ jobs:
 
           docker run --rm \
             --user vscode \
+            -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$REPO_HOST_PATH:/workspaces/hax" \
