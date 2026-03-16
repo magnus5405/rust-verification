@@ -76,15 +76,24 @@ tests/                # Split by area: benchmark/, copilot/, devcontainer/
 
 ### Setup
 
-Use the devcontainer environment. The container already points VS Code to `/opt/venv/bin/python3`.
+Use the devcontainer environment. The container already has all dependencies installed
 
-Do not create a local `.venv` in the repository.
+> Do not create a local `.venv` in the repository!
+
+1. Create a GitHub Personal Access Token:
+   - GitHub -> Settings -> Developer settings -> Personal access tokens
+   - Generate new token (classic) with following scope:
+     - `read:packages`
+
+2. Log in from terminal:
 
 ```bash
-pip install -r requirements.txt
-# or
-pip install -e ".[dev]"
+docker login ghcr.io
 ```
+
+3. Enter:
+ * **Username**: your GitHub username
+ * **Password**: your GitHub token, **not** your GitHub password
 
 ## Usage
 
