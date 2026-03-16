@@ -10,3 +10,4 @@ pytest-asyncio>=0.21
 black>=23.0
 ruff>=0.1
 mypy>=1.0
+types-PyYAML>=6.0

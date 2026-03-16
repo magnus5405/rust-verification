@@ -22,6 +22,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from textual.timer import Timer
+
 import yaml
 from rich.markup import escape
 from textual.app import App, ComposeResult
@@ -452,7 +454,7 @@ class BenchmarkApp(App):
         self._streaming_widget: Static | None = None
         self._response_buf: list[str] = []
         self._got_first_token = False
-        self._dot_timer = None
+        self._dot_timer: Timer | None = None
         self._dot_count = 0
         self._input_tokens = 0
         self._output_tokens = 0
@@ -474,7 +476,7 @@ class BenchmarkApp(App):
         self._live_output_lines: list[str] = []
         self._bench_log_file: io.TextIOWrapper | None = None
         self._running_started_at: float | None = None
-        self._running_timer = None
+        self._running_timer: Timer | None = None
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
 
@@ -615,7 +617,9 @@ class BenchmarkApp(App):
         )
         try:
             with urllib.request.urlopen(req, timeout=5) as resp:
-                return json.loads(resp.read()).get("login")
+                data = json.loads(resp.read())
+                login = data.get("login")
+                return login if isinstance(login, str) else None
         except Exception:
             return None
 
@@ -1028,6 +1032,7 @@ class BenchmarkApp(App):
         container.scroll_end(animate=False)
         self._streaming_widget = widget
 
+        assert self._session is not None
         self._session.on(self._on_stream_event)
 
         try:
@@ -1481,7 +1486,7 @@ class BenchmarkApp(App):
                 f"[dim]{'─' * 40}[/dim]"
             )
 
-        return f"[green]✔ Edit applied[/green]"
+        return "[green]✔ Edit applied[/green]"
 
     def _on_stream_event(self, event: Any) -> None:  # noqa: C901
         etype = event.type
@@ -1706,10 +1711,11 @@ class BenchmarkApp(App):
                 )
                 self._response_buf = [delta]
                 container = self._container
-                if container:
-                    async def _do_mount_msg(w: Static = self._streaming_widget) -> None:
-                        await container.mount(w)  # type: ignore[union-attr]
-                        container.scroll_end(animate=False)  # type: ignore[union-attr]
+                streaming_widget = self._streaming_widget
+                if container and streaming_widget:
+                    async def _do_mount_msg() -> None:
+                        await container.mount(streaming_widget)
+                        container.scroll_end(animate=False)
                     self.call_later(_do_mount_msg)
                 return
             self._response_buf.append(delta)

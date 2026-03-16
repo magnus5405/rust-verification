@@ -32,13 +32,11 @@ def setup_logging(
     logging.getLogger("asyncio").setLevel(logging.WARNING)
 
 
-def _get_handlers(log_file: Optional[str] = None):
+def _get_handlers(log_file: Optional[str] = None) -> list[logging.Handler]:
     """Get logging handlers."""
-    handlers = [logging.StreamHandler(sys.stdout)]
-    
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
     if log_file:
         handlers.append(logging.FileHandler(log_file))
-    
     return handlers
 
 

@@ -36,6 +36,7 @@ dev = [
     "black>=23.0",
     "ruff>=0.1",
     "mypy>=1.0",
+    "types-PyYAML>=6.0",
 ]
 
 [project.scripts]
@@ -49,9 +50,14 @@ target-version = ["py311"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+[tool.ruff.lint]
+# E402: allow imports after sys.path modification (needed in benchmark.py)
+ignore = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
+# Allow untyped imports when stubs not installed (e.g. yaml, github-copilot-sdk)
+disable_error_code = ["import-untyped"]

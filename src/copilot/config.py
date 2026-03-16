@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 # Load environment variables from .env file to get GITHUB_TOKEN
 try:
@@ -22,6 +23,7 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import Header, Footer, Select, Input, Static, Button, Label, LoadingIndicator
 from textual import work
+from textual.timer import Timer
 
 from copilot import CopilotClient, ModelInfo, PermissionHandler
 from copilot.generated.session_events import SessionEventType
@@ -30,7 +32,7 @@ try:
     from src.copilot.log import log_to_file as _log
 except ModuleNotFoundError:
     # Support running this file directly: `python src/copilot/config.py`
-    from log import log_to_file as _log
+    from log import log_to_file as _log  # type: ignore[import-not-found,no-redef]
 
 # Path for local configuration file
 CONFIG_PATH = Path(__file__).parent / "config.yaml"
@@ -139,14 +141,14 @@ class CopilotConfiguration(App):
     def __init__(self) -> None:
         super().__init__()
         self._client: CopilotClient | None = None
-        self._session = None
+        self._session: Any = None
         self._models: list[ModelInfo] = []
         self._selected_model: ModelInfo | None = None
         self._selected_reasoning: str | None = None
         self._streaming_widget: Static | None = None
         self._response_buf: list[str] = []
         self._busy = False
-        self._dot_timer = None
+        self._dot_timer: Timer | None = None
         self._dot_count = 0
         self._got_first_token = False
 
@@ -248,8 +250,9 @@ class CopilotConfiguration(App):
         )
         try:
             with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read())
-                return data.get("login")
+                data: dict = json.loads(resp.read())
+                login = data.get("login")
+                return str(login) if isinstance(login, str) else None
         except Exception:
             return None
     
@@ -341,6 +344,8 @@ class CopilotConfiguration(App):
 
         # Ensure session
         if not self._session:
+            assert self._client is not None
+            assert self._selected_model is not None
             try:
                 session_cfg: dict = {
                     "model": self._selected_model.id,
@@ -349,7 +354,7 @@ class CopilotConfiguration(App):
                 }
                 if self._selected_reasoning:
                     session_cfg["reasoning_effort"] = self._selected_reasoning
-                self._session = await self._client.create_session(session_cfg)
+                self._session = await self._client.create_session(session_cfg)  # type: ignore[arg-type]
                 self._session.on(self._on_stream_event)
             except Exception as exc:
                 await container.mount(
@@ -375,12 +380,13 @@ class CopilotConfiguration(App):
         self._response_buf = []
         self._got_first_token = False
         self._dot_count = 0
-        self._dot_timer = self.set_interval(0.4, self._animate_dots)
+        self._dot_timer = self.set_interval(0.4, self._animate_dots)  # type: ignore[assignment]
         self._chat_t0 = time.monotonic()
         self._chat_input_tokens = 0
         self._chat_output_tokens = 0
 
         try:
+            assert self._session is not None
             await self._session.send_and_wait({"prompt": prompt})
         except Exception as exc:
             widget.update(

@@ -11,12 +11,10 @@ which is persisted across the lifetime of the client for later analysis and logg
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import time
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -29,7 +27,7 @@ try:
     from src.copilot.log import log_to_file as _log_to_file
 except ModuleNotFoundError:
     # Support running this file directly outside package context.
-    from log import log_to_file as _log_to_file
+    from log import log_to_file as _log_to_file  # type: ignore[import-not-found,no-redef]
 
 from src.models.model_interface import ModelInterface
 
@@ -185,12 +183,13 @@ class CopilotClient(ModelInterface):
 
     async def create_session(self, config: Dict[str, Any]):
         """Create a new session with custom configuration (e.g., tools).
-        
+
         Exposes the underlying SDK's create_session for advanced use cases
         like the TUI that need custom tools and streaming.
         """
         await self._ensure_started()
-        return await self._sdk.create_session(config)
+        assert self._sdk is not None
+        return await self._sdk.create_session(config)  # type: ignore[arg-type]
 
     # agent runner
     async def _run_agent(
@@ -204,6 +203,7 @@ class CopilotClient(ModelInterface):
         collect the full response, and record interaction metadata.
         """
         await self._ensure_started()
+        assert self._sdk is not None
 
         session_cfg: Dict[str, Any] = {
             "model": self.model_name,
@@ -214,7 +214,7 @@ class CopilotClient(ModelInterface):
         if self._reasoning_effort:
             session_cfg["reasoning_effort"] = self._reasoning_effort
 
-        session = await self._sdk.create_session(session_cfg)
+        session = await self._sdk.create_session(session_cfg)  # type: ignore[arg-type]
 
         response_parts: List[str] = []
         input_tokens = 0
