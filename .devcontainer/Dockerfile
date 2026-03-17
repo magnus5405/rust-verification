@@ -48,7 +48,13 @@ RUN tar -xzf $ELAN_FILENAME
 WORKDIR /tmp/
 RUN /tmp/elan-init -y --no-modify-path
 
+WORKDIR /home/vscode/
+RUN elan --version
+RUN lake --version
+
 WORKDIR /workspaces/hax
 COPY . .
+
+LABEL org.opencontainers.image.source=https://github.com/magnus5405/rust-verification
 
 CMD ["bash"]
