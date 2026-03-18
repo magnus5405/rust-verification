@@ -6,6 +6,7 @@ While making sure it is not allowed to access files outside of the designated be
 """
 
 import json
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -237,7 +238,7 @@ async def test_run_cmd_output_to_file_emits_heartbeat_when_quiet(tmp_path: Path)
         result = await _run_cmd(
             "bash",
             "-lc",
-            f"exec 1>{log_path} 2>&1; python -c \"import time; time.sleep(1.7); print('done')\"",
+            f"exec 1>{log_path} 2>&1; {sys.executable} -c \"import time; time.sleep(1.7); print('done')\"",
             output_to_file=log_path,
             timeout=10,
             on_output=lines.append,
