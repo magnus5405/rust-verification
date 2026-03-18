@@ -11,3 +11,4 @@ black>=23.0
 ruff>=0.1
 mypy>=1.0
 types-PyYAML>=6.0
+textual-dev>=1.8.0
