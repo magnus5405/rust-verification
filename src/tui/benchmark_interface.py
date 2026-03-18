@@ -11,6 +11,7 @@ test, cargo hax into lean, lake build, read/write file) and reacts to errors.
 
 from __future__ import annotations
 
+import asyncio
 import ast
 import io
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from textual.timer import Timer
+from textual.worker import WorkerCancelled
 
 import yaml
 from rich.markup import escape
@@ -62,7 +64,6 @@ from src.benchmark.loader.verina import VerinaLoader
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
-    BENCHMARK_PROMPT_BRIEFS as _PROMPT_BRIEFS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
     RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
     VERINA_PROMPT as _VERINA_PROMPT,
@@ -104,8 +105,9 @@ class BenchmarkApp(App):
     }
     #config-row {
         width: 1fr;
-        height: 6;
-        padding: 1 1;
+        height: 5;
+        padding: 1;
+        padding-bottom: 0;
         layout: grid;
         grid-size: 2;
         grid-columns: 1fr auto;
@@ -114,7 +116,7 @@ class BenchmarkApp(App):
     }
     #idle-panel {
         width: 1fr;
-        height: 3;
+        height: 5;
         align: left middle;
     }
     #bench-name {
@@ -145,6 +147,9 @@ class BenchmarkApp(App):
     #input-area {
         height: 10;
         margin: 0 2;
+        padding-left: 1;
+        padding-right: 1;
+        padding-bottom: 1;
     }
     #input-area.hidden {
         display: none;
@@ -158,23 +163,37 @@ class BenchmarkApp(App):
     }
     #run-btn {
         min-width: 12;
-        margin-left: 1;
+        margin-left: 2;
+        margin-right: 1;
     }
     #run-control {
-        height: 3;
+        height: 5;
         width: auto;
         align: center middle;
     }
     #running-panel {
         width: 1fr;
         min-width: 20;
-        height: 3;
+        height: 5;
+        padding: 0 1;
         align: center middle;
         layout: grid;
-        grid-size: 2;
-        grid-columns: 1fr auto;
+        grid-size: 3;
+        grid-columns: auto 1fr auto;
         grid-gutter: 1;
         display: none;
+    }
+    #running-title {
+        min-width: 18;
+        width: 24;
+        text-style: bold;
+        content-align: center middle;
+        text-align: center;
+    }
+    #title-wrap {
+        width: 1fr;
+        min-width: 10;
+        align: center middle;
     }
     #progress-wrap {
         width: 1fr;
@@ -184,13 +203,33 @@ class BenchmarkApp(App):
     #run-meta {
         color: $text-muted;
         width: 8;
-        height: 3;
+        height: 5;
         content-align: center middle;
         text-align: center;
     }
     #output-container {
         height: 1fr;
-        padding: 0 2;
+        padding: 2;
+        padding-top: 0;
+        padding-bottom: 0;
+        margin-top: 0;
+        margin-bottom: 1;
+    }
+    #followup-row {
+        width: 1fr;
+        height: 4;
+        padding: 0 2 1 2;
+        align: center middle;
+        display: none;
+    }
+    #followup-input {
+        width: 1fr;
+        height: 3;
+    }
+    #followup-send-btn {
+        min-width: 10;
+        height: 3;
+        margin-left: 1;
     }
     .user-msg {
         margin: 1 0 0 0;
@@ -219,7 +258,7 @@ class BenchmarkApp(App):
         color: $accent;
     }
     .meta-msg {
-        margin: 0 0 1 0;
+        margin: 0 0 0 0;
         color: $text-muted;
     }
     #boot-overlay {
@@ -266,12 +305,9 @@ class BenchmarkApp(App):
         self._streaming_widget: Static | None = None
         self._response_buf: list[str] = []
         self._got_first_token = False
-        self._dot_timer: Timer | None = None
-        self._dot_count = 0
         self._input_tokens = 0
         self._output_tokens = 0
         self._t0 = 0.0
-        self._step_widget: Static | None = None
         self._step_mode: str | None = None
         self._step_index = 0
         self._workspace_mgr = BenchmarkWorkspace()
@@ -291,6 +327,10 @@ class BenchmarkApp(App):
         self._running_timer: Timer | None = None
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
+        self._benchmark_active = False
+        self._active_benchmark_name = ""
+        self._active_workspace: Path | None = None
+        self._manual_end_requested = False
 
     # ------------------------------------------------------------------
     # Layout
@@ -318,12 +358,13 @@ class BenchmarkApp(App):
                     disabled=True,
                 )
             with Horizontal(id="running-panel"):
+                with Horizontal(id="title-wrap"):
+                    yield Static("", id="running-title")
                 with Horizontal(id="progress-wrap"):
                     yield ProgressBar(total=100, show_eta=False, id="mode-progress")
                 yield Static("0% · 00:00", id="run-meta")
             with Horizontal(id="run-control"):
                 yield Button("▶ Run", id="run-btn", variant="success")
-
         yield TextArea(
             id="input-area",
             language="rust",
@@ -331,13 +372,17 @@ class BenchmarkApp(App):
             show_line_numbers=True,
             soft_wrap=True,
         )
-
         with VerticalScroll(id="output-container"):
             yield Static(
-                "[dim]Configure a benchmark name, select mode, and press Run.[/dim]",
+                "[dim] Configure a benchmark name, select mode, and press Run.[/dim]",
                 id="welcome-msg",
             )
-
+        with Horizontal(id="followup-row"):
+            yield Input(
+                placeholder="Continue this benchmark conversation…",
+                id="followup-input",
+            )
+            yield Button("Send", id="followup-send-btn", variant="primary")
         yield Footer()
         with Container(id="boot-overlay"):
             with Vertical(id="boot-card"):
@@ -446,14 +491,154 @@ class BenchmarkApp(App):
         return self.query_one("#bench-name", Input).value.strip()
 
     def _update_run_button_state(self) -> None:
-        """Keep the run button in sync with app busy state."""
+        """Keep the top controls in sync with benchmark lifecycle state."""
+        idle_panel = self.query_one("#idle-panel", Horizontal)
+        running_panel = self.query_one("#running-panel", Horizontal)
         run_button = self.query_one("#run-btn", Button)
-        run_button.disabled = self._busy
+        run_meta = self.query_one("#run-meta", Static)
+        running_title = self.query_one("#running-title", Static)
+        welcome = self.query_one("#welcome-msg", Static)
+        mode_progress = self.query_one("#mode-progress", ProgressBar)
+        bench_name = self.query_one("#bench-name", Input)
+        mode_radio = self.query_one("#mode-radio", RadioSet)
+        sel = self.query_one("#verina-select", Select)
+        ta = self.query_one("#input-area", TextArea)
+        followup_row = self.query_one("#followup-row", Horizontal)
+        followup_input = self.query_one("#followup-input", Input)
+        followup_send = self.query_one("#followup-send-btn", Button)
+
+        show_setup = not self._benchmark_active
+        show_verina = show_setup and self._input_mode == "verina"
+        show_followup = self._benchmark_active and not self._busy
+
+        idle_panel.display = show_setup
+        running_panel.display = self._benchmark_active
+        welcome.display = show_setup
+
+        bench_name.disabled = not show_setup
+        bench_name.display = show_setup
+        mode_radio.disabled = not show_setup
+        mode_radio.display = show_setup
+
+        if show_verina:
+            sel.add_class("show")
+        else:
+            sel.remove_class("show")
+        sel.display = show_verina
+        sel.disabled = not show_verina
+
+        ta.display = show_setup and self._input_mode != "verina"
+        ta.disabled = not show_setup or self._input_mode == "verina"
+
+        followup_row.display = show_followup
+        followup_input.disabled = not show_followup
+        followup_send.disabled = not show_followup
+
+        if self._benchmark_active:
+            run_button.label = "■ End"
+            run_button.variant = "error"
+            run_button.disabled = False
+            running_title.update(self._active_benchmark_name or "Benchmark")
+            mode_progress.display = True
+            if self._running_started_at is None:
+                run_meta.update("00:00")
+        else:
+            run_button.label = "▶ Run"
+            run_button.variant = "success"
+            run_button.disabled = self._busy
+            running_title.update("")
+            run_meta.update("00:00")
+            mode_progress.display = False
+            mode_progress.update(total=100, progress=0)
+
+    def _set_benchmark_active(self, active: bool, *, benchmark_name: str = "") -> None:
+        """Flip between setup mode and an active benchmark session."""
+        self._benchmark_active = active
+        if benchmark_name:
+            self._active_benchmark_name = benchmark_name
+        elif not active:
+            self._active_benchmark_name = ""
+
+        if active:
+            if self._running_started_at is None:
+                self._running_started_at = time.monotonic()
+            if self._running_timer:
+                self._running_timer.stop()
+            self._running_timer = self.set_interval(1.0, self._update_running_elapsed)
+        else:
+            if self._running_timer:
+                self._running_timer.stop()
+                self._running_timer = None
+            self._running_started_at = None
+
+        self._update_run_button_state()
+
+    def _request_followup_send(self) -> None:
+        """Send a user follow-up into the active benchmark session."""
+        if self._busy:
+            self.notify("Wait for the current agent turn to finish.", severity="warning")
+            return
+        if not self._benchmark_active or self._session is None:
+            self.notify("Start a benchmark before sending a follow-up.", severity="warning")
+            return
+        prompt = self.query_one("#followup-input", Input).value.strip()
+        if not prompt:
+            self.notify("Enter a follow-up message.", severity="warning")
+            return
+        self._send_followup(prompt)
+
+    def _request_benchmark_end(self) -> None:
+        """End the current benchmark and return to setup mode."""
+        if not self._benchmark_active:
+            return
+        self._manual_end_requested = True
+        self.query_one("#followup-input", Input).value = ""
+        if self._busy:
+            self.notify("Ending benchmark...", severity="warning")
+            self.workers.cancel_group(self, "benchmark")
+            return
+        self._finalize_benchmark_end()
+
+    def _finalize_benchmark_end(self) -> None:
+        """Reset benchmark-scoped state after an explicit end action."""
+        if self._active_workspace is not None:
+            try:
+                with (self._active_workspace / "benchmark.log").open("a", encoding="utf-8") as f:
+                    f.write("\n=== Benchmark ended manually ===\n")
+            except Exception:
+                pass
+        self._busy = False
+        self._manual_end_requested = False
+        self._session = None
+        self._active_workspace = None
+        self._progress_total_steps = 0
+        self._progress_completed_steps = 0
+        self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
+        self._set_benchmark_active(False)
+        self.query_one("#bench-name", Input).value = ""
+        self.query_one("#input-area", TextArea).clear()
+        self._reset_output_container()
+
+    def _reset_output_container(self) -> None:
+        """Clear benchmark output while keeping the welcome message widget."""
+        container = self.query_one("#output-container", VerticalScroll)
+        to_remove = [child for child in container.children if child.id != "welcome-msg"]
+        if not to_remove:
+            return
+
+        async def _do_reset() -> None:
+            await container.remove_children(to_remove)
+            container.scroll_home(animate=False)
+
+        self.call_later(_do_reset)
 
     def _request_benchmark_start(self) -> None:
         """Validate required fields before launching a benchmark run."""
         if self._busy:
             self.notify("A benchmark is still running.", severity="warning")
+            return
+        if self._benchmark_active:
+            self.notify("End the current benchmark before starting another one.", severity="warning")
             return
 
         name = self._get_benchmark_name()
@@ -505,81 +690,30 @@ class BenchmarkApp(App):
             sel.disabled = False
             ta.display = False
             ta.disabled = True
+        self._update_run_button_state()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "run-btn":
-            self._request_benchmark_start()
+            if self._benchmark_active:
+                self._request_benchmark_end()
+            else:
+                self._request_benchmark_start()
+        if event.button.id == "followup-send-btn":
+            self._request_followup_send()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         """Enable/disable run button based on benchmark name."""
         if event.input.id == "bench-name":
             self._update_run_button_state()
 
-    def _set_run_buttons_disabled(self, disabled: bool) -> None:
-        """Disable/enable all benchmark controls (used during benchmark execution)."""
-        bench_name = self.query_one("#bench-name", Input)
-        mode_radio = self.query_one("#mode-radio", RadioSet)
-        mode_progress = self.query_one("#mode-progress", ProgressBar)
-        sel = self.query_one("#verina-select", Select)
-        idle_panel = self.query_one("#idle-panel", Horizontal)
-        run_control = self.query_one("#run-control", Horizontal)
-        running_panel = self.query_one("#running-panel", Horizontal)
-        run_btn = self.query_one("#run-btn", Button)
-        run_meta = self.query_one("#run-meta", Static)
-        welcome = self.query_one("#welcome-msg", Static)
-
-        bench_name.disabled = disabled
-        bench_name.display = not disabled
-
-        mode_radio.disabled = disabled
-        mode_radio.display = not disabled
-        mode_progress.display = disabled
-        idle_panel.display = not disabled
-        run_control.display = True
-        running_panel.display = disabled
-        welcome.display = not disabled
-
-        if disabled:
-            mode_progress.update(total=100, progress=0)
-            sel.remove_class("show")
-            sel.display = False
-            sel.disabled = True
-            run_btn.label = "Running"
-            run_meta.update("00:00")
-
-            self._running_started_at = time.monotonic()
-            if self._running_timer:
-                self._running_timer.stop()
-            self._running_timer = self.set_interval(1.0, self._update_running_elapsed)
-        else:
-            show_verina = self._input_mode == "verina"
-            if show_verina:
-                sel.add_class("show")
-            else:
-                sel.remove_class("show")
-            sel.display = show_verina
-            sel.disabled = not show_verina
-            run_btn.label = "▶ Run"
-            run_meta.update("00:00")
-
-            if self._running_timer:
-                self._running_timer.stop()
-                self._running_timer = None
-            self._running_started_at = None
-            mode_progress.update(total=100, progress=0)
-
-        ta = self.query_one("#input-area", TextArea)
-        if disabled:
-            ta.display = False
-            ta.disabled = True
-        else:
-            ta.display = self._input_mode != "verina"
-            ta.disabled = self._input_mode == "verina"
-        self._update_run_button_state()
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Submit follow-up messages with Enter."""
+        if event.input.id == "followup-input":
+            self._request_followup_send()
 
     def _update_running_elapsed(self) -> None:
         """Update elapsed benchmark runtime while a run is active."""
-        if self._running_started_at is None:
+        if self._running_started_at is None or not self._benchmark_active:
             return
         elapsed = int(time.monotonic() - self._running_started_at)
         minutes, seconds = divmod(elapsed, 60)
@@ -618,23 +752,90 @@ class BenchmarkApp(App):
     @work(exclusive=True, group="benchmark")
     async def _start_benchmark(self) -> None:
         name = self.query_one("#bench-name", Input).value.strip()
-
         mode = self._input_mode
         container = self.query_one("#output-container", VerticalScroll)
+        verina_id: str | None = None
+        text = ""
 
         if mode == "verina":
             sel = self.query_one("#verina-select", Select)
-            verina_id = sel.value
-            if not isinstance(verina_id, str):
+            selected = sel.value
+            if not isinstance(selected, str):
                 self.notify("Select a verina benchmark.", severity="warning")
                 return
-            await self._do_benchmark_verina(name, verina_id, container)
+            verina_id = selected
         else:
             text = self.query_one("#input-area", TextArea).text.strip()
             if not text:
                 self.notify("Enter Rust code or a description.", severity="warning")
                 return
-            await self._do_benchmark(name, text, mode, container)
+
+        self._busy = True
+        self._manual_end_requested = False
+        self._active_workspace = None
+        self._set_benchmark_active(True, benchmark_name=name)
+
+        try:
+            if mode == "verina":
+                assert verina_id is not None
+                await self._do_benchmark_verina(name, verina_id, container)
+            else:
+                await self._do_benchmark(name, text, mode, container)
+        except (WorkerCancelled, asyncio.CancelledError):
+            if self._manual_end_requested:
+                self._mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+            raise
+        finally:
+            if self._bench_log_file and not self._bench_log_file.closed:
+                self._bench_log_file.close()
+            self._bench_log_file = None
+            self._busy = False
+            if self._manual_end_requested or self._session is None:
+                self._finalize_benchmark_end()
+            else:
+                self._update_run_button_state()
+
+    @work(exclusive=True, group="benchmark")
+    async def _send_followup(self, prompt: str) -> None:
+        """Continue the active benchmark session with user input."""
+        container = self.query_one("#output-container", VerticalScroll)
+        session = self._session
+        if not self._benchmark_active or session is None:
+            self.notify("No active benchmark session to continue.", severity="warning")
+            return
+
+        self._busy = True
+        self._manual_end_requested = False
+        self._update_run_button_state()
+        self.query_one("#followup-input", Input).value = ""
+
+        await container.mount(
+            Static(f"[bold cyan]You:[/bold cyan] {escape(prompt)}", classes="user-msg")
+        )
+        container.scroll_end(animate=False)
+
+        if self._active_workspace is not None:
+            self._bench_log_file = open(
+                self._active_workspace / "benchmark.log", "a", encoding="utf-8"
+            )
+            self._bench_log("")
+            self._bench_log(f"User: {prompt}")
+
+        try:
+            await self._run_session_turn(prompt, container)
+        except (WorkerCancelled, asyncio.CancelledError):
+            if self._manual_end_requested:
+                self._mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+            raise
+        finally:
+            if self._bench_log_file and not self._bench_log_file.closed:
+                self._bench_log_file.close()
+            self._bench_log_file = None
+            self._busy = False
+            if self._manual_end_requested:
+                self._finalize_benchmark_end()
+            else:
+                self._update_run_button_state()
 
     # ------------------------------------------------------------------
     # Rust code / natural language benchmark
@@ -647,9 +848,6 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        self._busy = True
-        self._set_run_buttons_disabled(True)
-
         # Create workspace
         try:
             ws = self._workspace_mgr.create(name, input_type=mode, overwrite=True)
@@ -657,9 +855,8 @@ class BenchmarkApp(App):
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
-            self._busy = False
-            self._set_run_buttons_disabled(False)
             return
+        self._active_workspace = ws
 
         # Write input
         if mode == "rust_code":
@@ -685,9 +882,6 @@ class BenchmarkApp(App):
 
         await self._run_session(ws, system_prompt, user_prompt, mode, container)
 
-        self._busy = False
-        self._set_run_buttons_disabled(False)
-
     # ------------------------------------------------------------------
     # Verina benchmark
     # ------------------------------------------------------------------
@@ -698,9 +892,6 @@ class BenchmarkApp(App):
         verina_id: str,
         container: VerticalScroll,
     ) -> None:
-        self._busy = True
-        self._set_run_buttons_disabled(True)
-
         # Load verina entry
         try:
             entry = self._verina_loader.load(verina_id)
@@ -708,8 +899,6 @@ class BenchmarkApp(App):
             await container.mount(
                 Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg")
             )
-            self._busy = False
-            self._set_run_buttons_disabled(False)
             return
 
         # Create workspace and populate from verina
@@ -720,9 +909,8 @@ class BenchmarkApp(App):
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
-            self._busy = False
-            self._set_run_buttons_disabled(False)
             return
+        self._active_workspace = ws
 
         sig = entry.signature
         params_list = sig.get("parameters", {})
@@ -757,9 +945,6 @@ class BenchmarkApp(App):
 
         await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
-        self._busy = False
-        self._set_run_buttons_disabled(False)
-
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
     # ------------------------------------------------------------------
@@ -787,25 +972,16 @@ class BenchmarkApp(App):
         prompt_preview = " ".join(user_prompt.strip().split())
         prompt_preview = prompt_preview[:120] + ("…" if len(prompt_preview) > 120 else "")
 
-        await container.mount(
-            Static(
-                f"[bold yellow]Prompt:[/bold yellow] {escape(_PROMPT_BRIEFS.get(mode, 'Run benchmark workflow.'))}",
-                classes="meta-msg",
-            )
-        )
-        await container.mount(
-            Static(f"[dim]Prompt preview: {escape(prompt_preview)}[/dim]", classes="meta-msg")
-        )
-
         self._step_mode = mode
         self._step_index = 1
         self._progress_total_steps = len(steps)
         self._set_progress_completed_steps(0)
-        self._step_widget = Static(
-            f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
-            classes="meta-msg",
+        await container.mount(
+            Static(
+                f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
+                classes="meta-msg",
+            )
         )
-        await container.mount(self._step_widget)
 
         session_cfg: dict[str, Any] = {
             "model": self._model_id or "gpt-4.1",
@@ -826,38 +1002,44 @@ class BenchmarkApp(App):
                     classes="assistant-msg",
                 )
             )
+            if self._bench_log_file and not self._bench_log_file.closed:
+                self._bench_log_file.close()
+            self._bench_log_file = None
             return
 
-        # Streaming state
+        assert self._session is not None
+        self._session.on(self._on_stream_event)
+        await self._run_session_turn(user_prompt, container)
+        self._persist_benchmark_result(workspace, pipeline_state)
+        if self._bench_log_file and not self._bench_log_file.closed:
+            self._bench_log_file.close()
+        self._bench_log_file = None
+
+    async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
+        """Run one prompt against the current session and update the UI/log state."""
+        if self._session is None:
+            raise RuntimeError("No active Copilot session.")
+
         self._container = container
         self._streaming_widget = None
         self._reasoning_widget = None
         self._reasoning_buf = []
         self._response_buf = []
         self._got_first_token = False
-        self._dot_count = 0
-        self._dot_timer = self.set_interval(0.4, self._animate_dots)
         self._t0 = time.monotonic()
         self._input_tokens = 0
         self._output_tokens = 0
 
-        # Mount a waiting indicator
-        widget = Static(
-            "[bold green]Agent:[/bold green] [dim].[/dim]",
-            classes="assistant-msg",
-        )
-        await container.mount(widget)
-        container.scroll_end(animate=False)
-        self._streaming_widget = widget
-
-        assert self._session is not None
-        self._session.on(self._on_stream_event)
-
         try:
-            await self._session.send_and_wait({"prompt": user_prompt}, timeout=1200)
+            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+        except (WorkerCancelled, asyncio.CancelledError):
+            raise
         except Exception as exc:
-            widget.update(
-                f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]"
+            await container.mount(
+                Static(
+                    f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
+                    classes="assistant-msg",
+                )
             )
             self._bench_log(f"ERROR: {exc}")
             _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
@@ -867,21 +1049,17 @@ class BenchmarkApp(App):
             response_text = "".join(self._response_buf)
             _log({
                 "event": "benchmark_session_done",
-                "workspace": str(workspace),
+                "workspace": str(self._active_workspace) if self._active_workspace else "",
                 "model": model_used,
                 "response_length": len(response_text),
                 "input_tokens": self._input_tokens,
                 "output_tokens": self._output_tokens,
                 "elapsed_seconds": round(elapsed, 3),
-            }, source="benchmark")
+            }, source="benchmark"            )
 
-            if self._dot_timer:
-                self._dot_timer.stop()
-                self._dot_timer = None
             self._streaming_widget = None
             self._reasoning_widget = None
             self._reasoning_buf = []
-            self._step_widget = None
             self._step_mode = None
             self._step_index = 0
             self._set_progress_completed_steps(self._progress_total_steps)
@@ -893,11 +1071,8 @@ class BenchmarkApp(App):
             self._live_output_widget = None
             self._live_output_lines = []
 
-            # Close benchmark log file
-            self._bench_log(f"\n=== Benchmark finished: {elapsed:.1f}s ===")
-            if self._bench_log_file and not self._bench_log_file.closed:
-                self._bench_log_file.close()
-            self._bench_log_file = None
+            # Mark the turn as complete while keeping the benchmark session active.
+            self._bench_log(f"\n=== Agent turn finished: {elapsed:.1f}s ===")
 
             # Meta line
             meta_parts = [f"{elapsed:.1f}s"]
@@ -910,24 +1085,25 @@ class BenchmarkApp(App):
                     Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
                 )
 
-            # Save results with pipeline state and full log
-            self._workspace_mgr.save_result(workspace, {
-                "model": model_used,
-                "elapsed_seconds": round(elapsed, 3),
-                "input_tokens": self._input_tokens,
-                "output_tokens": self._output_tokens,
-                "response_length": len(response_text),
-                "pipeline": pipeline_state.summary(),
-            })
-
-            # Save full pipeline log as separate file
-            self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
-
             if container.is_attached:
                 container.scroll_end(animate=False)
 
+    def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
+        """Persist benchmark metadata after the initial pipeline turn finishes."""
+        model_used = self._model_id or "gpt-4.1"
+        response_text = "".join(self._response_buf)
+        self._workspace_mgr.save_result(workspace, {
+            "model": model_used,
+            "elapsed_seconds": round(time.monotonic() - self._t0, 3),
+            "input_tokens": self._input_tokens,
+            "output_tokens": self._output_tokens,
+            "response_length": len(response_text),
+            "pipeline": pipeline_state.summary(),
+        })
+        self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+
     def _set_step(self, step_index: int) -> None:
-        if not self._step_widget or not self._step_mode:
+        if not self._container or not self._step_mode:
             return
         steps = _PIPELINE_STEPS.get(self._step_mode, [])
         if not steps:
@@ -936,10 +1112,11 @@ class BenchmarkApp(App):
             return
         self._set_progress_completed_steps(step_index - 1)
         self._step_index = step_index
-        self._step_widget.update(
-            f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] "
-            f"{escape(steps[self._step_index - 1])}"
+        step_widget = Static(
+            f"\n[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
+            classes="meta-msg"
         )
+        self._mount_widget(step_widget)
 
     def _step_from_tool_event(self, event: Any) -> int | None:
         if not self._step_mode:
@@ -987,15 +1164,6 @@ class BenchmarkApp(App):
     # ------------------------------------------------------------------
     # Streaming helpers
     # ------------------------------------------------------------------
-
-    def _animate_dots(self) -> None:
-        if self._got_first_token or not self._streaming_widget:
-            return
-        self._dot_count = (self._dot_count + 1) % 5
-        n = self._dot_count + 1 if self._dot_count < 3 else 5 - self._dot_count
-        self._streaming_widget.update(
-            f"[bold green]Agent:[/bold green] [dim]{'.' * n}[/dim]"
-        )
 
     @staticmethod
     def _strip_markup(text: str) -> str:
@@ -1101,46 +1269,46 @@ class BenchmarkApp(App):
 
         if tool_name == "read_file":
             path = args_dict.get("path", "?")
-            return f"{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
+            return f"\n{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
 
         if tool_name == "subagent_write_rust_tests":
             path = args_dict.get("tests_path", "tests/test_main.rs")
             return (
-                f"{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
+                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
                 f"[dim]→ {escape(path)}[/dim]"
             )
 
         if tool_name == "subagent_add_hax_annotations":
             path = args_dict.get("spec_path", "specs/hax_annotations.txt")
             return (
-                f"{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
+                f"\n{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
                 f"[dim]→ {escape(path)}[/dim]"
             )
 
         if tool_name == "write_file":
             path = args_dict.get("path", "?")
-            return f"{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
+            return f"\n{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
 
         if tool_name == "edit":
             path = args_dict.get("path", "?")
-            return f"{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
+            return f"\n{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
 
         if tool_name == "list_files":
             path = args_dict.get("path", ".")
-            return f"{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
+            return f"\n{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
 
         if tool_name == "cargo_build":
-            return f"{icon} [bold]Running cargo build…[/bold]"
+            return f"\n{icon} [bold]Running cargo build…[/bold]"
 
         if tool_name == "cargo_test":
-            return f"{icon} [bold]Running cargo test…[/bold]"
+            return f"\n{icon} [bold]Running cargo test…[/bold]"
 
         if tool_name == "cargo_hax_into_lean":
-            return f"{icon} [bold]Translating Rust → Lean with hax…[/bold]"
+            return f"\n{icon} [bold]Translating Rust → Lean with hax…[/bold]"
 
         if tool_name == "lake_build":
             lean_dir = args_dict.get("lean_dir", "proofs")
-            return f"{icon} [bold]Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
+            return f"\n{icon} [bold] Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
 
         # Fallback for unknown tools
         args_str = ""
@@ -1300,6 +1468,11 @@ class BenchmarkApp(App):
 
         # Exit code 0: success — show stdout
         if exit_code == 0:
+            # Tools with live output stream already show stdout during execution.
+            # Showing it again here leads to duplicated output.
+            if tool_name in self._LIVE_OUTPUT_TOOLS:
+                return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
+
             stdout = parsed.get("stdout", "").strip()
             if stdout:
                 preview = self._truncate(stdout, 1200)
@@ -1568,9 +1741,6 @@ class BenchmarkApp(App):
                 return
             if not self._got_first_token:
                 self._got_first_token = True
-                if self._dot_timer:
-                    self._dot_timer.stop()
-                    self._dot_timer = None
                 # Start a fresh widget for assistant reply text
                 self._streaming_widget = Static(
                     f"\n[bold green]Agent:[/bold green] {escape(delta)}",
@@ -1589,7 +1759,7 @@ class BenchmarkApp(App):
             full = "".join(self._response_buf)
             if self._streaming_widget:
                 self._streaming_widget.update(
-                    f"[bold green]Agent:[/bold green] {escape(full)}"
+                    f"\n[bold green]Agent:[/bold green] {escape(full)}"
                 )
             self._scroll_output()
             return
@@ -1642,15 +1812,19 @@ class BenchmarkApp(App):
 
     def action_run_benchmark(self) -> None:
         """Trigger benchmark run via keyboard shortcut."""
-        self._request_benchmark_start()
+        if self._benchmark_active:
+            self._request_followup_send()
+        else:
+            self._request_benchmark_start()
 
     def action_new_benchmark(self) -> None:
         """Reset the UI for a new benchmark."""
-        if self._busy:
-            self.notify("A benchmark is still running.", severity="warning")
+        if self._benchmark_active:
+            self._request_benchmark_end()
             return
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
+        self.query_one("#followup-input", Input).value = ""
         self._session = None
         self._update_run_button_state()
 
