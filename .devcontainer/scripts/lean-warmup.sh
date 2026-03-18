@@ -44,6 +44,6 @@ echo 'import Hax' > extraction/warmup.lean
 
 # Download dependencies (Hax + Qq) and build. Uses -j for parallelism.
 lake update
-lake build -j 0
+lake build
 
 echo "[lean-warmup] Done. Hax and Qq packages cached at $LAKE_PACKAGES_DIR"
