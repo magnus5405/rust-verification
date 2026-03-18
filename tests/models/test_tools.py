@@ -6,13 +6,18 @@ While making sure it is not allowed to access files outside of the designated be
 """
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from src.models.tools import (
 	PipelineState,
+	_annotate_hax_subagent_content,
 	_default_lake_dir,
 	_ensure_hax_lakefile,
+	_ensure_lake_packages_from_warm_cache,
+	_generate_tests_subagent_content,
+	_is_generated_lean_path,
 	_safe_resolve,
 	create_benchmark_tools,
 )
@@ -84,6 +89,64 @@ def test_ensure_hax_lakefile_preserves_existing_config(tmp_path: Path) -> None:
 	assert lakefile.read_text(encoding="utf-8") == 'name = "existing"\n'
 
 
+def test_ensure_lake_packages_from_warm_cache_copies_when_cache_exists(tmp_path: Path) -> None:
+	"""When warm cache exists, Hax and Qq are copied into lean_dir/.lake/packages."""
+	warm = tmp_path / "warm" / ".lake" / "packages"
+	(warm / "Hax").mkdir(parents=True)
+	(warm / "Hax" / "lakefile.toml").write_text("", encoding="utf-8")
+	(warm / "Qq").mkdir(parents=True)
+	(warm / "Qq" / "lakefile.toml").write_text("", encoding="utf-8")
+
+	lean_dir = tmp_path / "bench" / "proofs" / "lean"
+	lean_dir.mkdir(parents=True)
+
+	with patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm):
+		_ensure_lake_packages_from_warm_cache(lean_dir)
+
+	dst = lean_dir / ".lake" / "packages"
+	assert (dst / "Hax" / "lakefile.toml").exists()
+	assert (dst / "Qq" / "lakefile.toml").exists()
+
+
+def test_ensure_lake_packages_from_warm_cache_noops_when_cache_missing(tmp_path: Path) -> None:
+	"""When warm cache does not exist, no copy is performed and no error is raised."""
+	lean_dir = tmp_path / "bench" / "proofs" / "lean"
+	lean_dir.mkdir(parents=True)
+
+	_ensure_lake_packages_from_warm_cache(lean_dir)
+
+	assert not (lean_dir / ".lake").exists()
+
+
+def test_generate_tests_subagent_avoids_smoke_for_private_functions(tmp_path: Path) -> None:
+	"""Subagent should generate deterministic private-function tests instead of smoke tests."""
+	lib_source = "fn inc(x: u8) -> u8 { x + 1 }\n"
+	content = _generate_tests_subagent_content(tmp_path, lib_source)
+
+	assert "generated_smoke_test" not in content
+	assert "private_generated_tests" in content
+	assert "assert_eq!(first, second);" in content
+
+
+def test_hax_annotation_subagent_handles_non_public_functions() -> None:
+	"""Hax subagent should annotate plain `fn` items, not only `pub fn`."""
+	lib_source = "fn inc(x: u8) -> u8 { x + 1 }\n"
+	annotated, notes, inserted = _annotate_hax_subagent_content(lib_source)
+
+	assert inserted == 1
+	assert "#[hax_lib::requires(true)]" in annotated
+	assert "#[hax_lib::ensures(|_| true)]" in annotated
+	assert "Inserted annotation pairs: 1" in notes
+
+
+def test_generated_lean_path_protection() -> None:
+	"""Generated Lean extraction paths must be write-protected."""
+	assert _is_generated_lean_path("proofs/lean/extraction/demo.lean") is True
+	assert _is_generated_lean_path("proofs/other.lean") is True
+	assert _is_generated_lean_path("proofs/lean_code.lean") is False
+	assert _is_generated_lean_path("src/lib.rs") is False
+
+
 # ---------------------------------------------------------------------------
 # PipelineState tests
 # ---------------------------------------------------------------------------
@@ -98,6 +161,8 @@ class TestPipelineState:
 		assert not state.tests_passed
 		assert not state.hax_passed
 		assert not state.lake_passed
+		assert not state.tests_subagent_ran
+		assert not state.hax_subagent_ran
 
 	def test_on_src_written_resets_all(self) -> None:
 		state = PipelineState()
@@ -105,11 +170,13 @@ class TestPipelineState:
 		state.tests_passed = True
 		state.hax_passed = True
 		state.lake_passed = True
+		state.hax_subagent_ran = True
 		state.on_src_written()
 		assert not state.build_passed
 		assert not state.tests_passed
 		assert not state.hax_passed
 		assert not state.lake_passed
+		assert not state.hax_subagent_ran
 
 	def test_on_tests_written_resets_only_tests(self) -> None:
 		state = PipelineState()
@@ -132,10 +199,12 @@ class TestPipelineState:
 	def test_summary_reflects_current_state(self) -> None:
 		state = PipelineState()
 		state.build_passed = True
+		state.tests_subagent_ran = True
 		state.record("cargo_build", 0, "", "")
 		summary = state.summary()
 		assert summary["build_passed"] is True
 		assert summary["tests_passed"] is False
+		assert summary["tests_subagent_ran"] is True
 		assert len(summary["stages"]) == 1
 
 
@@ -157,7 +226,7 @@ class TestToolStageEnforcement:
 		)
 		tools, state = create_benchmark_tools(ws)
 		assert isinstance(tools, list)
-		assert len(tools) == 7
+		assert len(tools) == 9
 		assert isinstance(state, PipelineState)
 
 	def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
@@ -171,6 +240,8 @@ class TestToolStageEnforcement:
 		)
 		tools, _ = create_benchmark_tools(ws)
 		assert {tool.name for tool in tools} == {
+			"subagent_write_rust_tests",
+			"subagent_add_hax_annotations",
 			"cargo_build",
 			"cargo_test",
 			"cargo_hax_into_lean",

@@ -945,23 +945,36 @@ class BenchmarkApp(App):
         if not self._step_mode:
             return None
 
-        event_type = str(getattr(event, "type", "")).lower()
-        data_repr = str(getattr(event, "data", "")).lower()
-        haystack = f"{event_type} {data_repr}"
-        if "tool" not in haystack:
+        if event.type not in (
+            SessionEventType.TOOL_EXECUTION_START,
+            SessionEventType.TOOL_EXECUTION_COMPLETE,
+        ):
             return None
 
-        if "cargo_build" in haystack:
+        data = getattr(event, "data", None)
+        tool_name = str(getattr(data, "tool_name", "") or "")
+        if not tool_name:
+            call_id = getattr(data, "tool_call_id", None)
+            if call_id:
+                tool_name = self._tool_names.get(call_id, "")
+        if not tool_name:
+            return None
+
+        if tool_name == "cargo_build":
             return 2
-        if "cargo_test" in haystack:
+        if tool_name == "subagent_write_rust_tests":
             return 3
-        if "cargo_hax_into_lean" in haystack:
+        if tool_name == "cargo_test":
+            return 3
+        if tool_name == "subagent_add_hax_annotations":
+            return 4
+        if tool_name == "cargo_hax_into_lean":
             return 5
-        if "lake_build" in haystack:
+        if tool_name == "lake_build":
             return 4 if self._step_mode == "verina" else 6
-        if "read_file" in haystack:
+        if tool_name == "read_file":
             return 1
-        if "write_file" in haystack:
+        if tool_name == "write_file":
             if self._step_mode == "natural_language":
                 return 1
             if self._step_mode == "verina":
@@ -1065,6 +1078,8 @@ class BenchmarkApp(App):
     # ------------------------------------------------------------------
 
     _TOOL_ICONS: dict[str, str] = {
+        "subagent_write_rust_tests": "🤖",
+        "subagent_add_hax_annotations": "🤖",
         "read_file": "📄",
         "write_file": "📝",
         "edit": "✏️",
@@ -1087,6 +1102,20 @@ class BenchmarkApp(App):
         if tool_name == "read_file":
             path = args_dict.get("path", "?")
             return f"{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
+
+        if tool_name == "subagent_write_rust_tests":
+            path = args_dict.get("tests_path", "tests/test_main.rs")
+            return (
+                f"{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
+                f"[dim]→ {escape(path)}[/dim]"
+            )
+
+        if tool_name == "subagent_add_hax_annotations":
+            path = args_dict.get("spec_path", "specs/hax_annotations.txt")
+            return (
+                f"{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
+                f"[dim]→ {escape(path)}[/dim]"
+            )
 
         if tool_name == "write_file":
             path = args_dict.get("path", "?")
@@ -1142,8 +1171,10 @@ class BenchmarkApp(App):
                 pass
         # Try extracting from object attributes
         result: dict[str, Any] = {}
-        for attr in ("path", "content", "lean_dir", "description", "query",
-                       "old_str", "new_str"):
+        for attr in (
+            "path", "content", "lean_dir", "description", "query",
+            "old_str", "new_str", "tests_path", "spec_path",
+        ):
             val = getattr(args, attr, None)
             if val is not None:
                 result[attr] = val
@@ -1201,6 +1232,24 @@ class BenchmarkApp(App):
                     f"[dim]{'─' * 40}[/dim]"
                 )
             return header
+
+        # -- specialist subagent results --
+        if tool_name in ("subagent_write_rust_tests", "subagent_add_hax_annotations"):
+            if "error" in parsed:
+                return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
+            if parsed.get("exit_code") == 0:
+                subagent = parsed.get("subagent", tool_name)
+                details = []
+                if "path" in parsed:
+                    details.append(f"path={parsed['path']}")
+                if "generated_tests" in parsed:
+                    details.append(f"tests={parsed['generated_tests']}")
+                if "annotated_functions" in parsed:
+                    details.append(f"annotated={parsed['annotated_functions']}")
+                if "spec_path" in parsed:
+                    details.append(f"spec={parsed['spec_path']}")
+                detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
+                return f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
 
         # -- list_files result: compact listing --
         if tool_name == "list_files":

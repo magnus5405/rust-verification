@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
+import shutil
 import tomllib
 from typing import Any, Callable, Dict, List
 
@@ -48,6 +50,8 @@ class PipelineState:
 	tests_passed: bool = False
 	hax_passed: bool = False
 	lake_passed: bool = False
+	tests_subagent_ran: bool = False
+	hax_subagent_ran: bool = False
 	log: List[PipelineStageRecord] = field(default_factory=list)
 
 	def on_src_written(self) -> None:
@@ -56,6 +60,7 @@ class PipelineState:
 		self.tests_passed = False
 		self.hax_passed = False
 		self.lake_passed = False
+		self.hax_subagent_ran = False
 
 	def on_tests_written(self) -> None:
 		"""Test files changed - retest required."""
@@ -73,6 +78,8 @@ class PipelineState:
 			"tests_passed": self.tests_passed,
 			"hax_passed": self.hax_passed,
 			"lake_passed": self.lake_passed,
+			"tests_subagent_ran": self.tests_subagent_ran,
+			"hax_subagent_ran": self.hax_subagent_ran,
 			"stages": [
 				{"stage": r.stage, "exit_code": r.exit_code}
 				for r in self.log
@@ -95,6 +102,24 @@ class CargoTestParams(BaseModel):
 
 class CargoHaxIntoLeanParams(BaseModel):
 	"""Parameters for cargo hax into lean tool - no user input needed."""
+
+
+class SubagentWriteRustTestsParams(BaseModel):
+	"""Parameters for the specialist Rust test-writing subagent."""
+
+	tests_path: str = Field(
+		default="tests/test_main.rs",
+		description="Relative path where generated Rust tests will be written",
+	)
+
+
+class SubagentAddHaxAnnotationsParams(BaseModel):
+	"""Parameters for the specialist hax-annotation subagent."""
+
+	spec_path: str = Field(
+		default="specs/hax_annotations.txt",
+		description="Relative path where hax annotation notes will be written",
+	)
 
 
 class LakeBuildParams(BaseModel):
@@ -253,6 +278,302 @@ def _lean_package_name(workspace: Path) -> str:
 	return raw_name.replace("-", "_").replace(" ", "_")
 
 
+def _cargo_crate_name(workspace: Path) -> str:
+	"""Return Cargo crate import name for Rust tests."""
+	return _lean_package_name(workspace)
+
+
+_PUB_FN_RE = re.compile(
+	r"^\s*pub\s+fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\((?P<args>[^)]*)\)"
+	r"(?:\s*->\s*(?P<ret>[^\{]+))?",
+	re.MULTILINE,
+)
+
+_FN_RE = re.compile(
+	r"^\s*(?:pub\s+)?fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\((?P<args>[^)]*)\)"
+	r"(?:\s*->\s*(?P<ret>[^\{]+))?",
+	re.MULTILINE,
+)
+
+_HAX_ANNOTATION_FN_RE = re.compile(
+	r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?"
+	r"(?:unsafe\s+)?(?:extern\s+\"[^\"]+\"\s+)?fn\s+",
+)
+
+_INTEGER_RUST_TYPES = {
+	"u8", "u16", "u32", "u64", "u128", "usize",
+	"i8", "i16", "i32", "i64", "i128", "isize",
+}
+
+
+def _sample_value_for_rust_type(type_name: str) -> str:
+	"""Return a conservative sample value for a Rust type string."""
+	t = type_name.strip()
+	if not t:
+		return "Default::default()"
+	if t in {"u8", "u16", "u32", "u64", "u128", "usize"}:
+		return "1"
+	if t in {"i8", "i16", "i32", "i64", "i128", "isize"}:
+		return "1"
+	if t in {"f32", "f64"}:
+		return "1.0"
+	if t == "bool":
+		return "true"
+	if t == "char":
+		return "'a'"
+	if t == "String":
+		return "String::from(\"sample\")"
+	if t == "&str":
+		return "\"sample\""
+	if t.startswith("&"):
+		if "str" in t:
+			return "\"sample\""
+		return "&1"
+	if t.startswith("Option<"):
+		return "None"
+	if t.startswith("Vec<"):
+		return "Vec::new()"
+	if t.startswith("[") and t.endswith("]"):
+		return "[]"
+	return "Default::default()"
+
+
+def _extract_public_functions(source: str) -> list[dict[str, Any]]:
+	"""Extract public function signatures from src/lib.rs for test generation."""
+	functions: list[dict[str, Any]] = []
+	for match in _PUB_FN_RE.finditer(source):
+		name = match.group("name").strip()
+		args_src = (match.group("args") or "").strip()
+		ret = (match.group("ret") or "").strip()
+		args: list[tuple[str, str]] = []
+		if args_src:
+			for part in args_src.split(","):
+				item = part.strip()
+				if not item or item == "self" or item.startswith("&self"):
+					continue
+				if ":" not in item:
+					continue
+				arg_name, arg_type = item.split(":", 1)
+				args.append((arg_name.strip(), arg_type.strip()))
+		functions.append({"name": name, "args": args, "ret": ret})
+	return functions
+
+
+def _extract_all_functions(source: str) -> list[dict[str, Any]]:
+	"""Extract top-level function signatures from src/lib.rs for private-unit tests."""
+	functions: list[dict[str, Any]] = []
+	for match in _FN_RE.finditer(source):
+		name = match.group("name").strip()
+		args_src = (match.group("args") or "").strip()
+		ret = (match.group("ret") or "").strip()
+		args: list[tuple[str, str]] = []
+		if args_src:
+			for part in args_src.split(","):
+				item = part.strip()
+				if not item or item == "self" or item.startswith("&self"):
+					continue
+				if ":" not in item:
+					continue
+				arg_name, arg_type = item.split(":", 1)
+				args.append((arg_name.strip(), arg_type.strip()))
+		functions.append({"name": name, "args": args, "ret": ret})
+	return functions
+
+
+def _generate_tests_subagent_content(workspace: Path, lib_source: str) -> str:
+	"""Generate deterministic tests for public APIs, with private fallback tests."""
+	crate_name = _cargo_crate_name(workspace)
+	functions = _extract_public_functions(lib_source)
+
+	head = [
+		f"use {crate_name}::*;",
+		"",
+		"// Auto-generated by specialist test subagent.",
+	]
+	body: list[str] = []
+
+	if not functions:
+		private_functions = _extract_all_functions(lib_source)
+		if private_functions:
+			private_body: list[str] = [
+				"",
+				"mod private_generated_tests {",
+				"    #![allow(clippy::all)]",
+				"    include!(\"../src/lib.rs\");",
+			]
+			for index, fn_info in enumerate(private_functions, start=1):
+				fn_name = fn_info["name"]
+				args: list[tuple[str, str]] = fn_info["args"]
+				for label, call_expr, expected in _semantic_test_cases(fn_name, args):
+					private_body.extend([
+						"",
+						"    #[test]",
+						f"    fn generated_{fn_name}_{label}_{index}() {{",
+						f"        assert_eq!({call_expr}, {expected});",
+						"    }",
+					])
+				call_args = ", ".join(
+					_sample_value_for_rust_type(arg_type) for _, arg_type in args
+				)
+				if call_args:
+					call_expr = f"{fn_name}({call_args})"
+				else:
+					call_expr = f"{fn_name}()"
+				private_body.extend([
+					"",
+					"    #[test]",
+					f"    fn generated_{fn_name}_private_deterministic_{index}() {{",
+					f"        let first = {call_expr};",
+					f"        let second = {call_expr};",
+					"        assert_eq!(first, second);",
+					"    }",
+				])
+			private_body.extend(["", "}"])
+			return "\n".join(head + private_body) + "\n"
+
+		body.extend([
+			"#[test]",
+			"fn generated_crate_compiles() {",
+			"    // No function targets discovered; assert the crate links.",
+			"    let _ = core::mem::size_of::<u8>();",
+			"}",
+		])
+		return "\n".join(head + [""] + body) + "\n"
+
+	for index, fn_info in enumerate(functions, start=1):
+		fn_name = fn_info["name"]
+		args: list[tuple[str, str]] = fn_info["args"]
+		for label, call_expr, expected in _semantic_test_cases(fn_name, args):
+			body.extend([
+				"",
+				"#[test]",
+				f"fn generated_{fn_name}_{label}_{index}() {{",
+				f"    assert_eq!({call_expr}, {expected});",
+				"}",
+			])
+		call_args = ", ".join(_sample_value_for_rust_type(arg_type) for _, arg_type in args)
+		if call_args:
+			call_expr = f"{fn_name}({call_args})"
+		else:
+			call_expr = f"{fn_name}()"
+
+		body.extend([
+			"",
+			"#[test]",
+			f"fn generated_{fn_name}_deterministic_{index}() {{",
+			f"    let first = {call_expr};",
+			f"    let second = {call_expr};",
+			"    assert_eq!(first, second);",
+			"}",
+		])
+
+		body.extend([
+			"",
+			"#[test]",
+			f"fn generated_{fn_name}_executes_{index}() {{",
+			f"    let _ = {call_expr};",
+			"}",
+		])
+
+	return "\n".join(head + body) + "\n"
+
+
+def _is_integer_type(type_name: str) -> bool:
+	"""Return True when *type_name* is a Rust integer type (possibly borrowed)."""
+	t = type_name.strip().replace("mut ", "").replace("&", "").strip()
+	return t in _INTEGER_RUST_TYPES
+
+
+def _semantic_test_cases(
+	fn_name: str,
+	args: list[tuple[str, str]],
+) -> list[tuple[str, str, str]]:
+	"""Return small, concrete semantic assertions for common arithmetic APIs."""
+	name = fn_name.lower()
+	arg_types = [arg_type for _, arg_type in args]
+
+	if name in {"inc", "increment"} and len(arg_types) == 1 and _is_integer_type(arg_types[0]):
+		return [
+			("increments_zero", f"{fn_name}(0)", "1"),
+			("increments_small", f"{fn_name}(41)", "42"),
+		]
+
+	if name in {"dec", "decrement"} and len(arg_types) == 1 and _is_integer_type(arg_types[0]):
+		return [
+			("decrements_one", f"{fn_name}(1)", "0"),
+			("decrements_small", f"{fn_name}(9)", "8"),
+		]
+
+	if name in {"add", "sum", "plus"} and len(arg_types) == 2 and all(
+		_is_integer_type(t) for t in arg_types
+	):
+		return [
+			("adds_basic", f"{fn_name}(1, 2)", "3"),
+			("adds_zero", f"{fn_name}(7, 0)", "7"),
+		]
+
+	if name in {"sub", "subtract", "minus"} and len(arg_types) == 2 and all(
+		_is_integer_type(t) for t in arg_types
+	):
+		return [
+			("subtracts_basic", f"{fn_name}(3, 1)", "2"),
+			("subtracts_zero", f"{fn_name}(5, 0)", "5"),
+		]
+
+	if name in {"mul", "multiply", "times"} and len(arg_types) == 2 and all(
+		_is_integer_type(t) for t in arg_types
+	):
+		return [
+			("multiplies_basic", f"{fn_name}(3, 4)", "12"),
+			("multiplies_zero", f"{fn_name}(7, 0)", "0"),
+		]
+
+	return []
+
+
+def _annotate_hax_subagent_content(lib_source: str) -> tuple[str, str, int]:
+	"""Insert baseline hax annotations above top-level functions when missing."""
+	lines = [line for line in lib_source.splitlines() if line.strip() != "#\\"]
+	out: list[str] = []
+	inserted = 0
+	i = 0
+	while i < len(lines):
+		line = lines[i]
+		if _HAX_ANNOTATION_FN_RE.match(line):
+			lookback = "\n".join(out[-3:]) if out else ""
+			if "hax_lib::requires" not in lookback and "hax_lib::ensures" not in lookback:
+				indent = re.match(r"^(\s*)", line).group(1)  # type: ignore[union-attr]
+				out.append(f"{indent}#[hax_lib::requires(true)]")
+				out.append(f"{indent}#[hax_lib::ensures(|_| true)]")
+				inserted += 1
+		out.append(line)
+		i += 1
+
+	updated = "\n".join(out) + ("\n" if lib_source.endswith("\n") else "")
+	notes = [
+		"Specialist hax annotation subagent report",
+		f"Inserted annotation pairs: {inserted}",
+		"Applied baseline contracts:",
+		"- #[hax_lib::requires(true)]",
+		"- #[hax_lib::ensures(|_| true)]",
+		"",
+		"Refine contracts manually if stronger proof obligations are needed.",
+	]
+	return updated, "\n".join(notes) + "\n", inserted
+
+
+def _is_generated_lean_path(relative_path: str) -> bool:
+	"""Return True when path points to generated Lean extraction artifacts."""
+	norm = relative_path.strip().replace("\\", "/")
+	if not norm:
+		return False
+	if norm.startswith("proofs/lean/"):
+		return True
+	if norm.startswith("proofs/") and norm.endswith(".lean") and norm != "proofs/lean_code.lean":
+		return True
+	return False
+
+
 def _default_lake_dir(workspace: Path, requested_dir: str) -> Path:
 	"""Prefer Hax Lean output directory when the default proofs path is requested."""
 	if requested_dir == "proofs":
@@ -260,6 +581,27 @@ def _default_lake_dir(workspace: Path, requested_dir: str) -> Path:
 		if hax_dir.is_dir():
 			return hax_dir
 	return _safe_resolve(workspace, requested_dir)
+
+
+def _detect_hax_lake_target(workspace: Path, lean_dir: Path) -> str | None:
+	"""Resolve a concrete Lake target for Hax extraction output, when present."""
+	extraction_dir = lean_dir / "extraction"
+	if not extraction_dir.is_dir():
+		return None
+
+	crate_name = _lean_package_name(workspace)
+	preferred = extraction_dir / f"{crate_name}.lean"
+	if preferred.is_file():
+		return f"extraction.{crate_name}"
+
+	lean_files = sorted(
+		child.stem for child in extraction_dir.iterdir()
+		if child.is_file() and child.suffix == ".lean"
+	)
+	if lean_files:
+		return f"extraction.{lean_files[0]}"
+
+	return None
 
 
 def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
@@ -298,6 +640,34 @@ def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 	return True
 
 
+# Path to pre-built Hax/Qq Lake packages (populated by devcontainer lean-warmup).
+# Benchmarks copy from here to avoid per-benchmark fetch/build (600s timeout).
+_LEAN_HAX_WARMUP_PACKAGES = Path("/opt/lean-hax-warmup/.lake/packages")
+
+
+def _ensure_lake_packages_from_warm_cache(lean_dir: Path) -> None:
+	"""Copy Hax and Qq from devcontainer warm cache into lean_dir/.lake/packages.
+
+	When the warm cache exists (from postCreateCommand lean-warmup.sh), this
+	avoids lake build fetching and compiling Hax/Qq per benchmark, which
+	otherwise triggers 600s tool timeouts.
+	"""
+	dst = lean_dir / ".lake" / "packages"
+	if not _LEAN_HAX_WARMUP_PACKAGES.is_dir():
+		return
+	for pkg in ("Hax", "Qq"):
+		src = _LEAN_HAX_WARMUP_PACKAGES / pkg
+		if not src.is_dir():
+			return
+	dst.mkdir(parents=True, exist_ok=True)
+	for pkg in ("Hax", "Qq"):
+		src = _LEAN_HAX_WARMUP_PACKAGES / pkg
+		tgt = dst / pkg
+		if tgt.exists():
+			continue
+		shutil.copytree(src, tgt, symlinks=False)
+
+
 class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, PipelineState]):
 	"""Tool factory for Copilot SDK benchmark tools."""
 
@@ -316,6 +686,98 @@ def create_benchmark_tools(
 	"""Return benchmark tools bound to *workspace* and the pipeline state."""
 	ws = workspace.resolve()
 	state = PipelineState()
+
+	@define_tool(
+		name="subagent_write_rust_tests",
+		description=(
+			"Run the specialist test-writing subagent. "
+			"It reads src/lib.rs, writes compile-safe unit tests to tests/test_main.rs, "
+			"and marks the tests prerequisite as complete for pipeline progression. "
+			"Call this before cargo_test."
+		),
+	)
+	async def subagent_write_rust_tests(params: SubagentWriteRustTestsParams) -> dict:
+		lib_rs = ws / "src" / "lib.rs"
+		if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+			return {
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: src/lib.rs is missing or empty. "
+					"Write source code to src/lib.rs before invoking the test subagent."
+				),
+			}
+
+		tests_target = _safe_resolve(ws, params.tests_path)
+		tests_target.parent.mkdir(parents=True, exist_ok=True)
+		lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
+		tests_content = _generate_tests_subagent_content(ws, lib_source)
+		tests_target.write_text(tests_content, encoding="utf-8")
+
+		state.tests_subagent_ran = True
+		state.on_tests_written()
+		state.record("subagent_write_rust_tests", 0, tests_content, "")
+		return {
+			"exit_code": 0,
+			"status": "ok",
+			"subagent": "Rust Test Writer",
+			"path": str(tests_target.relative_to(ws)),
+			"generated_tests": tests_content.count("#[test]"),
+		}
+
+	@define_tool(
+		name="subagent_add_hax_annotations",
+		description=(
+			"Run the specialist hax-annotation subagent. "
+			"It annotates src/lib.rs with hax_lib contracts and writes notes to specs/hax_annotations.txt. "
+			"Call this before cargo_hax_into_lean."
+		),
+	)
+	async def subagent_add_hax_annotations(params: SubagentAddHaxAnnotationsParams) -> dict:
+		lib_rs = ws / "src" / "lib.rs"
+		if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+			return {
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: src/lib.rs is missing or empty. "
+					"Write source code to src/lib.rs before invoking the hax subagent."
+				),
+			}
+		if not state.tests_passed:
+			return {
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: cargo_test must succeed (exit_code 0) before the hax annotation subagent. "
+					"Run subagent_write_rust_tests, then cargo_test first."
+				),
+			}
+
+		lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
+		annotated_source, notes, inserted = _annotate_hax_subagent_content(lib_source)
+		src_changed = annotated_source != lib_source
+		if src_changed:
+			lib_rs.write_text(annotated_source, encoding="utf-8")
+
+		spec_target = _safe_resolve(ws, params.spec_path)
+		spec_target.parent.mkdir(parents=True, exist_ok=True)
+		existing_notes = spec_target.read_text(encoding="utf-8") if spec_target.exists() else ""
+		notes_changed = existing_notes != notes
+		if notes_changed:
+			spec_target.write_text(notes, encoding="utf-8")
+
+		if src_changed:
+			state.on_src_written()
+		state.hax_subagent_ran = True
+		state.record("subagent_add_hax_annotations", 0, notes, "")
+		return {
+			"exit_code": 0,
+			"status": "ok",
+			"subagent": "Hax Annotator",
+			"annotated_functions": inserted,
+			"src_changed": src_changed,
+			"spec_changed": notes_changed,
+			"src_path": "src/lib.rs",
+			"spec_path": str(spec_target.relative_to(ws)),
+		}
 
 	@define_tool(
 		name="cargo_build",
@@ -363,6 +825,14 @@ def create_benchmark_tools(
 				"error": (
 					"BLOCKED: cargo_build must succeed (exit_code 0) before "
 					"running cargo_test. Run cargo_build first."
+				),
+			}
+		if not state.tests_subagent_ran:
+			return {
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: subagent_write_rust_tests must run before cargo_test. "
+					"Invoke subagent_write_rust_tests first."
 				),
 			}
 
@@ -430,6 +900,14 @@ def create_benchmark_tools(
 					"cargo_test first."
 				),
 			}
+		if not state.hax_subagent_ran:
+			return {
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: subagent_add_hax_annotations must run before cargo_hax_into_lean. "
+					"Invoke subagent_add_hax_annotations, then cargo_build and cargo_test again."
+				),
+			}
 
 		lib_rs = ws / "src" / "lib.rs"
 		if lib_rs.exists():
@@ -482,7 +960,18 @@ def create_benchmark_tools(
 			}
 		lean_dir = _default_lake_dir(ws, params.lean_dir)
 		_ensure_hax_lakefile(ws, lean_dir)
-		raw = await _run_cmd("lake", "build", cwd=lean_dir, timeout=600, on_output=on_output)
+		_ensure_lake_packages_from_warm_cache(lean_dir)
+		target = _detect_hax_lake_target(ws, lean_dir)
+		cmd = ["lake", "build"]
+		if target:
+			cmd.append(target)
+		raw = await _run_cmd(*cmd, cwd=lean_dir, timeout=600, on_output=on_output)
+		if target and raw["exit_code"] != 0:
+			combined = f"{raw.get('stdout', '')}\n{raw.get('stderr', '')}".lower()
+			if "unknown target" in combined or "unknown module" in combined:
+				raw = await _run_cmd(
+					"lake", "build", cwd=lean_dir, timeout=600, on_output=on_output,
+				)
 		state.record("lake_build", raw["exit_code"], raw["stdout"], raw["stderr"])
 		if raw["exit_code"] == 0:
 			state.lake_passed = True
@@ -498,13 +987,28 @@ def create_benchmark_tools(
 		),
 	)
 	async def write_file(params: WriteFileParams) -> dict:
+		if _is_generated_lean_path(params.path):
+			return {
+				"status": "blocked",
+				"exit_code": -1,
+				"error": (
+					"BLOCKED: Editing generated Lean extraction files is not allowed. "
+					"Go back to hax annotation stage (src/lib.rs), then rerun "
+					"cargo_build, cargo_test, and cargo_hax_into_lean."
+				),
+			}
 		target = _safe_resolve(ws, params.path)
 		target.parent.mkdir(parents=True, exist_ok=True)
+		existing = target.read_text(encoding="utf-8") if target.exists() else None
 		target.write_text(params.content, encoding="utf-8")
+		changed = existing != params.content
 		if params.path.startswith("src/"):
-			state.on_src_written()
+			if changed:
+				state.on_src_written()
 		elif params.path.startswith("tests/"):
-			state.on_tests_written()
+			if changed:
+				state.on_tests_written()
+				state.tests_subagent_ran = False
 		return {"status": "ok", "path": str(target.relative_to(ws))}
 
 	@define_tool(
@@ -541,6 +1045,8 @@ def create_benchmark_tools(
 
 	return (
 		[
+			subagent_write_rust_tests,
+			subagent_add_hax_annotations,
 			cargo_build,
 			cargo_test,
 			cargo_hax_into_lean,

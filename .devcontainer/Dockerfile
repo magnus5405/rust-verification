@@ -55,6 +55,11 @@ RUN lake --version
 WORKDIR /workspaces/hax
 COPY . .
 
+# Lean/Lake warmup script: pre-builds Hax and Qq packages so benchmarks don't
+# fetch/compile them on first lake build (avoids 600s timeouts).
+COPY .devcontainer/scripts/lean-warmup.sh /usr/local/bin/lean-warmup.sh
+RUN chmod +x /usr/local/bin/lean-warmup.sh
+
 LABEL org.opencontainers.image.source=https://github.com/magnus5405/rust-verification
 
 CMD ["bash"]

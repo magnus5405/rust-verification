@@ -60,9 +60,15 @@ TERMINATION RULES — YOU MUST NOT STOP UNTIL:
 
 PIPELINE RULES:
 - Each stage MUST complete with exit_code 0 before the next stage can run.
+- Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7). NEVER skip to a later stage.
+- When BLOCKED, go back ONLY to the prerequisite stage (e.g. BLOCKED at stage 5 → fix stage 4),
+	never to stage 1 unless the failure explicitly requires it.
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
+- Use specialist tools for prerequisites:
+	- `subagent_write_rust_tests` before `cargo_test`
+	- `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 
 STAGE 1 — READ CODE:
 	Use `read_file` (path="src/lib.rs") to read the provided code.
@@ -72,7 +78,8 @@ STAGE 2 — CARGO BUILD:
 	Do NOT proceed until cargo_build returns exit_code 0.
 
 STAGE 3 — GENERATE AND RUN UNIT TESTS:
-	Write REAL, MEANINGFUL unit tests to `tests/test_main.rs` using `write_file`.
+	FIRST run `subagent_write_rust_tests` to generate baseline tests in `tests/test_main.rs`.
+	Then review and improve tests with `write_file` if needed.
 	NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
 	Include `use <crate_name>::*;` and multiple `#[test]` functions that:
@@ -85,12 +92,14 @@ STAGE 3 — GENERATE AND RUN UNIT TESTS:
 
 STAGE 4 — ADD HAX ANNOTATIONS (MANDATORY — DO NOT SKIP):
 	This stage is REQUIRED. You MUST add hax annotations before proceeding.
-	Read the current `src/lib.rs`, then add hax macro annotations:
+	FIRST run `subagent_add_hax_annotations` to apply baseline hax contracts and
+	write `specs/hax_annotations.txt`.
+	Then read the current `src/lib.rs`, and strengthen annotations as needed:
 		- `#[hax_lib::requires(...)]` for preconditions on function parameters
 		- `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
 		- `#[hax_lib::decreases(...)]` for loop/recursion termination if applicable
 	Write the updated file with `write_file`.
-	Also write annotation descriptions to `specs/hax_annotations.txt`.
+	Also update annotation descriptions in `specs/hax_annotations.txt`.
 	Then run `cargo_build` to verify the annotated code still compiles.
 	Do NOT proceed until cargo_build returns exit_code 0.
 	If the annotated code fails to compile, fix the annotations and retry.
@@ -103,7 +112,9 @@ STAGE 5 — HAX TRANSLATION:
 
 STAGE 6 — LEAN VERIFICATION:
 	Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
-	If it fails, read errors, adjust annotations, and retry from stage 4.
+	If it fails, read errors, adjust Rust/hax annotations in src/lib.rs, and retry from stage 4.
+	NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
+	When the proof is not sound, fix hax annotations in Rust and re-run the pipeline from stage 4.
 
 STAGE 7 — SUMMARY:
 	Summarise the final status of each stage: PASSED or FAILED.
@@ -114,6 +125,7 @@ IMPORTANT:
 - Always use `write_file` and `read_file` to interact with workspace files.
 - Never output raw code in your message — write it to files via tools.
 - Execute ONE tool call at a time and wait for its result.
+- Generated Lean files are read-only for this workflow; fix root causes in Rust/hax code.
 """
 
 NATURAL_LANGUAGE_PROMPT = """\
@@ -145,6 +157,9 @@ PIPELINE RULES:
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
+- Use specialist tools for prerequisites:
+	- `subagent_write_rust_tests` before `cargo_test`
+	- `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 
 STAGE 1 — GENERATE CODE:
 	Generate correct, idiomatic, safe Rust code that solves the problem.
@@ -155,7 +170,8 @@ STAGE 2 — CARGO BUILD:
 	Do NOT proceed until cargo_build returns exit_code 0.
 
 STAGE 3 — GENERATE AND RUN UNIT TESTS:
-	Write REAL, MEANINGFUL unit tests to `tests/test_main.rs` using `write_file`.
+	FIRST run `subagent_write_rust_tests` to generate baseline tests in `tests/test_main.rs`.
+	Then review and improve tests with `write_file` if needed.
 	NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
 	Include `use <crate_name>::*;` and multiple `#[test]` functions that:
@@ -168,12 +184,14 @@ STAGE 3 — GENERATE AND RUN UNIT TESTS:
 
 STAGE 4 — ADD HAX ANNOTATIONS (MANDATORY — DO NOT SKIP):
 	This stage is REQUIRED. You MUST add hax annotations before proceeding.
-	Read the current `src/lib.rs`, then add hax macro annotations:
+	FIRST run `subagent_add_hax_annotations` to apply baseline hax contracts and
+	write `specs/hax_annotations.txt`.
+	Then read the current `src/lib.rs`, and strengthen annotations as needed:
 		- `#[hax_lib::requires(...)]` for preconditions on function parameters
 		- `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
 		- `#[hax_lib::decreases(...)]` for loop/recursion termination if applicable
 	Write the updated file with `write_file`.
-	Also write annotation descriptions to `specs/hax_annotations.txt`.
+	Also update annotation descriptions in `specs/hax_annotations.txt`.
 	Then run `cargo_build` to verify the annotated code still compiles.
 	Do NOT proceed until cargo_build returns exit_code 0.
 	If the annotated code fails to compile, fix the annotations and retry.
@@ -186,7 +204,9 @@ STAGE 5 — HAX TRANSLATION:
 
 STAGE 6 — LEAN VERIFICATION:
 	Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
-	If it fails, read errors, adjust annotations, and retry from stage 4.
+	If it fails, read errors, adjust Rust/hax annotations in src/lib.rs, and retry from stage 4.
+	NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
+	When the proof is not sound, fix hax annotations in Rust and re-run the pipeline from stage 4.
 
 STAGE 7 — SUMMARY:
 	Summarise the final status of each stage: PASSED or FAILED.
@@ -197,6 +217,7 @@ IMPORTANT:
 - Always use `write_file` and `read_file` to interact with workspace files.
 - Never output raw code in your message — write it to files via tools.
 - Execute ONE tool call at a time and wait for its result.
+- Generated Lean files are read-only for this workflow; fix root causes in Rust/hax code.
 """
 
 VERINA_PROMPT = """\
