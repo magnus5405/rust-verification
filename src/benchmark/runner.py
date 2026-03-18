@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
-from src.task.types import BenchmarkRunResult, BenchmarkTask, GenerationArtifacts
+from src.benchmark.types import BenchmarkRunResult, BenchmarkTask, GenerationArtifacts
 from src.models.model_interface import ModelInterface
 from src.validators.base import ValidatorBase
 
@@ -106,16 +106,16 @@ class TaskRunner:
         gen_start = time.time()
 
         code_prompt = self._build_code_prompt(task)
-        rust_code = await self.model.generate_code(code_prompt)
+        rust_code = await self.model.generate(code_prompt)
 
-        test_prompt = self._build_test_prompt(task)
-        tests = await self.model.generate_tests(rust_code, test_prompt)
+        test_prompt = self._build_test_prompt(task, rust_code)
+        tests = await self.model.generate(test_prompt)
 
-        spec_prompt = self._build_spec_prompt(task)
-        spec = await self.model.generate_spec(rust_code, spec_prompt)
+        spec_prompt = self._build_spec_prompt(task, rust_code)
+        spec = await self.model.generate(spec_prompt)
 
-        proof_prompt = self._build_proof_prompt(task)
-        proof = await self.model.generate_proof(rust_code, spec, proof_prompt)
+        proof_prompt = self._build_proof_prompt(task, rust_code, spec)
+        proof = await self.model.generate(proof_prompt)
 
         generation_time = time.time() - gen_start
 
@@ -144,25 +144,43 @@ Expected Properties:
 Provide a complete, working Rust implementation.
 """
 
-    def _build_test_prompt(self, task: BenchmarkTask) -> str:
+    def _build_test_prompt(self, task: BenchmarkTask, code: str) -> str:
         """Build prompt for test generation."""
         return f"""Generate comprehensive tests for this implementation.
+
+Implementation:
+```rust
+{code}
+```
 
 Expected Properties to test:
 {chr(10).join(f"- {prop}" for prop in task.expected_properties)}
 """
 
-    def _build_spec_prompt(self, task: BenchmarkTask) -> str:
+    def _build_spec_prompt(self, task: BenchmarkTask, code: str) -> str:
         """Build prompt for specification generation."""
         return f"""Generate a formal specification for this implementation.
+
+Implementation:
+```rust
+{code}
+```
 
 Properties to specify:
 {chr(10).join(f"- {prop}" for prop in task.expected_properties)}
 """
 
-    def _build_proof_prompt(self, task: BenchmarkTask) -> str:
+    def _build_proof_prompt(self, task: BenchmarkTask, code: str, spec: str) -> str:
         """Build prompt for proof generation."""
         return f"""Generate a formal proof that the implementation satisfies the specification.
+
+Implementation:
+```rust
+{code}
+```
+
+Specification:
+{spec}
 
 Properties to prove:
 {chr(10).join(f"- {prop}" for prop in task.expected_properties)}

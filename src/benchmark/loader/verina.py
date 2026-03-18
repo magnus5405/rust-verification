@@ -12,10 +12,10 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
-from src.task.types import BenchmarkConfig, VerinaEntry
+from src.benchmark.types import BenchmarkConfig, VerinaEntry
 
 # Default location of the verina dataset.
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 VERINA_DIR = _REPO_ROOT / "examples" / "verina"
 LEGACY_VERINA_DIR = _REPO_ROOT / "benchmarks" / "verina"
 
@@ -121,14 +121,14 @@ class VerinaLoader:
         """Populate *workspace* with files derived from a ``VerinaEntry``.
 
         After calling this the workspace will contain:
-        - ``input.rs`` — description as doc-comment stub with signature
-        - ``proofs/lean_code.lean`` — the Lean skeleton for the AI to fill in
-        - ``tests/tests.json`` — test cases for reference
-        - ``config.yaml`` — updated to ``input.type: verina``
+        - ``input.rs`` - description as doc-comment stub with signature
+        - ``proofs/lean_code.lean`` - the Lean skeleton for the AI to fill in
+        - ``tests/tests.json`` - test cases for reference
+        - ``config.yaml`` - updated to ``input.type: verina``
         """
         workspace.mkdir(parents=True, exist_ok=True)
 
-        # input.rs — description + signature for reference
+        # input.rs - description + signature for reference
         sig = entry.signature
         params_list = sig.get("parameters", {})
         param_names = params_list.get("param_name", [])

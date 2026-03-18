@@ -1,7 +1,27 @@
-"""Model interface for AI code generation."""
+"""Model and SDK tool interfaces for AI code generation and configuration."""
 
 from abc import ABC, abstractmethod
-from typing import Dict, Optional
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Any, Callable, Dict, Generic, Optional, TypeVar
+
+
+ToolT = TypeVar("ToolT")
+ToolStateT = TypeVar("ToolStateT")
+
+
+class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
+    """SDK-agnostic contract for workspace-bound tool factories."""
+
+    @abstractmethod
+    def create_tools(
+        self,
+        workspace: Path,
+        on_output: Callable[[str], None] | None = None,
+    ) -> tuple[list[ToolT], ToolStateT]:
+        """Create tools and associated state bound to *workspace*."""
+        raise NotImplementedError
 
 
 class ModelInterface(ABC):
@@ -19,58 +39,15 @@ class ModelInterface(ABC):
         self.config = config or {}
     
     @abstractmethod
-    async def generate_code(self, prompt: str) -> str:
+    async def generate(self, prompt: str) -> str:
         """
-        Generate code based on the prompt.
+        Generate output text based on the prompt.
         
         Args:
-            prompt: The prompt describing what code to generate
+            prompt: Prompt text to send to the model
             
         Returns:
-            Generated code as a string
-        """
-        pass
-    
-    @abstractmethod
-    async def generate_spec(self, code: str, prompt: str) -> str:
-        """
-        Generate formal specification for the code.
-        
-        Args:
-            code: The code to generate a specification for
-            prompt: Additional context/requirements
-            
-        Returns:
-            Generated specification as a string
-        """
-        pass
-    
-    @abstractmethod
-    async def generate_tests(self, code: str, prompt: str) -> str:
-        """
-        Generate tests for the code.
-        
-        Args:
-            code: The code to generate tests for
-            prompt: Additional test requirements
-            
-        Returns:
-            Generated tests as a string
-        """
-        pass
-    
-    @abstractmethod
-    async def generate_proof(self, code: str, spec: str, prompt: str) -> str:
-        """
-        Generate a formal proof for the code and specification.
-        
-        Args:
-            code: The implementation code
-            spec: The formal specification
-            prompt: Additional proof requirements
-            
-        Returns:
-            Generated proof as a string
+            Generated text as a string
         """
         pass
     
@@ -82,3 +59,107 @@ class ModelInterface(ABC):
             Dictionary with token usage info or None
         """
         return None
+
+    def get_tool_factory(self) -> Optional[ToolFactoryInterface[Any, Any]]:
+        """Return an optional SDK tool factory used by this model backend."""
+        return None
+
+
+# Configuration model interfaces for TUI-driven model selection and testing
+
+
+@dataclass(frozen=True)
+class ModelSelectionOption:
+    """Configurable model option shown in the configuration UI."""
+
+    id: str
+    name: str
+    supported_reasoning_efforts: list[str] = field(default_factory=list)
+    default_reasoning_effort: str | None = None
+
+
+@dataclass(frozen=True)
+class SdkSelectionOption:
+    """Configurable SDK option shown in the configuration UI."""
+
+    id: str
+    name: str
+
+
+class SessionEventKind(str, Enum):
+    """SDK-neutral session event categories consumed by the TUI."""
+
+    MESSAGE_DELTA = "message_delta"
+    USAGE = "usage"
+    IDLE = "idle"
+
+
+@dataclass(frozen=True)
+class ChatSessionEvent:
+    """Normalized streaming event emitted by a chat session."""
+
+    kind: SessionEventKind
+    delta_content: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class ConfigChatSessionInterface(ABC):
+    """Session abstraction used by the config TUI for quick connectivity checks."""
+
+    @abstractmethod
+    def on_event(self, handler: Callable[[ChatSessionEvent], None]) -> None:
+        """Register an event callback."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def send_and_wait(self, prompt: str) -> None:
+        """Send a prompt and wait until the model is idle."""
+        raise NotImplementedError
+
+
+class ConfigModelInterface(ABC):
+    """Provider abstraction for config model discovery and validation chat."""
+
+    @abstractmethod
+    async def start(self) -> None:
+        """Start backend resources and authenticate if needed."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def stop(self) -> None:
+        """Stop backend resources."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def get_authenticated_user(self) -> str | None:
+        """Return current authenticated user if available."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def list_models(self) -> list[ModelSelectionOption]:
+        """Return available models and reasoning-effort metadata."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def create_chat_session(
+        self,
+        model_id: str,
+        reasoning_effort: str | None = None,
+    ) -> ConfigChatSessionInterface:
+        """Create a model chat session for config-time validation."""
+        raise NotImplementedError
+
+
+class ConfigProviderRegistryInterface(ABC):
+    """SDK registry abstraction used by the config TUI."""
+
+    @abstractmethod
+    def list_sdks(self) -> list[SdkSelectionOption]:
+        """Return available SDK backends for model configuration."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def create_provider(self, sdk_id: str) -> ConfigModelInterface:
+        """Create a provider for the selected SDK backend."""
+        raise NotImplementedError

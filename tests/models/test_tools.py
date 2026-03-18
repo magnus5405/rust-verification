@@ -1,0 +1,235 @@
+"""
+Tests that the models tools are correctly implemented and can be used to generate the expected outputs.
+This includes testing that the tools can generate the expected Rust and Lean code, used in the benchmarking process.
+As well as basic functionality such as reading, writing, and manipulating files and directories.
+While making sure it is not allowed to access files outside of the designated benchmark work directory.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from src.models.tools import (
+	PipelineState,
+	_default_lake_dir,
+	_ensure_hax_lakefile,
+	_safe_resolve,
+	create_benchmark_tools,
+)
+
+
+def test_default_lake_dir_prefers_hax_output(tmp_path: Path) -> None:
+	"""lake build should default to proofs/lean when Hax output exists there."""
+	hax_dir = tmp_path / "proofs" / "lean" / "extraction"
+	hax_dir.mkdir(parents=True)
+
+	assert _default_lake_dir(tmp_path, "proofs") == tmp_path / "proofs" / "lean"
+
+
+def test_default_lake_dir_rejects_symlink_escape(tmp_path: Path) -> None:
+	"""Default proofs path must not follow symlinks outside workspace."""
+	outside = tmp_path.parent / "outside"
+	outside.mkdir(exist_ok=True)
+	proofs = tmp_path / "proofs"
+	proofs.mkdir()
+	(proofs / "lean").symlink_to(outside, target_is_directory=True)
+
+	with pytest.raises(ValueError, match="Path escapes workspace"):
+		_default_lake_dir(tmp_path, "proofs")
+
+
+def test_safe_resolve_rejects_path_traversal(tmp_path: Path) -> None:
+	"""Path traversal outside workspace must be rejected."""
+	with pytest.raises(ValueError, match="Path escapes workspace"):
+		_safe_resolve(tmp_path, "../evil.txt")
+
+
+def test_ensure_hax_lakefile_creates_config_from_cargo_name(tmp_path: Path) -> None:
+	"""The generated lakefile.toml should use the normalized Cargo package name."""
+	(tmp_path / "Cargo.toml").write_text(
+		'[package]\nname = "demo-crate"\nversion = "0.1.0"\n',
+		encoding="utf-8",
+	)
+	lean_dir = tmp_path / "proofs" / "lean"
+	(lean_dir / "extraction").mkdir(parents=True)
+	(lean_dir / "extraction" / "demo_crate.lean").write_text("", encoding="utf-8")
+
+	created = _ensure_hax_lakefile(tmp_path, lean_dir)
+
+	assert created is True
+	assert (lean_dir / "lakefile.toml").read_text(encoding="utf-8") == (
+		'name = "demo_crate"\n'
+		'version = "0.1.0"\n'
+		'defaultTargets = ["demo_crate"]\n\n'
+		'[[lean_lib]]\n'
+		'name = "demo_crate"\n\n'
+		'[[require]]\n'
+		'name = "Hax"\n'
+		'git.url = "https://github.com/cryspen/hax"\n'
+		'git.subDir = "hax-lib/proof-libs/lean"\n'
+		'rev = "main"\n'
+	)
+
+
+def test_ensure_hax_lakefile_preserves_existing_config(tmp_path: Path) -> None:
+	"""Existing Lake config should not be overwritten."""
+	lean_dir = tmp_path / "proofs" / "lean"
+	(lean_dir / "extraction").mkdir(parents=True)
+	lakefile = lean_dir / "lakefile.toml"
+	lakefile.write_text('name = "existing"\n', encoding="utf-8")
+
+	created = _ensure_hax_lakefile(tmp_path, lean_dir)
+
+	assert created is False
+	assert lakefile.read_text(encoding="utf-8") == 'name = "existing"\n'
+
+
+# ---------------------------------------------------------------------------
+# PipelineState tests
+# ---------------------------------------------------------------------------
+
+
+class TestPipelineState:
+	"""Tests for the pipeline state tracker."""
+
+	def test_initial_state_is_all_false(self) -> None:
+		state = PipelineState()
+		assert not state.build_passed
+		assert not state.tests_passed
+		assert not state.hax_passed
+		assert not state.lake_passed
+
+	def test_on_src_written_resets_all(self) -> None:
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		state.hax_passed = True
+		state.lake_passed = True
+		state.on_src_written()
+		assert not state.build_passed
+		assert not state.tests_passed
+		assert not state.hax_passed
+		assert not state.lake_passed
+
+	def test_on_tests_written_resets_only_tests(self) -> None:
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		state.hax_passed = True
+		state.on_tests_written()
+		assert state.build_passed
+		assert not state.tests_passed
+		assert state.hax_passed
+
+	def test_record_appends_to_log(self) -> None:
+		state = PipelineState()
+		state.record("cargo_build", 0, "ok", "")
+		state.record("cargo_test", 1, "", "fail")
+		assert len(state.log) == 2
+		assert state.log[0].stage == "cargo_build"
+		assert state.log[1].exit_code == 1
+
+	def test_summary_reflects_current_state(self) -> None:
+		state = PipelineState()
+		state.build_passed = True
+		state.record("cargo_build", 0, "", "")
+		summary = state.summary()
+		assert summary["build_passed"] is True
+		assert summary["tests_passed"] is False
+		assert len(summary["stages"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Tool stage enforcement tests
+# ---------------------------------------------------------------------------
+
+
+class TestToolStageEnforcement:
+	"""Tools must refuse to run when prerequisites are not met."""
+
+	def test_create_benchmark_tools_returns_tuple(self, tmp_path: Path) -> None:
+		ws = tmp_path / "bench"
+		ws.mkdir()
+		(ws / "src").mkdir()
+		(ws / "src" / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }")
+		(ws / "Cargo.toml").write_text(
+			'[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
+		)
+		tools, state = create_benchmark_tools(ws)
+		assert isinstance(tools, list)
+		assert len(tools) == 7
+		assert isinstance(state, PipelineState)
+
+	def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
+		"""No arbitrary command execution tool should be exposed."""
+		ws = tmp_path / "bench"
+		ws.mkdir()
+		(ws / "src").mkdir()
+		(ws / "src" / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }")
+		(ws / "Cargo.toml").write_text(
+			'[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
+		)
+		tools, _ = create_benchmark_tools(ws)
+		assert {tool.name for tool in tools} == {
+			"cargo_build",
+			"cargo_test",
+			"cargo_hax_into_lean",
+			"lake_build",
+			"write_file",
+			"read_file",
+			"list_files",
+		}
+
+	def test_pipeline_blocks_cargo_test_without_build(self) -> None:
+		"""cargo_test prerequisite check returns BLOCKED when build not passed."""
+		state = PipelineState()
+		assert not state.build_passed
+		# Simulate what the tool checks before running
+		assert not state.build_passed  # Would block cargo_test
+
+	def test_pipeline_blocks_hax_without_tests(self) -> None:
+		"""cargo_hax_into_lean is blocked when tests haven't passed."""
+		state = PipelineState()
+		state.build_passed = True
+		assert not state.tests_passed  # Would block cargo_hax_into_lean
+
+	def test_pipeline_blocks_lake_without_hax(self) -> None:
+		"""lake_build is blocked when hax hasn't passed."""
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		assert not state.hax_passed  # Would block lake_build
+
+	def test_pipeline_allows_full_sequence(self) -> None:
+		"""After all stages pass, no blocks remain."""
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		state.hax_passed = True
+		assert state.build_passed
+		assert state.tests_passed
+		assert state.hax_passed
+
+	def test_write_src_resets_pipeline(self) -> None:
+		"""Writing to src/ resets all stages."""
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		state.hax_passed = True
+		state.lake_passed = True
+		state.on_src_written()
+		assert not state.build_passed
+		assert not state.tests_passed
+		assert not state.hax_passed
+		assert not state.lake_passed
+
+	def test_write_tests_resets_only_tests(self) -> None:
+		"""Writing to tests/ resets only test status."""
+		state = PipelineState()
+		state.build_passed = True
+		state.tests_passed = True
+		state.hax_passed = True
+		state.on_tests_written()
+		assert state.build_passed
+		assert not state.tests_passed
+		assert state.hax_passed

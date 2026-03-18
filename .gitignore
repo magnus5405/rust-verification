@@ -218,4 +218,4 @@ bench_*
 .devcontainer/.elan/bin/
 
 # Copilot configuration file, which may contain sensitive information such as API keys or user preferences.
-src/copilot/config.yaml
+src/agent/config.yaml

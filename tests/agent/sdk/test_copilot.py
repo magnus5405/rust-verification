@@ -11,12 +11,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import yaml
 
-from src.copilot.client import CopilotClient
+from src.agent.sdk.copilot import CopilotClient
 from src.benchmark.benchmark import BenchmarkApp
-from src.copilot.config import (
-    CopilotConfiguration,
-    _load_config,
-    _save_config,
+from src.tui.config_interface import CopilotConfiguration
+from src.agent.config import (
+    load_config,
+    save_config,
+    _fetch_github_user,
 )
 
 
@@ -67,7 +68,7 @@ def make_sdk_mock(response_text: str = "fn answer() -> i32 { 42 }") -> AsyncMock
 def patch_client(response_text: str = "fn answer() -> i32 { 42 }"):
     """Return (env_patch, sdk_patch) that let CopilotClient run without a real token."""
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-    sdk_patch = patch("src.copilot.client.SdkClient", return_value=make_sdk_mock(response_text))
+    sdk_patch = patch("src.agent.sdk.copilot.SdkClient", return_value=make_sdk_mock(response_text))
     return env_patch, sdk_patch
 
 
@@ -87,18 +88,17 @@ class TestCopilotClientInitialisation:
 
     def test_model_falls_back_to_config_yaml_when_omitted(self, tmp_path, monkeypatch):
         """Without an explicit model_name, the client reads the saved config.yaml."""
-        cfg_file = tmp_path / "config.yaml"
-        cfg_file.write_text("model: saved-model\n")
-        monkeypatch.setattr("src.copilot.client._CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.sdk.copilot.load_config", lambda: {"model": "saved-model"})
 
         client = CopilotClient()
         assert client.model_name == "saved-model"
 
     def test_reasoning_effort_falls_back_to_config_yaml(self, tmp_path, monkeypatch):
         """saved reasoning_effort in config.yaml is picked up when nothing is passed."""
-        cfg_file = tmp_path / "config.yaml"
-        cfg_file.write_text("model: gpt-4\nreasoning_effort: low\n")
-        monkeypatch.setattr("src.copilot.client._CONFIG_PATH", cfg_file)
+        monkeypatch.setattr(
+            "src.agent.sdk.copilot.load_config",
+            lambda: {"model": "gpt-4", "reasoning_effort": "low"},
+        )
 
         client = CopilotClient()
         assert client._reasoning_effort == "low"
@@ -260,7 +260,7 @@ class TestCopilotClientErrors:
     async def test_start_raises_environment_error_when_token_is_missing(self):
         """EnvironmentError should be raised (not swallowed) when the token is absent."""
         with patch(
-            "src.copilot.client._get_github_token",
+            "src.agent.sdk.copilot._get_github_token",
             side_effect=EnvironmentError("GITHUB_TOKEN not set. Add it to .env"),
         ):
             client = CopilotClient(model_name="gpt-4")
@@ -274,7 +274,7 @@ class TestCopilotClientErrors:
         unauthenticated_sdk.get_auth_status.return_value = MagicMock(isAuthenticated=False)
 
         env_p = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_bad_token"})
-        sdk_p = patch("src.copilot.client.SdkClient", return_value=unauthenticated_sdk)
+        sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=unauthenticated_sdk)
 
         with env_p, sdk_p:
             client = CopilotClient(model_name="gpt-4")
@@ -286,7 +286,7 @@ class TestCopilotClientErrors:
         """start() is idempotent — the SDK should only be initialised once."""
         sdk_mock = make_sdk_mock()
         env_p = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-        sdk_p = patch("src.copilot.client.SdkClient", return_value=sdk_mock)
+        sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=sdk_mock)
 
         with env_p, sdk_p:
             client = CopilotClient(model_name="gpt-4")
@@ -309,49 +309,49 @@ class TestConfigFileHelpers:
     """_load_config and _save_config persist model and reasoning effort to YAML."""
 
     def test_load_config_returns_empty_dict_when_file_does_not_exist(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", tmp_path / "missing.yaml")
-        assert _load_config() == {}
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", tmp_path / "missing.yaml")
+        assert load_config() == {}
 
     def test_load_config_reads_saved_model_and_reasoning_effort(self, tmp_path, monkeypatch):
         cfg_file = tmp_path / "config.yaml"
         cfg_file.write_text("model: gpt-4\nreasoning_effort: low\n")
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", cfg_file)
 
-        cfg = _load_config()
+        cfg = load_config()
         assert cfg["model"] == "gpt-4"
         assert cfg["reasoning_effort"] == "low"
 
     def test_save_config_writes_model_name_to_yaml(self, tmp_path, monkeypatch):
         cfg_file = tmp_path / "config.yaml"
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", cfg_file)
 
-        _save_config("claude-3-5-sonnet")
+        save_config("claude-3-5-sonnet")
         saved = yaml.safe_load(cfg_file.read_text())
         assert saved["model"] == "claude-3-5-sonnet"
 
     def test_save_config_includes_reasoning_effort_when_provided(self, tmp_path, monkeypatch):
         cfg_file = tmp_path / "config.yaml"
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", cfg_file)
 
-        _save_config("gpt-4o", reasoning_effort="medium")
+        save_config("gpt-4o", reasoning_effort="medium")
         saved = yaml.safe_load(cfg_file.read_text())
         assert saved["reasoning_effort"] == "medium"
 
     def test_save_config_omits_reasoning_effort_when_none_is_passed(self, tmp_path, monkeypatch):
         cfg_file = tmp_path / "config.yaml"
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", cfg_file)
 
-        _save_config("gpt-4o", reasoning_effort=None)
+        save_config("gpt-4o", reasoning_effort=None)
         saved = yaml.safe_load(cfg_file.read_text())
         assert "reasoning_effort" not in saved
 
     def test_save_then_load_round_trips_correctly(self, tmp_path, monkeypatch):
         """Persisting config and reading it back must yield the original values."""
         cfg_file = tmp_path / "config.yaml"
-        monkeypatch.setattr("src.copilot.config.CONFIG_PATH", cfg_file)
+        monkeypatch.setattr("src.agent.config.CONFIG_PATH", cfg_file)
 
-        _save_config("o3-mini", reasoning_effort="high")
-        cfg = _load_config()
+        save_config("o3-mini", reasoning_effort="high")
+        cfg = load_config()
         assert cfg["model"] == "o3-mini"
         assert cfg["reasoning_effort"] == "high"
 
@@ -371,18 +371,18 @@ class TestFetchGitHubUser:
     def test_returns_login_when_api_responds_successfully(self):
         fake_resp = self._make_url_response({"login": "octocat"})
         with patch.object(urllib.request, "urlopen", return_value=fake_resp):
-            result = CopilotConfiguration._fetch_github_user("ghp_token")
+            result = _fetch_github_user("ghp_token")
         assert result == "octocat"
 
     def test_returns_none_when_api_raises_a_network_error(self):
         with patch.object(urllib.request, "urlopen", side_effect=OSError("timeout")):
-            result = CopilotConfiguration._fetch_github_user("ghp_bad")
+            result = _fetch_github_user("ghp_bad")
         assert result is None
 
     def test_returns_none_when_response_body_has_no_login_field(self):
         fake_resp = self._make_url_response({"id": 1})  # login key absent
         with patch.object(urllib.request, "urlopen", return_value=fake_resp):
-            result = CopilotConfiguration._fetch_github_user("ghp_token")
+            result = _fetch_github_user("ghp_token")
         assert result is None
 
 
@@ -421,13 +421,19 @@ class TestCopilotConfigurationTui:
         """A mocked-out boot should display 'Authenticated as …' in the status bar."""
         from textual.widgets import Static
 
-        mock_sdk = AsyncMock()
-        mock_sdk.get_auth_status.return_value = MagicMock(isAuthenticated=True, login="octocat")
-        mock_sdk.list_models.return_value = []
+        mock_provider = AsyncMock()
+        mock_provider.start.return_value = None
+        mock_provider.get_authenticated_user.return_value = "octocat"
+        mock_provider.list_models.return_value = []
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [
+            MagicMock(id="copilot", name="GitHub Copilot")
+        ]
+        mock_registry.create_provider.return_value = mock_provider
 
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
-            patch("src.copilot.config.CopilotClient", return_value=mock_sdk),
+            patch("src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry),
         ):
             app = CopilotConfiguration()
             async with app.run_test() as pilot:
@@ -440,13 +446,19 @@ class TestCopilotConfigurationTui:
         """After a successful boot the chat input should accept text."""
         from textual.widgets import Input
 
-        mock_sdk = AsyncMock()
-        mock_sdk.get_auth_status.return_value = MagicMock(isAuthenticated=True, login="octocat")
-        mock_sdk.list_models.return_value = []
+        mock_provider = AsyncMock()
+        mock_provider.start.return_value = None
+        mock_provider.get_authenticated_user.return_value = "octocat"
+        mock_provider.list_models.return_value = []
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [
+            MagicMock(id="copilot", name="GitHub Copilot")
+        ]
+        mock_registry.create_provider.return_value = mock_provider
 
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
-            patch("src.copilot.config.CopilotClient", return_value=mock_sdk),
+            patch("src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry),
         ):
             app = CopilotConfiguration()
             async with app.run_test() as pilot:

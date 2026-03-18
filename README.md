@@ -55,15 +55,16 @@ Benchmark runs can still be executed non-interactively by passing `--task` to th
 src/
 ├── __main__.py       # Supports `python -m src`
 ├── main.py           # Unified launcher + CLI entry point
-├── benchmark/        # Benchmark TUI, workspace management, Verina loader, task runner
-├── copilot/          # Copilot SDK client, config TUI, logging helpers
-├── models/           # Shared model interface used by TaskRunner and CopilotClient
-├── utils/            # Shared utilities
+├── benchmark/        # Benchmark and workspace management, examples loaders, task runners,  
+├── agent/            # SDK specific implemenations of the model interface
+├── models/           # Shared model interface, and tool definitions
+├── tui/              # Implementations of TUI interfaces
+├── utils/            # Shared utilities, logging helpers
 └── validators/       # cargo, lean, and hax validators
 
 benchmarks/           # Generated benchmark workspaces and results
 examples/             # Task JSON files and the Verina dataset
-tests/                # Split by area: benchmark/, copilot/, devcontainer/
+tests/                # Split by area: benchmark/, agent/, devcontainer/
 ```
 
 ## Installation

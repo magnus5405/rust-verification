@@ -15,8 +15,8 @@ from typing import Any, Dict, Optional
 
 import yaml
 
-from src.benchmark.tools import PipelineState
-from src.task.types import BenchmarkConfig
+from src.models.tools import PipelineState
+from src.benchmark.types import BenchmarkConfig
 
 # Location of the benchmarks root (repo-level, not inside src/).
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent

@@ -15,11 +15,11 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
-from src.benchmark.benchmark import BenchmarkApp
-from src.task import TaskRunner, load_task_from_json
-from src.benchmark.verina_loader import VerinaLoader
-from src.copilot.client import CopilotClient
-from src.copilot.config import CopilotConfiguration
+from src.tui.benchmark_interface import BenchmarkApp
+from src.benchmark.runner import TaskRunner, load_task_from_json
+from src.benchmark.loader.verina import VerinaLoader
+from src.agent import CopilotClient
+from src.tui.config_interface import CopilotConfiguration
 from src.utils.logging import get_logger, setup_logging
 from src.validators.cargo import CargoValidator
 from src.validators.hax import HaxValidator
