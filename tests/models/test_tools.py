@@ -5,6 +5,8 @@ As well as basic functionality such as reading, writing, and manipulating files 
 While making sure it is not allowed to access files outside of the designated benchmark work directory.
 """
 
+import asyncio
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,12 +14,15 @@ import pytest
 
 from src.models.tools import (
 	PipelineState,
+	_RUN_CMD_HEARTBEAT_SECONDS,
 	_annotate_hax_subagent_content,
 	_default_lake_dir,
 	_ensure_hax_lakefile,
+	_ensure_lakefile_artifact_cache_enabled,
 	_ensure_lake_packages_from_warm_cache,
 	_generate_tests_subagent_content,
 	_is_generated_lean_path,
+	_run_cmd,
 	_safe_resolve,
 	create_benchmark_tools,
 )
@@ -65,6 +70,7 @@ def test_ensure_hax_lakefile_creates_config_from_cargo_name(tmp_path: Path) -> N
 	assert (lean_dir / "lakefile.toml").read_text(encoding="utf-8") == (
 		'name = "demo_crate"\n'
 		'version = "0.1.0"\n'
+		'enableArtifactCache = true\n'
 		'defaultTargets = ["extraction.demo_crate"]\n\n'
 		'[[lean_lib]]\n'
 		'name = "demo_crate"\n'
@@ -90,33 +96,91 @@ def test_ensure_hax_lakefile_preserves_existing_config(tmp_path: Path) -> None:
 	assert lakefile.read_text(encoding="utf-8") == 'name = "existing"\n'
 
 
+def test_ensure_lakefile_artifact_cache_enabled_updates_existing_config(tmp_path: Path) -> None:
+	"""Existing lakefile.toml files should be updated to opt into artifact cache."""
+	lean_dir = tmp_path / "proofs" / "lean"
+	lean_dir.mkdir(parents=True)
+	lakefile = lean_dir / "lakefile.toml"
+	lakefile.write_text('name = "existing"\nversion = "0.1.0"\n', encoding="utf-8")
+
+	state = _ensure_lakefile_artifact_cache_enabled(lean_dir)
+
+	assert state == "written"
+	assert lakefile.read_text(encoding="utf-8") == (
+		'name = "existing"\n'
+		'version = "0.1.0"\n'
+		'enableArtifactCache = true\n'
+	)
+
+
 def test_ensure_lake_packages_from_warm_cache_copies_when_cache_exists(tmp_path: Path) -> None:
 	"""When warm cache exists, Hax and Qq are copied into lean_dir/.lake/packages."""
-	warm = tmp_path / "warm" / ".lake" / "packages"
-	(warm / "Hax").mkdir(parents=True)
-	(warm / "Hax" / "lakefile.toml").write_text("", encoding="utf-8")
-	(warm / "Qq").mkdir(parents=True)
-	(warm / "Qq" / "lakefile.toml").write_text("", encoding="utf-8")
+	warm_root = tmp_path / "warm"
+	warm_packages = warm_root / ".lake" / "packages"
+	(warm_packages / "Hax").mkdir(parents=True)
+	(warm_packages / "Hax" / "lakefile.toml").write_text("", encoding="utf-8")
+	(warm_packages / "Qq").mkdir(parents=True)
+	(warm_packages / "Qq" / "lakefile.toml").write_text("", encoding="utf-8")
+	(warm_root / "lean-toolchain").write_text("leanprover/lean4:v4.29.0-rc1\n", encoding="utf-8")
 
 	lean_dir = tmp_path / "bench" / "proofs" / "lean"
 	lean_dir.mkdir(parents=True)
 
-	with patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm):
-		_ensure_lake_packages_from_warm_cache(lean_dir)
+	with (
+		patch("src.models.tools._LEAN_HAX_WARMUP_ROOT", warm_root),
+		patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm_packages),
+	):
+		status = _ensure_lake_packages_from_warm_cache(lean_dir, "bench_crate")
 
 	dst = lean_dir / ".lake" / "packages"
 	assert (dst / "Hax" / "lakefile.toml").exists()
 	assert (dst / "Qq" / "lakefile.toml").exists()
+	assert status["warm_cache_available"] is True
+	assert status["package_modes"]["Hax"] in {"symlinked", "copied"}
+	assert status["package_modes"]["Qq"] in {"symlinked", "copied"}
+	assert (lean_dir / "lean-toolchain").read_text(encoding="utf-8") == "leanprover/lean4:v4.29.0-rc1\n"
+
+
+def test_ensure_lake_packages_from_warm_cache_copies_manifest(tmp_path: Path) -> None:
+	"""When warm cache has lake-manifest.json, it is copied with root name updated."""
+	warm_root = tmp_path / "warm"
+	warm_packages = warm_root / ".lake" / "packages"
+	(warm_packages / "Hax").mkdir(parents=True)
+	(warm_packages / "Qq").mkdir(parents=True)
+	(warm_root / "lean-toolchain").write_text("leanprover/lean4:v4.29.0-rc1\n", encoding="utf-8")
+	(warm_root / "lake-manifest.json").write_text(
+		'{"version":"1.1.0","packages":[],"name":"warmup"}',
+		encoding="utf-8",
+	)
+
+	lean_dir = tmp_path / "bench" / "proofs" / "lean"
+	lean_dir.mkdir(parents=True)
+
+	with (
+		patch("src.models.tools._LEAN_HAX_WARMUP_ROOT", warm_root),
+		patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm_packages),
+	):
+		status = _ensure_lake_packages_from_warm_cache(lean_dir, "my_benchmark")
+
+	manifest = lean_dir / "lake-manifest.json"
+	assert manifest.exists()
+	data = json.loads(manifest.read_text(encoding="utf-8"))
+	assert data["name"] == "my_benchmark"
+	assert status["manifest_state"] == "written"
+	assert status["toolchain_state"] == "written"
 
 
 def test_ensure_lake_packages_from_warm_cache_noops_when_cache_missing(tmp_path: Path) -> None:
 	"""When warm cache does not exist, no copy is performed and no error is raised."""
 	lean_dir = tmp_path / "bench" / "proofs" / "lean"
 	lean_dir.mkdir(parents=True)
+	nonexistent = tmp_path / "nonexistent" / ".lake" / "packages"
 
-	_ensure_lake_packages_from_warm_cache(lean_dir)
+	with patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", nonexistent):
+		status = _ensure_lake_packages_from_warm_cache(lean_dir, "bench_crate")
 
 	assert not (lean_dir / ".lake").exists()
+	assert status["warm_cache_available"] is False
 
 
 def test_generate_tests_subagent_avoids_smoke_for_private_functions(tmp_path: Path) -> None:
@@ -148,6 +212,44 @@ def test_generated_lean_path_protection() -> None:
 	assert _is_generated_lean_path("src/lib.rs") is False
 
 
+@pytest.mark.asyncio
+async def test_run_cmd_output_to_file_preserves_zero_exit_code(tmp_path: Path) -> None:
+	"""File-backed subprocess execution should preserve a successful exit code."""
+	log_path = tmp_path / "lake.log"
+
+	result = await _run_cmd(
+		"bash",
+		"-lc",
+		f"exec 1>{log_path} 2>&1; echo success",
+		output_to_file=log_path,
+		timeout=10,
+	)
+
+	assert result["exit_code"] == 0
+	assert "success" in result["stdout"]
+
+
+@pytest.mark.asyncio
+async def test_run_cmd_output_to_file_emits_heartbeat_when_quiet(tmp_path: Path) -> None:
+	"""Long quiet file-backed commands should emit a progress heartbeat."""
+	log_path = tmp_path / "lake.log"
+	lines: list[str] = []
+
+	with patch("src.models.tools._RUN_CMD_HEARTBEAT_SECONDS", 0.1):
+		result = await _run_cmd(
+			"bash",
+			"-lc",
+			f"exec 1>{log_path} 2>&1; python -c \"import time; time.sleep(1.7); print('done')\"",
+			output_to_file=log_path,
+			timeout=10,
+			on_output=lines.append,
+		)
+
+	assert result["exit_code"] == 0
+	assert any("still running" in line for line in lines)
+	assert any("done" in line for line in lines)
+
+
 # ---------------------------------------------------------------------------
 # PipelineState tests
 # ---------------------------------------------------------------------------
@@ -164,30 +266,45 @@ class TestPipelineState:
 		assert not state.lake_passed
 		assert not state.tests_subagent_ran
 		assert not state.hax_subagent_ran
+		assert not state.tests_present_once
+		assert not state.tests_passed_once
+		assert not state.hax_annotations_present_once
 
-	def test_on_src_written_resets_all(self) -> None:
+	def test_on_src_written_resets_current_stage_state_only(self) -> None:
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_passed = True
 		state.hax_passed = True
 		state.lake_passed = True
 		state.hax_subagent_ran = True
+		state.tests_present_once = True
+		state.tests_passed_once = True
+		state.hax_annotations_present_once = True
 		state.on_src_written()
 		assert not state.build_passed
 		assert not state.tests_passed
 		assert not state.hax_passed
 		assert not state.lake_passed
-		assert not state.hax_subagent_ran
+		assert state.hax_subagent_ran
+		assert state.tests_present_once
+		assert state.tests_passed_once
+		assert state.hax_annotations_present_once
 
-	def test_on_tests_written_resets_only_tests(self) -> None:
+	def test_on_tests_written_resets_current_test_dependent_stages_only(self) -> None:
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_passed = True
 		state.hax_passed = True
+		state.lake_passed = True
+		state.tests_present_once = True
+		state.tests_passed_once = True
 		state.on_tests_written()
 		assert state.build_passed
 		assert not state.tests_passed
-		assert state.hax_passed
+		assert not state.hax_passed
+		assert not state.lake_passed
+		assert state.tests_present_once
+		assert state.tests_passed_once
 
 	def test_record_appends_to_log(self) -> None:
 		state = PipelineState()
@@ -197,15 +314,19 @@ class TestPipelineState:
 		assert state.log[0].stage == "cargo_build"
 		assert state.log[1].exit_code == 1
 
-	def test_summary_reflects_current_state(self) -> None:
+	def test_summary_reflects_current_and_sticky_state(self) -> None:
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_subagent_ran = True
+		state.tests_present_once = True
+		state.tests_passed_once = True
 		state.record("cargo_build", 0, "", "")
 		summary = state.summary()
 		assert summary["build_passed"] is True
 		assert summary["tests_passed"] is False
 		assert summary["tests_subagent_ran"] is True
+		assert summary["tests_present_once"] is True
+		assert summary["tests_passed_once"] is True
 		assert len(summary["stages"]) == 1
 
 
@@ -260,10 +381,10 @@ class TestToolStageEnforcement:
 		assert not state.build_passed  # Would block cargo_test
 
 	def test_pipeline_blocks_hax_without_tests(self) -> None:
-		"""cargo_hax_into_lean is blocked when tests haven't passed."""
+		"""cargo_hax_into_lean is blocked until tests have passed once."""
 		state = PipelineState()
 		state.build_passed = True
-		assert not state.tests_passed  # Would block cargo_hax_into_lean
+		assert not state.tests_passed_once  # Would block cargo_hax_into_lean
 
 	def test_pipeline_blocks_lake_without_hax(self) -> None:
 		"""lake_build is blocked when hax hasn't passed."""
@@ -277,31 +398,43 @@ class TestToolStageEnforcement:
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_passed = True
+		state.tests_passed_once = True
 		state.hax_passed = True
 		assert state.build_passed
 		assert state.tests_passed
+		assert state.tests_passed_once
 		assert state.hax_passed
 
-	def test_write_src_resets_pipeline(self) -> None:
-		"""Writing to src/ resets all stages."""
+	def test_write_src_resets_only_current_pipeline_stages(self) -> None:
+		"""Writing to src/ keeps sticky unlocks while clearing current stage state."""
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_passed = True
 		state.hax_passed = True
 		state.lake_passed = True
+		state.tests_present_once = True
+		state.tests_passed_once = True
+		state.hax_annotations_present_once = True
 		state.on_src_written()
 		assert not state.build_passed
 		assert not state.tests_passed
 		assert not state.hax_passed
 		assert not state.lake_passed
+		assert state.tests_present_once
+		assert state.tests_passed_once
+		assert state.hax_annotations_present_once
 
-	def test_write_tests_resets_only_tests(self) -> None:
-		"""Writing to tests/ resets only test status."""
+	def test_write_tests_resets_current_tests_but_keeps_sticky_unlock(self) -> None:
+		"""Writing to tests/ clears current test state without re-locking first-run gates."""
 		state = PipelineState()
 		state.build_passed = True
 		state.tests_passed = True
 		state.hax_passed = True
+		state.tests_present_once = True
+		state.tests_passed_once = True
 		state.on_tests_written()
 		assert state.build_passed
 		assert not state.tests_passed
-		assert state.hax_passed
+		assert not state.hax_passed
+		assert state.tests_present_once
+		assert state.tests_passed_once
