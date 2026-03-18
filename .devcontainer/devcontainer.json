@@ -21,16 +21,7 @@
     "postStartCommand": "if [ -e .git/logs/refs/remotes/origin/main ]; then sudo chown -R $(id -u):$(id -g) .git; fi",
 
     // Warm up Lean/Lake Hax+Qq packages on first container create so benchmarks don't fetch/build per-run.
-    "postCreateCommand": "bash /usr/local/bin/lean-warmup.sh",
-
-    // Persist Lean Hax package cache across container rebuilds so warmup runs quickly on recreate.
-    "mounts": [
-        {
-            "source": "devcontainer-lean-cache-${devcontainerId}",
-            "target": "/opt/lean-hax-warmup",
-            "type": "volume"
-        }
-    ]
+    "postCreateCommand": "bash /usr/local/bin/lean-warmup.sh"
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [

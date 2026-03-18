@@ -7,6 +7,7 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 import asyncio
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
@@ -659,7 +660,10 @@ def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 
 # Path to pre-built Hax/Qq Lake packages (populated by devcontainer lean-warmup).
 # Benchmarks copy from here to avoid per-benchmark fetch/build (600s timeout).
-_LEAN_HAX_WARMUP_PACKAGES = Path("/opt/lean-hax-warmup/.lake/packages")
+# Uses home dir so vscode can write without root-owned volume permissions.
+_LEAN_HAX_WARMUP_PACKAGES = Path(
+    os.environ.get("LEAN_HAX_WARMUP_DIR", str(Path.home() / ".cache" / "lean-hax-warmup"))
+) / ".lake" / "packages"
 
 
 def _ensure_lake_packages_from_warm_cache(lean_dir: Path) -> None:
