@@ -17,6 +17,8 @@ fi
 echo "[lean-warmup] Pre-building Hax Lean packages (this may take several minutes on first run)..."
 
 mkdir -p "$WARMUP_DIR"
+# Volume may be root-owned on first create; ensure current user can write
+sudo chown -R "$(id -u):$(id -g)" "$WARMUP_DIR"
 cd "$WARMUP_DIR"
 
 # Create minimal lakefile.toml matching the structure used by benchmark Hax extraction.
