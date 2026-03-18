@@ -65,9 +65,10 @@ def test_ensure_hax_lakefile_creates_config_from_cargo_name(tmp_path: Path) -> N
 	assert (lean_dir / "lakefile.toml").read_text(encoding="utf-8") == (
 		'name = "demo_crate"\n'
 		'version = "0.1.0"\n'
-		'defaultTargets = ["demo_crate"]\n\n'
+		'defaultTargets = ["extraction.demo_crate"]\n\n'
 		'[[lean_lib]]\n'
-		'name = "demo_crate"\n\n'
+		'name = "demo_crate"\n'
+		'roots = ["extraction.demo_crate"]\n\n'
 		'[[require]]\n'
 		'name = "Hax"\n'
 		'git.url = "https://github.com/cryspen/hax"\n'

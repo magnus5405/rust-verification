@@ -443,7 +443,8 @@ def _generate_tests_subagent_content(workspace: Path, lib_source: str) -> str:
 	for index, fn_info in enumerate(functions, start=1):
 		fn_name = fn_info["name"]
 		args: list[tuple[str, str]] = fn_info["args"]
-		for label, call_expr, expected in _semantic_test_cases(fn_name, args):
+		semantic_cases = _semantic_test_cases(fn_name, args)
+		for label, call_expr, expected in semantic_cases:
 			body.extend([
 				"",
 				"#[test]",
@@ -467,13 +468,15 @@ def _generate_tests_subagent_content(workspace: Path, lib_source: str) -> str:
 			"}",
 		])
 
-		body.extend([
-			"",
-			"#[test]",
-			f"fn generated_{fn_name}_executes_{index}() {{",
-			f"    let _ = {call_expr};",
-			"}",
-		])
+		# Only add executes test when we have no semantic assert_eq cases (avoid smoke-like tests)
+		if not semantic_cases:
+			body.extend([
+				"",
+				"#[test]",
+				f"fn generated_{fn_name}_executes_{index}() {{",
+				f"    let _ = {call_expr};",
+				"}",
+			])
 
 	return "\n".join(head + body) + "\n"
 
@@ -540,8 +543,15 @@ def _annotate_hax_subagent_content(lib_source: str) -> tuple[str, str, int]:
 	while i < len(lines):
 		line = lines[i]
 		if _HAX_ANNOTATION_FN_RE.match(line):
-			lookback = "\n".join(out[-3:]) if out else ""
-			if "hax_lib::requires" not in lookback and "hax_lib::ensures" not in lookback:
+			# Look back at prior output (and consider preceding lines may have attributes)
+			lookback = "\n".join(out[-5:]) if out else ""
+			preceding_in_source = "\n".join(lines[max(0, i - 5) : i])
+			already_annotated = (
+				"hax_lib::requires" in lookback or "hax_lib::ensures" in lookback
+				or "hax_lib::requires" in preceding_in_source
+				or "hax_lib::ensures" in preceding_in_source
+			)
+			if not already_annotated:
 				indent = re.match(r"^(\s*)", line).group(1)  # type: ignore[union-attr]
 				out.append(f"{indent}#[hax_lib::requires(true)]")
 				out.append(f"{indent}#[hax_lib::ensures(|_| true)]")
@@ -563,11 +573,14 @@ def _annotate_hax_subagent_content(lib_source: str) -> tuple[str, str, int]:
 
 
 def _is_generated_lean_path(relative_path: str) -> bool:
-	"""Return True when path points to generated Lean extraction artifacts."""
+	"""Return True when path points to generated Lean extraction artifacts (read-only)."""
 	norm = relative_path.strip().replace("\\", "/")
 	if not norm:
 		return False
 	if norm.startswith("proofs/lean/"):
+		return True
+	# Block extraction/*.lean and any .lean under proofs/ (except lean_code.lean)
+	if "extraction/" in norm and norm.endswith(".lean"):
 		return True
 	if norm.startswith("proofs/") and norm.endswith(".lean") and norm != "proofs/lean_code.lean":
 		return True
@@ -605,7 +618,7 @@ def _detect_hax_lake_target(workspace: Path, lean_dir: Path) -> str | None:
 
 
 def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
-	"""Create lakefile.toml for Hax-generated Lean output when missing."""
+	"""Create lakefile.toml and extraction.lean for Hax-generated Lean output when missing."""
 	lean_dir_resolved = lean_dir.resolve(strict=False)
 	ws_resolved = workspace.resolve(strict=True)
 	try:
@@ -613,7 +626,8 @@ def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 	except ValueError as exc:
 		raise ValueError(f"Path escapes workspace: {lean_dir}") from exc
 	lean_dir = lean_dir_resolved
-	if not (lean_dir / "extraction").is_dir():
+	extraction_dir = lean_dir / "extraction"
+	if not extraction_dir.is_dir():
 		return False
 
 	lakefile_toml = lean_dir / "lakefile.toml"
@@ -622,13 +636,16 @@ def _ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 		return False
 
 	package_name = _lean_package_name(workspace)
+	extraction_module = f"extraction.{package_name}"
+	# Hax outputs to extraction/CrateName.lean; Lake needs roots to find it
 	lakefile_toml.write_text(
 		(
 			f'name = "{package_name}"\n'
 			'version = "0.1.0"\n'
-			f'defaultTargets = ["{package_name}"]\n\n'
+			f'defaultTargets = ["{extraction_module}"]\n\n'
 			'[[lean_lib]]\n'
-			f'name = "{package_name}"\n\n'
+			f'name = "{package_name}"\n'
+			f'roots = ["{extraction_module}"]\n\n'
 			'[[require]]\n'
 			'name = "Hax"\n'
 			'git.url = "https://github.com/cryspen/hax"\n'
@@ -823,16 +840,16 @@ def create_benchmark_tools(
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: cargo_build must succeed (exit_code 0) before "
-					"running cargo_test. Run cargo_build first."
+					"BLOCKED (stage 2 required): cargo_build must succeed (exit_code 0) before "
+					"cargo_test. Complete stage 2 first; do NOT go back to stage 1."
 				),
 			}
 		if not state.tests_subagent_ran:
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: subagent_write_rust_tests must run before cargo_test. "
-					"Invoke subagent_write_rust_tests first."
+					"BLOCKED (stage 3 prerequisite): subagent_write_rust_tests must run before "
+					"cargo_test. Run subagent_write_rust_tests first."
 				),
 			}
 
@@ -887,25 +904,24 @@ def create_benchmark_tools(
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: cargo_build must succeed (exit_code 0) before "
-					"running cargo_hax_into_lean. Run cargo_build first."
+					"BLOCKED (stage 4 required): cargo_build must succeed after adding hax annotations. "
+					"Run cargo_build. Do NOT go back to stage 1."
 				),
 			}
 		if not state.tests_passed:
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: cargo_test must succeed (exit_code 0) before "
-					"running cargo_hax_into_lean. Write tests and run "
-					"cargo_test first."
+					"BLOCKED (stage 3 required): cargo_test must succeed (exit_code 0) before "
+					"cargo_hax_into_lean. Complete stage 3 first."
 				),
 			}
 		if not state.hax_subagent_ran:
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: subagent_add_hax_annotations must run before cargo_hax_into_lean. "
-					"Invoke subagent_add_hax_annotations, then cargo_build and cargo_test again."
+					"BLOCKED (stage 4 prerequisite): subagent_add_hax_annotations must run first. "
+					"Run subagent_add_hax_annotations, then cargo_build and cargo_test."
 				),
 			}
 
@@ -916,10 +932,10 @@ def create_benchmark_tools(
 				return {
 					"exit_code": -1,
 					"error": (
-						"BLOCKED: src/lib.rs does not contain hax annotations. "
-						"Add hax macro annotations (e.g. #[hax_lib::requires(...)], "
-						"#[hax_lib::ensures(...)]) to your Rust code, rebuild "
-						"with cargo_build, then run this tool."
+						"BLOCKED (stage 4 required): src/lib.rs has no hax annotations. "
+						"Go back to stage 4: run subagent_add_hax_annotations or add "
+						"#[hax_lib::requires(...)] and #[hax_lib::ensures(...)] to functions, "
+						"then cargo_build and cargo_test. Do NOT edit generated Lean files."
 					),
 				}
 
@@ -954,8 +970,8 @@ def create_benchmark_tools(
 			return {
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: cargo_hax_into_lean must succeed (exit_code 0) "
-					"before running lake_build."
+					"BLOCKED (stage 5 required): cargo_hax_into_lean must succeed first. "
+					"Complete stages 4 and 5 before stage 6. Do NOT skip to lake_build."
 				),
 			}
 		lean_dir = _default_lake_dir(ws, params.lean_dir)
@@ -992,23 +1008,34 @@ def create_benchmark_tools(
 				"status": "blocked",
 				"exit_code": -1,
 				"error": (
-					"BLOCKED: Editing generated Lean extraction files is not allowed. "
-					"Go back to hax annotation stage (src/lib.rs), then rerun "
+					"BLOCKED: Editing generated Lean files (proofs/lean/, extraction/*.lean) is not allowed. "
+					"Go back to stage 4: fix hax annotations in src/lib.rs, then rerun "
 					"cargo_build, cargo_test, and cargo_hax_into_lean."
 				),
 			}
+		# Reject smoke/trivial tests when writing to test_main.rs
+		if params.path.replace("\\", "/").endswith("tests/test_main.rs"):
+			if "assert!(true)" in params.content and "assert_eq!" not in params.content:
+				return {
+					"status": "blocked",
+					"exit_code": -1,
+					"error": (
+						"BLOCKED: Do not write smoke tests (e.g. assert!(true) only). "
+						"Write tests with assert_eq! that check actual function results. "
+						"Use subagent_write_rust_tests for baseline tests."
+					),
+				}
 		target = _safe_resolve(ws, params.path)
 		target.parent.mkdir(parents=True, exist_ok=True)
 		existing = target.read_text(encoding="utf-8") if target.exists() else None
 		target.write_text(params.content, encoding="utf-8")
 		changed = existing != params.content
-		if params.path.startswith("src/"):
+		if params.path.replace("\\", "/").startswith("src/"):
 			if changed:
 				state.on_src_written()
-		elif params.path.startswith("tests/"):
+		elif params.path.replace("\\", "/").startswith("tests/"):
 			if changed:
 				state.on_tests_written()
-				state.tests_subagent_ran = False
 		return {"status": "ok", "path": str(target.relative_to(ws))}
 
 	@define_tool(

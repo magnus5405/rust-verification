@@ -154,6 +154,9 @@ TERMINATION RULES — YOU MUST NOT STOP UNTIL:
 
 PIPELINE RULES:
 - Each stage MUST complete with exit_code 0 before the next stage can run.
+- Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7). NEVER skip to a later stage.
+- When BLOCKED, go back ONLY to the prerequisite stage (e.g. BLOCKED at stage 5 → fix stage 4),
+	never to stage 1 unless the failure explicitly requires it.
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
