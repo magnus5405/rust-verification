@@ -403,8 +403,8 @@ def _generate_tests_subagent_content(workspace: Path, lib_source: str) -> str:
 			]
 			for index, fn_info in enumerate(private_functions, start=1):
 				fn_name = fn_info["name"]
-				args: list[tuple[str, str]] = fn_info["args"]
-				for label, call_expr, expected in _semantic_test_cases(fn_name, args):
+				private_args: list[tuple[str, str]] = fn_info["args"]
+				for label, call_expr, expected in _semantic_test_cases(fn_name, private_args):
 					private_body.extend([
 						"",
 						"    #[test]",
@@ -413,7 +413,7 @@ def _generate_tests_subagent_content(workspace: Path, lib_source: str) -> str:
 						"    }",
 					])
 				call_args = ", ".join(
-					_sample_value_for_rust_type(arg_type) for _, arg_type in args
+					_sample_value_for_rust_type(arg_type) for _, arg_type in private_args
 				)
 				if call_args:
 					call_expr = f"{fn_name}({call_args})"
