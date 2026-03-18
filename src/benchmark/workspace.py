@@ -66,8 +66,7 @@ class BenchmarkWorkspace:
         if ws.exists():
             if not overwrite:
                 raise FileExistsError(
-                    f"Benchmark folder already exists: {ws}. "
-                    "Pass overwrite=True to replace it."
+                    f"Benchmark folder already exists: {ws}. " "Pass overwrite=True to replace it."
                 )
             shutil.rmtree(ws)
 
@@ -78,12 +77,8 @@ class BenchmarkWorkspace:
 
         # Cargo project skeleton
         slug = name.replace("-", "_").replace(" ", "_")
-        (ws / "Cargo.toml").write_text(
-            _CARGO_TOML_TEMPLATE.format(name=slug), encoding="utf-8"
-        )
-        (ws / "src" / "lib.rs").write_text(
-            _LIB_RS_STUB.format(name=name), encoding="utf-8"
-        )
+        (ws / "Cargo.toml").write_text(_CARGO_TOML_TEMPLATE.format(name=slug), encoding="utf-8")
+        (ws / "src" / "lib.rs").write_text(_LIB_RS_STUB.format(name=name), encoding="utf-8")
 
         # input.rs placeholder
         (ws / "input.rs").write_text("", encoding="utf-8")
@@ -185,12 +180,14 @@ class BenchmarkWorkspace:
         log_path = results_dir / "pipeline_stages.json"
         stages_data = []
         for record in state.log:
-            stages_data.append({
-                "stage": record.stage,
-                "exit_code": record.exit_code,
-                "stdout": record.stdout,
-                "stderr": record.stderr,
-            })
+            stages_data.append(
+                {
+                    "stage": record.stage,
+                    "exit_code": record.exit_code,
+                    "stdout": record.stdout,
+                    "stderr": record.stderr,
+                }
+            )
 
         data = {
             "summary": state.summary(),
@@ -205,10 +202,7 @@ class BenchmarkWorkspace:
 
     def list_workspaces(self) -> list[Path]:
         """Return all benchmark folders that contain a config.yaml."""
-        return sorted(
-            p.parent
-            for p in self.base_dir.glob("*/config.yaml")
-        )
+        return sorted(p.parent for p in self.base_dir.glob("*/config.yaml"))
 
     @staticmethod
     def cleanup(ws: Path) -> None:

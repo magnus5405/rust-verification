@@ -250,7 +250,11 @@ async def _run_cli(args: argparse.Namespace) -> int:
     for validation_result in result.validation_results:
         logger.info(
             "  %s %s: %s (%.2fs)",
-            "✓" if validation_result.status.value == "passed" else "✗" if validation_result.status.value == "failed" else "○",
+            (
+                "✓"
+                if validation_result.status.value == "passed"
+                else "✗" if validation_result.status.value == "failed" else "○"
+            ),
             validation_result.validator_name,
             validation_result.status.value,
             validation_result.execution_time,

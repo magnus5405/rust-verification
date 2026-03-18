@@ -154,9 +154,7 @@ class CopilotConfiguration(App):
                 "[dim]Select a model and save configuration, start chatting to test model and connection.[/dim]",
                 id="welcome-msg",
             )
-        yield Input(
-            placeholder="Type a message and press Enter...", id="chat-input", disabled=True
-        )
+        yield Input(placeholder="Type a message and press Enter...", id="chat-input", disabled=True)
         yield Footer()
         with Container(id="boot-overlay"):
             with Vertical(id="boot-card"):

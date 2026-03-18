@@ -420,6 +420,7 @@ class BenchmarkApp(App):
             # Load environment
             try:
                 from dotenv import load_dotenv
+
                 load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
             except ImportError:
                 pass
@@ -638,7 +639,9 @@ class BenchmarkApp(App):
             self.notify("A benchmark is still running.", severity="warning")
             return
         if self._benchmark_active:
-            self.notify("End the current benchmark before starting another one.", severity="warning")
+            self.notify(
+                "End the current benchmark before starting another one.", severity="warning"
+            )
             return
 
         name = self._get_benchmark_name()
@@ -783,7 +786,9 @@ class BenchmarkApp(App):
                 await self._do_benchmark(name, text, mode, container)
         except (WorkerCancelled, asyncio.CancelledError):
             if self._manual_end_requested:
-                self._mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+                self._mount_output(
+                    "[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg"
+                )
             raise
         finally:
             if self._bench_log_file and not self._bench_log_file.closed:
@@ -825,7 +830,9 @@ class BenchmarkApp(App):
             await self._run_session_turn(prompt, container)
         except (WorkerCancelled, asyncio.CancelledError):
             if self._manual_end_requested:
-                self._mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+                self._mount_output(
+                    "[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg"
+                )
             raise
         finally:
             if self._bench_log_file and not self._bench_log_file.closed:
@@ -875,9 +882,7 @@ class BenchmarkApp(App):
                 classes="user-msg",
             )
         )
-        await container.mount(
-            Static(f"[dim]Workspace: {ws}[/dim]", classes="meta-msg")
-        )
+        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]", classes="meta-msg"))
         container.scroll_end(animate=False)
 
         await self._run_session(ws, system_prompt, user_prompt, mode, container)
@@ -896,9 +901,7 @@ class BenchmarkApp(App):
         try:
             entry = self._verina_loader.load(verina_id)
         except FileNotFoundError as exc:
-            await container.mount(
-                Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg")
-            )
+            await container.mount(Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg"))
             return
 
         # Create workspace and populate from verina
@@ -1047,15 +1050,18 @@ class BenchmarkApp(App):
             elapsed = time.monotonic() - self._t0
             model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
-            _log({
-                "event": "benchmark_session_done",
-                "workspace": str(self._active_workspace) if self._active_workspace else "",
-                "model": model_used,
-                "response_length": len(response_text),
-                "input_tokens": self._input_tokens,
-                "output_tokens": self._output_tokens,
-                "elapsed_seconds": round(elapsed, 3),
-            }, source="benchmark"            )
+            _log(
+                {
+                    "event": "benchmark_session_done",
+                    "workspace": str(self._active_workspace) if self._active_workspace else "",
+                    "model": model_used,
+                    "response_length": len(response_text),
+                    "input_tokens": self._input_tokens,
+                    "output_tokens": self._output_tokens,
+                    "elapsed_seconds": round(elapsed, 3),
+                },
+                source="benchmark",
+            )
 
             self._streaming_widget = None
             self._reasoning_widget = None
@@ -1077,9 +1083,7 @@ class BenchmarkApp(App):
             # Meta line
             meta_parts = [f"{elapsed:.1f}s"]
             if self._input_tokens or self._output_tokens:
-                meta_parts.append(
-                    f"{self._input_tokens:d} → {self._output_tokens:d} tokens"
-                )
+                meta_parts.append(f"{self._input_tokens:d} → {self._output_tokens:d} tokens")
             if container.is_attached:
                 await container.mount(
                     Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
@@ -1092,14 +1096,17 @@ class BenchmarkApp(App):
         """Persist benchmark metadata after the initial pipeline turn finishes."""
         model_used = self._model_id or "gpt-4.1"
         response_text = "".join(self._response_buf)
-        self._workspace_mgr.save_result(workspace, {
-            "model": model_used,
-            "elapsed_seconds": round(time.monotonic() - self._t0, 3),
-            "input_tokens": self._input_tokens,
-            "output_tokens": self._output_tokens,
-            "response_length": len(response_text),
-            "pipeline": pipeline_state.summary(),
-        })
+        self._workspace_mgr.save_result(
+            workspace,
+            {
+                "model": model_used,
+                "elapsed_seconds": round(time.monotonic() - self._t0, 3),
+                "input_tokens": self._input_tokens,
+                "output_tokens": self._output_tokens,
+                "response_length": len(response_text),
+                "pipeline": pipeline_state.summary(),
+            },
+        )
         self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
     def _set_step(self, step_index: int) -> None:
@@ -1114,7 +1121,7 @@ class BenchmarkApp(App):
         self._step_index = step_index
         step_widget = Static(
             f"\n[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
-            classes="meta-msg"
+            classes="meta-msg",
         )
         self._mount_widget(step_widget)
 
@@ -1259,7 +1266,10 @@ class BenchmarkApp(App):
     }
 
     _LIVE_OUTPUT_TOOLS: set[str] = {
-        "cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build",
+        "cargo_build",
+        "cargo_test",
+        "cargo_hax_into_lean",
+        "lake_build",
     }
 
     def _format_tool_start(self, tool_name: str, args: Any) -> str:
@@ -1340,8 +1350,15 @@ class BenchmarkApp(App):
         # Try extracting from object attributes
         result: dict[str, Any] = {}
         for attr in (
-            "path", "content", "lean_dir", "description", "query",
-            "old_str", "new_str", "tests_path", "spec_path",
+            "path",
+            "content",
+            "lean_dir",
+            "description",
+            "query",
+            "old_str",
+            "new_str",
+            "tests_path",
+            "spec_path",
         ):
             val = getattr(args, attr, None)
             if val is not None:
@@ -1369,7 +1386,10 @@ class BenchmarkApp(App):
         return {}
 
     def _format_tool_result(
-        self, tool_name: str, result_text: str, *,
+        self,
+        tool_name: str,
+        result_text: str,
+        *,
         written_content: str = "",
         edit_info: dict[str, str] | None = None,
     ) -> str:
@@ -1447,9 +1467,7 @@ class BenchmarkApp(App):
             )
         return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
 
-    def _format_command_result(
-        self, tool_name: str, parsed: dict[str, Any], raw: str
-    ) -> str:
+    def _format_command_result(self, tool_name: str, parsed: dict[str, Any], raw: str) -> str:
         """Format a command tool result with exit code awareness."""
         _CMD_LABELS = {
             "cargo_build": "Build",
@@ -1497,8 +1515,7 @@ class BenchmarkApp(App):
         # Couldn't parse — show raw
         truncated = self._truncate(raw, 800)
         return (
-            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
-            f"[dim]{escape(truncated)}[/dim]"
+            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n" f"[dim]{escape(truncated)}[/dim]"
         )
 
     def _format_edit_result(
@@ -1575,7 +1592,9 @@ class BenchmarkApp(App):
                         f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
                         classes="reasoning-msg",
                     )
-                    self._bench_log(f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]")
+                    self._bench_log(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
+                    )
                     self._mount_widget(self._reasoning_widget)
                 self._scroll_output()
             return
@@ -1672,7 +1691,8 @@ class BenchmarkApp(App):
                 edit_info = self._pending_edits.pop(call_id, {})
 
             label = self._format_tool_result(
-                tool_name, result_text,
+                tool_name,
+                result_text,
                 written_content=written_content,
                 edit_info=edit_info,
             )
@@ -1750,17 +1770,17 @@ class BenchmarkApp(App):
                 container = self._container
                 streaming_widget = self._streaming_widget
                 if container and streaming_widget:
+
                     async def _do_mount_msg() -> None:
                         await container.mount(streaming_widget)
                         container.scroll_end(animate=False)
+
                     self.call_later(_do_mount_msg)
                 return
             self._response_buf.append(delta)
             full = "".join(self._response_buf)
             if self._streaming_widget:
-                self._streaming_widget.update(
-                    f"\n[bold green]Agent:[/bold green] {escape(full)}"
-                )
+                self._streaming_widget.update(f"\n[bold green]Agent:[/bold green] {escape(full)}")
             self._scroll_output()
             return
 
@@ -1771,9 +1791,7 @@ class BenchmarkApp(App):
 
         # --- Subagent events ---
         if etype == SessionEventType.SUBAGENT_STARTED:
-            name = getattr(data, "agent_name", "") or getattr(
-                data, "agent_display_name", "?"
-            )
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
                 "session-msg",
@@ -1781,9 +1799,7 @@ class BenchmarkApp(App):
             return
 
         if etype == SessionEventType.SUBAGENT_COMPLETED:
-            name = getattr(data, "agent_name", "") or getattr(
-                data, "agent_display_name", "?"
-            )
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
                 "session-msg",
@@ -1791,9 +1807,7 @@ class BenchmarkApp(App):
             return
 
         if etype == SessionEventType.SUBAGENT_FAILED:
-            name = getattr(data, "agent_name", "") or getattr(
-                data, "agent_display_name", "?"
-            )
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
                 "error-msg",

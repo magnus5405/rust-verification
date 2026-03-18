@@ -256,8 +256,7 @@ def task_import_requirements() -> TaskResult:
             stdout=result.stdout,
             stderr=result.stderr,
             details=(
-                f"Generated file failed with exit code {result.returncode}: "
-                f"{generated_path}"
+                f"Generated file failed with exit code {result.returncode}: " f"{generated_path}"
             ),
         )
 

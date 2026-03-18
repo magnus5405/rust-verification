@@ -1,37 +1,37 @@
 """Prompt templates and prompt metadata for benchmark workflows."""
 
 BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = {
-		"rust_code": [
-				"Read the provided Rust source.",
-				"Build with cargo.",
-				"Generate and run unit tests.",
-				"Add hax annotations and rebuild.",
-				"Translate Rust+hax to Lean.",
-				"Verify Lean proofs with lake.",
-				"Summarise pass/fail status.",
-		],
-		"natural_language": [
-				"Generate Rust code from description.",
-				"Build with cargo.",
-				"Generate and run unit tests.",
-				"Add hax annotations and rebuild.",
-				"Translate Rust+hax to Lean.",
-				"Verify Lean proofs with lake.",
-				"Summarise pass/fail status.",
-		],
-		"verina": [
-				"Read the Lean skeleton.",
-				"Identify benchmark code markers.",
-				"Implement code between the markers.",
-				"Verify with lake build.",
-				"Summarise pass/fail status.",
-		],
+    "rust_code": [
+        "Read the provided Rust source.",
+        "Build with cargo.",
+        "Generate and run unit tests.",
+        "Add hax annotations and rebuild.",
+        "Translate Rust+hax to Lean.",
+        "Verify Lean proofs with lake.",
+        "Summarise pass/fail status.",
+    ],
+    "natural_language": [
+        "Generate Rust code from description.",
+        "Build with cargo.",
+        "Generate and run unit tests.",
+        "Add hax annotations and rebuild.",
+        "Translate Rust+hax to Lean.",
+        "Verify Lean proofs with lake.",
+        "Summarise pass/fail status.",
+    ],
+    "verina": [
+        "Read the Lean skeleton.",
+        "Identify benchmark code markers.",
+        "Implement code between the markers.",
+        "Verify with lake build.",
+        "Summarise pass/fail status.",
+    ],
 }
 
 BENCHMARK_PROMPT_BRIEFS: dict[str, str] = {
-		"rust_code": "Validate the provided Rust code via build, tests, hax translation, and Lean proof checks.",
-		"natural_language": "Generate Rust from the description, then build, test, annotate, and verify Lean proofs.",
-		"verina": "Fill the Lean benchmark code section (between markers) and verify with lake build.",
+    "rust_code": "Validate the provided Rust code via build, tests, hax translation, and Lean proof checks.",
+    "natural_language": "Generate Rust from the description, then build, test, annotate, and verify Lean proofs.",
+    "verina": "Fill the Lean benchmark code section (between markers) and verify with lake build.",
 }
 
 RUST_CODE_PROMPT = """\
@@ -307,9 +307,9 @@ Important: do NOT delete or move any `-- !benchmark` markers.
 """
 
 __all__ = [
-		"BENCHMARK_PIPELINE_STEPS",
-		"BENCHMARK_PROMPT_BRIEFS",
-		"NATURAL_LANGUAGE_PROMPT",
-		"RUST_CODE_PROMPT",
-		"VERINA_PROMPT",
+    "BENCHMARK_PIPELINE_STEPS",
+    "BENCHMARK_PROMPT_BRIEFS",
+    "NATURAL_LANGUAGE_PROMPT",
+    "RUST_CODE_PROMPT",
+    "VERINA_PROMPT",
 ]

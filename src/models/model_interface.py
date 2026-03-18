@@ -6,7 +6,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Generic, Optional, TypeVar
 
-
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
 
@@ -26,35 +25,35 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
 
 class ModelInterface(ABC):
     """Abstract interface for AI models."""
-    
+
     def __init__(self, model_name: str, config: Optional[Dict] = None):
         """
         Initialize the model.
-        
+
         Args:
             model_name: Name/identifier of the model
             config: Optional configuration dictionary
         """
         self.model_name = model_name
         self.config = config or {}
-    
+
     @abstractmethod
     async def generate(self, prompt: str) -> str:
         """
         Generate output text based on the prompt.
-        
+
         Args:
             prompt: Prompt text to send to the model
-            
+
         Returns:
             Generated text as a string
         """
         pass
-    
+
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """
         Get token usage statistics if available.
-        
+
         Returns:
             Dictionary with token usage info or None
         """

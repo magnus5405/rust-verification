@@ -48,14 +48,18 @@ def make_sdk_mock(response_text: str = "fn answer() -> i32 { 42 }") -> AsyncMock
         async def send_and_wait(_msg):
             if not _handler:
                 return
-            _handler(MagicMock(
-                type=SessionEventType.ASSISTANT_MESSAGE_DELTA,
-                data=MagicMock(delta_content=response_text),
-            ))
-            _handler(MagicMock(
-                type=SessionEventType.ASSISTANT_USAGE,
-                data=MagicMock(input_tokens=10, output_tokens=5),
-            ))
+            _handler(
+                MagicMock(
+                    type=SessionEventType.ASSISTANT_MESSAGE_DELTA,
+                    data=MagicMock(delta_content=response_text),
+                )
+            )
+            _handler(
+                MagicMock(
+                    type=SessionEventType.ASSISTANT_USAGE,
+                    data=MagicMock(input_tokens=10, output_tokens=5),
+                )
+            )
             _handler(MagicMock(type=SessionEventType.SESSION_IDLE))
 
         session.send_and_wait = send_and_wait
@@ -426,14 +430,14 @@ class TestCopilotConfigurationTui:
         mock_provider.get_authenticated_user.return_value = "octocat"
         mock_provider.list_models.return_value = []
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [
-            MagicMock(id="copilot", name="GitHub Copilot")
-        ]
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
         mock_registry.create_provider.return_value = mock_provider
 
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
-            patch("src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry),
+            patch(
+                "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
+            ),
         ):
             app = CopilotConfiguration()
             async with app.run_test() as pilot:
@@ -451,14 +455,14 @@ class TestCopilotConfigurationTui:
         mock_provider.get_authenticated_user.return_value = "octocat"
         mock_provider.list_models.return_value = []
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [
-            MagicMock(id="copilot", name="GitHub Copilot")
-        ]
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
         mock_registry.create_provider.return_value = mock_provider
 
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
-            patch("src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry),
+            patch(
+                "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
+            ),
         ):
             app = CopilotConfiguration()
             async with app.run_test() as pilot:
@@ -504,9 +508,7 @@ class TestBenchmarkAppTui:
                 ):
                     app.action_run_benchmark()
 
-                notify_mock.assert_called_once_with(
-                    "Enter a benchmark name.", severity="warning"
-                )
+                notify_mock.assert_called_once_with("Enter a benchmark name.", severity="warning")
                 start_mock.assert_not_called()
 
     @pytest.mark.asyncio

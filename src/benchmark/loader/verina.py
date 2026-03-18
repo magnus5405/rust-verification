@@ -39,9 +39,7 @@ class VerinaLoader:
     # Enumeration
     # ------------------------------------------------------------------
 
-    def list_benchmarks(
-        self, difficulty: Optional[str] = None
-    ) -> List[VerinaEntry]:
+    def list_benchmarks(self, difficulty: Optional[str] = None) -> List[VerinaEntry]:
         """Return all verina entries, optionally filtered by difficulty."""
         entries: List[VerinaEntry] = []
         if not self.verina_dir.is_dir():
@@ -133,9 +131,7 @@ class VerinaLoader:
         params_list = sig.get("parameters", {})
         param_names = params_list.get("param_name", [])
         param_types = params_list.get("param_type", [])
-        params_str = ", ".join(
-            f"{n}: {t}" for n, t in zip(param_names, param_types)
-        )
+        params_str = ", ".join(f"{n}: {t}" for n, t in zip(param_names, param_types))
         input_text = (
             f"// Verina benchmark: {entry.id}\n"
             f"// Difficulty: {entry.difficulty}\n"
@@ -149,9 +145,7 @@ class VerinaLoader:
         # proofs/lean_code.lean
         proofs_dir = workspace / "proofs"
         proofs_dir.mkdir(parents=True, exist_ok=True)
-        (proofs_dir / "lean_code.lean").write_text(
-            entry.lean_code_skeleton, encoding="utf-8"
-        )
+        (proofs_dir / "lean_code.lean").write_text(entry.lean_code_skeleton, encoding="utf-8")
 
         # tests/tests.json
         tests_dir = workspace / "tests"

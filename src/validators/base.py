@@ -12,29 +12,29 @@ logger = logging.getLogger(__name__)
 
 class ValidatorBase(ABC):
     """Base class for all validators."""
-    
+
     def __init__(self, name: str):
         """
         Initialize validator.
-        
+
         Args:
             name: Name of the validator
         """
         self.name = name
-    
+
     @abstractmethod
     async def validate(self, workspace: Path) -> ValidationResult:
         """
         Run validation on the workspace.
-        
+
         Args:
             workspace: Path to the workspace containing generated artifacts
-            
+
         Returns:
             ValidationResult with status and details
         """
         pass
-    
+
     def _create_result(
         self,
         status: ValidationStatus,
@@ -45,14 +45,14 @@ class ValidatorBase(ABC):
     ) -> ValidationResult:
         """
         Create a standardized validation result.
-        
+
         Args:
             status: Validation status
             execution_time: Time taken for validation
             stdout: Standard output
             stderr: Standard error
             error_message: Optional error message
-            
+
         Returns:
             ValidationResult object
         """
