@@ -29,7 +29,6 @@ defaultTargets = ["warmup"]
 
 [[lean_lib]]
 name = "warmup"
-roots = ["extraction"]
 
 [[require]]
 name = "Hax"
@@ -38,9 +37,8 @@ git.subDir = "hax-lib/proof-libs/lean"
 rev = "main"
 LAKEFILE
 
-# Minimal extraction module so lake build has a target.
-mkdir -p extraction
-echo 'import Hax' > extraction/warmup.lean
+# Minimal root-level module so lake build has a target (import Hax to pull in deps).
+echo 'import Hax' > warmup.lean
 
 # Download dependencies (Hax + Qq) and build. Uses -j for parallelism.
 lake update
