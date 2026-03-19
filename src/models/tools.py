@@ -17,12 +17,13 @@ from pathlib import Path
 import re
 import shutil
 import tomllib
-from typing import Any, Callable, Dict, List
+from typing import Any, Awaitable, Callable, Dict, List
 
 from copilot.tools import define_tool
 from pydantic import BaseModel, Field
 
 from src.models.model_interface import ToolFactoryInterface
+from src.models.instructions.skills import get_subagent_skill_instruction
 
 # ---------------------------------------------------------------------------
 # Pipeline state tracker
@@ -390,13 +391,15 @@ def _cargo_crate_name(workspace: Path) -> str:
 
 
 _PUB_FN_RE = re.compile(
-    r"^\s*pub\s+fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\((?P<args>[^)]*)\)"
+    r"^\s*pub\s+fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:\s*<[^>\n]*>)?\s*\((?P<args>[^)]*)\)"
     r"(?:\s*->\s*(?P<ret>[^\{]+))?",
     re.MULTILINE,
 )
 
 _FN_RE = re.compile(
-    r"^\s*(?:pub\s+)?fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*\((?P<args>[^)]*)\)"
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:\s*<[^>\n]*>)?\s*\((?P<args>[^)]*)\)"
     r"(?:\s*->\s*(?P<ret>[^\{]+))?",
     re.MULTILINE,
 )
@@ -442,6 +445,9 @@ def _sample_value_for_rust_type(type_name: str) -> str:
     if t == "&str":
         return '"sample"'
     if t.startswith("&"):
+        if t.startswith("&["):
+            # Works for borrowed arrays/slices in simple generated tests.
+            return "&[1u8, 2u8, 3u8]"
         if "str" in t:
             return '"sample"'
         return "&1"
@@ -665,7 +671,53 @@ def _semantic_test_cases(
             ("multiplies_zero", f"{fn_name}(7, 0)", "0"),
         ]
 
+    if (
+        len(arg_types) == 2
+        and (
+            "array" in name
+            or "access" in name
+            or "index" in name
+            or (name.startswith("get") and len(name) > 3)
+        )
+        and arg_types[0].strip().startswith("&[")
+        and _is_integer_type(arg_types[1])
+    ):
+        return [
+            ("access_first", f"{fn_name}(&[10u8, 20u8, 30u8], 0)", "10"),
+            ("access_last", f"{fn_name}(&[10u8, 20u8, 30u8], 2)", "30"),
+        ]
+
+    if (
+        ("division" in name or "div" in name)
+        and len(arg_types) == 2
+        and all(_is_integer_type(t) for t in arg_types)
+    ):
+        return [
+            ("division_identity", f"{fn_name}(27, 1)", "27"),
+            ("division_halving_5x", f"{fn_name}(64, 2)", "2"),
+        ]
+
     return []
+
+
+def _is_smoke_like_test_content(content: str) -> bool:
+    """Return True when generated tests look like smoke-only tests."""
+    lower = content.lower()
+    has_test_attr = "#[test]" in content
+    has_assert_eq = "assert_eq!" in content
+    has_trivial_assert_true = "assert!(true)" in lower
+    return has_test_attr and (has_trivial_assert_true or not has_assert_eq)
+
+
+def _extract_first_rust_code_block(text: str) -> str:
+    """Extract first fenced rust/code block, or return original text trimmed."""
+    match = re.search(r"```(?:rust|rs)?\n(?P<body>[\s\S]*?)```", text, flags=re.IGNORECASE)
+    if match:
+        return match.group("body").strip() + "\n"
+    return text.strip() + ("\n" if text.strip() else "")
+
+
+SpecialistRunner = Callable[[str, str], Awaitable[Dict[str, Any]]]
 
 
 def _workspace_has_tests(workspace: Path) -> bool:
@@ -1052,6 +1104,7 @@ class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, PipelineState]):
 def create_benchmark_tools(
     workspace: Path,
     on_output: Callable[[str], None] | None = None,
+    specialist_runner: SpecialistRunner | None = None,
 ) -> tuple[list[Any], PipelineState]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
@@ -1063,7 +1116,8 @@ def create_benchmark_tools(
             "Run the specialist test-writing subagent. "
             "It reads src/lib.rs, writes compile-safe unit tests to tests/test_main.rs, "
             "and marks the tests prerequisite as complete for pipeline progression. "
-            "Call this before cargo_test."
+            "Call this before cargo_test.\n\n"
+            + get_subagent_skill_instruction("subagent_write_rust_tests")
         ),
     )
     async def subagent_write_rust_tests(params: SubagentWriteRustTestsParams) -> dict:
@@ -1080,7 +1134,29 @@ def create_benchmark_tools(
         tests_target = _safe_resolve(ws, params.tests_path)
         tests_target.parent.mkdir(parents=True, exist_ok=True)
         lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
-        tests_content = _generate_tests_subagent_content(ws, lib_source)
+        tests_content = ""
+        if specialist_runner is not None:
+            specialist_prompt = (
+                "Read the Rust crate source and generate compile-safe tests for tests/test_main.rs.\n"
+                "Return ONLY Rust test code (no explanation).\n"
+                "Requirements:\n"
+                "- No smoke tests\n"
+                "- Prefer assert_eq semantic checks\n"
+                "- Include deterministic checks\n"
+                "- At least 2 good tests when functions exist\n\n"
+                f"Source:\n```rust\n{lib_source}\n```"
+            )
+            try:
+                specialist_result = await specialist_runner("rust-test-writer", specialist_prompt)
+                raw = str(specialist_result.get("content", ""))
+                candidate = _extract_first_rust_code_block(raw)
+                if candidate and "#[test]" in candidate and not _is_smoke_like_test_content(candidate):
+                    tests_content = candidate
+            except Exception:
+                tests_content = ""
+
+        if not tests_content:
+            tests_content = _generate_tests_subagent_content(ws, lib_source)
         tests_target.write_text(tests_content, encoding="utf-8")
 
         state.tests_subagent_ran = True
@@ -1100,7 +1176,8 @@ def create_benchmark_tools(
         description=(
             "Run the specialist hax-annotation subagent. "
             "It annotates src/lib.rs with hax_lib contracts and writes notes to specs/hax_annotations.txt. "
-            "Call this before cargo_hax_into_lean."
+            "Call this before cargo_hax_into_lean.\n\n"
+            + get_subagent_skill_instruction("subagent_add_hax_annotations")
         ),
     )
     async def subagent_add_hax_annotations(params: SubagentAddHaxAnnotationsParams) -> dict:
@@ -1115,7 +1192,36 @@ def create_benchmark_tools(
             }
 
         lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
-        annotated_source, notes, inserted = _annotate_hax_subagent_content(lib_source)
+        annotated_source = ""
+        notes = ""
+        inserted = 0
+
+        if specialist_runner is not None:
+            specialist_prompt = (
+                "Annotate the following Rust with hax contracts for cargo hax into lean.\n"
+                "Return JSON with keys 'annotated_source' and 'notes'.\n"
+                "Rules:\n"
+                "- Keep code compilable\n"
+                "- Add requires/ensures where missing\n"
+                "- Preserve stronger existing contracts\n\n"
+                f"Source:\n```rust\n{lib_source}\n```"
+            )
+            try:
+                specialist_result = await specialist_runner("hax-annotator", specialist_prompt)
+                raw = str(specialist_result.get("content", "")).strip()
+                json_match = re.search(r"\{[\s\S]*\}", raw)
+                if json_match:
+                    parsed = json.loads(json_match.group(0))
+                    annotated_source = str(parsed.get("annotated_source", ""))
+                    notes = str(parsed.get("notes", ""))
+            except Exception:
+                annotated_source = ""
+                notes = ""
+
+        if not annotated_source.strip():
+            annotated_source, notes, inserted = _annotate_hax_subagent_content(lib_source)
+        else:
+            inserted = annotated_source.count("hax_lib::requires")
         src_changed = annotated_source != lib_source
         if src_changed:
             lib_rs.write_text(annotated_source, encoding="utf-8")

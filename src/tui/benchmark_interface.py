@@ -21,7 +21,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
@@ -62,7 +62,8 @@ from src.agent.log import log_to_file as _log
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.prompt import (
+from src.models.instructions.skills import get_subagent_skill_instruction
+from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
     RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
@@ -882,7 +883,7 @@ class BenchmarkApp(App):
                 classes="user-msg",
             )
         )
-        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]", classes="meta-msg"))
+        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
         await self._run_session(ws, system_prompt, user_prompt, mode, container)
@@ -967,9 +968,16 @@ class BenchmarkApp(App):
         self._bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
         self._bench_log(f"Workspace: {workspace}")
         self._bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        self._bench_log(f"Model: {self._model_id}")
+        self._bench_log(f"Reasoning effort: {self._reasoning}")
+        self._bench_log(f"System prompt:\n```md\n{system_prompt}\n```")
         self._bench_log("")
 
-        tools, pipeline_state = create_benchmark_tools(workspace, on_output=self._on_tool_output)
+        tools, pipeline_state = create_benchmark_tools(
+            workspace,
+            on_output=self._on_tool_output,
+            specialist_runner=self._make_specialist_runner(workspace),
+        )
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -993,6 +1001,14 @@ class BenchmarkApp(App):
             "tools": tools,
             "on_permission_request": PermissionHandler.approve_all,
         }
+
+        skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+        if skill_root.is_dir():
+            # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
+            session_cfg["skill_directories"] = [str(skill_root)]
+
+        session_cfg["custom_agents"] = self._custom_agents_config()
+
         if self._reasoning:
             session_cfg["reasoning_effort"] = self._reasoning
 
@@ -1017,6 +1033,73 @@ class BenchmarkApp(App):
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
+
+    def _custom_agents_config(self) -> list[dict[str, Any]]:
+        """Return custom-agent configuration shared by main and specialist sessions."""
+        return [
+            {
+                "name": "rust-test-writer",
+                "display_name": "Rust Test Writer",
+                "description": "Writes robust Rust tests and validates test quality.",
+                "tools": ["read_file", "write_file", "list_files", "cargo_test"],
+                "prompt": get_subagent_skill_instruction("subagent_write_rust_tests"),
+            },
+            {
+                "name": "hax-annotator",
+                "display_name": "Hax Annotator",
+                "description": "Adds and refines hax contracts before Lean translation.",
+                "tools": ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
+                "prompt": get_subagent_skill_instruction("subagent_add_hax_annotations"),
+            },
+        ]
+
+    def _make_specialist_runner(
+        self, workspace: Path
+    ) -> Callable[[str, str], asyncio.Future[dict[str, Any]]]:
+        """Create a callable that runs a prompt through a dedicated custom-agent session."""
+
+        async def _run(agent_name: str, prompt: str) -> dict[str, Any]:
+            if self._client is None:
+                return {"content": "", "error": "No Copilot client available."}
+
+            session_cfg: dict[str, Any] = {
+                "model": self._model_id or "gpt-4.1",
+                "streaming": True,
+                "agent": agent_name,
+                "custom_agents": self._custom_agents_config(),
+                "on_permission_request": PermissionHandler.approve_all,
+            }
+            skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+            if skill_root.is_dir():
+                session_cfg["skill_directories"] = [str(skill_root)]
+            if self._reasoning:
+                session_cfg["reasoning_effort"] = self._reasoning
+
+            response_parts: list[str] = []
+            session = None
+            try:
+                session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
+
+                def _on_event(event: Any) -> None:
+                    etype = event.type
+                    if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+                        response_parts.append(getattr(event.data, "delta_content", "") or "")
+                    elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
+                        response_parts.append(getattr(event.data, "content", "") or "")
+
+                session.on(_on_event)
+                await session.send_and_wait({"prompt": prompt}, timeout=600)
+                return {"content": "".join(response_parts).strip()}
+            except Exception as exc:
+                return {"content": "", "error": str(exc)}
+            finally:
+                if session is not None and hasattr(session, "disconnect"):
+                    try:
+                        await session.disconnect()
+                    except Exception:
+                        pass
+
+        return _run
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
@@ -1174,8 +1257,9 @@ class BenchmarkApp(App):
 
     @staticmethod
     def _strip_markup(text: str) -> str:
-        """Remove Rich markup tags for plain-text logging."""
-        return re.sub(r"\[/?[^\]]*\]", "", text)
+        """Remove common Rich style tags while preserving source-like bracket syntax."""
+        # Keep Rust attributes like `#[test]` and bracketed code snippets intact.
+        return re.sub(r"(?<!#)\[/?[A-Za-z0-9_# -]+\]", "", text)
 
     def _bench_log(self, text: str) -> None:
         """Append a plain-text line to the benchmark log file."""
