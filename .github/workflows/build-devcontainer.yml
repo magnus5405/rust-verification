@@ -77,3 +77,9 @@ jobs:
           IMAGE_NAME="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
           docker tag rust-verification-devcontainer:latest "$IMAGE_NAME"
           docker push "$IMAGE_NAME"
+
+      - name: Prune unused Docker images and build cache
+        if: always()
+        run: |
+          docker image prune -af || true
+          docker builder prune -af || true
