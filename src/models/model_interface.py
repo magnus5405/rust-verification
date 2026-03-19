@@ -133,6 +133,33 @@ class ToolRequestHandler(ABC):
         """
         pass
 
+class ModelConfiguration(ABC):
+    """Abstract interface for model configuration parameters."""
+
+    @abstractmethod
+    def get_model_id(self) -> str:
+        """Return the identifier of the model to use."""
+        pass
+
+    @abstractmethod
+    def get_streaming_enabled(self) -> bool:
+        """Return whether streaming mode is enabled for the model."""
+        return True
+    
+    @abstractmethod
+    def get_system_prompt(self) -> Optional[str]:
+        """Return an optional system prompt to guide the model's behavior."""
+        return None
+    
+    @abstractmethod
+    def get_tools(self) -> Optional[list[Any]]:
+        """Return an optional list of tools to provide to the model."""
+        return None
+    
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        """Handle a tool request from the model and return a result."""
+        return NotImplemented
+
 # Configuration model interfaces for TUI-driven model selection and testing
 
 
