@@ -63,59 +63,65 @@ class ModelInterface(ABC):
         """Return an optional SDK tool factory used by this model backend."""
         return None
 
-class ToolRequest(ABC):
-    """Abstract interface for representing tool call requests by the agent."""
+class ToolRequest():
+    name: str
 
-    
-    @abstractmethod
+    tool_call_id: str
+
+    arguments: Any = None
+
+    intention_summary: str | None = None
+
+    tool_title: str | None = None
+
+
     def get_tool_name(self) -> str:
-        """Return the name of the tool being requested."""
-        pass
+        return self.name
 
-    @abstractmethod
-    def get_file_name(self) -> Optional[str]:
-        """Return the file name associated with the tool request, if any."""
-        return None
+    def get_tool_call_id(self) -> Optional[str]:
+        """Unique identifier for the tool call"""
+        return self.tool_call_id
             
-    @abstractmethod
-    def get_path(self) -> Optional[str]:
-        """Return the file path associated with the tool request, if any."""
-        return None
+    def get_arguments(self) -> Optional[str]:
+        """Arguments to pass to the tool, format depends on the tool used"""
+        return self.arguments
     
-    @abstractmethod
-    def get_intention(self) -> Optional[str]:
+    def get_intention_summary(self) -> Optional[str]:
         """Return the intention behind the tool request, if any."""
-        return None
+        return self.intention_summary
     
-    @abstractmethod
-    def get_command_text(self) -> Optional[str]:
-        """Return the command text associated with the tool request, if any."""
-        return None
-    
+    def get_tool_title(self) -> Optional[str]:
+        """Human-readable display title for the tool"""
+        return self.tool_title
     
 
-class ToolRequestResult(ABC):
-    """Abstract interface for representing tool request results."""
 
-    @abstractmethod
+class ToolRequestResult():
+    kind: str = ""
+    rules: list = []
+    feedback: str = ""
+    message: str = ""
+    path: str = ""
+
+    def get_kind(self) -> list[Any]:
+        """Return a list of categories describing the nature of the result."""
+        return self.kind
+
     def get_rules(self) -> list[Any]:
         """Return a list of rules derived from the tool request result."""
-        pass
+        return self.rules
 
-    @abstractmethod
     def get_feedback(self) -> str:
         """Return optional feedback text for the model based on the tool result."""
-        return ""
+        return self.feedback
     
-    @abstractmethod
     def get_message(self) -> str:
         """Return an optional message to log or display based on the tool result."""
-        return ""
+        return self.message
     
-    @abstractmethod
     def get_path(self) -> str:
         """Return an optional file path associated with the tool result."""
-        return ""
+        return self.path
 
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
@@ -133,32 +139,36 @@ class ToolRequestHandler(ABC):
         """
         pass
 
-class ModelConfiguration(ABC):
-    """Abstract interface for model configuration parameters."""
+class ModelConfiguration():
+    model: str = "",
+    streaming: bool = False,
+    system_prompt: str = "",
+    tools: list = [],
+    permission_handler: Callable[[ToolRequest], ToolRequestResult] = None,
+    reasoning_effort: str = "",
 
-    @abstractmethod
     def get_model_id(self) -> str:
         """Return the identifier of the model to use."""
-        pass
+        return self.model
 
-    @abstractmethod
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
-        return True
+        return self.streaming
     
-    @abstractmethod
-    def get_system_prompt(self) -> Optional[str]:
+    def get_system_prompt(self) -> str:
         """Return an optional system prompt to guide the model's behavior."""
-        return None
+        return self.system_prompt
     
-    @abstractmethod
-    def get_tools(self) -> Optional[list[Any]]:
+    def get_tools(self) -> list[Any]:
         """Return an optional list of tools to provide to the model."""
-        return None
+        return self.tools
     
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-        """Handle a tool request from the model and return a result."""
-        return NotImplemented
+    def get_permission_handler(self) -> Callable[[ToolRequest], ToolRequestResult]:
+        """Return an optional permission handler for model tool requests."""
+        return self.permission_handler
+    
+    def get_reasoning_effort(self) -> str:
+        return self.reasoning_effort
 
 # Configuration model interfaces for TUI-driven model selection and testing
 

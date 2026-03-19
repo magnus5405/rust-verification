@@ -6,19 +6,23 @@ and exposes task-specific generation methods through a shared model interface.
 
 from __future__ import annotations
 
+from json import tool
 import logging
 import os
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from copilot import CopilotClient as SdkClient, PermissionHandler
 from copilot.generated.session_events import SessionEventType
 
+from copilot.types import PermissionRequest
+from copilot.types import PermissionRequestResult
+
 from src.agent.config import load_config
 from src.agent.log import log_to_file as _log_to_file
-from src.models.model_interface import ModelInterface
+from src.models.model_interface import ModelInterface, ToolRequest, ToolRequestResult, ToolRequestHandler, ModelConfiguration
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +34,6 @@ def _load_copilot_config() -> Dict[str, Any]:
     if sdk not in (None, "copilot"):
         return {}
     return cfg
-
 
 def _get_github_token() -> str:
     """Resolve GITHUB_TOKEN from .env / environment."""
@@ -45,6 +48,32 @@ def _get_github_token() -> str:
         raise EnvironmentError("GITHUB_TOKEN not set. Add it to .env in the project root.")
     return token
 
+def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
+    """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
+    def _handler(
+        copilot_request: PermissionRequest,
+        context: dict[str, str],
+    ) -> PermissionRequestResult:
+        #Get field values from the Copilot request and convert to our generic ToolRequest format
+        tool_request = ToolRequest(
+            name=copilot_request.tool_name,
+            tool_call_id=copilot_request.tool_call_id,
+            arguments=copilot_request.args,
+            intention_summary=copilot_request.intention,
+            tool_title=copilot_request.full_command_text,
+        )
+        #Call the provided request handler and convert the result back to Copilot format
+        result: ToolRequestResult = requestHandler.handle_request(tool_request)
+        copilot_result = PermissionRequestResult(
+            kind=result.get_kind(),
+            rules=result.get_rules(),
+            feedback=result.get_feedback(),
+            message=result.get_message(),
+            path=result.get_path(),
+        )
+        return copilot_result
+        
+    return _handler
 
 @dataclass
 class InteractionRecord:
@@ -60,7 +89,6 @@ class InteractionRecord:
     model: str = ""
     reasoning_effort: Optional[str] = None
     error: Optional[str] = None
-
 
 class CopilotClient(ModelInterface):
     """Copilot SDK model client implementing the generic model interface."""
@@ -139,11 +167,24 @@ class CopilotClient(ModelInterface):
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: Dict[str, Any]):
+    async def create_session(self, config: ModelConfiguration):
         """Create a new SDK session with custom configuration."""
+
+        copilotRequestHandler = CopilotRequestHandler(config.get_permission_handler())
+
+        configuration_dict: Dict[str, Any] = {
+            "model": config.get_model_id(),
+            "streaming": config.get_streaming_enabled(),
+            "system_prompt": config.get_system_prompt(),
+            "on_permission_request": copilotRequestHandler,
+        }
+
+        if config.get_reasoning_effort() != "":
+            configuration_dict["reasoning_effort"] = config.get_reasoning_effort()
+
         await self._ensure_started()
         assert self._sdk is not None
-        return await self._sdk.create_session(config)  # type: ignore[arg-type]
+        return await self._sdk.create_session(configuration_dict)  # type: ignore[arg-type]
 
     async def _run_agent(
         self,
@@ -151,135 +192,10 @@ class CopilotClient(ModelInterface):
         system_prompt: str,
         user_prompt: str,
     ) -> str:
-        """Run one SDK-backed agent invocation and capture metadata."""
-        await self._ensure_started()
-        assert self._sdk is not None
-
-        session_cfg: Dict[str, Any] = {
-            "model": self.model_name,
-            "streaming": True,
-            "system_prompt": system_prompt,
-            "on_permission_request": PermissionHandler.approve_all,
-        }
-        if self._reasoning_effort:
-            session_cfg["reasoning_effort"] = self._reasoning_effort
-
-        session = await self._sdk.create_session(session_cfg)  # type: ignore[arg-type]
-
-        response_parts: List[str] = []
-        input_tokens = 0
-        output_tokens = 0
-
-        def _on_event(event: Any) -> None:
-            nonlocal input_tokens, output_tokens
-            if event.type == SessionEventType.ASSISTANT_MESSAGE_DELTA:
-                response_parts.append(event.data.delta_content)
-            elif event.type == SessionEventType.ASSISTANT_USAGE:
-                input_tokens += getattr(event.data, "input_tokens", 0)
-                output_tokens += getattr(event.data, "output_tokens", 0)
-
-        session.on(_on_event)
-
-        t0 = time.monotonic()
-        error: Optional[str] = None
-        response_text = ""
-        try:
-            await session.send_and_wait({"prompt": user_prompt})
-            response_text = "".join(response_parts)
-            return response_text
-        except Exception as exc:
-            error = str(exc)
-            logger.error("Agent %s failed: %s", agent_name, error)
-            raise
-        finally:
-            t1 = time.monotonic()
-            if not response_text:
-                response_text = "".join(response_parts)
-
-            record = InteractionRecord(
-                agent=agent_name,
-                started_at=t0,
-                finished_at=t1,
-                elapsed_seconds=round(t1 - t0, 3),
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                response_length=len(response_text),
-                model=self.model_name,
-                reasoning_effort=self._reasoning_effort,
-                error=error,
-            )
-            self._interactions.append(record)
-
-            self._token_usage["prompt_tokens"] += input_tokens
-            self._token_usage["completion_tokens"] += output_tokens
-            self._token_usage["total_tokens"] += input_tokens + output_tokens
-
-            logger.info(
-                "Agent %-12s  tokens=%d+%d  time=%.1fs  len=%d",
-                agent_name,
-                input_tokens,
-                output_tokens,
-                record.elapsed_seconds,
-                record.response_length,
-            )
-
-            _log_to_file({"event": "interaction", **asdict(record)}, source="client")
+        raise NotImplementedError("Use create_session and manage interactions manually for CopilotClient.")
 
     async def generate(self, prompt: str) -> str:
-        """Generate text output from a single prompt."""
-        system_prompt = (
-            "You are an expert Rust and formal verification assistant. "
-            "Follow the prompt exactly and return only the requested artifact."
-        )
-        return await self._run_agent("generate", system_prompt, prompt)
-
-    async def generate_code(self, prompt: str) -> str:
-        """Generate Rust code for the given task prompt."""
-        system_prompt = (
-            "You are an expert Rust developer. "
-            "Return only Rust code implementing the requested task."
-        )
-        return await self._run_agent("code", system_prompt, prompt)
-
-    async def generate_spec(self, code: str, expected_properties: str) -> str:
-        """Generate a formal specification for Rust code and expected properties."""
-        system_prompt = (
-            "You are an expert in formal methods. " "Produce a concise, checkable specification."
-        )
-        user_prompt = (
-            "Given this Rust code:\n"
-            f"```rust\n{code}\n```\n\n"
-            "Expected properties:\n"
-            f"{expected_properties}"
-        )
-        return await self._run_agent("spec", system_prompt, user_prompt)
-
-    async def generate_tests(self, code: str, requirements: str) -> str:
-        """Generate Rust tests for the provided code and test requirements."""
-        system_prompt = "You are an expert Rust test engineer. " "Return Rust tests only."
-        user_prompt = (
-            "Write tests for this Rust code:\n"
-            f"```rust\n{code}\n```\n\n"
-            "Test requirements:\n"
-            f"{requirements}"
-        )
-        return await self._run_agent("tests", system_prompt, user_prompt)
-
-    async def generate_proof(self, code: str, spec: str, requirements: str) -> str:
-        """Generate a Lean proof artifact from Rust code and specification."""
-        system_prompt = (
-            "You are an expert in Lean and Rust verification. "
-            "Produce proof-oriented Lean code or proof guidance as requested."
-        )
-        user_prompt = (
-            "Rust implementation:\n"
-            f"```rust\n{code}\n```\n\n"
-            "Specification:\n"
-            f"{spec}\n\n"
-            "Proof requirements:\n"
-            f"{requirements}"
-        )
-        return await self._run_agent("proof", system_prompt, user_prompt)
+        raise NotImplementedError("Use create_session and manage interactions manually for CopilotClient.")
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """Cumulative token usage across all interactions."""

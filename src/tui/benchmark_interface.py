@@ -53,11 +53,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from copilot import PermissionHandler
 from copilot.generated.session_events import SessionEventType
 
 from src.agent import CopilotClient
 from src.agent.log import log_to_file as _log
+
+from src.models.model_interface import ModelConfiguration
+from src.models.model_interface import ToolRequestHandler, ToolRequest, ToolRequestResult
 
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
@@ -79,11 +81,23 @@ def _load_copilot_config() -> dict:
             return yaml.safe_load(f) or {}
     return {}
 
-
 # ---------------------------------------------------------------------------
 # TUI App
 # ---------------------------------------------------------------------------
 
+class AutoAllowToolRequestHandler(ToolRequestHandler):
+        async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+            name = request.get_tool_name()
+            self._bench_log(f"Tool call permission request: {name}")
+            result = ToolRequestResult()
+            result.kind = "approved"
+            result.rules = []
+            result.feedback = "The tool call was allowed"
+            result.message = ""
+            result.path = "/"
+            self._bench_log(f"Tool call request result: {result.kind}")
+            
+            return result
 
 class BenchmarkApp(App):
     """Interactive TUI for running AI-driven benchmarks."""
@@ -760,6 +774,8 @@ class BenchmarkApp(App):
         verina_id: str | None = None
         text = ""
 
+        print("aaaaa")
+
         if mode == "verina":
             sel = self.query_one("#verina-select", Select)
             selected = sel.value
@@ -948,6 +964,8 @@ class BenchmarkApp(App):
 
         await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
+    
+
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
     # ------------------------------------------------------------------
@@ -986,19 +1004,27 @@ class BenchmarkApp(App):
             )
         )
 
-        session_cfg: dict[str, Any] = {
-            "model": self._model_id or "gpt-4.1",
-            "streaming": True,
-            "system_prompt": system_prompt,
-            "tools": tools,
-            "on_permission_request": PermissionHandler.approve_all,
-        }
-        if self._reasoning:
-            session_cfg["reasoning_effort"] = self._reasoning
 
+
+        session_cfg = ModelConfiguration()
+        session_cfg.model = self._model_id or "gpt-4.1"
+        session_cfg.streaming = True
+        session_cfg.system_prompt = system_prompt
+        session_cfg.tools = tools
+
+        session_cfg.permission_handler = AutoAllowToolRequestHandler()
+
+        if self._reasoning:
+            session_cfg.reasoning_effort = self._reasoning
+        else:
+            session_cfg.reasoning_effort = ""
+
+        
         try:
             self._session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
+            self._bench_log("Successfully created agent session")
         except Exception as exc:
+            self._bench_log("{}".format(exc))
             await container.mount(
                 Static(
                     f"[red]Session error: {escape(str(exc))}[/red]",
