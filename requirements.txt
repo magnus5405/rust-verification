@@ -1,4 +1,6 @@
 github-copilot-sdk>=0.1.29
+ollama>=0.6.1
+opencode-ai>=0.1.0a36
 pydantic>=2.0
 python-dotenv>=1.0
 pyyaml>=6.0
