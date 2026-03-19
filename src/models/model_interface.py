@@ -158,7 +158,7 @@ class ModelConfiguration(ABC):
     
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """Handle a tool request from the model and return a result."""
-        return NotImplemented
+        raise NotImplementedError
 
 # Configuration model interfaces for TUI-driven model selection and testing
 

@@ -21,7 +21,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
@@ -1055,7 +1055,7 @@ class BenchmarkApp(App):
 
     def _make_specialist_runner(
         self, workspace: Path
-    ) -> Callable[[str, str], asyncio.Future[dict[str, Any]]]:
+    ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
 
         async def _run(agent_name: str, prompt: str) -> dict[str, Any]:
