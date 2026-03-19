@@ -63,6 +63,75 @@ class ModelInterface(ABC):
         """Return an optional SDK tool factory used by this model backend."""
         return None
 
+class ToolRequest(ABC):
+    """Abstract interface for representing tool call requests by the agent."""
+
+    
+    @abstractmethod
+    def get_tool_name(self) -> str:
+        """Return the name of the tool being requested."""
+        pass
+
+    @abstractmethod
+    def get_file_name(self) -> Optional[str]:
+        """Return the file name associated with the tool request, if any."""
+        return None
+            
+    @abstractmethod
+    def get_path(self) -> Optional[str]:
+        """Return the file path associated with the tool request, if any."""
+        return None
+    
+    @abstractmethod
+    def get_intention(self) -> Optional[str]:
+        """Return the intention behind the tool request, if any."""
+        return None
+    
+    @abstractmethod
+    def get_command_text(self) -> Optional[str]:
+        """Return the command text associated with the tool request, if any."""
+        return None
+    
+    
+
+class ToolRequestResult(ABC):
+    """Abstract interface for representing tool request results."""
+
+    @abstractmethod
+    def get_rules(self) -> list[Any]:
+        """Return a list of rules derived from the tool request result."""
+        pass
+
+    @abstractmethod
+    def get_feedback(self) -> str:
+        """Return optional feedback text for the model based on the tool result."""
+        return ""
+    
+    @abstractmethod
+    def get_message(self) -> str:
+        """Return an optional message to log or display based on the tool result."""
+        return ""
+    
+    @abstractmethod
+    def get_path(self) -> str:
+        """Return an optional file path associated with the tool result."""
+        return ""
+
+class ToolRequestHandler(ABC):
+    """Abstract interface for handling model requests and responses."""
+
+    @abstractmethod
+    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        """
+        Handle a model request.
+
+        Args:
+            request: The tool request to handle
+
+        Returns:
+            The result of the tool request
+        """
+        pass
 
 # Configuration model interfaces for TUI-driven model selection and testing
 
