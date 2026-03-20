@@ -264,6 +264,8 @@ class TestPipelineState:
         assert not state.hax_passed
         assert not state.lake_passed
         assert not state.tests_subagent_ran
+        assert not state.unit_tests_subagent_ran
+        assert not state.prop_tests_subagent_ran
         assert not state.hax_subagent_ran
         assert not state.tests_present_once
         assert not state.tests_passed_once
@@ -317,6 +319,8 @@ class TestPipelineState:
         state = PipelineState()
         state.build_passed = True
         state.tests_subagent_ran = True
+        state.unit_tests_subagent_ran = True
+        state.prop_tests_subagent_ran = True
         state.tests_present_once = True
         state.tests_passed_once = True
         state.record("cargo_build", 0, "", "")
@@ -324,6 +328,8 @@ class TestPipelineState:
         assert summary["build_passed"] is True
         assert summary["tests_passed"] is False
         assert summary["tests_subagent_ran"] is True
+        assert summary["unit_tests_subagent_ran"] is True
+        assert summary["prop_tests_subagent_ran"] is True
         assert summary["tests_present_once"] is True
         assert summary["tests_passed_once"] is True
         assert len(summary["stages"]) == 1
@@ -347,7 +353,7 @@ class TestToolStageEnforcement:
         )
         tools, state = create_benchmark_tools(ws)
         assert isinstance(tools, list)
-        assert len(tools) == 9
+        assert len(tools) == 11
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
@@ -361,7 +367,9 @@ class TestToolStageEnforcement:
         )
         tools, _ = create_benchmark_tools(ws)
         assert {tool.name for tool in tools} == {
+            "subagent_generate_rust_tests",
             "subagent_write_rust_tests",
+            "subagent_write_rust_property_tests",
             "subagent_add_hax_annotations",
             "cargo_build",
             "cargo_test",

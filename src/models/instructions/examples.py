@@ -50,7 +50,6 @@ pub fn square(x: u8) -> u8 {
 }
 """
 HAX_ANNOTATIONS_INVARIANT = """\
-
 #[hax_lib::requires(y != 0)]
 #[hax_lib::ensures(|res| res <= x)]
 pub fn division_for_loop(x: u64, y: u64) -> u64 {
@@ -115,6 +114,36 @@ fn test_boundary_condition_near_end() {
     assert_eq!(my_array_access_function(&arr, 9), 255);
 }
 """
+
+PROP_TEST_INVARIANT = """\
+mod tests{
+    use proptest::prelude::*;
+    use crate::division_for_loop;
+    proptest! {
+        #[test]
+        fn divide_by_one_keeps_x(x in any::<u64>()) {
+            prop_assert_eq!(division_for_loop(x, 1), x);
+        }
+
+        #[test]
+        fn divide_by_zero_in_numerator_gives_zero(x in any::<u64>()) {
+            prop_assert_eq!(division_for_loop(0, x), 0);
+        }
+        #[test]
+        fn zero_numerator_stays_zero(y in 1u64..) {
+            prop_assert_eq!(division_for_loop(0, y), 0);
+        }
+
+        #[test]
+        fn result_never_exceeds_input(x in any::<u64>(), y in 1u64..) {
+            prop_assert!(division_for_loop(x, y) <= x);
+        }
+    }
+}
+"""
+
+# Backward-compatible alias.
+PROP_TESTS_INVARIANT = PROP_TEST_INVARIANT
 
 TESTS_SQUARE = """\
 use square_1::*;
@@ -310,4 +339,6 @@ __all__ = [
     "RUST_CODE_EXAMPLE_SQUARE",
     "TESTS_ARRAY",
     "TESTS_SQUARE",
+    "PROP_TEST_INVARIANT",
+    "PROP_TESTS_INVARIANT",
 ]

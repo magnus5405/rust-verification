@@ -206,6 +206,9 @@ name = "benchmark"
 version = "0.1.0"
 edition = "2021"
 
+[dev-dependencies]
+proptest = "1.0.0"
+                              
 [dependencies]
 """)
 

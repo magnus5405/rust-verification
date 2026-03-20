@@ -2,6 +2,7 @@
 
 The benchmark workflow uses two specialist subagents:
 - subagent_write_rust_tests
+- subagent_write_rust_property_tests
 - subagent_add_hax_annotations
 
 Their instructions should be defined in one place so tool descriptions,
@@ -16,6 +17,7 @@ from src.models.instructions.examples import (
 	HAX_ANNOTATIONS_ARRAY,
 	HAX_ANNOTATIONS_SQUARE,
 	HAX_ANNOTATIONS_INVARIANT,
+	PROP_TEST_INVARIANT,
 	TESTS_ARRAY,
 	TESTS_SQUARE,
 )
@@ -64,7 +66,7 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
 	objective="Generate deterministic, meaningful Rust tests before the first cargo_test run.",
 	required_actions=(
 		"Read src/lib.rs and target the current crate API.",
-		"Write test code to tests/test_main.rs (or the requested tests_path).",
+		"Write test code to tests/test_unit.rs (or the requested tests_path).",
 		"Prefer assert_eq!-based semantic checks over execution-only checks.",
 		"Cover all discovered public functions with at least one meaningful assertion.",
 		"Include boundary/edge cases where function semantics make them relevant.",
@@ -84,6 +86,34 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
 		"Tests prerequisite marked complete for pipeline progression.",
 	),
 	example_snippets=(TESTS_ARRAY, TESTS_SQUARE),
+)
+
+_WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
+	tool_name="subagent_write_rust_property_tests",
+	title="Rust Property Test Writer",
+	objective="Generate deterministic property-based Rust tests before the first cargo_test run.",
+	required_actions=(
+		"Read src/lib.rs and target the current crate API.",
+		"Write property-based tests to tests/test_prop.rs (or the requested tests_path).",
+		"Use proptest with concrete invariants, not only random execution.",
+		"Focus on algebraic and safety properties relevant to discovered functions.",
+		"Keep tests deterministic and reproducible.",
+	),
+	quality_gates=(
+		"Property tests compile and run with cargo test --test test_prop.",
+		"Each property includes at least one meaningful assertion (prop_assert! or prop_assert_eq!).",
+		"No smoke-only suite.",
+	),
+	forbidden_actions=(
+		"Do not mutate source files outside the tests target path.",
+		"Do not emit property tests without concrete assertions.",
+		"Do not bypass pipeline ordering (tests come before first cargo_test).",
+	),
+	expected_outputs=(
+		"Rust property-test file containing proptest-based assertions.",
+		"Tests prerequisite marked complete for pipeline progression.",
+	),
+	example_snippets=(PROP_TEST_INVARIANT,),
 )
 
 _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
@@ -116,6 +146,7 @@ _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
 
 SUBAGENT_SKILLS: dict[str, SubagentSkill] = {
 	_WRITE_RUST_TESTS_SKILL.tool_name: _WRITE_RUST_TESTS_SKILL,
+	_WRITE_RUST_PROPERTY_TESTS_SKILL.tool_name: _WRITE_RUST_PROPERTY_TESTS_SKILL,
 	_ADD_HAX_ANNOTATIONS_SKILL.tool_name: _ADD_HAX_ANNOTATIONS_SKILL,
 }
 
@@ -131,6 +162,9 @@ def get_subagent_skill_instruction(tool_name: str) -> str:
 SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT = get_subagent_skill_instruction(
 	"subagent_write_rust_tests"
 )
+SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT = get_subagent_skill_instruction(
+	"subagent_write_rust_property_tests"
+)
 SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
 	"subagent_add_hax_annotations"
 )
@@ -139,6 +173,7 @@ SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
 __all__ = [
 	"SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT",
 	"SUBAGENT_SKILLS",
+	"SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
 	"SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
 	"SubagentSkill",
 	"get_subagent_skill_instruction",

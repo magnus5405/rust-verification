@@ -13,6 +13,8 @@ from src.models.instructions.examples import (
 	RUST_CODE_EXAMPLE_SQUARE,
 	TESTS_ARRAY,
 	TESTS_SQUARE,
+	PROP_TEST_INVARIANT,
+	PROP_TESTS_INVARIANT,
 	double_curly_braces,
 )
 from src.models.instructions.prompt import (
@@ -25,6 +27,7 @@ from src.models.instructions.prompt import (
 from src.models.instructions.skills import (
 	SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT,
 	SUBAGENT_SKILLS,
+	SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT,
 	SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT,
 	SubagentSkill,
 	get_subagent_skill_instruction,
@@ -47,9 +50,12 @@ __all__ = [
 	"RUST_CODE_PROMPT",
 	"SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT",
 	"SUBAGENT_SKILLS",
+	"SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
 	"SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
 	"TESTS_ARRAY",
 	"TESTS_SQUARE",
+	"PROP_TEST_INVARIANT",
+	"PROP_TESTS_INVARIANT",
 	"SubagentSkill",
 	"VERINA_PROMPT",
 	"double_curly_braces",
