@@ -1045,6 +1045,13 @@ class BenchmarkApp(App):
                 "prompt": get_subagent_skill_instruction("subagent_write_rust_tests"),
             },
             {
+                "name": "rust-property-test-writer",
+                "display_name": "Rust Property Test Writer",
+                "description": "Writes robust Rust property tests and validates invariants.",
+                "tools": ["read_file", "write_file", "list_files", "cargo_test"],
+                "prompt": get_subagent_skill_instruction("subagent_write_rust_property_tests"),
+            },
+            {
                 "name": "hax-annotator",
                 "display_name": "Hax Annotator",
                 "description": "Adds and refines hax contracts before Lean translation.",
@@ -1229,7 +1236,11 @@ class BenchmarkApp(App):
 
         if tool_name == "cargo_build":
             return 2
+        if tool_name == "subagent_generate_rust_tests":
+            return 3
         if tool_name == "subagent_write_rust_tests":
+            return 3
+        if tool_name == "subagent_write_rust_property_tests":
             return 3
         if tool_name == "cargo_test":
             return 3
@@ -1337,7 +1348,9 @@ class BenchmarkApp(App):
     # ------------------------------------------------------------------
 
     _TOOL_ICONS: dict[str, str] = {
+        "subagent_generate_rust_tests": "🤖",
         "subagent_write_rust_tests": "🤖",
+        "subagent_write_rust_property_tests": "🤖",
         "subagent_add_hax_annotations": "🤖",
         "read_file": "📄",
         "write_file": "📝",
@@ -1365,10 +1378,25 @@ class BenchmarkApp(App):
             path = args_dict.get("path", "?")
             return f"\n{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
 
+        if tool_name == "subagent_generate_rust_tests":
+            unit_path = args_dict.get("unit_tests_path", "tests/test_unit.rs")
+            prop_path = args_dict.get("prop_tests_path", "tests/test_prop.rs")
+            return (
+                f"\n{icon} [bold blue]Subagents[/bold blue] Rust Test Generators in progress… "
+                f"[dim]→ {escape(unit_path)}, {escape(prop_path)}[/dim]"
+            )
+
         if tool_name == "subagent_write_rust_tests":
-            path = args_dict.get("tests_path", "tests/test_main.rs")
+            path = args_dict.get("tests_path", "tests/test_unit.rs")
             return (
                 f"\n{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
+                f"[dim]→ {escape(path)}[/dim]"
+            )
+
+        if tool_name == "subagent_write_rust_property_tests":
+            path = args_dict.get("tests_path", "tests/test_prop.rs")
+            return (
+                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Property Test Writer in progress… "
                 f"[dim]→ {escape(path)}[/dim]"
             )
 
@@ -1442,6 +1470,8 @@ class BenchmarkApp(App):
             "old_str",
             "new_str",
             "tests_path",
+            "unit_tests_path",
+            "prop_tests_path",
             "spec_path",
         ):
             val = getattr(args, attr, None)
@@ -1506,7 +1536,12 @@ class BenchmarkApp(App):
             return header
 
         # -- specialist subagent results --
-        if tool_name in ("subagent_write_rust_tests", "subagent_add_hax_annotations"):
+        if tool_name in (
+            "subagent_generate_rust_tests",
+            "subagent_write_rust_tests",
+            "subagent_write_rust_property_tests",
+            "subagent_add_hax_annotations",
+        ):
             if "error" in parsed:
                 return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
             if parsed.get("exit_code") == 0:

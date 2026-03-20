@@ -115,7 +115,7 @@ fn test_boundary_condition_near_end() {
 }
 """
 
-PROP_TESTS_INVARIANT = """\
+PROP_TEST_INVARIANT = """\
 mod tests{
     use proptest::prelude::*;
     use crate::division_for_loop;
@@ -141,6 +141,9 @@ mod tests{
     }
 }
 """
+
+# Backward-compatible alias.
+PROP_TESTS_INVARIANT = PROP_TEST_INVARIANT
 
 TESTS_SQUARE = """\
 use square_1::*;
@@ -336,5 +339,6 @@ __all__ = [
     "RUST_CODE_EXAMPLE_SQUARE",
     "TESTS_ARRAY",
     "TESTS_SQUARE",
+    "PROP_TEST_INVARIANT",
     "PROP_TESTS_INVARIANT",
 ]

@@ -29,6 +29,9 @@ name = "{name}"
 version = "0.1.0"
 edition = "2021"
 
+[dev-dependencies]
+proptest = "1.0.0"
+
 [dependencies]
 hax-lib = {{ git = "https://github.com/hacspec/hax", branch = "main" }}
 """

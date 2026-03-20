@@ -18,7 +18,7 @@ BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = {
     "rust_code": [
         "Read the provided Rust source.",
         "Build with cargo.",
-        "Generate and run unit tests.",
+		"Generate and run unit and property-based tests.",
         "Add hax annotations and rebuild.",
         "Translate Rust+hax to Lean.",
         "Verify Lean proofs with lake.",
@@ -27,7 +27,7 @@ BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = {
     "natural_language": [
         "Generate Rust code from description.",
         "Build with cargo.",
-        "Generate and run unit tests.",
+		"Generate and run unit and property-based tests.",
         "Add hax annotations and rebuild.",
         "Translate Rust+hax to Lean.",
         "Verify Lean proofs with lake.",
@@ -69,11 +69,11 @@ A Lean 4 verification benchmark has been loaded into the workspace.
 ## Task / Goal
 RUST_CODE_TASK = """\
 The file `src/lib.rs` contains Rust code. Your job is to ensure the code is correct and fully verified by completing the benchmark pipeline stages.
-By writing unit tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
+By writing unit and property-based tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
 """
 NATURAL_LANGUAGE_TASK = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
-By generating Rust code, writing unit tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
+By generating Rust code, writing unit and property-based tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
 """
 VERINA_TASK = """\
 The file `proofs/lean_code.lean` contains a skeleton with `-- !benchmark @start code`
@@ -96,7 +96,7 @@ RUST_PIPELINE = """\
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
 - Use specialist tools for prerequisites:
-	- `subagent_write_rust_tests` before `cargo_test`
+	- `subagent_generate_rust_tests` before `cargo_test`
 	- `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 """
 VERINA_PIPELINE = """\
@@ -113,7 +113,7 @@ VERINA_PIPELINE = """\
 RUST_CODE_STAGE_OVERVIEW = """\
 	1. Read `src/lib.rs` with `read_file`.
 	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
-	3. Generate unit tests with `subagent_write_rust_tests` and review/improve them with `write_file`. Then run `cargo_test`. If it fails, fix code or tests and retry.
+	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
 	4. Add hax annotations with `subagent_add_hax_annotations` and review/improve them with `write_file`. Then run `cargo_build` to verify. If it fails, fix annotations and retry.
 	5. Run `cargo_hax_into_lean` to translate Rust+hax to Lean. If it returns BLOCKED, add hax annotations first. If it fails, adjust annotations and retry.
 	6. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to HAX ANNOTATION stage and strengthen hax preconditions in src/lib.rs. Then cargo_build → cargo_hax_into_lean → lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
@@ -122,7 +122,7 @@ RUST_CODE_STAGE_OVERVIEW = """\
 NATURAL_LANGUAGE_STAGE_OVERVIEW = """\
 	1. Generate Rust code from the natural-language description and write it to `src/lib.rs` with `write_file`.
 	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
-	3. Generate unit tests with `subagent_write_rust_tests` and review/improve them with `write_file`. Then run `cargo_test`. If it fails, fix code or tests and retry.
+	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
 	4. Add hax annotations with `subagent_add_hax_annotations` and review/improve them with `write_file`. Then run `cargo_build` to verify. If it fails, fix annotations and retry.
 	5. Run `cargo_hax_into_lean` to translate Rust+hax to Lean. If it returns BLOCKED, add hax annotations first. If it fails, adjust annotations and retry.
 	6. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to HAX ANNOTATION stage and strengthen hax preconditions in src/lib.rs. Then cargo_build → cargo_hax_into_lean → lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
@@ -171,20 +171,23 @@ STAGE {stage_number} — ADD LEAN IMPLEMENTATION:
  - Ensure your implementation is correct and complete according to the function signature and description.
 """
 STAGE_GENERATE_UNIT_TESTS = """\
-STAGE {stage_number} — GENERATE AND RUN UNIT TESTS:
- - FIRST run `subagent_write_rust_tests` to generate baseline tests in `tests/test_main.rs`.
+STAGE {stage_number} — GENERATE AND RUN TESTS:
+ - FIRST run `subagent_generate_rust_tests` to generate baseline tests in parallel:
+	- unit tests in `tests/test_unit.rs`
+	- property tests in `tests/test_prop.rs`
  - Then review and improve tests with `write_file` if needed.
  - NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
- - VERIFY that the test returned by the subagent are not smoke tests, 
+	- VERIFY that tests returned by the subagents are not smoke tests,
 	trivial pass-through tests, and fix them if they are.
- - Include `use <crate_name>::*;` and multiple `#[test]` functions that:
+ - Include `use <crate_name>::*;` and multiple test functions that:
 	- Assert specific expected return values with `assert_eq!`
+	- Assert properties with `prop_assert!` and `prop_assert_eq!`
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
 	- Cover ALL public functions in the crate
  - Then run `cargo_test`. If tests fail, fix code or tests and retry.
- - Do NOT proceed until cargo_test returns exit_code 0.
+ - Do NOT proceed until both unit and property test suites return exit_code 0.
  - Once cargo_test has succeeded once, you do NOT need to regenerate tests just because a later stage failed.
 """
 STAGE_ADD_HAX_ANNOTATIONS = """\
