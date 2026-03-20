@@ -1217,17 +1217,9 @@ def create_benchmark_tools(
     ws = workspace.resolve()
     state = PipelineState()
 
-    @define_tool(
-        name="subagent_write_rust_tests",
-        description=(
-            "Run the specialist test-writing subagent. "
-            "It reads src/lib.rs, writes compile-safe unit tests to tests/test_unit.rs, "
-            "and marks the tests prerequisite as complete for pipeline progression. "
-            "Call this before cargo_test.\n\n"
-            + get_subagent_skill_instruction("subagent_write_rust_tests")
-        ),
-    )
-    async def subagent_write_rust_tests(params: SubagentWriteRustTestsParams) -> dict:
+    async def _run_subagent_write_rust_tests(
+        params: SubagentWriteRustTestsParams,
+    ) -> dict[str, Any]:
         lib_rs = ws / "src" / "lib.rs"
         if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
             return {
@@ -1279,17 +1271,9 @@ def create_benchmark_tools(
             "generated_tests": tests_content.count("#[test]"),
         }
 
-    @define_tool(
-        name="subagent_write_rust_property_tests",
-        description=(
-            "Run the specialist property-test subagent. "
-            "It reads src/lib.rs, writes property-based tests to tests/test_prop.rs, "
-            "and marks the tests prerequisite as complete for pipeline progression. "
-            "Call this before cargo_test.\n\n"
-            + get_subagent_skill_instruction("subagent_write_rust_property_tests")
-        ),
-    )
-    async def subagent_write_rust_property_tests(params: SubagentWriteRustPropertyTestsParams) -> dict:
+    async def _run_subagent_write_rust_property_tests(
+        params: SubagentWriteRustPropertyTestsParams,
+    ) -> dict[str, Any]:
         lib_rs = ws / "src" / "lib.rs"
         if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
             return {
@@ -1345,6 +1329,32 @@ def create_benchmark_tools(
         }
 
     @define_tool(
+        name="subagent_write_rust_tests",
+        description=(
+            "Run the specialist test-writing subagent. "
+            "It reads src/lib.rs, writes compile-safe unit tests to tests/test_unit.rs, "
+            "and marks the tests prerequisite as complete for pipeline progression. "
+            "Call this before cargo_test.\n\n"
+            + get_subagent_skill_instruction("subagent_write_rust_tests")
+        ),
+    )
+    async def subagent_write_rust_tests(params: SubagentWriteRustTestsParams) -> dict:
+        return await _run_subagent_write_rust_tests(params)
+
+    @define_tool(
+        name="subagent_write_rust_property_tests",
+        description=(
+            "Run the specialist property-test subagent. "
+            "It reads src/lib.rs, writes property-based tests to tests/test_prop.rs, "
+            "and marks the tests prerequisite as complete for pipeline progression. "
+            "Call this before cargo_test.\n\n"
+            + get_subagent_skill_instruction("subagent_write_rust_property_tests")
+        ),
+    )
+    async def subagent_write_rust_property_tests(params: SubagentWriteRustPropertyTestsParams) -> dict:
+        return await _run_subagent_write_rust_property_tests(params)
+
+    @define_tool(
         name="subagent_generate_rust_tests",
         description=(
             "Run unit-test and property-test specialist subagents in parallel. "
@@ -1353,10 +1363,10 @@ def create_benchmark_tools(
     )
     async def subagent_generate_rust_tests(params: SubagentGenerateRustTestsParams) -> dict:
         unit_result, prop_result = await asyncio.gather(
-            subagent_write_rust_tests(
+            _run_subagent_write_rust_tests(
                 SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
             ),
-            subagent_write_rust_property_tests(
+            _run_subagent_write_rust_property_tests(
                 SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
             ),
         )
