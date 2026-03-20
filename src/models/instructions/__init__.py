@@ -13,6 +13,7 @@ from src.models.instructions.examples import (
 	RUST_CODE_EXAMPLE_SQUARE,
 	TESTS_ARRAY,
 	TESTS_SQUARE,
+    PROP_TESTS_INVARIANT,
 	double_curly_braces,
 )
 from src.models.instructions.prompt import (
@@ -50,6 +51,7 @@ __all__ = [
 	"SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
 	"TESTS_ARRAY",
 	"TESTS_SQUARE",
+    "PROP_TESTS_INVARIANT",
 	"SubagentSkill",
 	"VERINA_PROMPT",
 	"double_curly_braces",
