@@ -27,8 +27,8 @@ This project builds on the excellent work of the following languages, tools, and
 - ~~**Aeneas** – https://github.com/AeneasVerif/aeneas~~ <br>
   ~~A Rust verification tool that extracts a verification-friendly intermediate representation.~~
 
-- **F\*** – https://fstar-lang.org  
-  A proof-oriented functional programming language aimed at program verification.
+- ~~**F\*** – https://fstar-lang.org~~ <br>
+  ~~A proof-oriented functional programming language aimed at program verification.~~
 
 - **OCaml** – https://ocaml.org  
   A functional programming language widely used in compilers, formal methods, and verification tooling.
