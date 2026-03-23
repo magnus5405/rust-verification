@@ -429,50 +429,9 @@ class BenchmarkApp(App):
         status = self.query_one("#status-bar", Static)
 
         try:
-            self._set_boot_message("Checking GitHub token...")
+            self._set_boot_message("Loading available models...")
 
-            # Load environment
-            try:
-                from dotenv import load_dotenv
-
-                load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
-            except ImportError:
-                pass
-
-            token = os.environ.get("GITHUB_TOKEN")
-            if not token:
-                status.update(
-                    "[red]✘ GITHUB_TOKEN not found.[/red]  "
-                    "Add it to [b].env[/b] in the project root."
-                )
-                return
-
-            self._set_boot_message("Connecting to GitHub SDK...")
-
-            # Start SDK - CopilotClient reads token from environment and validates auth
-            try:
-                self._client = CopilotClient()
-                await self._client.start()
-            except Exception as exc:
-                status.update(f"[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
-                return
-
-            self._set_boot_message("Loading GitHub username and model config...")
-
-            # Get GitHub username for display
-            user = self._fetch_github_user(token) or "token"
-            _log({"event": "benchmark_tui_authenticated", "user": user}, source="benchmark")
-
-            # Read model config from the already-initialised client (avoids
-            # showing "default" when config.yaml exists but was just created).
-            self._model_id = self._client.model_name
-            self._reasoning = self._client._reasoning_effort
-
-            model_label = self._model_id
-            status.update(
-                f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  "
-                f"· model: [b]{escape(model_label)}[/b]"
-            )
+            #load models from models/models.py
 
             self._set_boot_message("Loading Verina benchmark index...")
 
@@ -484,22 +443,6 @@ class BenchmarkApp(App):
         finally:
             self._hide_boot_overlay()
 
-    @staticmethod
-    def _fetch_github_user(token: str) -> str | None:
-        req = urllib.request.Request(
-            "https://api.github.com/user",
-            headers={
-                "Authorization": f"token {token}",
-                "Accept": "application/vnd.github+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read())
-                login = data.get("login")
-                return login if isinstance(login, str) else None
-        except Exception:
-            return None
 
     def _get_benchmark_name(self) -> str:
         """Return the trimmed benchmark name from the input field."""
@@ -1003,8 +946,6 @@ class BenchmarkApp(App):
                 classes="meta-msg",
             )
         )
-
-
 
         session_cfg = ModelConfiguration()
         session_cfg.model = self._model_id or "gpt-4.1"
