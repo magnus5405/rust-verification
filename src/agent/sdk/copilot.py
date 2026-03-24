@@ -165,24 +165,11 @@ class CopilotClient(ModelInterface):
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: ModelConfiguration):
+    async def create_session(self, config: Dict[str, Any]) ->:
         """Create a new SDK session with custom configuration."""
-
-        copilotRequestHandler = CopilotRequestHandler(config.get_permission_handler())
-
-        configuration_dict: Dict[str, Any] = {
-            "model": config.get_model_id(),
-            "streaming": config.get_streaming_enabled(),
-            "system_prompt": config.get_system_prompt(),
-            "on_permission_request": copilotRequestHandler,
-        }
-
-        if config.get_reasoning_effort() != "":
-            configuration_dict["reasoning_effort"] = config.get_reasoning_effort()
-
         await self._ensure_started()
         assert self._sdk is not None
-        return await self._sdk.create_session(configuration_dict)  # type: ignore[arg-type]
+        return await self._sdk.create_session(config)  # type: ignore[arg-type]
 
     async def _run_agent(
         self,
