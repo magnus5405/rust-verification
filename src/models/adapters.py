@@ -1,10 +1,14 @@
 from copilot import PermissionRequest, PermissionRequestResult
-from model_manager import ToolRequestHandler, ToolRequest, ToolRequestResult
-#from model_interface import ModelInterface, ModelConfiguration
+from src.models.model_interface import (
+    ToolRequestHandler,
+    ToolRequest,
+    ToolRequestResult,
+    SDKClient,
+)
+
 from typing import Callable
 
 from src.agent.sdk.copilot import CopilotClientImpl
-from src.models.model_interface import SDKClient
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 

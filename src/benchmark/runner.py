@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from src.benchmark.types import BenchmarkRunResult, BenchmarkTask, GenerationArtifacts
-from src.models.model_interface import ModelInterface
+from src.models.model_interface import SDKClient
 from src.validators.base import ValidatorBase
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ class TaskRunner:
 
     def __init__(
         self,
-        model: ModelInterface,
+        model: SDKClient,
         validators: List[ValidatorBase],
         workspace_dir: Optional[Path] = None,
     ):

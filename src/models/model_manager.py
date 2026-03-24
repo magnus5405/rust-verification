@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from rich.markup import escape
-from src.models.copilot_adapter import CopilotClientAdapter
+from src.models.adapters import CopilotClientAdapter
 from src.models.model_interface import SDKClient, ToolRequestHandler, ToolRequest, ToolRequestResult
 
 from copilot import CopilotClient
