@@ -57,7 +57,7 @@ from src.agent import CopilotClient
 from src.agent.log import log_to_file as _log
 
 from src.models.model_interface import ModelConfiguration
-from src.models.model_interface import ToolRequestHandler, ToolRequest, ToolRequestResult
+
 
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
@@ -82,20 +82,6 @@ def _load_copilot_config() -> dict:
 # ---------------------------------------------------------------------------
 # TUI App
 # ---------------------------------------------------------------------------
-
-class AutoAllowToolRequestHandler(ToolRequestHandler):
-        async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-            name = request.get_tool_name()
-            self._bench_log(f"Tool call permission request: {name}")
-            result = ToolRequestResult()
-            result.kind = "approved"
-            result.rules = []
-            result.feedback = "The tool call was allowed"
-            result.message = ""
-            result.path = "/"
-            self._bench_log(f"Tool call request result: {result.kind}")
-            
-            return result
 
 class BenchmarkApp(App):
     """Interactive TUI for running AI-driven benchmarks."""

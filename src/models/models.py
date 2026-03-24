@@ -5,10 +5,28 @@ import json
 import os
 from pathlib import Path
 from rich.markup import escape
+from src.models.model_interface import ToolRequestHandler, ToolRequest, ToolRequestResult
 
 from copilot import CopilotClient
 import urllib
+
+class AutoAllowToolRequestHandler(ToolRequestHandler):
+        async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+            name = request.get_tool_name()
+            self._bench_log(f"Tool call permission request: {name}")
+            result = ToolRequestResult()
+            result.kind = "approved"
+            result.rules = []
+            result.feedback = "The tool call was allowed"
+            result.message = ""
+            result.path = "/"
+            self._bench_log(f"Tool call request result: {result.kind}")
+            
+            return result
+
 class ModelManager():
+    self._clients: dict[str, CopilotClient | None] = {}
+
     def __init__(self, logger):
         self.logger = logger
         copilotClient = self.init_copilot_client()
@@ -18,6 +36,12 @@ class ModelManager():
     def init_opencode_client() -> None:
         #TODO: implement OpenCode client initialization
         pass
+
+    def _get_models(self) -> list[str]:
+        models = []
+        if self._client:
+            models.append(self._client.model_name)
+        return models
 
     
     def _fetch_github_user(token: str) -> str | None:
