@@ -6,15 +6,13 @@ and exposes task-specific generation methods through a shared model interface.
 
 from __future__ import annotations
 
-from json import tool
 import logging
 import os
-import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from copilot import CopilotClient as SdkClient, PermissionHandler
+from copilot import CopilotClient as SdkClient
 from copilot.generated.session_events import SessionEventType
 
 from copilot.types import PermissionRequest
