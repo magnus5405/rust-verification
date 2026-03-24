@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from rich.markup import escape
+from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.adapters import CopilotClientAdapter
 from src.models.model_interface import SDKClient, ToolRequestHandler, ToolRequest, ToolRequestResult
 
@@ -37,6 +38,8 @@ class ModelManager():
         self._clients: dict[str, SDKClient | None] = {}
         self._clients["copilot"] = adaptedCopilotClient
         self._clients["opencode"] = adaptedOpencodeClient
+
+        self._workspace_mgr = BenchmarkWorkspace()
      
      
     def init_opencode_client() -> None:
@@ -99,3 +102,12 @@ class ModelManager():
         self.logger(f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  ")
         self.logger(f"· model: [b]{escape(model_label)}[/b]")
         return client
+    
+    def createWorkspace(self, name: str, input_type: str, overwrite: bool) -> BenchmarkWorkspace:
+        #self._modelManager._active_workspace = ws
+        ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+        self._active_workspace = ws
+        return ws
+    
+    def getActiveWorkspace(self) -> BenchmarkWorkspace | None:
+        return self._active_workspace if hasattr(self, "_active_workspace") else None

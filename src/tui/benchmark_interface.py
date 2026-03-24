@@ -45,7 +45,7 @@ from textual.widgets import (
 )
 from textual import work
 
-from src.models.model_manager import AutoAllowToolRequestHandler
+from src.models.model_manager import AutoAllowToolRequestHandler, ModelManager
 
 # Ensure local package imports work when this file is executed directly
 # (e.g., `python src/benchmarks/tui.py`) instead of via `-m`.
@@ -55,7 +55,6 @@ if str(_REPO_ROOT) not in sys.path:
 
 from copilot.generated.session_events import SessionEventType
 
-from src.agent import CopilotClient
 from src.agent.log import log_to_file as _log
 
 from src.models.model_interface import ModelConfiguration
@@ -63,7 +62,6 @@ from src.models.model_interface import ModelConfiguration
 
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
-from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
@@ -297,7 +295,7 @@ class BenchmarkApp(App):
 
     def __init__(self) -> None:
         super().__init__()
-        self._client: CopilotClient | None = None
+        self._modelManager: ModelManager | None = None
         self._session = None
         self._model_id: str | None = None
         self._reasoning: str | None = None
@@ -310,7 +308,6 @@ class BenchmarkApp(App):
         self._t0 = 0.0
         self._step_mode: str | None = None
         self._step_index = 0
-        self._workspace_mgr = BenchmarkWorkspace()
         self._verina_loader = VerinaLoader()
         self._verina_ids: list[str] = []
         self._input_mode = "rust_code"
@@ -387,7 +384,7 @@ class BenchmarkApp(App):
         with Container(id="boot-overlay"):
             with Vertical(id="boot-card"):
                 yield LoadingIndicator()
-                yield Label("Connecting to GitHub SDK...", id="boot-message")
+                yield Label("Initializing models...", id="boot-message")
 
     # ------------------------------------------------------------------
     # Boot
@@ -418,6 +415,7 @@ class BenchmarkApp(App):
             self._set_boot_message("Loading available models...")
 
             #load models from models/models.py
+            self._modelManager = ModelManager(self.logger)
 
             self._set_boot_message("Loading Verina benchmark index...")
 
@@ -519,17 +517,17 @@ class BenchmarkApp(App):
 
     def _request_followup_send(self) -> None:
         """Send a user follow-up into the active benchmark session."""
-        if self._busy:
+        if self._modelManager._busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
             return
-        if not self._benchmark_active or self._session is None:
+        if not self._benchmark_active or self.modelManager._session is None:
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
-        prompt = self.query_one("#followup-input", Input).value.strip()
+        prompt = self._modelManager.query_one("#followup-input", Input).value.strip()
         if not prompt:
             self.notify("Enter a follow-up message.", severity="warning")
             return
-        self._send_followup(prompt)
+        self._modelManager._send_followup(prompt)
 
     def _request_benchmark_end(self) -> None:
         """End the current benchmark and return to setup mode."""
@@ -537,7 +535,7 @@ class BenchmarkApp(App):
             return
         self._manual_end_requested = True
         self.query_one("#followup-input", Input).value = ""
-        if self._busy:
+        if self._modelManager._busy:
             self.notify("Ending benchmark...", severity="warning")
             self.workers.cancel_group(self, "benchmark")
             return
@@ -551,7 +549,7 @@ class BenchmarkApp(App):
                     f.write("\n=== Benchmark ended manually ===\n")
             except Exception:
                 pass
-        self._busy = False
+        self._modelManager._busy = False
         self._manual_end_requested = False
         self._session = None
         self._active_workspace = None
@@ -703,8 +701,6 @@ class BenchmarkApp(App):
         verina_id: str | None = None
         text = ""
 
-        print("aaaaa")
-
         if mode == "verina":
             sel = self.query_one("#verina-select", Select)
             selected = sel.value
@@ -802,13 +798,12 @@ class BenchmarkApp(App):
     ) -> None:
         # Create workspace
         try:
-            ws = self._workspace_mgr.create(name, input_type=mode, overwrite=True)
+            ws = self._modelManager.createWorkspace(name, input_type=mode, overwrite=True)
         except Exception as exc:
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
             return
-        self._active_workspace = ws
 
         # Write input
         if mode == "rust_code":
@@ -851,14 +846,13 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._workspace_mgr.create(name, input_type="verina", overwrite=True)
+            ws = self._modelManager.createWorkspace(name, input_type="verina", overwrite=True)
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
             return
-        self._active_workspace = ws
 
         sig = entry.signature
         params_list = sig.get("parameters", {})
@@ -1003,10 +997,11 @@ class BenchmarkApp(App):
             elapsed = time.monotonic() - self._t0
             model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
+            workspaceString = str(self._modelManager.getActiveWorkspace()) if self._modelManager.getActiveWorkspace() else ""
             _log(
                 {
                     "event": "benchmark_session_done",
-                    "workspace": str(self._active_workspace) if self._active_workspace else "",
+                    "workspace": workspaceString,
                     "model": model_used,
                     "response_length": len(response_text),
                     "input_tokens": self._input_tokens,
