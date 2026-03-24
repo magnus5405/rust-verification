@@ -42,7 +42,7 @@ class ModelManager():
         self._workspace_mgr = BenchmarkWorkspace()
      
      
-    def init_opencode_client() -> None:
+    def init_opencode_client(self) -> None:
         #TODO: implement OpenCode client initialization
         pass
 
@@ -53,7 +53,7 @@ class ModelManager():
         return models
 
     
-    def _fetch_github_user(token: str) -> str | None:
+    def _fetch_github_user(self, token: str) -> str | None:
         req = urllib.request.Request(
             "https://api.github.com/user",
             headers={

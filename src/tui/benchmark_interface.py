@@ -415,7 +415,7 @@ class BenchmarkApp(App):
             self._set_boot_message("Loading available models...")
 
             #load models from models/models.py
-            self._modelManager = ModelManager(self.logger)
+            self._modelManager = ModelManager(self._bench_log)
 
             self._set_boot_message("Loading Verina benchmark index...")
 
@@ -591,7 +591,7 @@ class BenchmarkApp(App):
             self._update_run_button_state()
             return
 
-        existing = self._workspace_mgr.base_dir / name
+        existing = self._modelManager._workspace_mgr.base_dir / name
         if existing.exists():
             self.notify(
                 f"Benchmark '{name}' already exists under benchmarks/. Choose a different name.",
