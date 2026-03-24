@@ -5,7 +5,8 @@ import json
 import os
 from pathlib import Path
 from rich.markup import escape
-from src.models.model_interface import ToolRequestHandler, ToolRequest, ToolRequestResult
+from src.models.copilot_adapter import CopilotClientAdapter
+from src.models.model_interface import SDKClient, ToolRequestHandler, ToolRequest, ToolRequestResult
 
 from copilot import CopilotClient
 import urllib
@@ -25,12 +26,17 @@ class AutoAllowToolRequestHandler(ToolRequestHandler):
             return result
 
 class ModelManager():
-    self._clients: dict[str, CopilotClient | None] = {}
-
     def __init__(self, logger):
         self.logger = logger
         copilotClient = self.init_copilot_client()
-        opencodeClient: None = self.init_opencode_client()
+        adaptedCopilotClient = CopilotClientAdapter(copilotClient) if copilotClient else None
+        
+        _opencodeClient: None = self.init_opencode_client()
+        adaptedOpencodeClient: None = None #TODO: create OpenCodeClientAdapter when OpenCode support is implemented
+        
+        self._clients: dict[str, SDKClient | None] = {}
+        self._clients["copilot"] = adaptedCopilotClient
+        self._clients["opencode"] = adaptedOpencodeClient
      
      
     def init_opencode_client() -> None:

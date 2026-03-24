@@ -23,7 +23,7 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
         raise NotImplementedError
 
 
-class ModelInterface(ABC):
+class SDKClient():
     """Abstract interface for AI models."""
 
     def __init__(self, model_name: str, config: Optional[Dict] = None):

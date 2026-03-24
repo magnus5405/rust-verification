@@ -45,6 +45,8 @@ from textual.widgets import (
 )
 from textual import work
 
+from src.models.model_manager import AutoAllowToolRequestHandler
+
 # Ensure local package imports work when this file is executed directly
 # (e.g., `python src/benchmarks/tui.py`) instead of via `-m`.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -410,7 +412,7 @@ class BenchmarkApp(App):
 
     @work(exclusive=True, group="boot")
     async def _boot(self) -> None:
-        status = self.query_one("#status-bar", Static)
+        _status = self.query_one("#status-bar", Static)
 
         try:
             self._set_boot_message("Loading available models...")

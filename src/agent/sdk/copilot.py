@@ -10,17 +10,12 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-from copilot import CopilotClient as SdkClient
-from copilot.generated.session_events import SessionEventType
-
-from copilot.types import PermissionRequest
-from copilot.types import PermissionRequestResult
+from copilot import CopilotClient, CopilotSession
 
 from src.agent.config import load_config
 from src.agent.log import log_to_file as _log_to_file
-from src.models.model_interface import ModelInterface, ToolRequest, ToolRequestResult, ToolRequestHandler, ModelConfiguration
 
 logger = logging.getLogger(__name__)
 
@@ -46,33 +41,6 @@ def _get_github_token() -> str:
         raise EnvironmentError("GITHUB_TOKEN not set. Add it to .env in the project root.")
     return token
 
-def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
-    """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
-    def _handler(
-        copilot_request: PermissionRequest,
-        context: dict[str, str],
-    ) -> PermissionRequestResult:
-        #Get field values from the Copilot request and convert to our generic ToolRequest format
-        tool_request = ToolRequest(
-            name=copilot_request.tool_name,
-            tool_call_id=copilot_request.tool_call_id,
-            arguments=copilot_request.args,
-            intention_summary=copilot_request.intention,
-            tool_title=copilot_request.full_command_text,
-        )
-        #Call the provided request handler and convert the result back to Copilot format
-        result: ToolRequestResult = requestHandler.handle_request(tool_request)
-        copilot_result = PermissionRequestResult(
-            kind=result.get_kind(),
-            rules=result.get_rules(),
-            feedback=result.get_feedback(),
-            message=result.get_message(),
-            path=result.get_path(),
-        )
-        return copilot_result
-        
-    return _handler
-
 @dataclass
 class InteractionRecord:
     """Metadata captured for a single AI interaction."""
@@ -88,8 +56,8 @@ class InteractionRecord:
     reasoning_effort: Optional[str] = None
     error: Optional[str] = None
 
-class CopilotClient(ModelInterface):
-    """Copilot SDK model client implementing the generic model interface."""
+class CopilotClientImpl():
+    """Implementation of the Copilot SDK Client"""
 
     def __init__(
         self,
@@ -103,7 +71,7 @@ class CopilotClient(ModelInterface):
         self._reasoning_effort: Optional[str] = (config or {}).get("reasoning_effort") or cfg.get(
             "reasoning_effort"
         )
-        self._sdk: Optional[SdkClient] = None
+        self._sdk: Optional[CopilotClient] = None
         self._started = False
         self._token_usage = {
             "prompt_tokens": 0,
@@ -122,7 +90,7 @@ class CopilotClient(ModelInterface):
         if self._started:
             return
         token = _get_github_token()
-        self._sdk = SdkClient(
+        self._sdk = CopilotClient(
             {
                 "use_logged_in_user": False,
                 "github_token": token,
@@ -165,7 +133,7 @@ class CopilotClient(ModelInterface):
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: Dict[str, Any]) ->:
+    async def create_session(self, config: Dict[str, Any]) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
