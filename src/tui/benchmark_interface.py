@@ -543,16 +543,14 @@ class BenchmarkApp(App):
 
     def _finalize_benchmark_end(self) -> None:
         """Reset benchmark-scoped state after an explicit end action."""
-        if self._active_workspace is not None:
+        if self._modelManager.getActiveWorkspace() is not None:
             try:
-                with (self._active_workspace / "benchmark.log").open("a", encoding="utf-8") as f:
+                with (self._modelManager.getActiveWorkspace() / "benchmark.log").open("a", encoding="utf-8") as f:
                     f.write("\n=== Benchmark ended manually ===\n")
             except Exception:
                 pass
-        self._modelManager._busy = False
-        self._manual_end_requested = False
-        self._session = None
-        self._active_workspace = None
+        
+        self._modelManager.stopSession()
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)

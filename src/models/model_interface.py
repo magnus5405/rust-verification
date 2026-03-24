@@ -22,7 +22,6 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
         """Create tools and associated state bound to *workspace*."""
         raise NotImplementedError
 
-
 class SDKClient():
     """Abstract interface for AI models."""
 
@@ -63,6 +62,19 @@ class SDKClient():
         """Return an optional SDK tool factory used by this model backend."""
         return None
 
+class SDKSession():
+    """Abstract interface for an interactive model session"""
+
+    @abstractmethod
+    async def send_message(self, message: str) -> None:
+        """Send a message to the model session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def receive_message(self) -> str:
+        """Receive a message from the model session."""
+        raise NotImplementedError
+
 class ToolRequest():
     name: str
 
@@ -94,7 +106,6 @@ class ToolRequest():
         """Human-readable display title for the tool"""
         return self.tool_title
     
-
 
 class ToolRequestResult():
     kind: str = ""
@@ -186,10 +197,12 @@ class ModelSelectionOption:
 @dataclass(frozen=True)
 class SdkSelectionOption:
     """Configurable SDK option shown in the configuration UI."""
-
     id: str
     name: str
 
+class SDKClientKind(str, Enum):
+    COPILOT_CLIENT = "copilot"
+    OPENCODE_CLIENT = "opencode"
 
 class SessionEventKind(str, Enum):
     """SDK-neutral session event categories consumed by the TUI."""

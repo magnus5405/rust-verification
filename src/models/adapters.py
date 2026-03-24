@@ -1,3 +1,6 @@
+import os
+
+from anyio import Path
 from copilot import PermissionRequest, PermissionRequestResult
 from src.models.model_interface import (
     ToolRequestHandler,
@@ -6,9 +9,11 @@ from src.models.model_interface import (
     SDKClient,
 )
 
-from typing import Callable
+from typing import Any, Callable
+from dotenv import load_dotenv
 
 from src.agent.sdk.copilot import CopilotClientImpl
+from src.agent.sdk.opencode import OpencodeClientImpl
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
@@ -39,6 +44,66 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Permi
         
     return _handler
 
-def CopilotClientAdapter(client: CopilotClientImpl) -> SDKClient:
-    """Adapter to convert the CopilotClient implementation to our generic Client interface"""
-    pass
+def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[Any, Any]:
+    #TODO: implement adapter for tool use requests in OpenCode
+    def _handler(Any) -> Any:
+        return None
+    return _handler
+
+class ClientLoader():
+    """Helper class to load and adapt clients from different SDKs into a common interface."""
+    def __init__(self, logger):
+        self.logger = logger
+    
+    def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
+        """Load the Copilot client and adapt it to our SDKClient interface."""
+        return None
+
+    def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
+        """Load the OpenCode client and adapt it to our SDKClient interface."""
+        return None
+
+    def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
+        #TODO: OpenCode adapter to SDKClient class
+        return None
+
+    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
+        """Adapter to convert the CopilotClient implementation to our generic Client interface"""
+        #TODO: implement adapting to SDKClient
+        return None
+
+    def init_opencode_client(self) -> OpencodeClientImpl:
+        #TODO: implement initializing Opencode client
+        return None
+
+    def init_copilot_client(self) -> CopilotClientImpl:
+        """try:
+            load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
+        except ImportError:
+            pass
+
+        token = os.environ.get("GITHUB_TOKEN")
+        if not token:
+            self.logger("\n[red]✘ GITHUB_TOKEN not found.[/red]  \nAdd it to [b].env[/b] in the project root.")
+            return
+
+        # Start SDK - CopilotClient reads token from environment and validates auth
+        try:
+            client = CopilotClient()
+            client.start()
+        except Exception as exc:
+            self.logger(f"\n[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
+            return
+
+        # Get GitHub username for display
+        user = self._fetch_github_user(token) or "token"
+
+        # Read model config from the already-initialised client (avoids
+        # showing "default" when config.yaml exists but was just created).
+        self._model_id = self._client.model_name
+        self._reasoning = self._client._reasoning_effort
+
+        model_label = self._model_id
+        self.logger(f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  ")
+        self.logger(f"· model: [b]{escape(model_label)}[/b]")"""
+        return None
