@@ -183,14 +183,15 @@ class BenchmarkWorkspace:
         log_path = results_dir / "pipeline_stages.json"
         stages_data = []
         for record in state.log:
-            stages_data.append(
-                {
-                    "stage": record.stage,
-                    "exit_code": record.exit_code,
-                    "stdout": record.stdout,
-                    "stderr": record.stderr,
-                }
-            )
+            row: Dict[str, Any] = {
+                "stage": record.stage,
+                "exit_code": record.exit_code,
+                "stdout": record.stdout,
+                "stderr": record.stderr,
+            }
+            if record.duration_seconds is not None:
+                row["duration_seconds"] = record.duration_seconds
+            stages_data.append(row)
 
         data = {
             "summary": state.summary(),
