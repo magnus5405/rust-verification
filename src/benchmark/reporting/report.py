@@ -1,0 +1,335 @@
+"""Generate comparison reports: tables, markdown, and plots."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.benchmark.reporting.loader import load_report_dataset
+from src.benchmark.reporting.models import TaskModelCell
+from src.benchmark.reporting.plots import (
+    FormatKind,
+    plot_coverage_by_model,
+    plot_efficiency_combined,
+    plot_efficiency_scatter,
+    plot_heatmap,
+    plot_mean_score_by_model,
+    plot_score_boxplot_by_model,
+    plot_stacked_quality,
+)
+
+
+@dataclass
+class ReportConfig:
+    input_paths: List[Path]
+    output_dir: Path
+    task_filters: Optional[List[str]] = None
+    model_filters: Optional[List[str]] = None
+    formats: FormatKind = "png"
+
+
+@dataclass
+class ReportResult:
+    output_paths: List[Path] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    summary: Dict[str, Any] = field(default_factory=dict)
+    ok: bool = True
+
+
+def _cell_row(cell: TaskModelCell) -> Dict[str, Any]:
+    ms = cell.mean_score_value()
+    ql, qu, qp = cell.mean_quality_components()
+    return {
+        "task_id": cell.task_id,
+        "model": cell.model,
+        "input_type": cell.input_type,
+        "n_runs": cell.n_runs,
+        "has_aggregate": cell.aggregate is not None,
+        "mean_score": ms,
+        "success_rate": cell.success_rate(),
+        "lean_valid_rate": cell.lean_valid_rate(),
+        "mean_coverage": cell.mean_coverage(),
+        "mean_tokens_total": cell.mean_tokens(),
+        "mean_elapsed_seconds": cell.mean_elapsed(),
+        "mean_quality_lean": ql,
+        "mean_quality_unit": qu,
+        "mean_quality_prop": qp,
+        "batch_dir": str(cell.batch_dir) if cell.batch_dir else "",
+    }
+
+
+def _mirror_outputs(files: List[Path], dest_dir: Path) -> List[Path]:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    mirrored: List[Path] = []
+    for src in files:
+        if not src.is_file():
+            continue
+        dst = dest_dir / src.name
+        shutil.copy2(src, dst)
+        mirrored.append(dst)
+    return mirrored
+
+
+def generate_report(cfg: ReportConfig) -> ReportResult:
+    result = ReportResult()
+    ds = load_report_dataset(
+        cfg.input_paths,
+        task_filters=cfg.task_filters,
+        model_filters=cfg.model_filters,
+    )
+    result.warnings = list(ds.warnings)
+    out_dir = cfg.output_dir.expanduser().resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fmt = cfg.formats
+
+    if not ds.cells:
+        result.ok = False
+        result.warnings.append("No benchmark cells loaded; skipping plots.")
+        summary = {
+            "cells": [],
+            "warnings": result.warnings,
+            "outputs": [],
+            "plot_notes": {},
+        }
+        result.summary = summary
+        sp = out_dir / "summary.json"
+        sp.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        result.output_paths.append(sp)
+        return result
+
+    rows = [_cell_row(c) for c in ds.cells]
+    df = pd.DataFrame(rows)
+    csv_path = out_dir / "summary.csv"
+    df.to_csv(csv_path, index=False)
+    result.output_paths.append(csv_path)
+
+    plot_notes: Dict[str, str] = {}
+
+    # 1) Mean score by model (one value per cell per model)
+    model_scores: Dict[str, List[float]] = {}
+    for c in ds.cells:
+        msv = c.mean_score_value()
+        if msv is None:
+            continue
+        model_scores.setdefault(c.model, []).append(msv)
+    if model_scores:
+        result.output_paths.extend(
+            plot_mean_score_by_model(model_scores, out_dir / "score_by_model", fmt)
+        )
+    else:
+        plot_notes["score_by_model"] = "Skipped: no scores available."
+
+    # 2) Box plot — only repeated-run cells contribute run-level scores
+    model_run_scores: Dict[str, List[float]] = {}
+    for c in ds.cells:
+        if not c.has_repeated_runs:
+            continue
+        for s in c.scores_from_runs():
+            model_run_scores.setdefault(c.model, []).append(s)
+    box_data = {m: v for m, v in model_run_scores.items() if len(v) >= 2}
+    if box_data:
+        result.output_paths.extend(
+            plot_score_boxplot_by_model(box_data, out_dir / "score_distribution_boxplot", fmt)
+        )
+    else:
+        plot_notes["score_distribution_boxplot"] = (
+            "Skipped: need at least one model with two or more run scores."
+        )
+
+    # 3) Heatmaps
+    tasks = ds.tasks()
+    models = ds.models()
+    if tasks and models:
+        task_i = {t: i for i, t in enumerate(tasks)}
+        model_j = {m: j for j, m in enumerate(models)}
+
+        def _matrix(getter) -> np.ndarray:
+            mat = np.full((len(tasks), len(models)), np.nan)
+            for c in ds.cells:
+                i = task_i.get(c.task_id)
+                j = model_j.get(c.model)
+                if i is None or j is None:
+                    continue
+                v = getter(c)
+                if v is not None:
+                    mat[i, j] = v
+            return mat
+
+        succ = _matrix(lambda c: c.success_rate())
+        if np.any(~np.isnan(succ)):
+            result.output_paths.extend(
+                plot_heatmap(
+                    tasks,
+                    models,
+                    succ,
+                    "Pipeline success rate",
+                    out_dir / "success_rate_heatmap",
+                    fmt,
+                )
+            )
+        lean_m = _matrix(lambda c: c.lean_valid_rate())
+        if np.any(~np.isnan(lean_m)):
+            result.output_paths.extend(
+                plot_heatmap(
+                    tasks,
+                    models,
+                    lean_m,
+                    "Lean valid rate",
+                    out_dir / "lean_valid_rate_heatmap",
+                    fmt,
+                )
+            )
+
+    # 4) Stacked quality
+    models_s = sorted({c.model for c in ds.cells})
+    lean_v = np.zeros(len(models_s))
+    unit_v = np.zeros(len(models_s))
+    prop_v = np.zeros(len(models_s))
+    counts = np.zeros(len(models_s))
+    idx = {m: i for i, m in enumerate(models_s)}
+    missing_comp = False
+    for c in ds.cells:
+        ql, qu, qp = c.mean_quality_components()
+        if ql is None:
+            missing_comp = True
+            continue
+        i = idx[c.model]
+        lean_v[i] += ql
+        unit_v[i] += qu
+        prop_v[i] += qp
+        counts[i] += 1
+    if np.any(counts > 0):
+        with np.errstate(invalid="ignore"):
+            lean_v = np.divide(lean_v, counts, out=np.zeros_like(lean_v), where=counts > 0)
+            unit_v = np.divide(unit_v, counts, out=np.zeros_like(unit_v), where=counts > 0)
+            prop_v = np.divide(prop_v, counts, out=np.zeros_like(prop_v), where=counts > 0)
+        result.output_paths.extend(
+            plot_stacked_quality(models_s, lean_v, unit_v, prop_v, out_dir / "score_composition", fmt)
+        )
+        if missing_comp:
+            plot_notes["score_composition"] = (
+                "Some runs lack quality_lean/unit/prop fields (older metrics); averaged available cells only."
+            )
+    else:
+        plot_notes["score_composition"] = "Skipped: no quality decomposition in metrics."
+
+    # 5) Efficiency scatter (mean tokens / time vs mean score), label task+model
+    tok_pts: List[tuple[float, float, str]] = []
+    time_pts: List[tuple[float, float, str]] = []
+    for c in ds.cells:
+        ms = c.mean_score_value()
+        mt = c.mean_tokens()
+        me = c.mean_elapsed()
+        if ms is None:
+            continue
+        lab = f"{c.task_id[:12]}…|{c.model[:10]}" if len(c.task_id) > 12 else f"{c.task_id}|{c.model[:12]}"
+        if mt is not None and mt > 0:
+            tok_pts.append((float(mt), float(ms), lab))
+        if me is not None and me > 0:
+            time_pts.append((float(me), float(ms), lab))
+    if tok_pts and time_pts:
+        result.output_paths.extend(
+            plot_efficiency_combined(
+                tok_pts,
+                time_pts,
+                out_dir / "efficiency_scatter",
+                fmt,
+            )
+        )
+    else:
+        if tok_pts:
+            result.output_paths.extend(
+                plot_efficiency_scatter(
+                    tok_pts,
+                    "Mean tokens (total)",
+                    "Score vs tokens (per task–model cell)",
+                    out_dir / "efficiency_scatter_tokens",
+                    fmt,
+                )
+            )
+        if time_pts:
+            result.output_paths.extend(
+                plot_efficiency_scatter(
+                    time_pts,
+                    "Mean elapsed (s)",
+                    "Score vs time (per task–model cell)",
+                    out_dir / "efficiency_scatter_time",
+                    fmt,
+                )
+            )
+    if not tok_pts and not time_pts:
+        plot_notes["efficiency"] = "Skipped: missing token/timing means."
+
+    # 6) Coverage by model
+    model_cov: Dict[str, List[float]] = {}
+    for c in ds.cells:
+        mc = c.mean_coverage()
+        if mc is not None:
+            model_cov.setdefault(c.model, []).append(mc)
+    if model_cov:
+        result.output_paths.extend(
+            plot_coverage_by_model(model_cov, out_dir / "coverage_comparison", fmt)
+        )
+    else:
+        plot_notes["coverage_comparison"] = "Skipped: no coverage values."
+
+    # summary.json
+    summary = {
+        "cells": rows,
+        "warnings": result.warnings,
+        "outputs": [str(p) for p in result.output_paths],
+        "plot_notes": plot_notes,
+        "aggregation_note": "Mean score by model uses unweighted mean of per-task cell means.",
+    }
+    json_path = out_dir / "summary.json"
+    json_path.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+    result.output_paths.append(json_path)
+
+    # report.md
+    lines = [
+        "# Benchmark comparison report",
+        "",
+        f"Cells: {len(ds.cells)}",
+        "",
+        "## Outputs",
+        "",
+    ]
+    for p in sorted(set(result.output_paths), key=lambda x: x.name):
+        lines.append(f"- `{p}`")
+    if plot_notes:
+        lines.extend(["", "## Plot notes", ""])
+        for k, v in plot_notes.items():
+            lines.append(f"- **{k}**: {v}")
+    lines.extend(
+        [
+            "",
+            "Figures use the Matplotlib Agg backend for headless environments.",
+            "",
+        ]
+    )
+    md_path = out_dir / "report.md"
+    md_path.write_text("\n".join(lines), encoding="utf-8")
+    result.output_paths.append(md_path)
+
+    result.summary = summary
+
+    # Mirror to workspace graphs/ when exactly one cell
+    if len(ds.cells) == 1:
+        c0 = ds.cells[0]
+        if c0.batch_dir:
+            gdir = c0.batch_dir / "graphs"
+        elif c0.runs:
+            gdir = c0.runs[0][0] / "graphs"
+        else:
+            gdir = None
+        if gdir is not None:
+            plot_files = [p for p in result.output_paths if p.suffix in {".png", ".svg"}]
+            result.output_paths.extend(_mirror_outputs(plot_files, gdir))
+
+    return result
