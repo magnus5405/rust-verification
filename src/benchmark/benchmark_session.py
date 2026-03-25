@@ -1,0 +1,991 @@
+"""Shared Copilot benchmark session: tools, streaming, and metrics persistence.
+
+Used by the benchmark TUI and headless CLI repeats. UI differences are bridged via
+:class:`BenchmarkSessionBridge`.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import json
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional
+
+from copilot import PermissionHandler
+from copilot.generated.session_events import SessionEventType
+from rich.markup import escape
+from textual.widgets import Static
+
+from src.agent.log import log_to_file as _log
+from src.benchmark.benchmark import (
+    BenchmarkMetricsCollector,
+    build_metrics_payload,
+    collect_llvm_cov_metrics,
+)
+from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
+from src.models.tools import create_benchmark_tools
+
+if TYPE_CHECKING:
+    from src.agent import CopilotClient
+
+
+# ---------------------------------------------------------------------------
+# Text helpers (match TUI behavior)
+# ---------------------------------------------------------------------------
+
+_MARKUP_STRIP_RE = re.compile(r"(?<!#)\[/?[A-Za-z0-9_# -]+\]")
+
+
+def strip_markup(text: str) -> str:
+    return _MARKUP_STRIP_RE.sub("", text)
+
+
+def truncate(text: str, max_len: int = 500) -> str:
+    if len(text) <= max_len:
+        return text
+    half = max_len // 2
+    return text[:half] + f"\n… ({len(text) - max_len} chars truncated) …\n" + text[-half:]
+
+
+# ---------------------------------------------------------------------------
+# Tool formatting
+# ---------------------------------------------------------------------------
+
+_TOOL_ICONS: dict[str, str] = {
+    "subagent_generate_rust_tests": "🤖",
+    "subagent_write_rust_tests": "🤖",
+    "subagent_write_rust_property_tests": "🤖",
+    "subagent_add_hax_annotations": "🤖",
+    "read_file": "📄",
+    "write_file": "📝",
+    "edit": "✏️",
+    "list_files": "📂",
+    "cargo_build": "📦",
+    "cargo_test": "🧪",
+    "cargo_hax_into_lean": "🔀",
+    "lake_build": "🛠️",
+}
+
+LIVE_OUTPUT_TOOLS: set[str] = {
+    "cargo_build",
+    "cargo_test",
+    "cargo_hax_into_lean",
+    "lake_build",
+}
+
+
+def parse_tool_args(args: Any) -> dict[str, Any]:
+    if not args:
+        return {}
+    if isinstance(args, dict):
+        return args
+    if isinstance(args, str):
+        try:
+            parsed = json.loads(args)
+            if isinstance(parsed, dict):
+                return parsed
+        except (json.JSONDecodeError, ValueError):
+            pass
+    result: dict[str, Any] = {}
+    for attr in (
+        "path",
+        "content",
+        "lean_dir",
+        "description",
+        "query",
+        "old_str",
+        "new_str",
+        "tests_path",
+        "unit_tests_path",
+        "prop_tests_path",
+        "spec_path",
+    ):
+        val = getattr(args, attr, None)
+        if val is not None:
+            result[attr] = val
+    return result
+
+
+def parse_tool_result(result_text: str) -> dict[str, Any]:
+    if not result_text:
+        return {}
+    try:
+        parsed = json.loads(result_text)
+        if isinstance(parsed, dict):
+            return parsed
+    except (json.JSONDecodeError, ValueError):
+        pass
+    try:
+        parsed = ast.literal_eval(result_text)
+        if isinstance(parsed, dict):
+            return parsed
+    except (ValueError, SyntaxError):
+        pass
+    return {}
+
+
+def format_tool_start(tool_name: str, args: Any) -> str:
+    icon = _TOOL_ICONS.get(tool_name, "⚙")
+    args_dict = parse_tool_args(args)
+
+    if tool_name == "read_file":
+        path = args_dict.get("path", "?")
+        return f"\n{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
+
+    if tool_name == "subagent_generate_rust_tests":
+        unit_path = args_dict.get("unit_tests_path", "tests/test_unit.rs")
+        prop_path = args_dict.get("prop_tests_path", "tests/test_prop.rs")
+        return (
+            f"\n{icon} [bold blue]Subagents[/bold blue] Rust Test Generators in progress… "
+            f"[dim]→ {escape(unit_path)}, {escape(prop_path)}[/dim]"
+        )
+
+    if tool_name == "subagent_write_rust_tests":
+        path = args_dict.get("tests_path", "tests/test_unit.rs")
+        return (
+            f"\n{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
+            f"[dim]→ {escape(path)}[/dim]"
+        )
+
+    if tool_name == "subagent_write_rust_property_tests":
+        path = args_dict.get("tests_path", "tests/test_prop.rs")
+        return (
+            f"\n{icon} [bold blue]Subagent[/bold blue] Rust Property Test Writer in progress… "
+            f"[dim]→ {escape(path)}[/dim]"
+        )
+
+    if tool_name == "subagent_add_hax_annotations":
+        path = args_dict.get("spec_path", "specs/hax_annotations.txt")
+        return (
+            f"\n{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
+            f"[dim]→ {escape(path)}[/dim]"
+        )
+
+    if tool_name == "write_file":
+        path = args_dict.get("path", "?")
+        return f"\n{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
+
+    if tool_name == "edit":
+        path = args_dict.get("path", "?")
+        return f"\n{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
+
+    if tool_name == "list_files":
+        path = args_dict.get("path", ".")
+        return f"\n{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
+
+    if tool_name == "cargo_build":
+        return f"\n{icon} [bold]Running cargo build…[/bold]"
+
+    if tool_name == "cargo_test":
+        return f"\n{icon} [bold]Running cargo test…[/bold]"
+
+    if tool_name == "cargo_hax_into_lean":
+        return f"\n{icon} [bold]Translating Rust → Lean with hax…[/bold]"
+
+    if tool_name == "lake_build":
+        lean_dir = args_dict.get("lean_dir", "proofs")
+        return f"\n{icon} [bold] Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
+
+    args_str = ""
+    if args_dict:
+        try:
+            args_str = json.dumps(args_dict, indent=None, default=str)
+        except Exception:
+            args_str = str(args_dict)
+        args_str = truncate(args_str, 600)
+    label = f"\n⚙ [bold yellow]Tool call:[/bold yellow] [b]{escape(tool_name)}[/b]"
+    if args_str:
+        label += f"\n[dim]{escape(args_str)}[/dim]"
+    return label
+
+
+def format_command_result(tool_name: str, parsed: dict[str, Any], raw: str) -> str:
+    _CMD_LABELS = {
+        "cargo_build": "Build",
+        "cargo_test": "Tests",
+        "cargo_hax_into_lean": "Hax translation",
+        "lake_build": "Lean verification",
+    }
+    label = _CMD_LABELS.get(tool_name, tool_name)
+    exit_code = parsed.get("exit_code")
+    error_msg = parsed.get("error", "")
+
+    if error_msg and exit_code == -1:
+        return f"[bold red]⛔ {escape(label)}:[/bold red] {escape(error_msg)}"
+
+    if exit_code == 0:
+        if tool_name in LIVE_OUTPUT_TOOLS:
+            return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
+        stdout = parsed.get("stdout", "").strip()
+        if stdout:
+            preview = truncate(stdout, 1200)
+            return (
+                f"[bold green]✔ {escape(label)} succeeded[/bold green]\n"
+                f"[dim]{escape(preview)}[/dim]"
+            )
+        return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
+
+    if exit_code is not None and exit_code != 0:
+        stderr = parsed.get("stderr", "").strip()
+        stdout = parsed.get("stdout", "").strip()
+        output = stderr or stdout or "(no output)"
+        preview = truncate(output, 800)
+        return (
+            f"[bold red]✘ {escape(label)} failed[/bold red] "
+            f"[dim](exit code {exit_code})[/dim]\n"
+            f"[red]{escape(preview)}[/red]"
+        )
+
+    truncated = truncate(raw, 800)
+    return f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n[dim]{escape(truncated)}[/dim]"
+
+
+def format_edit_result(parsed: dict[str, Any], raw: str, edit_info: dict[str, str]) -> str:
+    if "error" in parsed:
+        return f"[red]✘ Edit failed: {escape(str(parsed['error']))}[/red]"
+    old_str = edit_info.get("old_str", "")
+    new_str = edit_info.get("new_str", "")
+    if old_str or new_str:
+        old_preview = truncate(old_str.strip(), 600)
+        new_preview = truncate(new_str.strip(), 600)
+        return (
+            f"[green]✔ Edit applied[/green]\n"
+            f"[dim]{'─' * 40}[/dim]\n"
+            f"[red]- {escape(old_preview)}[/red]\n"
+            f"[green]+ {escape(new_preview)}[/green]\n"
+            f"[dim]{'─' * 40}[/dim]"
+        )
+    return "[green]✔ Edit applied[/green]"
+
+
+def format_tool_result(
+    tool_name: str,
+    result_text: str,
+    *,
+    written_content: str = "",
+    edit_info: dict[str, str] | None = None,
+) -> str:
+    parsed = parse_tool_result(result_text)
+    if tool_name == "edit":
+        return format_edit_result(parsed, result_text, edit_info or {})
+
+    if tool_name == "write_file":
+        status = parsed.get("status", "")
+        path = parsed.get("path", "")
+        if "error" in parsed:
+            return f"[red]✘ Write failed: {escape(parsed['error'])}[/red]"
+        header = (
+            f"[green]✔ Written to[/green] [cyan]{escape(path)}[/cyan]"
+            if status == "ok" and path
+            else f"[green]✔[/green] {escape(tool_name)}"
+        )
+        if written_content:
+            preview = truncate(written_content.strip(), 800)
+            return (
+                f"{header}\n"
+                f"[dim]{'─' * 40}[/dim]\n"
+                f"[dim]{escape(preview)}[/dim]\n"
+                f"[dim]{'─' * 40}[/dim]"
+            )
+        return header
+
+    if tool_name in (
+        "subagent_generate_rust_tests",
+        "subagent_write_rust_tests",
+        "subagent_write_rust_property_tests",
+        "subagent_add_hax_annotations",
+    ):
+        if "error" in parsed:
+            return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
+        if parsed.get("exit_code") == 0:
+            subagent = parsed.get("subagent", tool_name)
+            details = []
+            if "path" in parsed:
+                details.append(f"path={parsed['path']}")
+            if "generated_tests" in parsed:
+                details.append(f"tests={parsed['generated_tests']}")
+            if "annotated_functions" in parsed:
+                details.append(f"annotated={parsed['annotated_functions']}")
+            if "spec_path" in parsed:
+                details.append(f"spec={parsed['spec_path']}")
+            detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
+            return f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
+
+    if tool_name == "list_files":
+        if "error" in parsed:
+            return f"[red]✘ {escape(parsed['error'])}[/red]"
+        entries = parsed.get("entries", [])
+        path = parsed.get("path", ".")
+        if entries:
+            listing = "  ".join(entries[:30])
+            extra = f" (+{len(entries) - 30} more)" if len(entries) > 30 else ""
+            return (
+                f"[green]✔[/green] [dim]{escape(path)}/[/dim]\n"
+                f"[dim]{escape(listing)}{extra}[/dim]"
+            )
+        return f"[green]✔[/green] [dim]{escape(path)}/ (empty)[/dim]"
+
+    if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build"):
+        return format_command_result(tool_name, parsed, result_text)
+
+    if result_text:
+        truncated = truncate(result_text, 800)
+        return (
+            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
+            f"[dim]{escape(truncated)}[/dim]"
+        )
+    return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
+
+
+def step_from_tool_event(
+    step_mode: str | None, event: Any, current_step_index: int
+) -> int | None:
+    if not step_mode:
+        return None
+    etype = event.type
+    if etype not in (
+        SessionEventType.TOOL_EXECUTION_START,
+        SessionEventType.TOOL_EXECUTION_COMPLETE,
+    ):
+        return None
+    data = getattr(event, "data", None)
+    tool_name = str(getattr(data, "tool_name", "") or "")
+    if not tool_name:
+        return None
+
+    if tool_name == "cargo_build":
+        return 2
+    if tool_name == "subagent_generate_rust_tests":
+        return 3
+    if tool_name == "subagent_write_rust_tests":
+        return 3
+    if tool_name == "subagent_write_rust_property_tests":
+        return 3
+    if tool_name == "cargo_test":
+        return 3
+    if tool_name == "subagent_add_hax_annotations":
+        return 4
+    if tool_name == "cargo_hax_into_lean":
+        return 5
+    if tool_name == "lake_build":
+        return 4 if step_mode == "verina" else 6
+    if tool_name == "read_file":
+        return 1
+    if tool_name == "write_file":
+        if step_mode == "natural_language":
+            return 1
+        if step_mode == "verina":
+            return 3
+        if step_mode == "rust_code":
+            return 4 if current_step_index >= 3 else 2
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Stream state + bridge
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class StreamHandlerState:
+    tool_names: Dict[str, str] = field(default_factory=dict)
+    pending_writes: Dict[str, str] = field(default_factory=dict)
+    pending_edits: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    streaming_widget: Any = None
+    response_buf: List[str] = field(default_factory=list)
+    got_first_token: bool = False
+    reasoning_widget: Any = None
+    reasoning_buf: List[str] = field(default_factory=list)
+    live_output_widget: Any = None
+    live_output_lines: List[str] = field(default_factory=list)
+    step_index: int = 1
+
+
+class BenchmarkSessionBridge:
+    """UI / logging bridge for :class:`BenchmarkStreamHandler`."""
+
+    def schedule_coro(self, coro: Awaitable[Any]) -> None:
+        raise NotImplementedError
+
+    def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
+        """Show rich text in TUI or plain log in headless."""
+        raise NotImplementedError
+
+    def set_pipeline_step(self, step_index: int) -> None:
+        """Optional progress (1-based index into BENCHMARK_PIPELINE_STEPS)."""
+        raise NotImplementedError
+
+    def scroll_output(self) -> None:
+        raise NotImplementedError
+
+    def get_output_container(self) -> Any:
+        """Return the scroll container for benchmark output, or None."""
+        raise NotImplementedError
+
+    def mount_widget_async(self, widget: Any) -> None:
+        """Schedule ``await container.mount(widget)`` when the UI has a container."""
+        raise NotImplementedError
+
+    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+        raise NotImplementedError
+
+
+class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
+    """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""
+
+    def schedule_coro(self, coro: Awaitable[Any]) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(coro)
+
+    def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
+        """Plain log is handled by :meth:`BenchmarkStreamHandler._mount_output`."""
+
+    def set_pipeline_step(self, step_index: int) -> None:
+        pass
+
+    def scroll_output(self) -> None:
+        pass
+
+    def get_output_container(self) -> Any:
+        return None
+
+    def mount_widget_async(self, widget: Any) -> None:
+        pass
+
+    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+        pass
+
+
+class BenchmarkStreamHandler:
+    """Handle Copilot session stream events (shared TUI / CLI)."""
+
+    def __init__(
+        self,
+        *,
+        bridge: BenchmarkSessionBridge,
+        step_mode: str,
+        bench_log: Callable[[str], None],
+    ) -> None:
+        self.bridge = bridge
+        self.step_mode = step_mode
+        self.bench_log = bench_log
+        self.state = StreamHandlerState()
+
+    def _set_step(self, step_index: int) -> None:
+        steps = BENCHMARK_PIPELINE_STEPS.get(self.step_mode, [])
+        if not steps:
+            return
+        if step_index <= self.state.step_index or step_index > len(steps):
+            return
+        self.state.step_index = step_index
+        self.bridge.set_pipeline_step(step_index)
+
+    def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
+        self.bench_log(content)
+        self.bridge.emit_user_visible(content, css_class)
+
+    def _start_assistant_stream_widget(self, full_markup: str) -> None:
+        w = Static(full_markup, classes="assistant-msg")
+        self.state.streaming_widget = w
+        self.bridge.mount_widget_async(w)
+
+    def __call__(self, event: Any) -> None:  # noqa: C901
+        etype = event.type
+        data = event.data
+
+        if etype == SessionEventType.ASSISTANT_USAGE:
+            return
+
+        step = step_from_tool_event(self.step_mode, event, self.state.step_index)
+        if step:
+            self._set_step(step)
+
+        if etype == SessionEventType.ASSISTANT_TURN_START:
+            self.state.streaming_widget = None
+            self.state.response_buf = []
+            self.state.got_first_token = False
+            self.state.reasoning_widget = None
+            self.state.reasoning_buf = []
+            return
+
+        if etype == SessionEventType.ASSISTANT_TURN_END:
+            if self.state.reasoning_buf:
+                self.bench_log(f"Thinking: {''.join(self.state.reasoning_buf)}")
+            if self.state.response_buf:
+                self.bench_log(f"Agent: {''.join(self.state.response_buf)}")
+            return
+
+        if etype == SessionEventType.ASSISTANT_REASONING_DELTA:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text:
+                self.state.reasoning_buf.append(text)
+                full = "".join(self.state.reasoning_buf)
+                markup = f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
+                self.bridge.emit_user_visible(markup, "reasoning-msg")
+                self.bridge.scroll_output()
+            return
+
+        if etype == SessionEventType.ASSISTANT_REASONING:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text and not self.state.reasoning_buf:
+                self._mount_output(
+                    f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                    "reasoning-msg",
+                )
+            return
+
+        if etype == SessionEventType.TOOL_EXECUTION_START:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            call_id = getattr(data, "tool_call_id", None)
+            if call_id:
+                self.state.tool_names[call_id] = tool_name
+            args = getattr(data, "arguments", None)
+
+            if tool_name == "report_intent":
+                args_dict = parse_tool_args(args)
+                intent = args_dict.get("intent", "")
+                if intent:
+                    self._mount_output(f"\n[bold]{escape(intent)}[/bold]", "meta-msg")
+                return
+
+            if tool_name == "write_file":
+                args_dict = parse_tool_args(args)
+                content = args_dict.get("content", "")
+                if call_id and content:
+                    self.state.pending_writes[call_id] = content
+
+            if tool_name == "edit":
+                args_dict = parse_tool_args(args)
+                if call_id:
+                    self.state.pending_edits[call_id] = {
+                        "old_str": args_dict.get("old_str", ""),
+                        "new_str": args_dict.get("new_str", ""),
+                    }
+
+            label = format_tool_start(tool_name, args)
+            self._mount_output(label, "tool-msg")
+
+            if tool_name in LIVE_OUTPUT_TOOLS:
+                self.state.live_output_lines = []
+                self.state.live_output_widget = None
+            return
+
+        if etype == SessionEventType.TOOL_EXECUTION_COMPLETE:
+            call_id = getattr(data, "tool_call_id", None)
+            tool_name = getattr(data, "tool_name", None)
+            if not tool_name and call_id:
+                tool_name = self.state.tool_names.get(call_id)
+            tool_name = tool_name or "tool"
+
+            if tool_name in ("report_intent", "sql"):
+                return
+            if tool_name == "read_file":
+                return
+
+            if tool_name in LIVE_OUTPUT_TOOLS:
+                self.state.live_output_widget = None
+
+            result = getattr(data, "result", None)
+            result_text = ""
+            if result:
+                content = getattr(result, "content", None)
+                if content:
+                    result_text = str(content)
+
+            written_content = ""
+            if tool_name == "write_file" and call_id:
+                written_content = self.state.pending_writes.pop(call_id, "")
+
+            edit_info: dict[str, str] = {}
+            if tool_name == "edit" and call_id:
+                edit_info = self.state.pending_edits.pop(call_id, {})
+
+            label = format_tool_result(
+                tool_name,
+                result_text,
+                written_content=written_content,
+                edit_info=edit_info,
+            )
+            self._mount_output(label, "tool-result-msg")
+            return
+
+        if etype == SessionEventType.TOOL_EXECUTION_PROGRESS:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            progress = getattr(data, "progress_message", "") or ""
+            if progress:
+                self._mount_output(
+                    f"[dim]⚙ {escape(tool_name)}: {escape(progress)}[/dim]",
+                    "tool-msg",
+                )
+            return
+
+        if etype == SessionEventType.SESSION_ERROR:
+            msg = getattr(data, "message", "") or "Unknown error"
+            err_type = getattr(data, "error_type", "") or ""
+            label = f"[bold red]✘ Error:[/bold red] {escape(msg)}"
+            if err_type:
+                label += f" [dim]({escape(err_type)})[/dim]"
+            self._mount_output(label, "error-msg")
+            return
+
+        if etype == SessionEventType.SESSION_WARNING:
+            msg = getattr(data, "message", "") or str(data)
+            self._mount_output(
+                f"[bold yellow]⚠ Warning:[/bold yellow] {escape(msg)}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SESSION_INFO:
+            msg = getattr(data, "message", "") or str(data)
+            self._mount_output(f"[dim]ℹ {escape(msg)}[/dim]", "session-msg")
+            return
+
+        if etype == SessionEventType.SESSION_COMPACTION_START:
+            self._mount_output("[dim]⟳ Context compaction starting…[/dim]", "meta-msg")
+            return
+
+        if etype == SessionEventType.SESSION_COMPACTION_COMPLETE:
+            pre = getattr(data, "pre_compaction_tokens", "?")
+            post = getattr(data, "post_compaction_tokens", "?")
+            self._mount_output(
+                f"[dim]⟳ Context compacted: {pre} → {post} tokens[/dim]",
+                "meta-msg",
+            )
+            return
+
+        if etype == SessionEventType.ASSISTANT_MESSAGE:
+            content = getattr(data, "content", "") or ""
+            if content and not self.state.response_buf:
+                self.state.got_first_token = True
+                self.state.response_buf = [content]
+                full_markup = f"\n[bold green]Agent:[/bold green] {escape(content)}"
+                self._start_assistant_stream_widget(full_markup)
+            return
+
+        if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+            delta = getattr(data, "delta_content", "") or ""
+            if not delta:
+                return
+            if not self.state.got_first_token:
+                self.state.got_first_token = True
+                self.state.response_buf = [delta]
+                full_markup = f"\n[bold green]Agent:[/bold green] {escape(delta)}"
+                self._start_assistant_stream_widget(full_markup)
+                return
+            self.state.response_buf.append(delta)
+            full = "".join(self.state.response_buf)
+            full_markup = f"\n[bold green]Agent:[/bold green] {escape(full)}"
+            if self.state.streaming_widget:
+                self.bridge.update_streaming_widget(self.state.streaming_widget, full_markup)
+            self.bridge.scroll_output()
+            return
+
+        if etype == SessionEventType.ASSISTANT_INTENT:
+            return
+
+        if etype == SessionEventType.SUBAGENT_STARTED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self._mount_output(
+                f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SUBAGENT_COMPLETED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self._mount_output(
+                f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
+                "session-msg",
+            )
+            return
+
+        if etype == SessionEventType.SUBAGENT_FAILED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self._mount_output(
+                f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
+                "error-msg",
+            )
+            return
+
+
+# ---------------------------------------------------------------------------
+# Session outcome + run
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class BenchmarkSessionOutcome:
+    session_error: Optional[str] = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    llm_turn_seconds: float = 0.0
+    response_text: str = ""
+
+
+async def persist_benchmark_metrics(
+    *,
+    workspace: Path,
+    workspace_mgr: BenchmarkWorkspace,
+    pipeline_state: Any,
+    collector: BenchmarkMetricsCollector,
+    model_id: str,
+    verina_id: Optional[str],
+    task_definition_id: Optional[str],
+    running_started_at: Optional[float],
+    run_input_tokens_total: int,
+    run_output_tokens_total: int,
+    response_length: int,
+    last_llm_turn_elapsed_seconds: float,
+) -> None:
+    cfg = BenchmarkWorkspace.load_config(workspace)
+    cov_t0 = time.monotonic()
+    cov_info = await collect_llvm_cov_metrics(workspace)
+    collector.add_coverage_time(time.monotonic() - cov_t0)
+
+    wall: Optional[float] = None
+    if running_started_at is not None:
+        wall = time.monotonic() - running_started_at
+
+    payload = build_metrics_payload(
+        workspace=workspace,
+        benchmark_name=cfg.name,
+        input_type=cfg.input_type,
+        model=model_id,
+        verina_id=verina_id,
+        task_definition_id=task_definition_id,
+        pipeline_summary=pipeline_state.summary(),
+        collector=collector,
+        elapsed_seconds_total=wall,
+        elapsed_seconds_llm_turn=float(last_llm_turn_elapsed_seconds),
+        input_tokens_run=run_input_tokens_total,
+        output_tokens_run=run_output_tokens_total,
+        response_length=response_length,
+        coverage_info=cov_info,
+    )
+    if cfg.save_metrics:
+        workspace_mgr.save_result(workspace, payload)
+    workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+
+
+async def run_copilot_benchmark_session(
+    *,
+    client: CopilotClient,
+    workspace: Path,
+    workspace_mgr: BenchmarkWorkspace,
+    pipeline_mode: str,
+    system_prompt: str,
+    user_prompt: str,
+    model_id: str,
+    reasoning: Optional[str],
+    verina_id: Optional[str],
+    task_definition_id: Optional[str],
+    specialist_runner: Callable[[str, str], Any],
+    on_tool_output: Callable[[str], None],
+    stream_bridge: BenchmarkSessionBridge,
+    running_started_at: Optional[float],
+    bench_log_write: Callable[[str], None],
+    send_timeout: float = 1200.0,
+) -> BenchmarkSessionOutcome:
+    """Run one Copilot tool session for a prepared workspace."""
+    outcome = BenchmarkSessionOutcome()
+
+    def _blog(text: str) -> None:
+        bench_log_write(text + "\n")
+
+    _blog(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===")
+    _blog(f"Workspace: {workspace}")
+    _blog(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    _blog(f"Model: {model_id}")
+    _blog(f"Reasoning effort: {reasoning}")
+    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
+
+    metrics_collector = BenchmarkMetricsCollector()
+    tools, pipeline_state = create_benchmark_tools(
+        workspace,
+        on_output=on_tool_output,
+        specialist_runner=specialist_runner,
+        metrics=metrics_collector,
+    )
+
+    session_cfg: dict[str, Any] = {
+        "model": model_id or "gpt-4.1",
+        "streaming": True,
+        "system_prompt": system_prompt,
+        "tools": tools,
+        "on_permission_request": PermissionHandler.approve_all,
+    }
+
+    skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+    if skill_root.is_dir():
+        session_cfg["skill_directories"] = [str(skill_root)]
+
+    session_cfg["custom_agents"] = custom_agents_config()
+
+    if reasoning:
+        session_cfg["reasoning_effort"] = reasoning
+
+    stream_handler = BenchmarkStreamHandler(
+        bridge=stream_bridge,
+        step_mode=pipeline_mode,
+        bench_log=_blog,
+    )
+
+    session = None
+    input_tokens = 0
+    output_tokens = 0
+    t0 = time.monotonic()
+
+    try:
+        session = await client.create_session(session_cfg)
+    except Exception as exc:
+        outcome.session_error = str(exc)
+        _blog(f"Session error: {exc}")
+        return outcome
+
+    def _on_usage(event: Any) -> None:
+        nonlocal input_tokens, output_tokens
+        if event.type == SessionEventType.ASSISTANT_USAGE:
+            data = event.data
+            input_tokens += int(getattr(data, "input_tokens", 0))
+            output_tokens += int(getattr(data, "output_tokens", 0))
+
+    def _on_event(event: Any) -> None:
+        stream_handler(event)
+        _on_usage(event)
+
+    session.on(_on_event)
+
+    try:
+        await session.send_and_wait({"prompt": user_prompt}, timeout=send_timeout)
+    except Exception as exc:
+        outcome.session_error = str(exc)
+        _blog(f"ERROR: {exc}")
+        _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
+    finally:
+        outcome.llm_turn_seconds = time.monotonic() - t0
+        outcome.input_tokens = input_tokens
+        outcome.output_tokens = output_tokens
+        outcome.response_text = "".join(stream_handler.state.response_buf)
+        _log(
+            {
+                "event": "benchmark_session_done",
+                "workspace": str(workspace),
+                "model": model_id,
+                "response_length": len(outcome.response_text),
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "elapsed_seconds": round(outcome.llm_turn_seconds, 3),
+            },
+            source="benchmark",
+        )
+
+        await persist_benchmark_metrics(
+            workspace=workspace,
+            workspace_mgr=workspace_mgr,
+            pipeline_state=pipeline_state,
+            collector=metrics_collector,
+            model_id=model_id,
+            verina_id=verina_id,
+            task_definition_id=task_definition_id,
+            running_started_at=running_started_at,
+            run_input_tokens_total=input_tokens,
+            run_output_tokens_total=output_tokens,
+            response_length=len(outcome.response_text),
+            last_llm_turn_elapsed_seconds=outcome.llm_turn_seconds,
+        )
+        _blog(f"\n=== Agent turn finished: {outcome.llm_turn_seconds:.1f}s ===")
+
+        if session is not None and hasattr(session, "disconnect"):
+            try:
+                await session.disconnect()
+            except Exception:
+                pass
+
+    return outcome
+
+
+def custom_agents_config() -> List[Dict[str, Any]]:
+    """Shared custom-agent definitions for main and specialist Copilot sessions."""
+    from src.models.instructions.skills import get_subagent_skill_instruction
+
+    return [
+        {
+            "name": "rust-test-writer",
+            "display_name": "Rust Test Writer",
+            "description": "Writes robust Rust tests and validates test quality.",
+            "tools": ["read_file", "write_file", "list_files", "cargo_test"],
+            "prompt": get_subagent_skill_instruction("subagent_write_rust_tests"),
+        },
+        {
+            "name": "rust-property-test-writer",
+            "display_name": "Rust Property Test Writer",
+            "description": "Writes robust Rust property tests and validates invariants.",
+            "tools": ["read_file", "write_file", "list_files", "cargo_test"],
+            "prompt": get_subagent_skill_instruction("subagent_write_rust_property_tests"),
+        },
+        {
+            "name": "hax-annotator",
+            "display_name": "Hax Annotator",
+            "description": "Adds and refines hax contracts before Lean translation.",
+            "tools": ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
+            "prompt": get_subagent_skill_instruction("subagent_add_hax_annotations"),
+        },
+    ]
+
+
+def make_specialist_runner(
+    client: CopilotClient,
+    *,
+    model_id: str,
+    reasoning: Optional[str],
+) -> Callable[[str, str], Any]:
+    """Factory matching the benchmark TUI specialist-runner behavior."""
+
+    async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
+        session_cfg: Dict[str, Any] = {
+            "model": model_id or "gpt-4.1",
+            "streaming": True,
+            "agent": agent_name,
+            "custom_agents": custom_agents_config(),
+            "on_permission_request": PermissionHandler.approve_all,
+        }
+        skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+        if skill_root.is_dir():
+            session_cfg["skill_directories"] = [str(skill_root)]
+        if reasoning:
+            session_cfg["reasoning_effort"] = reasoning
+
+        response_parts: List[str] = []
+        session = None
+        try:
+            session = await client.create_session(session_cfg)
+
+            def _on_event(event: Any) -> None:
+                etype = event.type
+                if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+                    response_parts.append(getattr(event.data, "delta_content", "") or "")
+                elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
+                    response_parts.append(getattr(event.data, "content", "") or "")
+
+            session.on(_on_event)
+            await session.send_and_wait({"prompt": prompt}, timeout=600)
+            return {"content": "".join(response_parts).strip()}
+        except Exception as exc:
+            return {"content": "", "error": str(exc)}
+        finally:
+            if session is not None and hasattr(session, "disconnect"):
+                try:
+                    await session.disconnect()
+                except Exception:
+                    pass
+
+    return _run
