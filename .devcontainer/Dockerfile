@@ -20,7 +20,7 @@ RUN apt-get update \
         python3-venv=3.13.5-1 \
         z3=4.13.3-1 \
         just=1.40.0-1+b1 \
-        dune=3.17.2-1+b1 \
+        ocaml-dune=3.17.2-1+b1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Clone Hax repository and set permissions
