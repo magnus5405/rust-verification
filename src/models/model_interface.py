@@ -36,19 +36,6 @@ class SDKClient(ABC):
         self.model_name = model_name
         self.config = config or {}
 
-    @abstractmethod
-    async def generate(self, prompt: str) -> str:
-        """
-        Generate output text based on the prompt.
-
-        Args:
-            prompt: Prompt text to send to the model
-
-        Returns:
-            Generated text as a string
-        """
-        pass
-
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """
         Get token usage statistics if available.
@@ -62,7 +49,7 @@ class SDKClient(ABC):
         """Return an optional SDK tool factory used by this model backend."""
         return None
 
-class SDKSession():
+class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
 
     @abstractmethod
