@@ -38,6 +38,7 @@ class PipelineStageRecord:
     exit_code: int
     stdout: str
     stderr: str
+    duration_seconds: float | None = None
 
 
 @dataclass
@@ -91,13 +92,21 @@ class PipelineState:
         """Unlock the first cargo_hax_into_lean prerequisite for the rest of the run."""
         self.hax_annotations_present_once = True
 
-    def record(self, stage: str, exit_code: int, stdout: str, stderr: str) -> None:
+    def record(
+        self,
+        stage: str,
+        exit_code: int,
+        stdout: str,
+        stderr: str,
+        duration_seconds: float | None = None,
+    ) -> None:
         self.log.append(
             PipelineStageRecord(
                 stage=stage,
                 exit_code=exit_code,
                 stdout=stdout,
                 stderr=stderr,
+                duration_seconds=duration_seconds,
             )
         )
 
@@ -115,7 +124,18 @@ class PipelineState:
             "tests_present_once": self.tests_present_once,
             "tests_passed_once": self.tests_passed_once,
             "hax_annotations_present_once": self.hax_annotations_present_once,
-            "stages": [{"stage": r.stage, "exit_code": r.exit_code} for r in self.log],
+            "stages": [
+                {
+                    "stage": r.stage,
+                    "exit_code": r.exit_code,
+                    **(
+                        {"duration_seconds": r.duration_seconds}
+                        if r.duration_seconds is not None
+                        else {}
+                    ),
+                }
+                for r in self.log
+            ],
         }
 
 
@@ -230,6 +250,13 @@ async def _run_cmd(
     isolates output so nothing reaches the terminal — use when output may
     crash the terminal (e.g. Lean/lake on WSL2). After wait, we read the file.
     """
+    t0 = time.monotonic()
+
+    def _with_dur(d: Dict[str, Any]) -> Dict[str, Any]:
+        out = dict(d)
+        out["duration_seconds"] = round(time.monotonic() - t0, 6)
+        return out
+
     proc_env = None
     if env is not None:
         proc_env = {**os.environ, **env}
@@ -243,11 +270,13 @@ async def _run_cmd(
             env=proc_env,
         )
     except FileNotFoundError as exc:
-        return {
-            "exit_code": -1,
-            "stdout": "",
-            "stderr": f"Command not found: {exc}",
-        }
+        return _with_dur(
+            {
+                "exit_code": -1,
+                "stdout": "",
+                "stderr": f"Command not found: {exc}",
+            }
+        )
 
     if output_to_file is not None:
 
@@ -307,32 +336,40 @@ async def _run_cmd(
             stdout_str = await asyncio.wait_for(_tail_log_and_wait(), timeout=timeout)
         except asyncio.TimeoutError:
             proc.kill()
-            return {
-                "exit_code": -1,
-                "stdout": "",
-                "stderr": f"Command timed out after {timeout}s",
+            return _with_dur(
+                {
+                    "exit_code": -1,
+                    "stdout": "",
+                    "stderr": f"Command timed out after {timeout}s",
+                }
+            )
+        return _with_dur(
+            {
+                "exit_code": -1 if proc.returncode is None else proc.returncode,
+                "stdout": stdout_str,
+                "stderr": "",
             }
-        return {
-            "exit_code": -1 if proc.returncode is None else proc.returncode,
-            "stdout": stdout_str,
-            "stderr": "",
-        }
+        )
 
     if on_output is None:
         try:
             stdout_bytes, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
             proc.kill()
-            return {
-                "exit_code": -1,
-                "stdout": "",
-                "stderr": f"Command timed out after {timeout}s",
+            return _with_dur(
+                {
+                    "exit_code": -1,
+                    "stdout": "",
+                    "stderr": f"Command timed out after {timeout}s",
+                }
+            )
+        return _with_dur(
+            {
+                "exit_code": proc.returncode,
+                "stdout": stdout_bytes.decode("utf-8", errors="replace"),
+                "stderr": stderr_bytes.decode("utf-8", errors="replace"),
             }
-        return {
-            "exit_code": proc.returncode,
-            "stdout": stdout_bytes.decode("utf-8", errors="replace"),
-            "stderr": stderr_bytes.decode("utf-8", errors="replace"),
-        }
+        )
 
     stdout_parts: list[str] = []
     stderr_parts: list[str] = []
@@ -360,17 +397,21 @@ async def _run_cmd(
         await proc.wait()
     except asyncio.TimeoutError:
         proc.kill()
-        return {
-            "exit_code": -1,
-            "stdout": "".join(stdout_parts),
-            "stderr": f"Command timed out after {timeout}s",
-        }
+        return _with_dur(
+            {
+                "exit_code": -1,
+                "stdout": "".join(stdout_parts),
+                "stderr": f"Command timed out after {timeout}s",
+            }
+        )
 
-    return {
-        "exit_code": proc.returncode,
-        "stdout": "".join(stdout_parts),
-        "stderr": "".join(stderr_parts),
-    }
+    return _with_dur(
+        {
+            "exit_code": proc.returncode,
+            "stdout": "".join(stdout_parts),
+            "stderr": "".join(stderr_parts),
+        }
+    )
 
 
 def _format_result(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -1205,13 +1246,14 @@ class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, PipelineState]):
         workspace: Path,
         on_output: Callable[[str], None] | None = None,
     ) -> tuple[list[Any], PipelineState]:
-        return create_benchmark_tools(workspace, on_output=on_output)
+        return create_benchmark_tools(workspace, on_output=on_output, metrics=None)
 
 
 def create_benchmark_tools(
     workspace: Path,
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
+    metrics: Any | None = None,
 ) -> tuple[list[Any], PipelineState]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
@@ -1339,7 +1381,12 @@ def create_benchmark_tools(
         ),
     )
     async def subagent_write_rust_tests(params: SubagentWriteRustTestsParams) -> dict:
-        return await _run_subagent_write_rust_tests(params)
+        t0 = time.monotonic()
+        try:
+            return await _run_subagent_write_rust_tests(params)
+        finally:
+            if metrics is not None:
+                metrics.add_generate_tests_time(time.monotonic() - t0)
 
     @define_tool(
         name="subagent_write_rust_property_tests",
@@ -1352,7 +1399,12 @@ def create_benchmark_tools(
         ),
     )
     async def subagent_write_rust_property_tests(params: SubagentWriteRustPropertyTestsParams) -> dict:
-        return await _run_subagent_write_rust_property_tests(params)
+        t0 = time.monotonic()
+        try:
+            return await _run_subagent_write_rust_property_tests(params)
+        finally:
+            if metrics is not None:
+                metrics.add_generate_tests_time(time.monotonic() - t0)
 
     @define_tool(
         name="subagent_generate_rust_tests",
@@ -1362,6 +1414,7 @@ def create_benchmark_tools(
         ),
     )
     async def subagent_generate_rust_tests(params: SubagentGenerateRustTestsParams) -> dict:
+        gen_t0 = time.monotonic()
         unit_result, prop_result = await asyncio.gather(
             _run_subagent_write_rust_tests(
                 SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
@@ -1370,6 +1423,9 @@ def create_benchmark_tools(
                 SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
             ),
         )
+        gen_dt = time.monotonic() - gen_t0
+        if metrics is not None:
+            metrics.add_generate_tests_time(gen_dt)
 
         if unit_result.get("exit_code") != 0:
             return unit_result
@@ -1386,6 +1442,7 @@ def create_benchmark_tools(
                 }
             ),
             "",
+            duration_seconds=gen_dt,
         )
         return {
             "exit_code": 0,
@@ -1405,8 +1462,11 @@ def create_benchmark_tools(
         ),
     )
     async def subagent_add_hax_annotations(params: SubagentAddHaxAnnotationsParams) -> dict:
+        hax_t0 = time.monotonic()
         lib_rs = ws / "src" / "lib.rs"
         if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+            if metrics is not None:
+                metrics.add_hax_annotation_time(time.monotonic() - hax_t0)
             return {
                 "exit_code": -1,
                 "error": (
@@ -1462,7 +1522,10 @@ def create_benchmark_tools(
         state.hax_subagent_ran = True
         if _source_has_hax_annotations(annotated_source):
             state.note_hax_annotations_present()
-        state.record("subagent_add_hax_annotations", 0, notes, "")
+        hax_dt = time.monotonic() - hax_t0
+        if metrics is not None:
+            metrics.add_hax_annotation_time(hax_dt)
+        state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
         return {
             "exit_code": 0,
             "status": "ok",
@@ -1501,7 +1564,16 @@ def create_benchmark_tools(
             str(ws / "Cargo.toml"),
             on_output=on_output,
         )
-        state.record("cargo_build", raw["exit_code"], raw["stdout"], raw["stderr"])
+        bd = float(raw.get("duration_seconds", 0.0))
+        if metrics is not None:
+            metrics.add_cargo_build_time(bd, state.hax_annotations_present_once)
+        state.record(
+            "cargo_build",
+            raw["exit_code"],
+            raw["stdout"],
+            raw["stderr"],
+            duration_seconds=bd,
+        )
         state.build_passed = raw["exit_code"] == 0
         return _format_result(raw)
 
@@ -1545,7 +1617,17 @@ def create_benchmark_tools(
             str(ws / "Cargo.toml"),
             on_output=on_output,
         )
-        state.record("cargo_test_unit", unit["exit_code"], unit["stdout"], unit["stderr"])
+        ud = float(unit.get("duration_seconds", 0.0))
+        if metrics is not None:
+            metrics.note_cargo_test_unit(unit["stdout"])
+            metrics.add_test_time(ud)
+        state.record(
+            "cargo_test_unit",
+            unit["exit_code"],
+            unit["stdout"],
+            unit["stderr"],
+            duration_seconds=ud,
+        )
         if unit["exit_code"] != 0:
             state.tests_passed = False
             return _format_result(unit)
@@ -1559,10 +1641,22 @@ def create_benchmark_tools(
             str(ws / "Cargo.toml"),
             on_output=on_output,
         )
-        state.record("cargo_test_prop", prop["exit_code"], prop["stdout"], prop["stderr"])
+        pd = float(prop.get("duration_seconds", 0.0))
+        if metrics is not None:
+            metrics.note_cargo_test_prop(prop["stdout"])
+            metrics.add_test_time(pd)
+        state.record(
+            "cargo_test_prop",
+            prop["exit_code"],
+            prop["stdout"],
+            prop["stderr"],
+            duration_seconds=pd,
+        )
         state.tests_passed = prop["exit_code"] == 0
         if prop["exit_code"] == 0:
             state.note_tests_passed()
+            if metrics is not None:
+                metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])
         return _format_result(prop)
 
     @define_tool(
@@ -1616,11 +1710,15 @@ def create_benchmark_tools(
             timeout=120,
             on_output=on_output,
         )
+        hd = float(raw.get("duration_seconds", 0.0))
+        if metrics is not None:
+            metrics.add_hax_translation_time(hd)
         state.record(
             "cargo_hax_into_lean",
             raw["exit_code"],
             raw["stdout"],
             raw["stderr"],
+            duration_seconds=hd,
         )
         result = _format_result(raw)
         state.hax_passed = raw["exit_code"] == 0
@@ -1648,6 +1746,9 @@ def create_benchmark_tools(
                     "Complete stages 4 and 5 before stage 6. Do NOT skip to lake_build."
                 ),
             }
+        lake_t0 = time.monotonic()
+        if metrics is not None:
+            metrics.lean_attempts += 1
         lean_dir = _default_lake_dir(ws, params.lean_dir)
         log_path = ws / "results" / "lake-build.log"
         debug_path = ws / "results" / "lake-build-debug.log"
@@ -1764,7 +1865,17 @@ def create_benchmark_tools(
         _debug(f"lake_build: total_elapsed_s={time.monotonic() - total_t0:.3f}")
         _debug(f"lake_build: done exit_code={raw['exit_code']}")
         # Output already streamed live via _run_cmd tail; no need to mirror again
-        state.record("lake_build", raw["exit_code"], raw["stdout"], raw["stderr"])
+        lake_dt = time.monotonic() - lake_t0
+        if metrics is not None:
+            metrics.add_lake_build_time(lake_dt)
+            metrics.note_lake_build_outcome(raw["exit_code"], ws)
+        state.record(
+            "lake_build",
+            raw["exit_code"],
+            raw["stdout"],
+            raw["stderr"],
+            duration_seconds=lake_dt,
+        )
         state.lake_passed = raw["exit_code"] == 0
         return _format_result(raw)
 
@@ -1827,10 +1938,15 @@ def create_benchmark_tools(
         ),
     )
     async def read_file(params: ReadFileParams) -> dict:
+        read_t0 = time.monotonic()
         target = _safe_resolve(ws, params.path)
         if not target.exists():
+            if metrics is not None:
+                metrics.add_read_time(time.monotonic() - read_t0)
             return {"error": f"File not found: {params.path}"}
         content = target.read_text(encoding="utf-8", errors="replace")
+        if metrics is not None:
+            metrics.add_read_time(time.monotonic() - read_t0)
         return {"content": content, "path": params.path}
 
     @define_tool(
