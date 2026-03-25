@@ -22,7 +22,7 @@
     },
 
     // Ensure that the .git directory is owned by the non-root user, so that git commands work without sudo. 
-    "postStartCommand": "if [ -e .git/logs/refs/remotes/origin/main ]; then sudo chown -R $(id -u):$(id -g) .git; fi",
+    "postStartCommand": "sudo chown -R vscode:vscode /workspaces/rust-verification",
 
     // Warm up Lean/Lake Hax+Qq packages on first container create so benchmarks don't fetch/build per-run.
     "postCreateCommand": "bash .devcontainer/scripts/lean-warmup.sh"
