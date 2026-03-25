@@ -1,0 +1,329 @@
+"""Unit and integration tests for model interfaces and adapter classes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from src.models.adapters import (
+    ClientLoader,
+    OpencodeRequestHandler,
+    _CopilotClientAdapterImpl,
+    _CopilotSessionAdapterImpl,
+    _adapt_copilot_session_event,
+)
+from src.models.model_interface import (
+    SDKClient,
+    SDKSession,
+    SDKSessionEvent,
+    SDKSessionEventType,
+    ToolFactoryInterface,
+    ToolRequest,
+    ToolRequestHandler,
+    ToolRequestResult,
+)
+
+
+class DummyToolFactory(ToolFactoryInterface[str, dict[str, int]]):
+    """Simple tool factory double used by SDKClient tests."""
+
+    def create_tools(
+        self,
+        workspace: Path,
+        on_output: Any | None = None,
+    ) -> tuple[list[str], dict[str, int]]:
+        del workspace, on_output
+        return ["dummy_tool"], {"counter": 1}
+
+
+class DummySession(SDKSession):
+    """Concrete SDKSession test double."""
+
+    def __init__(self) -> None:
+        self._handlers: list[Any] = []
+        self.sent_messages: list[str] = []
+        self.sent_payloads: list[tuple[dict[str, Any], int | None]] = []
+
+    def on(self, handler):
+        self._handlers.append(handler)
+
+        def _unsubscribe() -> None:
+            self._handlers.remove(handler)
+
+        return _unsubscribe
+
+    async def send_message(self, message: str) -> None:
+        self.sent_messages.append(message)
+
+    async def receive_message(self) -> str:
+        return "ok"
+
+    async def send_and_wait(
+        self,
+        payload: dict[str, Any],
+        timeout: int | None = None,
+    ) -> None:
+        self.sent_payloads.append((payload, timeout))
+
+
+class DummyClient(SDKClient):
+    """Concrete SDKClient test double."""
+
+    def __init__(self, model_name: str, config: dict[str, Any] | None = None):
+        super().__init__(model_name=model_name, config=config)
+        self._session: SDKSession | None = None
+
+    def get_token_usage(self) -> dict[str, int]:
+        return {"input_tokens": 10, "output_tokens": 7}
+
+    def get_tool_factory(self) -> DummyToolFactory:
+        return DummyToolFactory()
+
+    def create_session(self, session_cfg: Any) -> None:
+        del session_cfg
+        self._session = DummySession()
+
+    def stop_session(self) -> None:
+        self._session = None
+
+    def get_session(self) -> SDKSession | None:
+        return self._session
+
+
+class DummyRequestHandler(ToolRequestHandler):
+    """Request handler test double for adapter-level tests."""
+
+    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        del request
+        result = ToolRequestResult()
+        result.kind = "approved"
+        result.rules = []
+        result.feedback = "ok"
+        result.message = ""
+        result.path = "/"
+        return result
+
+
+class FakeCopilotSession:
+    """Minimal fake with Copilot session behavior used by adapter tests."""
+
+    def __init__(self, return_unsubscribe: bool = True) -> None:
+        self._return_unsubscribe = return_unsubscribe
+        self._callbacks: list[Any] = []
+        self.send_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    def on(self, callback):
+        self._callbacks.append(callback)
+        if not self._return_unsubscribe:
+            return None
+
+        def _unsubscribe() -> None:
+            self._callbacks.remove(callback)
+
+        return _unsubscribe
+
+    async def send_and_wait(self, *args: Any, **kwargs: Any) -> None:
+        self.send_calls.append((args, kwargs))
+
+    def emit(self, event: Any) -> None:
+        for callback in list(self._callbacks):
+            callback(event)
+
+
+class FakeCopilotImpl:
+    """Minimal fake with Copilot client behavior used by adapter tests."""
+
+    def __init__(self) -> None:
+        self.model_name = "copilot-fake"
+        self.config = {"temperature": 0}
+        self.create_calls: list[dict[str, Any]] = []
+
+    def get_token_usage(self) -> dict[str, int]:
+        return {"input_tokens": 3, "output_tokens": 2}
+
+    def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
+        self.create_calls.append(config)
+        return FakeCopilotSession()
+
+
+def test_sdkclient_abstract_contract_enforced() -> None:
+    """SDKClient should remain abstract until all methods are implemented."""
+
+    class IncompleteClient(SDKClient):
+        pass
+
+    with pytest.raises(TypeError):
+        IncompleteClient("model")
+
+
+def test_sdkclient_test_double_exposes_expected_state() -> None:
+    """Concrete SDKClient doubles should support model/config/session lifecycle."""
+    client = DummyClient("demo", {"k": "v"})
+
+    assert client.model_name == "demo"
+    assert client.config == {"k": "v"}
+    assert client.get_token_usage()["input_tokens"] == 10
+    assert isinstance(client.get_tool_factory(), DummyToolFactory)
+
+    client.create_session(SimpleNamespace())
+    assert isinstance(client.get_session(), DummySession)
+
+    client.stop_session()
+    assert client.get_session() is None
+
+
+def test_sdksession_abstract_contract_enforced() -> None:
+    """SDKSession should remain abstract until all methods are implemented."""
+
+    class IncompleteSession(SDKSession):
+        pass
+
+    with pytest.raises(TypeError):
+        IncompleteSession()
+
+
+@pytest.mark.asyncio
+async def test_sdksession_test_double_supports_send_and_wait() -> None:
+    """Concrete SDKSession doubles should support callback, send, and receive APIs."""
+    session = DummySession()
+    received: list[SDKSessionEvent] = []
+
+    unsubscribe = session.on(received.append)
+    await session.send_message("hello")
+    await session.send_and_wait({"prompt": "hello"}, timeout=1200)
+
+    assert session.sent_messages == ["hello"]
+    assert session.sent_payloads == [({"prompt": "hello"}, 1200)]
+    assert await session.receive_message() == "ok"
+
+    unsubscribe()
+
+
+def test_sdksession_event_type_values_are_string_backed() -> None:
+    """Event type enum values should be stable and string-backed."""
+    assert SDKSessionEventType.ASSISTANT_USAGE.value == "assistant_usage"
+    assert SDKSessionEventType.SESSION_IDLE.value == "session_idle"
+
+
+def test_sdksession_event_is_frozen_dataclass() -> None:
+    """SDKSessionEvent should be immutable once created."""
+    event = SDKSessionEvent(type=SDKSessionEventType.ASSISTANT_USAGE, data={"tokens": 2})
+
+    assert event.type is SDKSessionEventType.ASSISTANT_USAGE
+    assert event.data == {"tokens": 2}
+
+    with pytest.raises(AttributeError):
+        event.type = SDKSessionEventType.SESSION_IDLE  # type: ignore[misc]
+
+
+def test_adapt_copilot_session_event_maps_known_type() -> None:
+    """Copilot event adapter should map known event types to SDKSessionEvent."""
+    event = SimpleNamespace(
+        type=SimpleNamespace(value="assistant_message_delta"),
+        data=SimpleNamespace(delta_content="abc"),
+    )
+
+    adapted = _adapt_copilot_session_event(event)
+
+    assert adapted is not None
+    assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
+    assert getattr(adapted.data, "delta_content") == "abc"
+
+
+def test_adapt_copilot_session_event_ignores_unknown_type() -> None:
+    """Copilot event adapter should return None for unsupported event types."""
+    event = SimpleNamespace(type=SimpleNamespace(value="unknown_event"), data={})
+
+    assert _adapt_copilot_session_event(event) is None
+
+
+def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:
+    """Session adapter should forward adapted events and honor unsubscribe."""
+    fake_session = FakeCopilotSession()
+    adapter = _CopilotSessionAdapterImpl(fake_session)
+    seen: list[SDKSessionEvent] = []
+
+    unsubscribe = adapter.on(seen.append)
+    fake_session.emit(
+        SimpleNamespace(type=SimpleNamespace(value="assistant_usage"), data=SimpleNamespace())
+    )
+    assert len(seen) == 1
+    assert seen[0].type is SDKSessionEventType.ASSISTANT_USAGE
+
+    unsubscribe()
+    fake_session.emit(
+        SimpleNamespace(type=SimpleNamespace(value="assistant_usage"), data=SimpleNamespace())
+    )
+    assert len(seen) == 1
+
+
+def test_copilot_session_adapter_on_returns_noop_when_underlying_unsubscribe_missing() -> None:
+    """Session adapter should always return a callable unsubscribe function."""
+    fake_session = FakeCopilotSession(return_unsubscribe=False)
+    adapter = _CopilotSessionAdapterImpl(fake_session)
+
+    unsubscribe = adapter.on(lambda _event: None)
+
+    assert callable(unsubscribe)
+    unsubscribe()
+
+
+@pytest.mark.asyncio
+async def test_copilot_session_adapter_send_and_wait_variants() -> None:
+    """Session adapter should pass through send calls with and without timeout."""
+    fake_session = FakeCopilotSession()
+    adapter = _CopilotSessionAdapterImpl(fake_session)
+
+    await adapter.send_message("hello")
+    await adapter.send_and_wait({"prompt": "hello-2"}, timeout=17)
+
+    assert fake_session.send_calls[0] == (({"prompt": "hello"},), {})
+    assert fake_session.send_calls[1] == (({"prompt": "hello-2"},), {"timeout": 17})
+
+
+def test_copilot_client_adapter_session_lifecycle() -> None:
+    """Client adapter should create/store/clear wrapped sessions consistently."""
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(fake_impl, permission_handler="allow-all")
+
+    assert adapter.get_session() is None
+    assert adapter.get_tool_factory() is None
+    assert adapter.get_token_usage() == {"input_tokens": 3, "output_tokens": 2}
+
+    cfg = SimpleNamespace(system_prompt="sys", user_prompt="user", agent_name="agent")
+    adapter.create_session(cfg)
+
+    wrapped_session = adapter.get_session()
+    assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
+    assert fake_impl.create_calls[0]["permission_handler"] == "allow-all"
+    assert fake_impl.create_calls[0]["system_prompt"] == "sys"
+
+    adapter.stop_session()
+    assert adapter.get_session() is None
+
+
+def test_opencode_request_handler_returns_none() -> None:
+    """OpenCode request handler placeholder should currently no-op."""
+    request_handler = DummyRequestHandler()
+    handler = OpencodeRequestHandler(request_handler)
+
+    assert handler({"tool": "x"}) is None
+
+
+def test_client_loader_initializes_clients_from_loader_methods(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ClientLoader should register whichever clients its loader methods return."""
+    sentinel_copilot = object()
+    sentinel_opencode = object()
+
+    monkeypatch.setattr(ClientLoader, "load_copilot_client", lambda self, _rh: sentinel_copilot)
+    monkeypatch.setattr(ClientLoader, "load_opencode_client", lambda self, _rh: sentinel_opencode)
+
+    loader = ClientLoader(logger=lambda _msg: None, requestHandler=DummyRequestHandler())
+
+    assert loader.get_clients() == {
+        "copilot": sentinel_copilot,
+        "opencode": sentinel_opencode,
+    }
