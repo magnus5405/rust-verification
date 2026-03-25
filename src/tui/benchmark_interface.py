@@ -67,16 +67,6 @@ from src.models.prompt import (
     VERINA_PROMPT as _VERINA_PROMPT,
 )
 
-# Copilot model config written by the config TUI.
-_COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"
-
-
-def _load_copilot_config() -> dict:
-    if _COPILOT_CFG_PATH.exists():
-        with open(_COPILOT_CFG_PATH) as f:
-            return yaml.safe_load(f) or {}
-    return {}
-
 # ---------------------------------------------------------------------------
 # TUI App
 # ---------------------------------------------------------------------------
