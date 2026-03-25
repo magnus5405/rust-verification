@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 
 from pathlib import Path
 from copilot import PermissionRequest, PermissionRequestResult
@@ -6,6 +6,8 @@ import yaml
 
 from src.models.model_interface import (
     SDKSession,
+    SDKSessionEvent,
+    SDKSessionEventType,
     SessionConfiguration,
     ToolRequestHandler,
     ToolRequest,
@@ -17,8 +19,25 @@ from src.agent.sdk.opencode import OpencodeClientImpl
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
+if TYPE_CHECKING:
+    from copilot.types import SessionEvent
+
 # Copilot model config written by the config TUI.
 COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
+
+
+def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
+    """Convert a Copilot SessionEvent into an SDKSessionEvent.
+
+    Returns None for unknown/unsupported event types.
+    """
+    raw_type = getattr(event, "type", None)
+    try:
+        event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+    except ValueError:
+        return None
+
+    return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
 def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
     """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
@@ -189,6 +208,17 @@ class _CopilotSessionAdapterImpl(SDKSession):
     def __init__(self, copilot_session: Any) -> None:
         """Initialize adapter with a Copilot session instance."""
         self._session = copilot_session
+
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
+        """Register a callback for streaming events from the Copilot session."""
+
+        def _on_copilot_event(event: "SessionEvent") -> None:
+            adapted = _adapt_copilot_session_event(event)
+            if adapted is not None:
+                handler(adapted)
+
+        unsubscribe = self._session.on(_on_copilot_event)
+        return unsubscribe if callable(unsubscribe) else (lambda: None)
 
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""

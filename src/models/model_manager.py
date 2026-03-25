@@ -8,6 +8,7 @@ from src.models.adapters import ClientLoader
 from src.models.model_interface import (
     SDKClient,
     SessionConfiguration,
+    SDKSessionEvent,
     ToolRequest,
     ToolRequestHandler,
     ToolRequestResult,
@@ -81,6 +82,16 @@ class ModelManager():
         #TODO: implement creating and handling sessions in SDKClient adapter
         return
 
-    def add_session_callback(self, callback: Callable[[Any], None]) -> None:
-        """Add a callback function to be called on session events."""
-        pass
+    def add_session_callback(
+        self,
+        callback: Callable[[SDKSessionEvent], None],
+    ) -> Callable[[], None]:
+        """Register a callback on the active session and return unsubscribe."""
+        session = self.get_active_session()
+        if session is None:
+            raise RuntimeError("No active session to register callback on.")
+        if not hasattr(session, "on"):
+            raise RuntimeError("Active session does not support callback registration.")
+
+        unsubscribe = session.on(callback)
+        return unsubscribe if callable(unsubscribe) else (lambda: None)

@@ -66,6 +66,11 @@ class SDKSession():
     """Abstract interface for an interactive model session"""
 
     @abstractmethod
+    def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
+        """Register a stream-event callback and return an unsubscribe function."""
+        raise NotImplementedError
+
+    @abstractmethod
     async def send_message(self, message: str) -> None:
         """Send a message to the model session."""
         raise NotImplementedError
