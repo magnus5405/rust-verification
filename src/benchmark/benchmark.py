@@ -405,6 +405,14 @@ def build_metrics_payload(
         elapsed_seconds_total=wall,
     )
 
+    lean_denom = max(int(collector.lean_attempts), 1)
+    quality_lean = (0.5 / float(lean_denom)) * (1.0 if lean_valid else 0.0)
+    quality_unit = 0.5 * 0.4 * unit_rate * coverage_f
+    quality_prop = 0.5 * 0.6 * prop_rate * coverage_f
+    eff_log_tok = SCORE_ALPHA * math.log1p(max(tokens_total, 0))
+    eff_log_time = SCORE_BETA * math.log1p(max(wall, 0.0))
+    efficiency_denominator = 1.0 + eff_log_tok + eff_log_time
+
     timing = {
         "elapsed_seconds_total": round(wall, 6),
         "elapsed_seconds_llm_turn": round(elapsed_seconds_llm_turn, 6),
@@ -465,6 +473,12 @@ def build_metrics_payload(
     scoring = {
         "quality": round(quality, 8),
         "score": round(score, 8),
+        "quality_lean": round(quality_lean, 8),
+        "quality_unit": round(quality_unit, 8),
+        "quality_prop": round(quality_prop, 8),
+        "efficiency_denominator": round(efficiency_denominator, 8),
+        "efficiency_log_tokens_term": round(eff_log_tok, 8),
+        "efficiency_log_time_term": round(eff_log_time, 8),
         "score_alpha": SCORE_ALPHA,
         "score_beta": SCORE_BETA,
         "formula_version": FORMULA_VERSION,
