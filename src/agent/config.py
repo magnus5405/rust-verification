@@ -61,7 +61,8 @@ def save_config(
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
     """Registry exposing available SDK-backed config providers."""
 
-    _SDK_OPTIONS = [SdkSelectionOption(id="copilot", name="GitHub Copilot")]
+    _SDK_OPTIONS = [SdkSelectionOption(id="copilot", name="GitHub Copilot"),
+                    SdkSelectionOption(id="opencode", name="OpenCode AI")]
 
     def list_sdks(self) -> list[SdkSelectionOption]:
         """Return available SDK options for the configuration TUI."""
