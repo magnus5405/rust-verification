@@ -1,9 +1,499 @@
-"""Compatibility exports for the benchmark TUI.
+"""Single-run benchmark metrics: schema, scoring, coverage, and Lean scans.
 
-The maintained implementation lives in ``src.tui.benchmark_interface``.
-This module keeps the historic import path stable for tests and callers.
+``BenchmarkApp`` is available via lazy import to avoid circular imports with
+``src.tui.benchmark_interface`` (``from src.benchmark.benchmark import BenchmarkApp``).
 """
 
-from src.tui.benchmark_interface import BenchmarkApp
+from __future__ import annotations
 
-__all__ = ["BenchmarkApp"]
+import asyncio
+import json
+import math
+import re
+import shutil
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+
+def __getattr__(name: str):
+    if name == "BenchmarkApp":
+        from src.tui.benchmark_interface import BenchmarkApp
+
+        return BenchmarkApp
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+# ---------------------------------------------------------------------------
+# Scoring constants (hard-coded per product choice)
+# ---------------------------------------------------------------------------
+
+SCORE_ALPHA = 0.01
+SCORE_BETA = 0.01
+FORMULA_VERSION = "1.0"
+
+# ---------------------------------------------------------------------------
+# cargo test output parsing
+# ---------------------------------------------------------------------------
+
+_CARGO_TEST_RESULT_RE = re.compile(
+    r"test result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed(?:;\s*(\d+)\s+failed)?",
+    re.IGNORECASE,
+)
+
+
+def parse_cargo_test_counts(stdout: str) -> Tuple[int, int]:
+    """Return (passed, total) from ``cargo test`` stdout summary line.
+
+    If no match, returns (0, 0).
+    """
+    lines = stdout.splitlines()
+    for line in reversed(lines):
+        m = _CARGO_TEST_RESULT_RE.search(line)
+        if m:
+            passed = int(m.group(1))
+            failed = int(m.group(2) or "0")
+            return passed, passed + failed
+    return 0, 0
+
+
+# ---------------------------------------------------------------------------
+# Lean ``sorry`` scan (Hax extraction tree)
+# ---------------------------------------------------------------------------
+
+_SORRY_RE = re.compile(r"(?<![\w])sorry(?![\w])")
+
+
+def lean_project_root(workspace: Path, proofs_subdir: str = "proofs") -> Path:
+    """Resolve Lean/Lake project directory (same rules as tools._default_lake_dir)."""
+    from src.models.tools import _default_lake_dir
+
+    return _default_lake_dir(workspace.resolve(), proofs_subdir)
+
+
+def scan_lean_for_sorry(lean_dir: Path) -> bool:
+    """True if any ``*.lean`` under *lean_dir* contains a ``sorry`` token."""
+    if not lean_dir.is_dir():
+        return False
+    for path in lean_dir.rglob("*.lean"):
+        try:
+            if ".lake" in path.parts:
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if _SORRY_RE.search(text):
+            return True
+    return False
+
+
+def scan_extraction_for_sorry(workspace: Path, proofs_subdir: str = "proofs") -> bool:
+    """Scan ``proofs/.../extraction/**/*.lean`` when present; else whole lean project."""
+    lean_dir = lean_project_root(workspace, proofs_subdir)
+    extraction = lean_dir / "extraction"
+    if extraction.is_dir():
+        return scan_lean_for_sorry(extraction)
+    return scan_lean_for_sorry(lean_dir)
+
+
+# ---------------------------------------------------------------------------
+# llvm-cov JSON (optional)
+# ---------------------------------------------------------------------------
+
+
+async def collect_llvm_cov_metrics(workspace: Path) -> Dict[str, Any]:
+    """Run ``cargo llvm-cov report --json --summary-only``; return coverage fields.
+
+    On failure or missing tool, returns error metadata and null coverage numbers.
+    """
+    ws = workspace.resolve()
+    cargo_toml = ws / "Cargo.toml"
+    if not cargo_toml.is_file():
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": "no Cargo.toml",
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
+    if shutil.which("cargo") is None:
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": "cargo not on PATH",
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
+    proc = await asyncio.create_subprocess_exec(
+        "cargo",
+        "llvm-cov",
+        "report",
+        "--json",
+        "--summary-only",
+        "--manifest-path",
+        str(cargo_toml),
+        cwd=str(ws),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    out_b, err_b = await proc.communicate()
+    stdout = out_b.decode("utf-8", errors="replace")
+    stderr = err_b.decode("utf-8", errors="replace")
+
+    if proc.returncode != 0:
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": (stderr or stdout or f"exit {proc.returncode}").strip()[:2000],
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
+    try:
+        data = json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": f"invalid json: {exc}",
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
+    line_pct, region_pct = _parse_llvm_cov_summary_json(data)
+    cov01 = line_pct if line_pct is not None else region_pct
+    if cov01 is not None:
+        cov01 = max(0.0, min(1.0, cov01))
+
+    return {
+        "coverage_tool": "cargo-llvm-cov",
+        "coverage_error": None,
+        "coverage": cov01,
+        "coverage_line_pct": line_pct,
+        "coverage_region_pct": region_pct,
+    }
+
+
+def _parse_llvm_cov_summary_json(data: Any) -> Tuple[Optional[float], Optional[float]]:
+    """Extract line and region ratios in [0,1] from llvm-cov summary JSON."""
+    line_pct: Optional[float] = None
+    region_pct: Optional[float] = None
+
+    if isinstance(data, dict):
+        totals = data.get("data", [])
+        if totals and isinstance(totals[0], dict):
+            inner = totals[0].get("totals", data.get("totals", {}))
+        else:
+            inner = data.get("totals", {})
+
+        if isinstance(inner, dict):
+            lines = inner.get("lines")
+            regions = inner.get("regions")
+            if isinstance(lines, dict):
+                count = lines.get("count")
+                covered = lines.get("covered")
+                if isinstance(count, (int, float)) and count > 0 and isinstance(
+                    covered, (int, float)
+                ):
+                    line_pct = float(covered) / float(count)
+            if isinstance(regions, dict):
+                count = regions.get("count")
+                covered = regions.get("covered")
+                if isinstance(count, (int, float)) and count > 0 and isinstance(
+                    covered, (int, float)
+                ):
+                    region_pct = float(covered) / float(count)
+
+    return line_pct, region_pct
+
+
+# ---------------------------------------------------------------------------
+# Quality / score
+# ---------------------------------------------------------------------------
+
+
+def compute_rates(
+    unit_pass: int,
+    unit_total: int,
+    prop_pass: int,
+    prop_total: int,
+) -> Tuple[float, float]:
+    unit_rate = (unit_pass / unit_total) if unit_total > 0 else 0.0
+    prop_rate = (prop_pass / prop_total) if prop_total > 0 else 0.0
+    return unit_rate, prop_rate
+
+
+def compute_quality(
+    *,
+    lean_attempts: int,
+    lean_valid: bool,
+    unit_rate: float,
+    prop_rate: float,
+    coverage: float,
+) -> float:
+    """Benchmark quality formula (see plan)."""
+    denom = max(lean_attempts, 1)
+    lean_term = (0.5 / denom) * (1.0 if lean_valid else 0.0)
+    test_cov_term = 0.5 * (0.4 * unit_rate + 0.6 * prop_rate) * coverage
+    return lean_term + test_cov_term
+
+
+def compute_score(*, quality: float, tokens_total: int, elapsed_seconds_total: float) -> float:
+    """Efficiency-adjusted score."""
+    t = max(tokens_total, 0)
+    s = max(elapsed_seconds_total, 0.0)
+    denom = 1.0 + SCORE_ALPHA * math.log1p(t) + SCORE_BETA * math.log1p(s)
+    return quality / denom if denom > 0 else 0.0
+
+
+# ---------------------------------------------------------------------------
+# Metrics collector (mutated by benchmark tools during a run)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class BenchmarkMetricsCollector:
+    """Accumulates timings and test/Lean achievement data for one benchmark run."""
+
+    elapsed_seconds_read: float = 0.0
+    elapsed_seconds_build_initial: float = 0.0
+    elapsed_seconds_build_annotated: float = 0.0
+    elapsed_seconds_generate_tests: float = 0.0
+    elapsed_seconds_test: float = 0.0
+    elapsed_seconds_hax_annotation: float = 0.0
+    elapsed_seconds_hax_translation: float = 0.0
+    elapsed_seconds_lake_build: float = 0.0
+    elapsed_seconds_coverage: float = 0.0
+
+    lean_attempts: int = 0
+    lean_build_last_success: bool = False
+    lean_build_success_achieved: bool = False
+    lean_has_sorry: bool = False
+
+    unit_pass_snapshot: Optional[int] = None
+    unit_total_snapshot: Optional[int] = None
+    prop_pass_snapshot: Optional[int] = None
+    prop_total_snapshot: Optional[int] = None
+
+    unit_pass_achieved: Optional[int] = None
+    unit_total_achieved: Optional[int] = None
+    prop_pass_achieved: Optional[int] = None
+    prop_total_achieved: Optional[int] = None
+
+    achievement_frozen: bool = False
+
+    def add_read_time(self, seconds: float) -> None:
+        self.elapsed_seconds_read += seconds
+
+    def add_cargo_build_time(self, seconds: float, hax_annotations_present_once: bool) -> None:
+        if hax_annotations_present_once:
+            self.elapsed_seconds_build_annotated += seconds
+        else:
+            self.elapsed_seconds_build_initial += seconds
+
+    def add_generate_tests_time(self, seconds: float) -> None:
+        self.elapsed_seconds_generate_tests += seconds
+
+    def add_test_time(self, seconds: float) -> None:
+        self.elapsed_seconds_test += seconds
+
+    def add_hax_annotation_time(self, seconds: float) -> None:
+        self.elapsed_seconds_hax_annotation += seconds
+
+    def add_hax_translation_time(self, seconds: float) -> None:
+        self.elapsed_seconds_hax_translation += seconds
+
+    def add_lake_build_time(self, seconds: float) -> None:
+        self.elapsed_seconds_lake_build += seconds
+
+    def add_coverage_time(self, seconds: float) -> None:
+        self.elapsed_seconds_coverage += seconds
+
+    def note_cargo_test_unit(self, stdout: str) -> None:
+        passed, total = parse_cargo_test_counts(stdout)
+        self.unit_pass_snapshot = passed
+        self.unit_total_snapshot = total
+
+    def note_cargo_test_prop(self, stdout: str) -> None:
+        passed, total = parse_cargo_test_counts(stdout)
+        self.prop_pass_snapshot = passed
+        self.prop_total_snapshot = total
+
+    def note_full_tests_passed(self, unit_stdout: str, prop_stdout: str) -> None:
+        if self.achievement_frozen:
+            return
+        up, ut = parse_cargo_test_counts(unit_stdout)
+        pp, pt = parse_cargo_test_counts(prop_stdout)
+        self.unit_pass_achieved = up
+        self.unit_total_achieved = ut
+        self.prop_pass_achieved = pp
+        self.prop_total_achieved = pt
+        self.achievement_frozen = True
+
+    def note_lake_build_outcome(self, exit_code: int, workspace: Path) -> None:
+        success = exit_code == 0
+        self.lean_build_last_success = success
+        if success:
+            self.lean_build_success_achieved = True
+            self.lean_has_sorry = scan_extraction_for_sorry(workspace)
+
+
+def build_metrics_payload(
+    *,
+    workspace: Path,
+    benchmark_name: str,
+    input_type: str,
+    model: str,
+    verina_id: Optional[str],
+    pipeline_summary: Dict[str, Any],
+    collector: BenchmarkMetricsCollector,
+    elapsed_seconds_total: Optional[float],
+    elapsed_seconds_llm_turn: float,
+    input_tokens_run: int,
+    output_tokens_run: int,
+    response_length: int,
+    coverage_info: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Assemble the canonical ``results/metrics.json`` object."""
+
+    ts = datetime.now(timezone.utc).isoformat()
+    tokens_total = int(input_tokens_run) + int(output_tokens_run)
+
+    cov = coverage_info or {}
+    coverage_val = cov.get("coverage")
+    coverage_f = float(coverage_val) if isinstance(coverage_val, (int, float)) else 0.0
+
+    tests_passed_once = bool(pipeline_summary.get("tests_passed_once"))
+
+    if tests_passed_once and collector.unit_pass_achieved is not None:
+        up = int(collector.unit_pass_achieved)
+        ut = int(collector.unit_total_achieved or 0)
+        pp = int(collector.prop_pass_achieved or 0)
+        pt = int(collector.prop_total_achieved or 0)
+    else:
+        up = ut = pp = pt = 0
+
+    unit_rate, prop_rate = compute_rates(up, ut, pp, pt)
+
+    lean_valid = bool(
+        collector.lean_build_success_achieved and not collector.lean_has_sorry
+    )
+
+    quality = compute_quality(
+        lean_attempts=collector.lean_attempts,
+        lean_valid=lean_valid,
+        unit_rate=unit_rate,
+        prop_rate=prop_rate,
+        coverage=coverage_f,
+    )
+
+    wall = elapsed_seconds_total if elapsed_seconds_total is not None else elapsed_seconds_llm_turn
+    score = compute_score(
+        quality=quality,
+        tokens_total=tokens_total,
+        elapsed_seconds_total=wall,
+    )
+
+    timing = {
+        "elapsed_seconds_total": round(wall, 6),
+        "elapsed_seconds_llm_turn": round(elapsed_seconds_llm_turn, 6),
+        "elapsed_seconds_read": round(collector.elapsed_seconds_read, 6),
+        "elapsed_seconds_build_initial": round(collector.elapsed_seconds_build_initial, 6),
+        "elapsed_seconds_build_annotated": round(collector.elapsed_seconds_build_annotated, 6),
+        "elapsed_seconds_generate_tests": round(collector.elapsed_seconds_generate_tests, 6),
+        "elapsed_seconds_test": round(collector.elapsed_seconds_test, 6),
+        "elapsed_seconds_hax_annotation": round(collector.elapsed_seconds_hax_annotation, 6),
+        "elapsed_seconds_hax_translation": round(collector.elapsed_seconds_hax_translation, 6),
+        "elapsed_seconds_lake_build": round(collector.elapsed_seconds_lake_build, 6),
+        "elapsed_seconds_coverage": round(collector.elapsed_seconds_coverage, 6),
+    }
+
+    meta: Dict[str, Any] = {
+        "benchmark_name": benchmark_name,
+        "input_type": input_type,
+        "model": model,
+        "timestamp": ts,
+    }
+    if verina_id:
+        meta["verina_id"] = verina_id
+
+    tests_block: Dict[str, Any] = {
+        "snapshot": {
+            "unit_pass": collector.unit_pass_snapshot,
+            "unit_total": collector.unit_total_snapshot,
+            "prop_pass": collector.prop_pass_snapshot,
+            "prop_total": collector.prop_total_snapshot,
+        },
+        "achievement": {
+            "unit_pass": collector.unit_pass_achieved,
+            "unit_total": collector.unit_total_achieved,
+            "prop_pass": collector.prop_pass_achieved,
+            "prop_total": collector.prop_total_achieved,
+            "tests_passed_once": tests_passed_once,
+        },
+    }
+
+    lean_block = {
+        "lean_attempts": collector.lean_attempts,
+        "lean_build_success": collector.lean_build_last_success,
+        "lean_build_success_achieved": collector.lean_build_success_achieved,
+        "lean_has_sorry": collector.lean_has_sorry,
+        "lean_valid": lean_valid,
+    }
+
+    coverage_block = {
+        "coverage": coverage_f if coverage_val is not None else None,
+        "coverage_line_pct": cov.get("coverage_line_pct"),
+        "coverage_region_pct": cov.get("coverage_region_pct"),
+        "coverage_tool": cov.get("coverage_tool"),
+        "coverage_error": cov.get("coverage_error"),
+    }
+
+    scoring = {
+        "quality": round(quality, 8),
+        "score": round(score, 8),
+        "score_alpha": SCORE_ALPHA,
+        "score_beta": SCORE_BETA,
+        "formula_version": FORMULA_VERSION,
+    }
+
+    return {
+        "meta": meta,
+        "timing": timing,
+        "tokens": {
+            "input_tokens": int(input_tokens_run),
+            "output_tokens": int(output_tokens_run),
+            "tokens_total": tokens_total,
+        },
+        "tests": tests_block,
+        "coverage": coverage_block,
+        "lean": lean_block,
+        "scoring": scoring,
+        "model": model,
+        "elapsed_seconds": round(elapsed_seconds_llm_turn, 3),
+        "input_tokens": int(input_tokens_run),
+        "output_tokens": int(output_tokens_run),
+        "response_length": int(response_length),
+        "pipeline": pipeline_summary,
+    }
+
+
+__all__ = [
+    "BenchmarkApp",
+    "BenchmarkMetricsCollector",
+    "FORMULA_VERSION",
+    "SCORE_ALPHA",
+    "SCORE_BETA",
+    "build_metrics_payload",
+    "collect_llvm_cov_metrics",
+    "compute_quality",
+    "compute_score",
+    "compute_rates",
+    "lean_project_root",
+    "parse_cargo_test_counts",
+    "scan_extraction_for_sorry",
+    "scan_lean_for_sorry",
+]
