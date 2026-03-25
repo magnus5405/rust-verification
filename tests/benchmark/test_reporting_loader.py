@@ -1,0 +1,117 @@
+"""Tests for benchmark reporting loader."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from src.benchmark.reporting.loader import load_report_dataset
+
+
+def _metrics(score: float = 0.5, task_id: str = "t1", model: str = "m1") -> dict:
+    return {
+        "meta": {"task_id": task_id, "input_type": "rust_code", "model": model},
+        "model": model,
+        "scoring": {
+            "score": score,
+            "quality": 0.6,
+            "quality_lean": 0.25,
+            "quality_unit": 0.2,
+            "quality_prop": 0.15,
+        },
+        "pipeline": {
+            "build_passed": True,
+            "tests_passed_once": True,
+            "hax_passed": True,
+            "lake_passed": True,
+        },
+        "lean": {"lean_valid": True},
+        "coverage": {"coverage": 0.9},
+        "tokens": {"tokens_total": 100},
+        "timing": {"elapsed_seconds_total": 10.0},
+    }
+
+
+def test_load_batch_aggregate(tmp_path: Path) -> None:
+    batch = tmp_path / "task_a" / "model_x"
+    run_dirs = []
+    for i in range(2):
+        rd = batch / f"run_{i + 1:03d}"
+        (rd / "results").mkdir(parents=True)
+        (rd / "results" / "metrics.json").write_text(
+            json.dumps(_metrics(score=0.4 + i * 0.1)), encoding="utf-8"
+        )
+        run_dirs.append(rd)
+
+    agg = {
+        "task_id": "task_a",
+        "model": "model-full",
+        "input_type": "rust_code",
+        "batch_dir": str(batch),
+        "runs_total": 2,
+        "success_rate": 1.0,
+        "lean_valid_rate": 1.0,
+        "mean_score": 0.45,
+        "run_references": [{"run_dir": str(r.resolve())} for r in run_dirs],
+        "per_run": {"run_success": [True, True], "lean_valid": [True, True]},
+    }
+    (batch / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
+
+    ds = load_report_dataset([tmp_path])
+    assert len(ds.cells) == 1
+    c = ds.cells[0]
+    assert c.task_id == "task_a"
+    assert c.model == "model-full"
+    assert c.n_runs == 2
+    assert len(c.scores_from_runs()) == 2
+
+
+def test_load_single_run_workspace(tmp_path: Path) -> None:
+    ws = tmp_path / "solo"
+    (ws / "results").mkdir(parents=True)
+    (ws / "results" / "metrics.json").write_text(
+        json.dumps(_metrics(score=0.33, task_id="tid", model="mid")),
+        encoding="utf-8",
+    )
+    (ws / "config.yaml").write_text("name: solo\n", encoding="utf-8")
+
+    ds = load_report_dataset([ws])
+    assert len(ds.cells) == 1
+    assert ds.cells[0].n_runs == 1
+    assert ds.cells[0].mean_score_value() == pytest.approx(0.33)
+
+
+def test_task_model_filter(tmp_path: Path) -> None:
+    batch = tmp_path / "b1"
+    rd = batch / "run_001"
+    (rd / "results").mkdir(parents=True)
+    (rd / "results" / "metrics.json").write_text(json.dumps(_metrics()), encoding="utf-8")
+    agg = {
+        "task_id": "keep_me",
+        "model": "gpt-5",
+        "input_type": "rust_code",
+        "batch_dir": str(batch),
+        "runs_total": 1,
+        "success_rate": 1.0,
+        "lean_valid_rate": 1.0,
+        "mean_score": 0.5,
+        "run_references": [{"run_dir": str(rd.resolve())}],
+        "per_run": {"run_success": [True], "lean_valid": [True]},
+    }
+    (batch / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
+
+    ds = load_report_dataset([tmp_path], task_filters=["other"])
+    assert len(ds.cells) == 0
+    ds2 = load_report_dataset([tmp_path], task_filters=["keep_me"], model_filters=["gpt"])
+    assert len(ds2.cells) == 1
+
+
+def test_bad_json_warning(tmp_path: Path) -> None:
+    batch = tmp_path / "bad"
+    batch.mkdir()
+    (batch / "aggregate.json").write_text("{not json", encoding="utf-8")
+    ds = load_report_dataset([tmp_path])
+    assert ds.cells == []
+    assert any("Invalid aggregate" in w for w in ds.warnings)

@@ -127,6 +127,14 @@ def test_build_metrics_payload_structure(tmp_path) -> None:
     assert payload["lean"]["lean_valid"] is True
     assert "scoring" in payload
     assert payload["scoring"]["score_alpha"] == SCORE_ALPHA
+    sc = payload["scoring"]
+    q_parts = sc["quality_lean"] + sc["quality_unit"] + sc["quality_prop"]
+    assert q_parts == pytest.approx(sc["quality"])
+    assert sc["score"] == pytest.approx(sc["quality"] / sc["efficiency_denominator"])
+    wall = payload["timing"]["elapsed_seconds_total"]
+    tt = payload["tokens"]["tokens_total"]
+    exp_denom = 1.0 + SCORE_ALPHA * math.log1p(tt) + SCORE_BETA * math.log1p(wall)
+    assert sc["efficiency_denominator"] == pytest.approx(exp_denom)
 
 
 def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
@@ -167,3 +175,6 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
         },
     )
     assert payload["scoring"]["quality"] == pytest.approx(0.0)
+    assert payload["scoring"]["quality_lean"] == pytest.approx(0.0)
+    assert payload["scoring"]["quality_unit"] == pytest.approx(0.0)
+    assert payload["scoring"]["quality_prop"] == pytest.approx(0.0)
