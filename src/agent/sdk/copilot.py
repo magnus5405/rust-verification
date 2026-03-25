@@ -66,7 +66,8 @@ class CopilotClientImpl():
     ):
         cfg = _load_copilot_config()
         resolved_model = model_name or cfg.get("model", "gpt-4")
-        super().__init__(resolved_model, config)
+        self.model_name = resolved_model
+        self.config = config or {}
 
         self._reasoning_effort: Optional[str] = (config or {}).get("reasoning_effort") or cfg.get(
             "reasoning_effort"
