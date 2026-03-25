@@ -65,6 +65,9 @@ WORKDIR /home/vscode/
 RUN elan --version
 RUN lake --version
 
+# Coverage reports for benchmark metrics (cargo llvm-cov)
+RUN cargo install cargo-llvm-cov --locked
+
 # Install Python dependencies in a virtual environment
 USER root
 COPY /requirements.txt /tmp/requirements.txt
