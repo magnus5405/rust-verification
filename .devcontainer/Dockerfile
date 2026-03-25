@@ -11,15 +11,15 @@ USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         jq=1.7.1-6+deb13u1 \
-        yq=4.35.2-1 \
-        nodejs=18.19.0+dfsg-6 \
-        npm=9.2.0~ds1-1 \
-        opam=2.3.0-1 \
-        ocaml=4.14.1-1 \
-        python3-pip=23.0.1+dfsg-1 \
-        python3-venv=3.11.2-1+b1 \
-        z3=4.8.12-3.1 \
-        just=1.13.0-1+b4 \
+        yq=3.4.3-2 \
+        nodejs=20.19.2+dfsg-1+deb13u1 \
+        npm=9.2.0~ds1-3 \
+        opam=2.2.0-1 \
+        ocaml=5.3.0-3 \
+        python3-pip=25.1.1+dfsg-1 \
+        python3-venv=3.13.5-1 \
+        z3=4.13.3-1 \
+        just=1.40.0-1 \
         ocaml-dune=3.17.2-1 \
     && rm -rf /var/lib/apt/lists/*
 
