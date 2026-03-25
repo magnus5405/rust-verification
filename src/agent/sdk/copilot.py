@@ -19,6 +19,9 @@ from src.agent.log import log_to_file as _log_to_file
 
 logger = logging.getLogger(__name__)
 
+# Backward-compatible name used by tests and older call sites.
+SdkClient = CopilotClient
+
 
 def _load_copilot_config() -> Dict[str, Any]:
     """Load model config persisted by the config TUI."""
@@ -91,7 +94,7 @@ class CopilotClientImpl():
         if self._started:
             return
         token = _get_github_token()
-        self._sdk = CopilotClient(
+        self._sdk = SdkClient(
             {
                 "use_logged_in_user": False,
                 "github_token": token,
@@ -190,4 +193,10 @@ class CopilotClientImpl():
         }
 
 
-__all__ = ["CopilotClient", "InteractionRecord", "_get_github_token", "_load_copilot_config"]
+__all__ = [
+    "CopilotClient",
+    "SdkClient",
+    "InteractionRecord",
+    "_get_github_token",
+    "_load_copilot_config",
+]
