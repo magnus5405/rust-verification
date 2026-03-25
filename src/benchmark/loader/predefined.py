@@ -5,11 +5,10 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import List, Optional
 
 import yaml
 
-from src.benchmark.types import BenchmarkConfig
 from src.benchmark.workspace import BenchmarkWorkspace
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent

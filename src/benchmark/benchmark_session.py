@@ -440,10 +440,9 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
 
     def schedule_coro(self, coro: Awaitable[Any]) -> None:
         try:
-            loop = asyncio.get_running_loop()
+            asyncio.ensure_future(coro)
         except RuntimeError:
             return
-        loop.create_task(coro)
 
     def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
         """Plain log is handled by :meth:`BenchmarkStreamHandler._mount_output`."""

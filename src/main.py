@@ -181,8 +181,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Output root directory (default: <repo>/benchmarks)",
     )
 
-    list_p = bench_sub.add_parser("list-tasks", help="List predefined task IDs")
-    list_verina_p = bench_sub.add_parser("list-verina", help="List verina benchmark IDs")
+    bench_sub.add_parser("list-tasks", help="List predefined task IDs")
+    bench_sub.add_parser("list-verina", help="List verina benchmark IDs")
 
     return parser.parse_args(argv)
 
@@ -216,7 +216,6 @@ def _list_tasks() -> int:
 
 
 def _user_prompt_for_task(workspace: Path, task) -> tuple[str, str]:
-    mode = pipeline_mode_for_predefined(task)
     if task.input_type in ("rust_code", "cargo_crate"):
         system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
         user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."

@@ -65,9 +65,12 @@ from src.benchmark.benchmark import (
     collect_llvm_cov_metrics,
 )
 from src.benchmark.benchmark_session import (
-    BenchmarkSessionBridge,
-    BenchmarkStreamHandler,
+    LIVE_OUTPUT_TOOLS,
     custom_agents_config,
+    format_tool_result,
+    format_tool_start,
+    parse_tool_args,
+    step_from_tool_event,
 )
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.predefined import (
@@ -92,49 +95,6 @@ def _load_copilot_config() -> dict:
         with open(_COPILOT_CFG_PATH) as f:
             return yaml.safe_load(f) or {}
     return {}
-
-
-class TextualBenchmarkBridge(BenchmarkSessionBridge):
-    """Connect :class:`BenchmarkStreamHandler` to Textual widgets."""
-
-    def __init__(self, app: "BenchmarkApp") -> None:
-        self._app = app
-
-    def schedule_coro(self, coro: Awaitable[Any]) -> None:
-        def _go() -> None:
-            asyncio.create_task(coro)
-
-        self._app.call_later(_go)
-
-    def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
-        self._app._mount_widget(Static(rich_markup, classes=css_class))
-
-    def set_pipeline_step(self, step_index: int) -> None:
-        self._app._set_step(step_index)
-
-    def scroll_output(self) -> None:
-        self._app._scroll_output()
-
-    def get_output_container(self) -> Any:
-        return self._app._container
-
-    def mount_widget_async(self, widget: Any) -> None:
-        container = self._app._container
-
-        async def _m() -> None:
-            if container is not None and container.is_attached:
-                await container.mount(widget)
-                container.scroll_end(animate=False)
-
-        self.schedule_coro(_m())
-
-    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
-        widget.update(full_markup)
-
-
-# ---------------------------------------------------------------------------
-# TUI App
-# ---------------------------------------------------------------------------
 
 
 class BenchmarkApp(App):
@@ -395,7 +355,6 @@ class BenchmarkApp(App):
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._last_llm_turn_elapsed_seconds = 0.0
-        self._current_stream_handler: BenchmarkStreamHandler | None = None
 
     # ------------------------------------------------------------------
     # Layout
@@ -1269,11 +1228,6 @@ class BenchmarkApp(App):
         self._t0 = time.monotonic()
         self._input_tokens = 0
         self._output_tokens = 0
-        self._current_stream_handler = BenchmarkStreamHandler(
-            bridge=TextualBenchmarkBridge(self),
-            step_mode=self._step_mode or "rust_code",
-            bench_log=self._bench_log,
-        )
 
         try:
             await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
@@ -1293,8 +1247,6 @@ class BenchmarkApp(App):
             self._last_llm_turn_elapsed_seconds = float(elapsed)
             self._run_input_tokens_total += self._input_tokens
             self._run_output_tokens_total += self._output_tokens
-            if self._current_stream_handler is not None:
-                self._response_buf = list(self._current_stream_handler.state.response_buf)
             model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
             _log(
@@ -1433,15 +1385,6 @@ class BenchmarkApp(App):
         except Exception:
             pass
 
-    def _on_stream_event(self, event: Any) -> None:
-        if event.type == SessionEventType.ASSISTANT_USAGE:
-            data = event.data
-            self._input_tokens += int(getattr(data, "input_tokens", 0))
-            self._output_tokens += int(getattr(data, "output_tokens", 0))
-            return
-        if self._current_stream_handler is not None:
-            self._current_stream_handler(event)
-
     def _on_tool_output(self, line: str) -> None:
         """Handle a live output line from a running command tool.
 
@@ -1469,309 +1412,6 @@ class BenchmarkApp(App):
             self._live_output_widget = Static(markup, classes="tool-result-msg")
             self._mount_widget(self._live_output_widget)
 
-    # ------------------------------------------------------------------
-    # Actions
-    # ------------------------------------------------------------------
-
-    def _DELETED_BLOCK_START(self) -> None:
-        """Removed dead code marker — see git history."""
-        _ = self
-
-    def _format_tool_start_REMOVED(self, tool_name: str, args: Any) -> str:
-        """Format tool invocation start for pretty TUI display."""
-        icon = self._TOOL_ICONS.get(tool_name, "⚙")
-        args_dict = self._parse_tool_args(args)
-
-        if tool_name == "read_file":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "subagent_generate_rust_tests":
-            unit_path = args_dict.get("unit_tests_path", "tests/test_unit.rs")
-            prop_path = args_dict.get("prop_tests_path", "tests/test_prop.rs")
-            return (
-                f"\n{icon} [bold blue]Subagents[/bold blue] Rust Test Generators in progress… "
-                f"[dim]→ {escape(unit_path)}, {escape(prop_path)}[/dim]"
-            )
-
-        if tool_name == "subagent_write_rust_tests":
-            path = args_dict.get("tests_path", "tests/test_unit.rs")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "subagent_write_rust_property_tests":
-            path = args_dict.get("tests_path", "tests/test_prop.rs")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Property Test Writer in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "subagent_add_hax_annotations":
-            path = args_dict.get("spec_path", "specs/hax_annotations.txt")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "write_file":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "edit":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "list_files":
-            path = args_dict.get("path", ".")
-            return f"\n{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "cargo_build":
-            return f"\n{icon} [bold]Running cargo build…[/bold]"
-
-        if tool_name == "cargo_test":
-            return f"\n{icon} [bold]Running cargo test…[/bold]"
-
-        if tool_name == "cargo_hax_into_lean":
-            return f"\n{icon} [bold]Translating Rust → Lean with hax…[/bold]"
-
-        if tool_name == "lake_build":
-            lean_dir = args_dict.get("lean_dir", "proofs")
-            return f"\n{icon} [bold] Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
-
-        # Fallback for unknown tools
-        args_str = ""
-        if args_dict:
-            try:
-                args_str = json.dumps(args_dict, indent=None, default=str)
-            except Exception:
-                args_str = str(args_dict)
-            args_str = self._truncate(args_str, 600)
-        label = f"\n⚙ [bold yellow]Tool call:[/bold yellow] [b]{escape(tool_name)}[/b]"
-        if args_str:
-            label += f"\n[dim]{escape(args_str)}[/dim]"
-        return label
-
-    @staticmethod
-    def _parse_tool_args(args: Any) -> dict[str, Any]:
-        """Parse tool arguments into a dict from various SDK formats."""
-        if not args:
-            return {}
-        if isinstance(args, dict):
-            return args
-        if isinstance(args, str):
-            try:
-                parsed = json.loads(args)
-                if isinstance(parsed, dict):
-                    return parsed
-            except (json.JSONDecodeError, ValueError):
-                pass
-        # Try extracting from object attributes
-        result: dict[str, Any] = {}
-        for attr in (
-            "path",
-            "content",
-            "lean_dir",
-            "description",
-            "query",
-            "old_str",
-            "new_str",
-            "tests_path",
-            "unit_tests_path",
-            "prop_tests_path",
-            "spec_path",
-        ):
-            val = getattr(args, attr, None)
-            if val is not None:
-                result[attr] = val
-        return result
-
-    @staticmethod
-    def _parse_tool_result(result_text: str) -> dict[str, Any]:
-        """Try to parse tool result text as JSON dict."""
-        if not result_text:
-            return {}
-        try:
-            parsed = json.loads(result_text)
-            if isinstance(parsed, dict):
-                return parsed
-        except (json.JSONDecodeError, ValueError):
-            pass
-        # Handle Python dict repr (e.g. {'key': 'value'})
-        try:
-            parsed = ast.literal_eval(result_text)
-            if isinstance(parsed, dict):
-                return parsed
-        except (ValueError, SyntaxError):
-            pass
-        return {}
-
-    def _format_tool_result(
-        self,
-        tool_name: str,
-        result_text: str,
-        *,
-        written_content: str = "",
-        edit_info: dict[str, str] | None = None,
-    ) -> str:
-        """Format tool result for pretty TUI display based on tool type."""
-        parsed = self._parse_tool_result(result_text)
-
-        # -- edit result: show mini diff --
-        if tool_name == "edit":
-            return self._format_edit_result(parsed, result_text, edit_info or {})
-
-        # -- write_file result: show what was written --
-        if tool_name == "write_file":
-            status = parsed.get("status", "")
-            path = parsed.get("path", "")
-            if "error" in parsed:
-                return f"[red]✘ Write failed: {escape(parsed['error'])}[/red]"
-            header = (
-                f"[green]✔ Written to[/green] [cyan]{escape(path)}[/cyan]"
-                if status == "ok" and path
-                else f"[green]✔[/green] {escape(tool_name)}"
-            )
-            if written_content:
-                preview = self._truncate(written_content.strip(), 800)
-                return (
-                    f"{header}\n"
-                    f"[dim]{'─' * 40}[/dim]\n"
-                    f"[dim]{escape(preview)}[/dim]\n"
-                    f"[dim]{'─' * 40}[/dim]"
-                )
-            return header
-
-        # -- specialist subagent results --
-        if tool_name in (
-            "subagent_generate_rust_tests",
-            "subagent_write_rust_tests",
-            "subagent_write_rust_property_tests",
-            "subagent_add_hax_annotations",
-        ):
-            if "error" in parsed:
-                return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
-            if parsed.get("exit_code") == 0:
-                subagent = parsed.get("subagent", tool_name)
-                details = []
-                if "path" in parsed:
-                    details.append(f"path={parsed['path']}")
-                if "generated_tests" in parsed:
-                    details.append(f"tests={parsed['generated_tests']}")
-                if "annotated_functions" in parsed:
-                    details.append(f"annotated={parsed['annotated_functions']}")
-                if "spec_path" in parsed:
-                    details.append(f"spec={parsed['spec_path']}")
-                detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
-                return f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
-
-        # -- list_files result: compact listing --
-        if tool_name == "list_files":
-            if "error" in parsed:
-                return f"[red]✘ {escape(parsed['error'])}[/red]"
-            entries = parsed.get("entries", [])
-            path = parsed.get("path", ".")
-            if entries:
-                listing = "  ".join(entries[:30])
-                extra = f" (+{len(entries) - 30} more)" if len(entries) > 30 else ""
-                return (
-                    f"[green]✔[/green] [dim]{escape(path)}/[/dim]\n"
-                    f"[dim]{escape(listing)}{extra}[/dim]"
-                )
-            return f"[green]✔[/green] [dim]{escape(path)}/ (empty)[/dim]"
-
-        # -- Command results (cargo_build, cargo_test, hax, lake) --
-        if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build"):
-            return self._format_command_result(tool_name, parsed, result_text)
-
-        # -- Fallback --
-        if result_text:
-            truncated = self._truncate(result_text, 800)
-            return (
-                f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
-                f"[dim]{escape(truncated)}[/dim]"
-            )
-        return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
-
-    def _format_command_result(self, tool_name: str, parsed: dict[str, Any], raw: str) -> str:
-        """Format a command tool result with exit code awareness."""
-        _CMD_LABELS = {
-            "cargo_build": "Build",
-            "cargo_test": "Tests",
-            "cargo_hax_into_lean": "Hax translation",
-            "lake_build": "Lean verification",
-        }
-        label = _CMD_LABELS.get(tool_name, tool_name)
-
-        exit_code = parsed.get("exit_code")
-        error_msg = parsed.get("error", "")
-
-        # BLOCKED error (prerequisite not met)
-        if error_msg and exit_code == -1:
-            return f"[bold red]⛔ {escape(label)}:[/bold red] {escape(error_msg)}"
-
-        # Exit code 0: success — show stdout
-        if exit_code == 0:
-            # Tools with live output stream already show stdout during execution.
-            # Showing it again here leads to duplicated output.
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
-                return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
-
-            stdout = parsed.get("stdout", "").strip()
-            if stdout:
-                preview = self._truncate(stdout, 1200)
-                return (
-                    f"[bold green]✔ {escape(label)} succeeded[/bold green]\n"
-                    f"[dim]{escape(preview)}[/dim]"
-                )
-            return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
-
-        # Non-zero exit code: failure — show stderr
-        if exit_code is not None and exit_code != 0:
-            stderr = parsed.get("stderr", "").strip()
-            stdout = parsed.get("stdout", "").strip()
-            output = stderr or stdout or "(no output)"
-            preview = self._truncate(output, 800)
-            return (
-                f"[bold red]✘ {escape(label)} failed[/bold red] "
-                f"[dim](exit code {exit_code})[/dim]\n"
-                f"[red]{escape(preview)}[/red]"
-            )
-
-        # Couldn't parse — show raw
-        truncated = self._truncate(raw, 800)
-        return (
-            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n" f"[dim]{escape(truncated)}[/dim]"
-        )
-
-    def _format_edit_result(
-        self,
-        parsed: dict[str, Any],
-        raw: str,
-        edit_info: dict[str, str],
-    ) -> str:
-        """Format an edit tool result as a compact inline diff."""
-        # Check for errors
-        if "error" in parsed:
-            return f"[red]✘ Edit failed: {escape(str(parsed['error']))}[/red]"
-
-        old_str = edit_info.get("old_str", "")
-        new_str = edit_info.get("new_str", "")
-
-        if old_str or new_str:
-            old_preview = self._truncate(old_str.strip(), 600)
-            new_preview = self._truncate(new_str.strip(), 600)
-            return (
-                f"[green]✔ Edit applied[/green]\n"
-                f"[dim]{'─' * 40}[/dim]\n"
-                f"[red]- {escape(old_preview)}[/red]\n"
-                f"[green]+ {escape(new_preview)}[/green]\n"
-                f"[dim]{'─' * 40}[/dim]"
-            )
-
-        return "[green]✔ Edit applied[/green]"
-
     def _on_stream_event(self, event: Any) -> None:  # noqa: C901
         etype = event.type
         data = event.data
@@ -1783,7 +1423,7 @@ class BenchmarkApp(App):
             return
 
         # --- Step tracking (existing heuristic) ---
-        step = self._step_from_tool_event(event)
+        step = step_from_tool_event(self._step_mode, event, self._step_index)
         if step:
             self._set_step(step)
 
@@ -1845,7 +1485,7 @@ class BenchmarkApp(App):
 
             # report_intent: display as bold intent title, skip tool chrome
             if tool_name == "report_intent":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 intent = args_dict.get("intent", "")
                 if intent:
                     self._mount_output(
@@ -1856,25 +1496,25 @@ class BenchmarkApp(App):
 
             # Store write_file content for display in the result handler
             if tool_name == "write_file":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 content = args_dict.get("content", "")
                 if call_id and content:
                     self._pending_writes[call_id] = content
 
             # Store edit args for display in the result handler
             if tool_name == "edit":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 if call_id:
                     self._pending_edits[call_id] = {
                         "old_str": args_dict.get("old_str", ""),
                         "new_str": args_dict.get("new_str", ""),
                     }
 
-            label = self._format_tool_start(tool_name, args)
+            label = format_tool_start(tool_name, args)
             self._mount_output(label, "tool-msg")
 
             # Reset live output state for command tools
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
+            if tool_name in LIVE_OUTPUT_TOOLS:
                 self._live_output_lines = []
                 self._live_output_widget = None
 
@@ -1897,7 +1537,7 @@ class BenchmarkApp(App):
                 return
 
             # Stop live output updates for command tools
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
+            if tool_name in LIVE_OUTPUT_TOOLS:
                 self._live_output_widget = None
 
             result = getattr(data, "result", None)
@@ -1917,7 +1557,7 @@ class BenchmarkApp(App):
             if tool_name == "edit" and call_id:
                 edit_info = self._pending_edits.pop(call_id, {})
 
-            label = self._format_tool_result(
+            label = format_tool_result(
                 tool_name,
                 result_text,
                 written_content=written_content,

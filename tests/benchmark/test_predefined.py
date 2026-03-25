@@ -11,29 +11,29 @@ from src.benchmark.loader.predefined import (
 from src.benchmark.workspace import BenchmarkWorkspace
 
 
-def test_list_tasks_contains_add_two() -> None:
+def test_list_tasks_contains_rust_addition_and_square() -> None:
     loader = PredefinedTaskLoader()
     tasks = loader.list_tasks()
     ids = [t.task_id for t in tasks]
-    assert "add_two" in ids
-    assert "safe_square" in ids
+    assert "addition" in ids
+    assert "square" in ids
 
 
-def test_resolve_add_two() -> None:
+def test_resolve_addition_rust_task() -> None:
     loader = PredefinedTaskLoader()
-    t = loader.resolve("add_two")
+    t = loader.resolve("addition")
     assert t.input_type == "rust_code"
     assert pipeline_mode_for_predefined(t) == "rust_code"
 
 
 def test_materialize_writes_config(tmp_path) -> None:
     loader = PredefinedTaskLoader()
-    task = loader.resolve("add_two")
+    task = loader.resolve("addition")
     mgr = BenchmarkWorkspace(base_dir=tmp_path)
     ws = mgr.create("b1", input_type=task.input_type, overwrite=True)
     PredefinedTaskLoader.materialize(ws, task)
     cfg = BenchmarkWorkspace.load_config(ws)
-    assert cfg.task_id == "add_two"
+    assert cfg.task_id == "addition"
     assert (ws / "src" / "lib.rs").read_text(encoding="utf-8")
 
 

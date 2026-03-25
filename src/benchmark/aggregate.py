@@ -26,9 +26,12 @@ def _load_run_metrics(metrics_path: Path) -> Optional[Dict[str, Any]]:
     if not metrics_path.is_file():
         return None
     try:
-        return json.loads(metrics_path.read_text(encoding="utf-8"))
+        raw: Any = json.loads(metrics_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
+    if isinstance(raw, dict):
+        return raw
+    return None
 
 
 def compute_flaky_rate(successes: int, runs_total: int) -> float:
