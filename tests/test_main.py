@@ -9,7 +9,7 @@ def test_parse_args_defaults_to_launcher_mode() -> None:
     """No CLI flags should leave the app in launcher mode."""
     args = parse_args([])
 
-    assert args.task is None
+    assert getattr(args, "command", None) is None
     assert args.benchmark_tui is False
     assert args.config_tui is False
 

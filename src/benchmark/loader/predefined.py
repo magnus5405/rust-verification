@@ -13,7 +13,7 @@ from src.benchmark.types import BenchmarkConfig
 from src.benchmark.workspace import BenchmarkWorkspace
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-TASKS_ROOT = _REPO_ROOT / "tasks"
+TASKS_ROOT = _REPO_ROOT / "examples" / "tasks"
 
 VALID_INPUT_TYPES = frozenset({"rust_code", "natural_language", "cargo_crate"})
 
