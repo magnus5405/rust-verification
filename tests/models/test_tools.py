@@ -5,6 +5,7 @@ As well as basic functionality such as reading, writing, and manipulating files 
 While making sure it is not allowed to access files outside of the designated benchmark work directory.
 """
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -445,3 +446,13 @@ class TestToolStageEnforcement:
         assert not state.hax_passed
         assert state.tests_present_once
         assert state.tests_passed_once
+
+
+def test_run_cmd_includes_duration_seconds() -> None:
+    async def _go():
+        return await _run_cmd("true")
+
+    raw = asyncio.run(_go())
+    assert raw["exit_code"] == 0
+    assert "duration_seconds" in raw
+    assert raw["duration_seconds"] >= 0.0
