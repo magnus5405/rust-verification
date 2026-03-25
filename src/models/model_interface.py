@@ -22,7 +22,7 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
         """Create tools and associated state bound to *workspace*."""
         raise NotImplementedError
 
-class SDKClient():
+class SDKClient(ABC):
     """Abstract interface for AI models."""
 
     def __init__(self, model_name: str, config: Optional[Dict] = None):
@@ -78,6 +78,15 @@ class SDKSession():
     @abstractmethod
     async def receive_message(self) -> str:
         """Receive a message from the model session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def send_and_wait(
+        self,
+        payload: dict[str, Any],
+        timeout: int | None = None,
+    ) -> None:
+        """Send payload to the model session and wait until processing is complete."""
         raise NotImplementedError
 
 

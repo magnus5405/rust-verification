@@ -222,7 +222,14 @@ class _CopilotSessionAdapterImpl(SDKSession):
 
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""
-        await self._session.send_and_wait({"prompt": message})
+        await self.send_and_wait({"prompt": message})
+
+    async def send_and_wait(self, payload: dict[str, Any], timeout: int | None = None) -> None:
+        """Send payload to the Copilot session and wait for completion."""
+        if timeout is None:
+            await self._session.send_and_wait(payload)
+            return
+        await self._session.send_and_wait(payload, timeout=timeout)
 
     async def receive_message(self) -> str:
         """Receive a message from the Copilot session.
