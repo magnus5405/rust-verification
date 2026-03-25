@@ -53,11 +53,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from copilot.generated.session_events import SessionEventType
-
 from src.agent.log import log_to_file as _log
 
-from src.models.model_interface import SessionConfiguration
+from src.models.model_interface import SDKSessionEventType, SessionConfiguration
 
 
 from src.models.tools import create_benchmark_tools
@@ -1075,9 +1073,15 @@ class BenchmarkApp(App):
         if not self._step_mode:
             return None
 
-        if event.type not in (
-            SessionEventType.TOOL_EXECUTION_START,
-            SessionEventType.TOOL_EXECUTION_COMPLETE,
+        raw_type = getattr(event, "type", None)
+        try:
+            event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        except ValueError:
+            return None
+
+        if event_type not in (
+            SDKSessionEventType.TOOL_EXECUTION_START,
+            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
         ):
             return None
 
@@ -1492,11 +1496,15 @@ class BenchmarkApp(App):
         return "[green]✔ Edit applied[/green]"
 
     def _on_stream_event(self, event: Any) -> None:  # noqa: C901
-        etype = event.type
+        raw_type = getattr(event, "type", None)
+        try:
+            etype = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        except ValueError:
+            return
         data = event.data
 
         # --- Token usage ---
-        if etype == SessionEventType.ASSISTANT_USAGE:
+        if etype == SDKSessionEventType.ASSISTANT_USAGE:
             self._input_tokens += int(getattr(data, "input_tokens", 0))
             self._output_tokens += int(getattr(data, "output_tokens", 0))
             return
@@ -1507,7 +1515,7 @@ class BenchmarkApp(App):
             self._set_step(step)
 
         # --- Turn boundaries (reset state, no UI noise) ---
-        if etype == SessionEventType.ASSISTANT_TURN_START:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self._streaming_widget = None
             self._response_buf = []
             self._got_first_token = False
@@ -1515,7 +1523,7 @@ class BenchmarkApp(App):
             self._reasoning_buf = []
             return
 
-        if etype == SessionEventType.ASSISTANT_TURN_END:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_END:
             # Log final reasoning and response text
             if self._reasoning_buf:
                 self._bench_log(f"Thinking: {''.join(self._reasoning_buf)}")
@@ -1524,7 +1532,7 @@ class BenchmarkApp(App):
             return
 
         # --- Reasoning (thinking) ---
-        if etype == SessionEventType.ASSISTANT_REASONING_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             text = getattr(data, "reasoning_text", "") or ""
             if text:
                 self._reasoning_buf.append(text)
@@ -1545,7 +1553,7 @@ class BenchmarkApp(App):
                 self._scroll_output()
             return
 
-        if etype == SessionEventType.ASSISTANT_REASONING:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING:
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self._reasoning_buf:
                 self._mount_output(
@@ -1555,7 +1563,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution start ---
-        if etype == SessionEventType.TOOL_EXECUTION_START:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_START:
             tool_name = getattr(data, "tool_name", "?") or "?"
             call_id = getattr(data, "tool_call_id", None)
             if call_id:
@@ -1600,7 +1608,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution complete ---
-        if etype == SessionEventType.TOOL_EXECUTION_COMPLETE:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:
@@ -1646,7 +1654,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution progress ---
-        if etype == SessionEventType.TOOL_EXECUTION_PROGRESS:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
@@ -1657,7 +1665,7 @@ class BenchmarkApp(App):
             return
 
         # --- Session errors ---
-        if etype == SessionEventType.SESSION_ERROR:
+        if etype == SDKSessionEventType.SESSION_ERROR:
             msg = getattr(data, "message", "") or "Unknown error"
             err_type = getattr(data, "error_type", "") or ""
             label = f"[bold red]✘ Error:[/bold red] {escape(msg)}"
@@ -1667,7 +1675,7 @@ class BenchmarkApp(App):
             return
 
         # --- Session warnings / info ---
-        if etype == SessionEventType.SESSION_WARNING:
+        if etype == SDKSessionEventType.SESSION_WARNING:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(
                 f"[bold yellow]⚠ Warning:[/bold yellow] {escape(msg)}",
@@ -1675,7 +1683,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SESSION_INFO:
+        if etype == SDKSessionEventType.SESSION_INFO:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(
                 f"[dim]ℹ {escape(msg)}[/dim]",
@@ -1684,14 +1692,14 @@ class BenchmarkApp(App):
             return
 
         # --- Compaction ---
-        if etype == SessionEventType.SESSION_COMPACTION_START:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_START:
             self._mount_output(
                 "[dim]⟳ Context compaction starting…[/dim]",
                 "meta-msg",
             )
             return
 
-        if etype == SessionEventType.SESSION_COMPACTION_COMPLETE:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_COMPLETE:
             pre = getattr(data, "pre_compaction_tokens", "?")
             post = getattr(data, "post_compaction_tokens", "?")
             self._mount_output(
@@ -1701,7 +1709,7 @@ class BenchmarkApp(App):
             return
 
         # --- Assistant message delta (streaming reply) ---
-        if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
             delta = getattr(data, "delta_content", "") or ""
             if not delta:
                 return
@@ -1732,11 +1740,11 @@ class BenchmarkApp(App):
 
         # --- Intent ---
         # Suppressed: report_intent tool already displays bold intent titles.
-        if etype == SessionEventType.ASSISTANT_INTENT:
+        if etype == SDKSessionEventType.ASSISTANT_INTENT:
             return
 
         # --- Subagent events ---
-        if etype == SessionEventType.SUBAGENT_STARTED:
+        if etype == SDKSessionEventType.SUBAGENT_STARTED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
@@ -1744,7 +1752,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_COMPLETED:
+        if etype == SDKSessionEventType.SUBAGENT_COMPLETED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
@@ -1752,7 +1760,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_FAILED:
+        if etype == SDKSessionEventType.SUBAGENT_FAILED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",

@@ -75,6 +75,37 @@ class SDKSession():
         """Receive a message from the model session."""
         raise NotImplementedError
 
+
+class SDKSessionEventType(str, Enum):
+    """SDK-neutral stream event types consumed by benchmark/config TUIs."""
+    ASSISTANT_USAGE = "assistant_usage"
+    ASSISTANT_TURN_START = "assistant_turn_start"
+    ASSISTANT_TURN_END = "assistant_turn_end"
+    ASSISTANT_REASONING_DELTA = "assistant_reasoning_delta"
+    ASSISTANT_REASONING = "assistant_reasoning"
+    TOOL_EXECUTION_START = "tool_execution_start"
+    TOOL_EXECUTION_COMPLETE = "tool_execution_complete"
+    TOOL_EXECUTION_PROGRESS = "tool_execution_progress"
+    SESSION_ERROR = "session_error"
+    SESSION_WARNING = "session_warning"
+    SESSION_INFO = "session_info"
+    SESSION_COMPACTION_START = "session_compaction_start"
+    SESSION_COMPACTION_COMPLETE = "session_compaction_complete"
+    ASSISTANT_MESSAGE_DELTA = "assistant_message_delta"
+    ASSISTANT_INTENT = "assistant_intent"
+    SUBAGENT_STARTED = "subagent_started"
+    SUBAGENT_COMPLETED = "subagent_completed"
+    SUBAGENT_FAILED = "subagent_failed"
+    SESSION_IDLE = "session_idle"
+
+
+@dataclass(frozen=True)
+class SDKSessionEvent:
+    """Normalized event object with the same shape used by TUI stream callbacks."""
+
+    type: SDKSessionEventType
+    data: Any = None
+
 class ToolRequest():
     name: str
 
