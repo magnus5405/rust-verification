@@ -34,19 +34,19 @@ USER vscode
 RUN opam init --disable-sandboxing --yes --no-setup
 RUN eval $(opam env --switch=default)
 RUN opam install -y \
-    base.v0.16.3 \
-    core.v0.16.2 \
-    batteries.3.7.0 \
+    base.v0.17.3 \
+    core.v0.17.1 \
+    batteries.3.10.0 \
     ocamlgraph.2.2.0 \
     angstrom.0.16.1 \
-    ppx_yojson_conv.v0.16.0 \
-    ppxlib.0.32.1 \
-    ppx_deriving.5.2.1 \
-    ppx_deriving_yojson.3.7.0 \
-    ppx_inline_test.v0.16.1 \
-    sedlex.3.1 \
-    yojson.2.2.2 \
-    fstar.2022.01.15
+    ppx_yojson_conv.v0.17.1 \
+    ppxlib.0.37.0 \
+    ppx_deriving.6.1.1 \
+    ppx_deriving_yojson.3.10.0 \
+    ppx_inline_test.v0.17.1 \
+    sedlex.3.7 \
+    yojson.3.0.0 \
+    fstar.2025.12.15
 RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
 
 # Set up Hax environment
