@@ -59,6 +59,11 @@ from copilot.generated.session_events import SessionEventType
 from src.agent import CopilotClient
 from src.agent.log import log_to_file as _log
 
+from src.benchmark.benchmark import (
+    BenchmarkMetricsCollector,
+    build_metrics_payload,
+    collect_llvm_cov_metrics,
+)
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -332,6 +337,12 @@ class BenchmarkApp(App):
         self._active_benchmark_name = ""
         self._active_workspace: Path | None = None
         self._manual_end_requested = False
+        self._benchmark_metrics_collector: BenchmarkMetricsCollector | None = None
+        self._benchmark_pipeline_state: Any = None
+        self._benchmark_verina_id: str | None = None
+        self._run_input_tokens_total = 0
+        self._run_output_tokens_total = 0
+        self._last_llm_turn_elapsed_seconds = 0.0
 
     # ------------------------------------------------------------------
     # Layout
@@ -613,6 +624,9 @@ class BenchmarkApp(App):
         self._manual_end_requested = False
         self._session = None
         self._active_workspace = None
+        self._benchmark_metrics_collector = None
+        self._benchmark_pipeline_state = None
+        self._benchmark_verina_id = None
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
@@ -777,6 +791,11 @@ class BenchmarkApp(App):
         self._busy = True
         self._manual_end_requested = False
         self._active_workspace = None
+        self._benchmark_metrics_collector = None
+        self._benchmark_pipeline_state = None
+        self._benchmark_verina_id = None
+        self._run_input_tokens_total = 0
+        self._run_output_tokens_total = 0
         self._set_benchmark_active(True, benchmark_name=name)
 
         try:
@@ -829,6 +848,11 @@ class BenchmarkApp(App):
 
         try:
             await self._run_session_turn(prompt, container)
+            if self._active_workspace is not None and self._benchmark_pipeline_state is not None:
+                await self._persist_benchmark_result(
+                    self._active_workspace,
+                    self._benchmark_pipeline_state,
+                )
         except (WorkerCancelled, asyncio.CancelledError):
             if self._manual_end_requested:
                 self._mount_output(
@@ -886,6 +910,7 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
+        self._benchmark_verina_id = None
         await self._run_session(ws, system_prompt, user_prompt, mode, container)
 
     # ------------------------------------------------------------------
@@ -947,6 +972,7 @@ class BenchmarkApp(App):
         )
         container.scroll_end(animate=False)
 
+        self._benchmark_verina_id = verina_id
         await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
     # ------------------------------------------------------------------
@@ -973,11 +999,17 @@ class BenchmarkApp(App):
         self._bench_log(f"System prompt:\n```md\n{system_prompt}\n```")
         self._bench_log("")
 
+        self._run_input_tokens_total = 0
+        self._run_output_tokens_total = 0
+        metrics_collector = BenchmarkMetricsCollector()
+        self._benchmark_metrics_collector = metrics_collector
         tools, pipeline_state = create_benchmark_tools(
             workspace,
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
+            metrics=metrics_collector,
         )
+        self._benchmark_pipeline_state = pipeline_state
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -1029,7 +1061,7 @@ class BenchmarkApp(App):
         assert self._session is not None
         self._session.on(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
-        self._persist_benchmark_result(workspace, pipeline_state)
+        await self._persist_benchmark_result(workspace, pipeline_state)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
@@ -1138,6 +1170,9 @@ class BenchmarkApp(App):
             _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
         finally:
             elapsed = time.monotonic() - self._t0
+            self._last_llm_turn_elapsed_seconds = float(elapsed)
+            self._run_input_tokens_total += self._input_tokens
+            self._run_output_tokens_total += self._output_tokens
             model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
             _log(
@@ -1182,21 +1217,35 @@ class BenchmarkApp(App):
             if container.is_attached:
                 container.scroll_end(animate=False)
 
-    def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
-        """Persist benchmark metadata after the initial pipeline turn finishes."""
-        model_used = self._model_id or "gpt-4.1"
-        response_text = "".join(self._response_buf)
-        self._workspace_mgr.save_result(
-            workspace,
-            {
-                "model": model_used,
-                "elapsed_seconds": round(time.monotonic() - self._t0, 3),
-                "input_tokens": self._input_tokens,
-                "output_tokens": self._output_tokens,
-                "response_length": len(response_text),
-                "pipeline": pipeline_state.summary(),
-            },
+    async def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
+        """Persist benchmark metadata after each agent turn (full metrics schema)."""
+        cfg = BenchmarkWorkspace.load_config(workspace)
+        collector = self._benchmark_metrics_collector or BenchmarkMetricsCollector()
+        cov_t0 = time.monotonic()
+        cov_info = await collect_llvm_cov_metrics(workspace)
+        collector.add_coverage_time(time.monotonic() - cov_t0)
+
+        wall: float | None = None
+        if self._running_started_at is not None:
+            wall = time.monotonic() - self._running_started_at
+
+        payload = build_metrics_payload(
+            workspace=workspace,
+            benchmark_name=cfg.name,
+            input_type=cfg.input_type,
+            model=self._model_id or "gpt-4.1",
+            verina_id=self._benchmark_verina_id,
+            pipeline_summary=pipeline_state.summary(),
+            collector=collector,
+            elapsed_seconds_total=wall,
+            elapsed_seconds_llm_turn=float(self._last_llm_turn_elapsed_seconds),
+            input_tokens_run=self._run_input_tokens_total,
+            output_tokens_run=self._run_output_tokens_total,
+            response_length=len(self._response_buf),
+            coverage_info=cov_info,
         )
+        if cfg.save_metrics:
+            self._workspace_mgr.save_result(workspace, payload)
         self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
     def _set_step(self, step_index: int) -> None:
