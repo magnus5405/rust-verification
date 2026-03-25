@@ -355,6 +355,7 @@ def build_metrics_payload(
     input_type: str,
     model: str,
     verina_id: Optional[str],
+    task_definition_id: Optional[str] = None,
     pipeline_summary: Dict[str, Any],
     collector: BenchmarkMetricsCollector,
     elapsed_seconds_total: Optional[float],
@@ -426,6 +427,8 @@ def build_metrics_payload(
     }
     if verina_id:
         meta["verina_id"] = verina_id
+    if task_definition_id:
+        meta["task_id"] = task_definition_id
 
     tests_block: Dict[str, Any] = {
         "snapshot": {
