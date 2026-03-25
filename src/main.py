@@ -1,7 +1,7 @@
 """Unified entry point for the Rust verification toolkit.
 
 Launches a small home TUI by default. Supports ``benchmark run`` for repeated
-task-definition benchmarks and legacy flags for TUIs.
+task-definition benchmarks and ``benchmark report`` for comparison plots
 """
 
 from __future__ import annotations
@@ -30,13 +30,14 @@ from src.benchmark.loader.predefined import (
     pipeline_mode_for_predefined,
 )
 from src.benchmark.loader.verina import VerinaLoader
-from src.benchmark.workspace import BenchmarkWorkspace
+from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
 from src.models.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
     RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
 )
 from src.tui.benchmark_interface import BenchmarkApp
 from src.tui.config_interface import CopilotConfiguration
+from src.tui.report_interface import ReportApp
 from src.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -71,6 +72,7 @@ class LauncherApp(App[str | None]):
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("b", "open_benchmark", "Benchmark"),
+        Binding("r", "open_report", "Reports"),
         Binding("c", "open_config", "Config"),
     ]
 
@@ -108,6 +110,7 @@ class LauncherApp(App[str | None]):
                 id="subtitle",
             )
             yield Button("Start Benchmarking", id="open-benchmark", classes="home-button")
+            yield Button("Reports / Graphs", id="open-report", classes="home-button")
             yield Button("Configuration", id="open-config", classes="home-button")
             yield Button("Exit", id="exit-app", classes="home-button")
         yield Footer()
@@ -115,6 +118,9 @@ class LauncherApp(App[str | None]):
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "open-benchmark":
             self.exit("benchmark")
+            return
+        if event.button.id == "open-report":
+            self.exit("report")
             return
         if event.button.id == "open-config":
             self.exit("config")
@@ -127,6 +133,9 @@ class LauncherApp(App[str | None]):
     def action_open_config(self) -> None:
         self.exit("config")
 
+    def action_open_report(self) -> None:
+        self.exit("report")
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -137,6 +146,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         dest="benchmark_tui",
         action="store_true",
         help="Open the benchmark TUI directly",
+    )
+    parser.add_argument(
+        "--report-tui",
+        action="store_true",
+        help="Open the benchmark reporting TUI directly",
     )
     parser.add_argument(
         "--config-tui",
@@ -184,6 +198,38 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     bench_sub.add_parser("list-tasks", help="List predefined task IDs")
     bench_sub.add_parser("list-verina", help="List verina benchmark IDs")
 
+    report_p = bench_sub.add_parser("report", help="Generate model/task comparison plots from saved results")
+    report_p.add_argument(
+        "--input",
+        type=Path,
+        default=BENCHMARKS_ROOT,
+        help="Benchmarks root, batch directory, or single run workspace (default: <repo>/benchmarks)",
+    )
+    report_p.add_argument(
+        "--output",
+        type=Path,
+        default=_REPO_ROOT / "reports" / "model-comparison",
+        help="Report output directory",
+    )
+    report_p.add_argument(
+        "--tasks",
+        type=str,
+        default=None,
+        help="Comma-separated task_id filter",
+    )
+    report_p.add_argument(
+        "--models",
+        type=str,
+        default=None,
+        help="Comma-separated model substring / slug filter",
+    )
+    report_p.add_argument(
+        "--format",
+        choices=["png", "svg", "both"],
+        default="png",
+        help="Image format for figures (default: png)",
+    )
+
     return parser.parse_args(argv)
 
 
@@ -193,10 +239,36 @@ def _run_launcher() -> int:
         if selection == "benchmark":
             BenchmarkApp().run()
             continue
+        if selection == "report":
+            ReportApp().run()
+            continue
         if selection == "config":
             CopilotConfiguration().run()
             continue
         return 0
+
+
+def _run_benchmark_report(args: argparse.Namespace) -> int:
+    from src.benchmark.reporting.report import ReportConfig, generate_report
+
+    task_filters = (
+        [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks else None
+    )
+    model_filters = (
+        [m.strip() for m in args.models.split(",") if m.strip()] if args.models else None
+    )
+    cfg = ReportConfig(
+        input_paths=[args.input.expanduser().resolve()],
+        output_dir=args.output.expanduser().resolve(),
+        task_filters=task_filters,
+        model_filters=model_filters,
+        formats=args.format,
+    )
+    res = generate_report(cfg)
+    for w in res.warnings:
+        logger.warning("%s", w)
+    logger.info("Report outputs under %s", cfg.output_dir)
+    return 0 if res.ok else 1
 
 def _list_verina() -> int:
     """Print Verina benchmark IDs grouped by difficulty."""
@@ -342,6 +414,10 @@ def main(argv: list[str] | None = None) -> int:
         BenchmarkApp().run()
         return 0
 
+    if args.report_tui:
+        ReportApp().run()
+        return 0
+
     setup_logging(
         level=args.log_level,
         log_file=str(args.log_file) if args.log_file else None,
@@ -354,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
             return _list_verina()
         if args.bench_command == "run":
             return asyncio.run(_benchmark_run_async(args))
+        if args.bench_command == "report":
+            return _run_benchmark_report(args)
 
     return _run_launcher()
 
