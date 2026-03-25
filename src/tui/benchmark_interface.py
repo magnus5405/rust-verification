@@ -57,7 +57,7 @@ from copilot.generated.session_events import SessionEventType
 
 from src.agent.log import log_to_file as _log
 
-from src.models.model_interface import ModelConfiguration
+from src.models.model_interface import SessionConfiguration
 
 
 from src.models.tools import create_benchmark_tools
@@ -296,7 +296,6 @@ class BenchmarkApp(App):
     def __init__(self) -> None:
         super().__init__()
         self._modelManager: ModelManager | None = None
-        self._session = None
         self._model_id: str | None = None
         self._reasoning: str | None = None
         self._busy = False
@@ -520,7 +519,7 @@ class BenchmarkApp(App):
         if self._modelManager._busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
             return
-        if not self._benchmark_active or self.modelManager._session is None:
+        if not self._benchmark_active or self.modelManager.get_active_session() is None:
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
         prompt = self._modelManager.query_one("#followup-input", Input).value.strip()
@@ -550,7 +549,7 @@ class BenchmarkApp(App):
             except Exception:
                 pass
         
-        self._modelManager.stopSession()
+        self._modelManager.stop_session()
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
@@ -734,7 +733,7 @@ class BenchmarkApp(App):
                 self._bench_log_file.close()
             self._bench_log_file = None
             self._busy = False
-            if self._manual_end_requested or self._session is None:
+            if self._manual_end_requested or self._modelManager.get_active_session() is None:
                 self._finalize_benchmark_end()
             else:
                 self._update_run_button_state()
@@ -743,7 +742,7 @@ class BenchmarkApp(App):
     async def _send_followup(self, prompt: str) -> None:
         """Continue the active benchmark session with user input."""
         container = self.query_one("#output-container", VerticalScroll)
-        session = self._session
+        session = self._modelManager.get_active_session()
         if not self._benchmark_active or session is None:
             self.notify("No active benchmark session to continue.", severity="warning")
             return
@@ -899,7 +898,7 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        """Create a Copilot session with tools and run a single prompt."""
+        """Create an agent session with tools and run a single prompt."""
         # Open benchmark log file
         log_path = workspace / "benchmark.log"
         self._bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -925,7 +924,8 @@ class BenchmarkApp(App):
             )
         )
 
-        session_cfg = ModelConfiguration()
+        session_cfg = SessionConfiguration()
+        session_cfg.client = "copilot"
         session_cfg.model = self._model_id or "gpt-4.1"
         session_cfg.streaming = True
         session_cfg.system_prompt = system_prompt
@@ -940,7 +940,7 @@ class BenchmarkApp(App):
 
         
         try:
-            self._session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
+            await self._modelManager.create_session(session_cfg)  # type: ignore[union-attr]
             self._bench_log("Successfully created agent session")
         except Exception as exc:
             self._bench_log("{}".format(exc))
@@ -955,8 +955,8 @@ class BenchmarkApp(App):
             self._bench_log_file = None
             return
 
-        assert self._session is not None
-        self._session.on(self._on_stream_event)
+        assert self._modelManager.get_active_session() is not None
+        self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
         self._persist_benchmark_result(workspace, pipeline_state)
         if self._bench_log_file and not self._bench_log_file.closed:
@@ -965,8 +965,8 @@ class BenchmarkApp(App):
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
-        if self._session is None:
-            raise RuntimeError("No active Copilot session.")
+        if self._modelManager.get_active_session() is None:
+            raise RuntimeError("No active agent session.")
 
         self._container = container
         self._streaming_widget = None
@@ -979,7 +979,7 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await self._modelManager.get_active_session().send_and_wait({"prompt": prompt}, timeout=1200)
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
@@ -1785,14 +1785,13 @@ class BenchmarkApp(App):
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
         self.query_one("#followup-input", Input).value = ""
-        self._session = None
         self._update_run_button_state()
 
     async def action_quit(self) -> None:
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
-        if self._client:
+        if self._modelManager.get_active_session() is not None:
             try:
-                await self._client.stop()
+                await self._modelManager.stop_session()
             except Exception:
                 pass
         self.exit()

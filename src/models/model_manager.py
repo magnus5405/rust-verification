@@ -1,60 +1,86 @@
 """Helper class to load and manage available models across SDKs"""
 
 # Load environment
-from typing import Optional
+from typing import Any, Callable
+
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.adapters import ClientLoader
-from src.models.model_interface import SDKClient, ToolRequestHandler, ToolRequest, ToolRequestResult
+from src.models.model_interface import (
+    SDKClient,
+    SessionConfiguration,
+    ToolRequest,
+    ToolRequestHandler,
+    ToolRequestResult,
+)
 
 class AutoAllowToolRequestHandler(ToolRequestHandler):
-        async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-            name = request.get_tool_name()
-            self._bench_log(f"Tool call permission request: {name}")
-            result = ToolRequestResult()
-            result.kind = "approved"
-            result.rules = []
-            result.feedback = "The tool call was allowed"
-            result.message = ""
-            result.path = "/"
-            self._bench_log(f"Tool call request result: {result.kind}")
-            
-            return result
+    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        del request
+        result = ToolRequestResult()
+        result.kind = "approved"
+        result.rules = []
+        result.feedback = "The tool call was allowed"
+        result.message = ""
+        result.path = "/"
+        return result
 
 class ModelManager():
     def __init__(self, logger):
         self.logger = logger
-        
+
         clientLoader = ClientLoader(logger, AutoAllowToolRequestHandler())
-        self._clients = clientLoader.get_clients()
+        self._clients: dict[str, SDKClient] = clientLoader.get_clients()
+        self._session: Any | None = None
+        self._active_workspace = None
 
         self._workspace_mgr = BenchmarkWorkspace()
-     
 
-    def _get_models(self) -> list[str]:
-        models = []
-        if self._client:
-            models.append(self._client.model_name)
-        return models
-
+    def get_available_clients(self) -> list[str]:
+        """Return a list of available client/backend identifiers."""
+        return list(self._clients.keys())
     
-    def createWorkspace(self, name: str, input_type: str, overwrite: bool) -> BenchmarkWorkspace:
+    def get_available_models(self, client_id: str) -> list[str]:
+        """Return a list of available model identifiers for the specified client."""
+        client = self._clients.get(client_id)
+        if client is None:
+            raise RuntimeError(f"Client '{client_id}' is not available.")
+
+        return [client.get_available_models()] if hasattr(client, "get_available_models") else []
+
+
+
+    def createWorkspace(self, name: str, input_type: str, overwrite: bool):
         #self._modelManager._active_workspace = ws
         ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
         self._active_workspace = ws
         return ws
-    
-    def getActiveWorkspace(self) -> BenchmarkWorkspace | None:
+
+    def getActiveWorkspace(self):
         return self._active_workspace if hasattr(self, "_active_workspace") else None
-    
-    def startSession(self, clientDescriptor: str, modelDescriptor: str, reasoningEffort: Optional[str]):
-        client = self._clients.get(clientDescriptor)
+
+    def get_active_session(self) -> Any | None:
+        """Return the currently active model session, if one exists."""
+        return self._session
+
+    def stop_session(self) -> None:
+        """Stop the currently active model session, if one exists."""
+        if self._session and hasattr(self._session, "stop"):
+            self._session.stop()
+        self._session = None
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> None:
+        """Create and store a new session for the configured backend/client."""
+        client_id = session_cfg.get_client_id()
+        client = self._clients.get(client_id)
         if client is None:
-            self.logger(f"Model '{modelDescriptor}' is not available.")
-            return
-        
-        session = client.create_session({
-            "model": modelDescriptor,
-            "reasoning_effort": reasoningEffort,
-        })
-        self._session = session
-        self.logger(f"Started session with model '{modelDescriptor}' on client '{clientDescriptor}' with reasoning effort '{reasoningEffort}'.")
+            raise RuntimeError(f"Client '{client_id}' is not available.")
+
+        client.create_session(session_cfg)
+        self._session = client.get_session()
+
+        #TODO: implement creating and handling sessions in SDKClient adapter
+        return
+
+    def add_session_callback(self, callback: Callable[[Any], None]) -> None:
+        """Add a callback function to be called on session events."""
+        pass

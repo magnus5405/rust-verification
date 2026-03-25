@@ -150,13 +150,18 @@ class ToolRequestHandler(ABC):
         """
         pass
 
-class ModelConfiguration():
+class SessionConfiguration():
+    client: str = ""
     model: str = "",
     streaming: bool = False,
     system_prompt: str = "",
     tools: list = [],
     permission_handler: Callable[[ToolRequest], ToolRequestResult] = None,
     reasoning_effort: str = "",
+
+    def get_client_id(self) -> str:
+        """Return the identifier of the client/backend to use for the session."""
+        return self.client
 
     def get_model_id(self) -> str:
         """Return the identifier of the model to use."""

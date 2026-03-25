@@ -15,10 +15,10 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
+from src.models.model_manager import ModelManager
 from src.tui.benchmark_interface import BenchmarkApp
 from src.benchmark.runner import TaskRunner, load_task_from_json
 from src.benchmark.loader.verina import VerinaLoader
-from src.agent import CopilotClient
 from src.tui.config_interface import CopilotConfiguration
 from src.utils.logging import get_logger, setup_logging
 from src.validators.cargo import CargoValidator
@@ -201,6 +201,12 @@ async def _run_cli(args: argparse.Namespace) -> int:
     if not args.task:
         raise ValueError("--task is required in CLI mode")
 
+    if not args.client:
+        raise ValueError("--client is required in CLI mode")
+    
+    if not args.model:
+        raise ValueError("--model is required in CLI mode")
+
     setup_logging(
         level=args.log_level,
         log_file=str(args.log_file) if args.log_file else None,
@@ -218,10 +224,28 @@ async def _run_cli(args: argparse.Namespace) -> int:
     task = load_task_from_json(args.task)
     logger.info("Loaded task: %s (difficulty: %s)", task.id, task.difficulty.value)
 
-    model = CopilotClient(model_name=args.model)
+    modelManager = ModelManager(logger)
+
+    if args.client not in modelManager.get_available_clients():
+        logger.error("Client '%s' is not available. Available clients: %s", args.client, modelManager.get_available_clients())
+        return 1
+    
+    if args.model not in modelManager.get_available_models(args.client):
+        logger.error("Model '%s' is not available for client '%s'. Available models: %s", args.model, args.client, modelManager.get_available_models(args.client))
+        return 1
+
+    if args.workspace:
+        workspace = modelManager.createWorkspace(name=args.workspace.name, input_type="file", overwrite=False)
+        logger.info("Using workspace: %s", workspace.path)
+    else:
+        workspace = None
+        logger.info("No workspace specified, using temporary in-memory workspace")
+
     validators = _get_validators(args.validators)
     runner = TaskRunner(
-        model=model,
+        modelManager = modelManager,
+        client_name = args.client,
+        model_name = args.model,
         validators=validators,
         workspace_dir=args.workspace,
     )
