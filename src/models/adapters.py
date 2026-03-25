@@ -1,6 +1,8 @@
 from typing import Any, Callable, Dict, Optional
 
+from anyio import Path
 from copilot import PermissionRequest, PermissionRequestResult
+import yaml
 
 from src.models.model_interface import (
     SDKSession,
@@ -70,6 +72,13 @@ class ClientLoader():
     
     def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
         """Load the Copilot client and adapt it to our SDKClient interface."""
+        # Copilot model config written by the config TUI.
+        _COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"
+
+
+        if _COPILOT_CFG_PATH.exists():
+            with open(_COPILOT_CFG_PATH) as f:
+                return yaml.safe_load(f) or {}
         """try:
             load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
         except ImportError:
