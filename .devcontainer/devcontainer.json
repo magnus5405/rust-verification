@@ -4,6 +4,10 @@
     "name": "Rust",
     "image": "ghcr.io/magnus5405/rust-verification-devcontainer:latest",
 
+    "remoteUser": "vscode",
+    "containerUser": "vscode",
+    "updateRemoteUserUID": true,
+
     "customizations": {
         "vscode": {
             "extensions": [
