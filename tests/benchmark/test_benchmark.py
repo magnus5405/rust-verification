@@ -1,5 +1,169 @@
+"""Tests for benchmark metrics schema, parsing, and scoring."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from src.benchmark.benchmark import (
+    BenchmarkMetricsCollector,
+    build_metrics_payload,
+    compute_quality,
+    compute_score,
+    compute_rates,
+    parse_cargo_test_counts,
+    scan_lean_for_sorry,
+    SCORE_ALPHA,
+    SCORE_BETA,
+)
+
+
+def test_parse_cargo_test_counts_ok() -> None:
+    out = """
+running 3 tests
+test foo ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 """
-Tests that the benchmark is ochestrating the benchmarking process correctly, and that the results are correctly collected and reported.
-This includes verifying that the benchmark can run the expected tasks, that it can handle errors gracefully.
-And that it can collect and report results in the expected format.
+    assert parse_cargo_test_counts(out) == (3, 3)
+
+
+def test_parse_cargo_test_counts_failed() -> None:
+    out = """
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
 """
+    assert parse_cargo_test_counts(out) == (2, 3)
+
+
+def test_parse_cargo_test_counts_empty() -> None:
+    assert parse_cargo_test_counts("") == (0, 0)
+
+
+def test_compute_rates_zero_totals() -> None:
+    assert compute_rates(0, 0, 0, 0) == (0.0, 0.0)
+
+
+def test_compute_quality_and_score() -> None:
+    q = compute_quality(
+        lean_attempts=2,
+        lean_valid=True,
+        unit_rate=1.0,
+        prop_rate=1.0,
+        coverage=1.0,
+    )
+    assert q == pytest.approx(0.5 / 2 + 0.5 * 1.0)
+    tokens = 1000
+    seconds = 60.0
+    s = compute_score(quality=q, tokens_total=tokens, elapsed_seconds_total=seconds)
+    denom = 1.0 + SCORE_ALPHA * math.log1p(tokens) + SCORE_BETA * math.log1p(seconds)
+    assert s == pytest.approx(q / denom)
+
+
+def test_scan_lean_for_sorry(tmp_path) -> None:
+    lean = tmp_path / "lean"
+    lean.mkdir()
+    (lean / "ok.lean").write_text("theorem t : True := by trivial", encoding="utf-8")
+    assert not scan_lean_for_sorry(lean)
+    (lean / "bad.lean").write_text("theorem t : True := by sorry", encoding="utf-8")
+    assert scan_lean_for_sorry(lean)
+
+
+def test_build_metrics_payload_structure(tmp_path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "config.yaml").write_text(
+        "name: demo\ninput:\n  type: rust_code\n  file: input.rs\n"
+        "generator: {generate_tests: true, generate_specs: true, generate_proofs: true, max_retries_per_step: 3}\n"
+        "verifier: {backends: [lean], hax_timeout_seconds: 120, lean_timeout_seconds: 600}\n"
+        "reporting: {save_logs: true, save_metrics: true}\n",
+        encoding="utf-8",
+    )
+    col = BenchmarkMetricsCollector()
+    col.lean_attempts = 1
+    col.lean_build_success_achieved = True
+    col.lean_build_last_success = True
+    col.note_full_tests_passed(
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+    )
+    pl = {
+        "build_passed": True,
+        "tests_passed": True,
+        "hax_passed": True,
+        "lake_passed": True,
+        "tests_subagent_ran": True,
+        "unit_tests_subagent_ran": True,
+        "prop_tests_subagent_ran": True,
+        "hax_subagent_ran": True,
+        "tests_present_once": True,
+        "tests_passed_once": True,
+        "hax_annotations_present_once": True,
+        "stages": [],
+    }
+    payload = build_metrics_payload(
+        workspace=ws,
+        benchmark_name="demo",
+        input_type="rust_code",
+        model="test-model",
+        verina_id=None,
+        pipeline_summary=pl,
+        collector=col,
+        elapsed_seconds_total=10.0,
+        elapsed_seconds_llm_turn=5.0,
+        input_tokens_run=100,
+        output_tokens_run=50,
+        response_length=20,
+        coverage_info={
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": None,
+            "coverage": 0.8,
+            "coverage_line_pct": 0.8,
+            "coverage_region_pct": 0.75,
+        },
+    )
+    assert payload["meta"]["benchmark_name"] == "demo"
+    assert payload["tokens"]["tokens_total"] == 150
+    assert payload["tests"]["achievement"]["unit_pass"] == 2
+    assert payload["lean"]["lean_valid"] is True
+    assert "scoring" in payload
+    assert payload["scoring"]["score_alpha"] == SCORE_ALPHA
+
+
+def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "config.yaml").write_text(
+        "name: x\ninput:\n  type: rust_code\n  file: input.rs\n"
+        "generator: {generate_tests: true, generate_specs: true, generate_proofs: true, max_retries_per_step: 3}\n"
+        "verifier: {backends: [lean], hax_timeout_seconds: 120, lean_timeout_seconds: 600}\n"
+        "reporting: {save_logs: true, save_metrics: true}\n",
+        encoding="utf-8",
+    )
+    col = BenchmarkMetricsCollector()
+    col.note_full_tests_passed(
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+    )
+    pl = {"tests_passed_once": False, "stages": []}
+    payload = build_metrics_payload(
+        workspace=ws,
+        benchmark_name="x",
+        input_type="rust_code",
+        model="m",
+        verina_id=None,
+        pipeline_summary=pl,
+        collector=col,
+        elapsed_seconds_total=1.0,
+        elapsed_seconds_llm_turn=1.0,
+        input_tokens_run=0,
+        output_tokens_run=0,
+        response_length=0,
+        coverage_info={
+            "coverage": 1.0,
+            "coverage_line_pct": 1.0,
+            "coverage_region_pct": None,
+            "coverage_tool": None,
+            "coverage_error": None,
+        },
+    )
+    assert payload["scoring"]["quality"] == pytest.approx(0.0)
