@@ -1,6 +1,3 @@
-import os
-
-from anyio import Path
 from copilot import PermissionRequest, PermissionRequestResult
 from src.models.model_interface import (
     ToolRequestHandler,
@@ -10,7 +7,6 @@ from src.models.model_interface import (
 )
 
 from typing import Any, Callable
-from dotenv import load_dotenv
 
 from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
@@ -52,31 +48,25 @@ def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[Any, 
 
 class ClientLoader():
     """Helper class to load and adapt clients from different SDKs into a common interface."""
-    def __init__(self, logger):
+    def __init__(self, logger, requestHandler: ToolRequestHandler):
         self.logger = logger
+        self.requestHandler = requestHandler
+        self.initializedClients = {}
+
+        copilotSDKClient = self.load_copilot_client(requestHandler)
+        if copilotSDKClient is not None:
+            self.initializedClients["copilot"] = copilotSDKClient
+
+        opencodeSDKClient = self.load_opencode_client(requestHandler)
+        if opencodeSDKClient is not None:
+            self.initializedClients["opencode"] = opencodeSDKClient
+
+    def get_clients(self) -> dict[str, SDKClient]:
+        return self.initializedClients
+
     
     def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
         """Load the Copilot client and adapt it to our SDKClient interface."""
-        return None
-
-    def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
-        """Load the OpenCode client and adapt it to our SDKClient interface."""
-        return None
-
-    def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
-        #TODO: OpenCode adapter to SDKClient class
-        return None
-
-    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
-        """Adapter to convert the CopilotClient implementation to our generic Client interface"""
-        #TODO: implement adapting to SDKClient
-        return None
-
-    def init_opencode_client(self) -> OpencodeClientImpl:
-        #TODO: implement initializing Opencode client
-        return None
-
-    def init_copilot_client(self) -> CopilotClientImpl:
         """try:
             load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
         except ImportError:
@@ -106,4 +96,17 @@ class ClientLoader():
         model_label = self._model_id
         self.logger(f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  ")
         self.logger(f"· model: [b]{escape(model_label)}[/b]")"""
+        return None
+
+    def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
+        """Load the OpenCode client and adapt it to our SDKClient interface."""
+        return None
+
+    def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
+        #TODO: OpenCode adapter to SDKClient class
+        return None
+
+    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
+        """Adapter to convert the CopilotClient implementation to our generic Client interface"""
+        #TODO: implement adapting to SDKClient
         return None

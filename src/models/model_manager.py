@@ -3,7 +3,7 @@
 # Load environment
 from typing import Optional
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.adapters import CopilotClientAdapter
+from src.models.adapters import ClientLoader
 from src.models.model_interface import SDKClient, ToolRequestHandler, ToolRequest, ToolRequestResult
 
 class AutoAllowToolRequestHandler(ToolRequestHandler):
@@ -23,20 +23,12 @@ class AutoAllowToolRequestHandler(ToolRequestHandler):
 class ModelManager():
     def __init__(self, logger):
         self.logger = logger
-        copilotClient = self.init_copilot_client()
-        adaptedCopilotClient = CopilotClientAdapter(copilotClient) if copilotClient else None
         
-        _opencodeClient: None = self.init_opencode_client()
-        adaptedOpencodeClient: None = None #TODO: create OpenCodeClientAdapter when OpenCode support is implemented
-        
-        self._clients: dict[str, SDKClient | None] = {}
-        self._clients["copilot"] = adaptedCopilotClient
-        self._clients["opencode"] = adaptedOpencodeClient
+        clientLoader = ClientLoader(logger, AutoAllowToolRequestHandler())
+        self._clients = clientLoader.get_clients()
 
         self._workspace_mgr = BenchmarkWorkspace()
      
-     
-
 
     def _get_models(self) -> list[str]:
         models = []
