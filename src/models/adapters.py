@@ -1,13 +1,15 @@
+from typing import Any, Callable, Dict, Optional
+
 from copilot import PermissionRequest, PermissionRequestResult
+
 from src.models.model_interface import (
+    SDKSession,
+    SessionConfiguration,
     ToolRequestHandler,
     ToolRequest,
     ToolRequestResult,
     SDKClient,
 )
-
-from typing import Any, Callable
-
 from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
 
@@ -40,9 +42,10 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Permi
         
     return _handler
 
-def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[Any, Any]:
+def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Any], Any]:
     #TODO: implement adapter for tool use requests in OpenCode
-    def _handler(Any) -> Any:
+    def _handler(request: Any) -> Any:
+        del request
         return None
     return _handler
 
@@ -107,6 +110,86 @@ class ClientLoader():
         return None
 
     def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
-        """Adapter to convert the CopilotClient implementation to our generic Client interface"""
-        #TODO: implement adapting to SDKClient
-        return None
+        """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
+        return _CopilotClientAdapterImpl(client)
+
+
+class _CopilotClientAdapterImpl(SDKClient):
+    """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
+
+    def __init__(self, copilot_impl: CopilotClientImpl, permission_handler) -> None:
+        """Initialize adapter with a CopilotClientImpl instance.
+
+        Args:
+            copilot_impl: The underlying Copilot client implementation
+        """
+        self._impl = copilot_impl
+        self._permission_handler = permission_handler
+        super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
+
+    async def generate(self, prompt: str) -> str:
+        """Generate text using the Copilot session-based interface.
+
+        Note: This wraps the session-oriented Copilot client, so direct
+        generation is not the primary interface. Use create_session() instead.
+
+        Args:
+            prompt: Prompt text to send
+
+        Returns:
+            Generated text (empty string if using sessions)
+        """
+        # CopilotClientImpl requires session-based interaction, not direct generation
+        # This method is provided for SDKClient interface compatibility only
+        return ""
+
+    def get_token_usage(self) -> Optional[Dict[str, int]]:
+        """Delegate token usage to the underlying implementation."""
+        return self._impl.get_token_usage()
+
+    async def start(self) -> None:
+        """Start the underlying Copilot SDK and authenticate."""
+        return await self._impl.start()
+
+    async def stop(self) -> None:
+        """Stop the underlying Copilot SDK."""
+        return await self._impl.stop()
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession:
+        """Create a new Copilot session with the given configuration.
+
+        Args:
+            session_cfg: Configuration for the new session
+
+        Returns:
+            An SDKSession instance wrapping the Copilot session
+        """
+        copilot_config_dict = {
+            "system_prompt": session_cfg.system_prompt,
+            "user_prompt": session_cfg.user_prompt,
+            "agent_name": session_cfg.agent_name,
+            "permission_handler": self._permission_handler
+        }
+        
+        copilot_session = self._impl.create_session(copilot_config_dict)
+
+        return _CopilotSessionAdapterImpl(copilot_session)
+    
+class _CopilotSessionAdapterImpl(SDKSession):
+    """Adapter wrapping a Copilot session to expose SDKSession interface."""
+
+    def __init__(self, copilot_session: Any) -> None:
+        """Initialize adapter with a Copilot session instance."""
+        self._session = copilot_session
+
+    async def send_message(self, message: str) -> None:
+        """Send a message to the Copilot session."""
+        await self._session.send_and_wait({"prompt": message})
+
+    async def receive_message(self) -> str:
+        """Receive a message from the Copilot session.
+
+        Note: The Copilot session interface may not support direct receive,
+        so this is a placeholder for compatibility with SDKSession.
+        """
+        return ""
