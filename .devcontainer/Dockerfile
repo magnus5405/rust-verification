@@ -10,18 +10,18 @@ ENV ELAN_FILENAME="elan-x86_64-unknown-linux-gnu.tar.gz"
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        jq \
-        yq \
-        nodejs \
-        npm \
-        opam \
-        ocaml \
-        python3-pip \
-        python3-venv \
-        z3 \
-        just \
-        ocaml-dune \
-    && rm -rf /var/lib/apt/lists/
+        jq=1.7.1-6+deb13u1 \
+        yq=4.35.2-1 \
+        nodejs=18.19.0+dfsg-6 \
+        npm=9.2.0~ds1-1 \
+        opam=2.3.0-1 \
+        ocaml=4.14.1-1 \
+        python3-pip=23.0.1+dfsg-1 \
+        python3-venv=3.11.2-1+b1 \
+        z3=4.8.12-3.1 \
+        just=1.13.0-1+b4 \
+        ocaml-dune=3.17.2-1 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Clone Hax repository and set permissions
 WORKDIR /mnt/
@@ -34,8 +34,19 @@ USER vscode
 RUN opam init --disable-sandboxing --yes --no-setup
 RUN eval $(opam env --switch=default)
 RUN opam install -y \
-    base core batteries ocamlgraph angstrom ppx_yojson_conv ppxlib \
-    ppx_deriving ppx_deriving_yojson ppx_inline_test sedlex yojson fstar
+    base.v0.16.3 \
+    core.v0.16.2 \
+    batteries.3.7.0 \
+    ocamlgraph.2.2.0 \
+    angstrom.0.16.1 \
+    ppx_yojson_conv.v0.16.0 \
+    ppxlib.0.32.1 \
+    ppx_deriving.5.2.1 \
+    ppx_deriving_yojson.3.7.0 \
+    ppx_inline_test.v0.16.1 \
+    sedlex.3.1 \
+    yojson.2.2.2 \
+    fstar.2022.01.15
 RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
 
 # Set up Hax environment
