@@ -2,16 +2,16 @@
 github-copilot-sdk~=0.1.29
 ollama~=0.6.1
 opencode-ai~=0.1.0a36
-pydantic~=2.0
-python-dotenv~=1.0
+pydantic~=2.12
+python-dotenv~=1.2
 pyyaml~=6.0
-textual~=1.0
+textual~=8.1
 
 # Development dependencies
-pytest~=7.0
-pytest-asyncio~=0.21
-black~=23.0
-ruff~=0.1
-mypy~=1.0
+pytest~=9.0
+pytest-asyncio~=1.3
+black~=26.3
+ruff~=0.15
+mypy~=1.19
 types-PyYAML~=6.0
 textual-dev~=1.8.0
