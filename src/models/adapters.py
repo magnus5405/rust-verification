@@ -1,6 +1,6 @@
 from typing import Any, Callable, Dict, Optional
 
-from anyio import Path
+from pathlib import Path
 from copilot import PermissionRequest, PermissionRequestResult
 import yaml
 
@@ -16,6 +16,9 @@ from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
 
 """Classes adapting the Copilot SDK to our internal model interface."""
+
+# Copilot model config written by the config TUI.
+COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
 
 def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
     """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
@@ -72,12 +75,8 @@ class ClientLoader():
     
     def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
         """Load the Copilot client and adapt it to our SDKClient interface."""
-        # Copilot model config written by the config TUI.
-        _COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"
-
-
-        if _COPILOT_CFG_PATH.exists():
-            with open(_COPILOT_CFG_PATH) as f:
+        if COPILOT_CFG_PATH.exists():
+            with open(COPILOT_CFG_PATH) as f:
                 return yaml.safe_load(f) or {}
         """try:
             load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
