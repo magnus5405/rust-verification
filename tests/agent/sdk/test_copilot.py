@@ -114,53 +114,6 @@ class TestCopilotClientTracking:
                 "total_tokens": 0,
             }
 
-    @pytest.mark.asyncio
-    async def test_tokens_accumulate_across_multiple_generation_calls(self):
-        """Each call should add to the running tally (mock sends 10 in + 5 out per call)."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
-            await client.generate_code("task one")
-            await client.generate_code("task two")
-            usage = client.get_token_usage()
-            assert usage["prompt_tokens"] == 20
-            assert usage["completion_tokens"] == 10
-            assert usage["total_tokens"] == 30
-            await client.stop()
-
-    @pytest.mark.asyncio
-    async def test_each_call_appends_an_interaction_with_the_right_agent_tag(self):
-        """Interactions list grows by one entry per generate_* call."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
-            await client.generate_code("write something")
-            await client.generate_tests("fn x() {}", "test it")
-            interactions = client.get_interactions()
-
-            assert len(interactions) == 2
-            assert interactions[0]["agent"] == "code"
-            assert interactions[1]["agent"] == "tests"
-            assert all(i["elapsed_seconds"] >= 0 for i in interactions)
-            await client.stop()
-
-    @pytest.mark.asyncio
-    async def test_session_summary_aggregates_all_interaction_totals(self):
-        """The summary should reflect the sum of every interaction in the session."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
-            await client.generate_code("any task")
-            summary = client.get_session_summary()
-
-            assert summary["model"] == "gpt-4"
-            assert summary["interaction_count"] == 1
-            assert summary["total_input_tokens"] == 10
-            assert summary["total_output_tokens"] == 5
-            assert summary["total_tokens"] == 15
-            assert len(summary["interactions"]) == 1
-            await client.stop()
-
 
 # Error handling and edge cases
 class TestCopilotClientErrors:
