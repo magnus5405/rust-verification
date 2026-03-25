@@ -161,7 +161,9 @@ def plot_coverage_by_model(
     fmt: FormatKind,
 ) -> List[Path]:
     models = sorted(model_to_coverages.keys())
-    means = [float(np.mean(model_to_coverages[m])) if model_to_coverages[m] else 0.0 for m in models]
+    means = [
+        float(np.mean(model_to_coverages[m])) if model_to_coverages[m] else 0.0 for m in models
+    ]
     fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.8), 4))
     x = np.arange(len(models))
     ax.bar(x, means, color="#9467bd")

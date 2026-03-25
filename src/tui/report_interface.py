@@ -213,14 +213,16 @@ class ReportApp(App[None]):
             inputs = [BENCHMARKS_ROOT]
         else:
             inputs = []
-            for w in self.query(Checkbox):
-                wid = w.id or ""
+            for cb in self.query(Checkbox):
+                wid = cb.id or ""
                 if wid == "use-all" or wid not in self._batch_paths:
                     continue
-                if w.value:
+                if cb.value:
                     inputs.append(self._batch_paths[wid])
             if not inputs:
-                log.write("[yellow]Select at least one batch folder or enable “entire tree”.[/yellow]")
+                log.write(
+                    "[yellow]Select at least one batch folder or enable “entire tree”.[/yellow]"
+                )
                 return
 
         tasks_raw = self.query_one("#tasks-filter", Input).value.strip()

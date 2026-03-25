@@ -91,15 +91,14 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
     if not ds.cells:
         result.ok = False
         result.warnings.append("No benchmark cells loaded; skipping plots.")
-        summary = {
+        result.summary = {
             "cells": [],
             "warnings": result.warnings,
             "outputs": [],
             "plot_notes": {},
         }
-        result.summary = summary
         sp = out_dir / "summary.json"
-        sp.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        sp.write_text(json.dumps(result.summary, indent=2), encoding="utf-8")
         result.output_paths.append(sp)
         return result
 
@@ -138,9 +137,9 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             plot_score_boxplot_by_model(box_data, out_dir / "score_distribution_boxplot", fmt)
         )
     else:
-        plot_notes["score_distribution_boxplot"] = (
-            "Skipped: need at least one model with two or more run scores."
-        )
+        plot_notes[
+            "score_distribution_boxplot"
+        ] = "Skipped: need at least one model with two or more run scores."
 
     # 3) Heatmaps
     tasks = ds.tasks()
@@ -210,12 +209,14 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             unit_v = np.divide(unit_v, counts, out=np.zeros_like(unit_v), where=counts > 0)
             prop_v = np.divide(prop_v, counts, out=np.zeros_like(prop_v), where=counts > 0)
         result.output_paths.extend(
-            plot_stacked_quality(models_s, lean_v, unit_v, prop_v, out_dir / "score_composition", fmt)
+            plot_stacked_quality(
+                models_s, lean_v, unit_v, prop_v, out_dir / "score_composition", fmt
+            )
         )
         if missing_comp:
-            plot_notes["score_composition"] = (
-                "Some runs lack quality_lean/unit/prop fields (older metrics); averaged available cells only."
-            )
+            plot_notes[
+                "score_composition"
+            ] = "Some runs lack quality_lean/unit/prop fields (older metrics); averaged available cells only."
     else:
         plot_notes["score_composition"] = "Skipped: no quality decomposition in metrics."
 
@@ -228,7 +229,11 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         me = c.mean_elapsed()
         if ms is None:
             continue
-        lab = f"{c.task_id[:12]}…|{c.model[:10]}" if len(c.task_id) > 12 else f"{c.task_id}|{c.model[:12]}"
+        lab = (
+            f"{c.task_id[:12]}…|{c.model[:10]}"
+            if len(c.task_id) > 12
+            else f"{c.task_id}|{c.model[:12]}"
+        )
         if mt is not None and mt > 0:
             tok_pts.append((float(mt), float(ms), lab))
         if me is not None and me > 0:
@@ -280,7 +285,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         plot_notes["coverage_comparison"] = "Skipped: no coverage values."
 
     # summary.json
-    summary = {
+    summary: Dict[str, Any] = {
         "cells": rows,
         "warnings": result.warnings,
         "outputs": [str(p) for p in result.output_paths],

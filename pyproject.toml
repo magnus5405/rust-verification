@@ -61,3 +61,8 @@ warn_unused_configs = true
 disallow_untyped_defs = false
 # Allow untyped imports when stubs not installed (e.g. yaml, github-copilot-sdk)
 disable_error_code = ["import-untyped"]
+
+# Third-party reporting stack (see requirements.txt / devcontainer).
+[[tool.mypy.overrides]]
+module = ["numpy", "matplotlib", "matplotlib.pyplot", "pandas"]
+ignore_missing_imports = true

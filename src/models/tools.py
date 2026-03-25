@@ -1291,7 +1291,11 @@ def create_benchmark_tools(
                 specialist_result = await specialist_runner("rust-test-writer", specialist_prompt)
                 raw = str(specialist_result.get("content", ""))
                 candidate = _extract_first_rust_code_block(raw)
-                if candidate and "#[test]" in candidate and not _is_smoke_like_test_content(candidate):
+                if (
+                    candidate
+                    and "#[test]" in candidate
+                    and not _is_smoke_like_test_content(candidate)
+                ):
                     tests_content = candidate
             except Exception:
                 tests_content = ""
@@ -1398,7 +1402,9 @@ def create_benchmark_tools(
             + get_subagent_skill_instruction("subagent_write_rust_property_tests")
         ),
     )
-    async def subagent_write_rust_property_tests(params: SubagentWriteRustPropertyTestsParams) -> dict:
+    async def subagent_write_rust_property_tests(
+        params: SubagentWriteRustPropertyTestsParams,
+    ) -> dict:
         t0 = time.monotonic()
         try:
             return await _run_subagent_write_rust_property_tests(params)

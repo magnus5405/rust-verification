@@ -39,7 +39,9 @@ def _infer_task_model_from_path(ws: Path) -> tuple[Optional[str], Optional[str]]
     return task_id, model_slug
 
 
-def _cell_from_aggregate(batch_dir: Path, data: Dict[str, Any], warnings: List[str]) -> TaskModelCell:
+def _cell_from_aggregate(
+    batch_dir: Path, data: Dict[str, Any], warnings: List[str]
+) -> TaskModelCell:
     task_id = str(data.get("task_id") or "unknown")
     model = str(data.get("model") or "unknown")
     input_type = str(data.get("input_type") or "rust_code")

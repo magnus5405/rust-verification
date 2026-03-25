@@ -202,15 +202,19 @@ def _parse_llvm_cov_summary_json(data: Any) -> Tuple[Optional[float], Optional[f
             if isinstance(lines, dict):
                 count = lines.get("count")
                 covered = lines.get("covered")
-                if isinstance(count, (int, float)) and count > 0 and isinstance(
-                    covered, (int, float)
+                if (
+                    isinstance(count, (int, float))
+                    and count > 0
+                    and isinstance(covered, (int, float))
                 ):
                     line_pct = float(covered) / float(count)
             if isinstance(regions, dict):
                 count = regions.get("count")
                 covered = regions.get("covered")
-                if isinstance(count, (int, float)) and count > 0 and isinstance(
-                    covered, (int, float)
+                if (
+                    isinstance(count, (int, float))
+                    and count > 0
+                    and isinstance(covered, (int, float))
                 ):
                     region_pct = float(covered) / float(count)
 
@@ -386,9 +390,7 @@ def build_metrics_payload(
 
     unit_rate, prop_rate = compute_rates(up, ut, pp, pt)
 
-    lean_valid = bool(
-        collector.lean_build_success_achieved and not collector.lean_has_sorry
-    )
+    lean_valid = bool(collector.lean_build_success_achieved and not collector.lean_has_sorry)
 
     quality = compute_quality(
         lean_attempts=collector.lean_attempts,

@@ -198,7 +198,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     bench_sub.add_parser("list-tasks", help="List predefined task IDs")
     bench_sub.add_parser("list-verina", help="List verina benchmark IDs")
 
-    report_p = bench_sub.add_parser("report", help="Generate model/task comparison plots from saved results")
+    report_p = bench_sub.add_parser(
+        "report", help="Generate model/task comparison plots from saved results"
+    )
     report_p.add_argument(
         "--input",
         type=Path,
@@ -251,9 +253,7 @@ def _run_launcher() -> int:
 def _run_benchmark_report(args: argparse.Namespace) -> int:
     from src.benchmark.reporting.report import ReportConfig, generate_report
 
-    task_filters = (
-        [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks else None
-    )
+    task_filters = [t.strip() for t in args.tasks.split(",") if t.strip()] if args.tasks else None
     model_filters = (
         [m.strip() for m in args.models.split(",") if m.strip()] if args.models else None
     )
@@ -270,6 +270,7 @@ def _run_benchmark_report(args: argparse.Namespace) -> int:
     logger.info("Report outputs under %s", cfg.output_dir)
     return 0 if res.ok else 1
 
+
 def _list_verina() -> int:
     """Print Verina benchmark IDs grouped by difficulty."""
     loader = VerinaLoader()
@@ -279,6 +280,7 @@ def _list_verina() -> int:
         for benchmark_id in ids:
             print(f"  {benchmark_id}")
     return 0
+
 
 def _list_tasks() -> int:
     loader = PredefinedTaskLoader()
@@ -357,9 +359,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     log_f.flush()
 
                 bridge = HeadlessBenchmarkBridge()
-                specialist = make_specialist_runner(
-                    client, model_id=model, reasoning=reasoning
-                )
+                specialist = make_specialist_runner(client, model_id=model, reasoning=reasoning)
 
                 def _tool_line(line: str) -> None:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))

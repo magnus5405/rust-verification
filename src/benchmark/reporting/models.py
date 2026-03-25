@@ -172,12 +172,18 @@ class TaskModelCell:
             if not m:
                 return None, None, None
             sc = m.get("scoring") or {}
-            a, b, c = sc.get("quality_lean"), sc.get("quality_unit"), sc.get("quality_prop")
-            if not all(isinstance(x, (int, float)) for x in (a, b, c)):
+            qa = sc.get("quality_lean")
+            qb = sc.get("quality_unit")
+            qc = sc.get("quality_prop")
+            if (
+                not isinstance(qa, (int, float))
+                or not isinstance(qb, (int, float))
+                or not isinstance(qc, (int, float))
+            ):
                 return None, None, None
-            leans.append(float(a))
-            units.append(float(b))
-            props.append(float(c))
+            leans.append(float(qa))
+            units.append(float(qb))
+            props.append(float(qc))
         if not leans:
             return None, None, None
         n = len(leans)

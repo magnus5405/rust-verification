@@ -314,7 +314,9 @@ def format_tool_result(
             if "spec_path" in parsed:
                 details.append(f"spec={parsed['spec_path']}")
             detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
-            return f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
+            return (
+                f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
+            )
 
     if tool_name == "list_files":
         if "error" in parsed:
@@ -336,15 +338,12 @@ def format_tool_result(
     if result_text:
         truncated = truncate(result_text, 800)
         return (
-            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
-            f"[dim]{escape(truncated)}[/dim]"
+            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n" f"[dim]{escape(truncated)}[/dim]"
         )
     return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
 
 
-def step_from_tool_event(
-    step_mode: str | None, event: Any, current_step_index: int
-) -> int | None:
+def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: int) -> int | None:
     if not step_mode:
         return None
     etype = event.type
