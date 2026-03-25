@@ -152,44 +152,22 @@ class _CopilotClientAdapterImpl(SDKClient):
         """
         self._impl = copilot_impl
         self._permission_handler = permission_handler
+        self._session: SDKSession | None = None
         super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
-
-    async def generate(self, prompt: str) -> str:
-        """Generate text using the Copilot session-based interface.
-
-        Note: This wraps the session-oriented Copilot client, so direct
-        generation is not the primary interface. Use create_session() instead.
-
-        Args:
-            prompt: Prompt text to send
-
-        Returns:
-            Generated text (empty string if using sessions)
-        """
-        # CopilotClientImpl requires session-based interaction, not direct generation
-        # This method is provided for SDKClient interface compatibility only
-        return ""
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """Delegate token usage to the underlying implementation."""
         return self._impl.get_token_usage()
 
-    async def start(self) -> None:
-        """Start the underlying Copilot SDK and authenticate."""
-        return await self._impl.start()
+    def get_tool_factory(self):
+        """Return a tool factory when Copilot exposes one; currently not implemented."""
+        return None
 
-    async def stop(self) -> None:
-        """Stop the underlying Copilot SDK."""
-        return await self._impl.stop()
-
-    async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession:
+    def create_session(self, session_cfg: SessionConfiguration) -> None:
         """Create a new Copilot session with the given configuration.
 
         Args:
             session_cfg: Configuration for the new session
-
-        Returns:
-            An SDKSession instance wrapping the Copilot session
         """
         copilot_config_dict = {
             "system_prompt": session_cfg.system_prompt,
@@ -199,8 +177,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         }
         
         copilot_session = self._impl.create_session(copilot_config_dict)
+        self._session = _CopilotSessionAdapterImpl(copilot_session)
 
-        return _CopilotSessionAdapterImpl(copilot_session)
+    def stop_session(self) -> None:
+        """Stop and clear the active Copilot session, if one exists."""
+        if self._session is not None and hasattr(self._session, "stop"):
+            self._session.stop()  # type: ignore[attr-defined]
+        self._session = None
+
+    def get_session(self) -> SDKSession | None:
+        """Return the active Copilot session adapter, if one exists."""
+        return self._session
     
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""

@@ -25,6 +25,7 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
 class SDKClient(ABC):
     """Abstract interface for AI models."""
 
+    @abstractmethod
     def __init__(self, model_name: str, config: Optional[Dict] = None):
         """
         Initialize the model.
@@ -36,6 +37,7 @@ class SDKClient(ABC):
         self.model_name = model_name
         self.config = config or {}
 
+    @abstractmethod
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """
         Get token usage statistics if available.
@@ -45,9 +47,25 @@ class SDKClient(ABC):
         """
         return None
 
+    @abstractmethod
     def get_tool_factory(self) -> Optional[ToolFactoryInterface[Any, Any]]:
         """Return an optional SDK tool factory used by this model backend."""
         return None
+
+    @abstractmethod
+    def create_session(self, session_cfg: "SessionConfiguration") -> None:
+        """Create and store a backend session using the provided configuration."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def stop_session(self) -> None:
+        """Stop and clear any currently active backend session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_session(self) -> "SDKSession | None":
+        """Return the currently active backend session, if any."""
+        raise NotImplementedError
 
 class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
