@@ -1,16 +1,17 @@
-github-copilot-sdk>=0.1.29
-ollama>=0.6.1
-opencode-ai>=0.1.0a36
-pydantic>=2.0
-python-dotenv>=1.0
-pyyaml>=6.0
-textual>=1.0
+# Main dependencies
+github-copilot-sdk~=0.1.29
+ollama~=0.6.1
+opencode-ai~=0.1.0a36
+pydantic~=2.0
+python-dotenv~=1.0
+pyyaml~=6.0
+textual~=1.0
 
 # Development dependencies
-pytest>=7.0
-pytest-asyncio>=0.21
-black>=23.0
-ruff>=0.1
-mypy>=1.0
-types-PyYAML>=6.0
-textual-dev>=1.8.0
+pytest~=7.0
+pytest-asyncio~=0.21
+black~=23.0
+ruff~=0.1
+mypy~=1.0
+types-PyYAML~=6.0
+textual-dev~=1.8.0
