@@ -60,6 +60,12 @@ def aggregate_batch(
     coverages: List[float] = []
     tokens: List[int] = []
     elapsed: List[float] = []
+    quality_leans: List[float] = []
+    quality_units: List[float] = []
+    quality_props: List[float] = []
+    eff_denoms: List[float] = []
+    eff_log_toks: List[float] = []
+    eff_log_times: List[float] = []
 
     success_semantics = {
         "run_success": (
@@ -110,6 +116,18 @@ def aggregate_batch(
         if isinstance(el, (int, float)):
             elapsed.append(float(el))
 
+        for key, bucket in (
+            ("quality_lean", quality_leans),
+            ("quality_unit", quality_units),
+            ("quality_prop", quality_props),
+            ("efficiency_denominator", eff_denoms),
+            ("efficiency_log_tokens_term", eff_log_toks),
+            ("efficiency_log_time_term", eff_log_times),
+        ):
+            v = scoring.get(key)
+            if isinstance(v, (int, float)):
+                bucket.append(float(v))
+
     successes = sum(1 for x in success_flags if x)
     lean_ok = sum(1 for x in lean_valid_flags if x)
 
@@ -141,6 +159,12 @@ def aggregate_batch(
         "mean_coverage": _mean(coverages),
         "mean_tokens_total": _mean([float(t) for t in tokens]) if tokens else 0.0,
         "mean_elapsed_seconds": _mean(elapsed),
+        "mean_quality_lean": _mean(quality_leans),
+        "mean_quality_unit": _mean(quality_units),
+        "mean_quality_prop": _mean(quality_props),
+        "mean_efficiency_denominator": _mean(eff_denoms),
+        "mean_efficiency_log_tokens_term": _mean(eff_log_toks),
+        "mean_efficiency_log_time_term": _mean(eff_log_times),
         "flaky_rate": compute_flaky_rate(successes, runs_total),
         "success_semantics": success_semantics,
         "run_references": run_references,
