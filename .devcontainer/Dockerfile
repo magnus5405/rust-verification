@@ -14,13 +14,13 @@ RUN apt-get update \
         yq=3.4.3-2 \
         nodejs=20.19.2+dfsg-1+deb13u1 \
         npm=9.2.0~ds1-3 \
-        opam=2.2.0-1 \
+        opam=2.3.0-1 \
         ocaml=5.3.0-3 \
         python3-pip=25.1.1+dfsg-1 \
         python3-venv=3.13.5-1 \
         z3=4.13.3-1 \
-        just=1.40.0-1 \
-        ocaml-dune=3.17.2-1 \
+        just=1.40.0-1+b1 \
+        dune=3.17.2-1+b1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Clone Hax repository and set permissions
