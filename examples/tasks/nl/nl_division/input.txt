@@ -1,0 +1,5 @@
+Implement `div`, a function that divides two `u8` values using integer division.
+
+Signature: `pub fn div(x: u8, y: u8) -> u8`
+
+Return `x / y`. Assume `y` is never zero for the test cases so you do not need to handle division-by-zero explicitly unless you want to for clarity.

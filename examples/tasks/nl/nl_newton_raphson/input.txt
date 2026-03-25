@@ -1,0 +1,13 @@
+Implement Newton–Raphson iteration in `u8` arithmetic for the polynomial `f(x) = x^2 - 2`, with derivative `f'(x) = 2 * x`.
+
+Signature: `pub fn newton_raphson_method(mut x_n: u8, number_of_iterations: u8) -> u8`
+
+For each iteration from `0` up to (but not including) `number_of_iterations`:
+1. Let `derivative = 2 * x_n`.
+2. Let `poly_val = x_n * x_n - 2` (using `u8` arithmetic like the reference).
+3. Let `fraction = poly_val / derivative` (integer division).
+4. Update `x_n` to `x_n - fraction`.
+
+After the loop, return the final `x_n`.
+
+Assume test inputs avoid a zero derivative when the reference would divide by it. Match the reference’s use of integer division and `u8` throughout.

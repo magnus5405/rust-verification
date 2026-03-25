@@ -1,0 +1,6 @@
+task_id: nl_prime
+name: Prime-related helper (Natural Language)
+input_type: natural_language
+nl_input_file: input.txt
+tags: [arithmetic]
+difficulty: easy

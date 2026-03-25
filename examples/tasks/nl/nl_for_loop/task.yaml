@@ -1,0 +1,6 @@
+task_id: nl_for_loop
+name: For loop with invariant (Natural Language)
+input_type: natural_language
+nl_input_file: input.txt
+tags: [loops, arithmetic]
+difficulty: hard

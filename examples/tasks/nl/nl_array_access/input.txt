@@ -1,0 +1,5 @@
+Implement `array_access`, a generic function that returns the element at a given index in a fixed-size `u8` array passed by shared reference.
+
+Signature: `pub fn array_access<const N: usize>(arr: &[u8; N], i: usize) -> u8`
+
+Return `arr[i]`. The tests will use in-bounds indices only.

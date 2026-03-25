@@ -1,0 +1,6 @@
+task_id: for-loop
+name: For loop with invariant
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops, arithmetic]
+difficulty: hard

@@ -1,0 +1,6 @@
+task_id: nl_newton_raphson
+name: Newton–Raphson method (Natural Language)
+input_type: natural_language
+nl_input_file: input.txt
+tags: [root]
+difficulty: hard
