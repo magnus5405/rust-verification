@@ -14,7 +14,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 
 def __getattr__(name: str):
@@ -23,6 +23,13 @@ def __getattr__(name: str):
 
         return BenchmarkApp
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+# For static analyzers (Ruff/F822, type checkers) that require `BenchmarkApp`
+# to exist at module scope. This import is not executed at runtime, so it
+# avoids circular import issues.
+if TYPE_CHECKING:  # pragma: no cover
+    from src.tui.benchmark_interface import BenchmarkApp
 
 
 # ---------------------------------------------------------------------------
