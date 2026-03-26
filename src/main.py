@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import os
 import re
 import time
@@ -22,6 +21,13 @@ from textual.widgets import Button, Footer, Header, Static
 
 from src.agent import CopilotClient
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
+from src.benchmark.lean_retry import (
+    MAX_LEAN_AGENT_TURNS,
+    lake_failure_excerpt,
+    lean_build_success,
+    load_run_metrics,
+    retry_prompt_after_failed_lean,
+)
 from src.benchmark.benchmark_session import (
     HeadlessBenchmarkBridge,
     make_specialist_runner,
@@ -45,6 +51,13 @@ from src.utils.logging import get_logger, setup_logging
 logger = get_logger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Backwards-compatible aliases for tests and internal call sites
+_MAX_AGENT_TURNS_PER_RUN = MAX_LEAN_AGENT_TURNS
+_load_run_metrics = load_run_metrics
+_lean_build_success = lean_build_success
+_lake_failure_excerpt = lake_failure_excerpt
+_retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
 
 
 def _load_copilot_reasoning() -> str | None:
@@ -110,19 +123,6 @@ def _pick_highest_reasoning_effort(
         return max(normalized, key=_reasoning_rank)
     if isinstance(default_effort, str) and default_effort.strip():
         return default_effort.strip()
-    return None
-
-
-def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
-    metrics_path = workspace / "results" / "metrics.json"
-    if not metrics_path.is_file():
-        return None
-    try:
-        raw = json.loads(metrics_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return None
-    if isinstance(raw, dict):
-        return raw
     return None
 
 

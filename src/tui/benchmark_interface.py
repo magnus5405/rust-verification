@@ -78,6 +78,12 @@ from src.benchmark.loader.predefined import (
     pipeline_mode_for_predefined,
 )
 from src.benchmark.loader.verina import VerinaLoader
+from src.benchmark.lean_retry import (
+    MAX_LEAN_AGENT_TURNS,
+    lean_build_success,
+    load_run_metrics,
+    retry_prompt_after_failed_lean,
+)
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
@@ -355,6 +361,7 @@ class BenchmarkApp(App):
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._last_llm_turn_elapsed_seconds = 0.0
+        self._last_turn_session_error: str | None = None
 
     # ------------------------------------------------------------------
     # Layout
@@ -1087,7 +1094,7 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        """Create a Copilot session with tools and run a single prompt."""
+        """Create a Copilot session with tools and run the benchmark (with lean retry)."""
         # Open benchmark log file
         log_path = workspace / "benchmark.log"
         self._bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -1160,8 +1167,58 @@ class BenchmarkApp(App):
 
         assert self._session is not None
         self._session.on(self._on_stream_event)
-        await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
+
+        current_prompt = user_prompt
+        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
+            await self._run_session_turn(current_prompt, container)
+            await self._persist_benchmark_result(workspace, pipeline_state)
+
+            if self._last_turn_session_error:
+                break
+
+            metrics = load_run_metrics(workspace)
+            if metrics is not None:
+                lake_ok = lean_build_success(metrics)
+            elif self._benchmark_metrics_collector is not None:
+                lake_ok = self._benchmark_metrics_collector.lean_build_last_success
+            else:
+                lake_ok = False
+
+            if lake_ok:
+                break
+            if attempt == MAX_LEAN_AGENT_TURNS:
+                break
+
+            _log(
+                {
+                    "event": "benchmark_lean_retry",
+                    "workspace": str(workspace),
+                    "attempt": attempt,
+                    "max_attempts": MAX_LEAN_AGENT_TURNS,
+                },
+                source="benchmark",
+            )
+            self._bench_log(
+                f"[lean retry] lake_build_success=false after turn {attempt}/"
+                f"{MAX_LEAN_AGENT_TURNS}; starting retry turn {attempt + 1}/"
+                f"{MAX_LEAN_AGENT_TURNS}"
+            )
+            if container.is_attached:
+                await container.mount(
+                    Static(
+                        f"[bold yellow]Retry {attempt + 1}/{MAX_LEAN_AGENT_TURNS}:[/bold yellow] "
+                        "lake build did not succeed; sending recovery prompt.",
+                        classes="meta-msg",
+                    )
+                )
+                container.scroll_end(animate=False)
+
+            current_prompt = retry_prompt_after_failed_lean(
+                workspace,
+                attempt=attempt + 1,
+                max_attempts=MAX_LEAN_AGENT_TURNS,
+            )
+
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
@@ -1219,6 +1276,7 @@ class BenchmarkApp(App):
         if self._session is None:
             raise RuntimeError("No active Copilot session.")
 
+        self._last_turn_session_error = None
         self._container = container
         self._streaming_widget = None
         self._reasoning_widget = None
@@ -1234,6 +1292,7 @@ class BenchmarkApp(App):
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
+            self._last_turn_session_error = str(exc)
             await container.mount(
                 Static(
                     f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
