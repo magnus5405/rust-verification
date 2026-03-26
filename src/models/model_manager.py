@@ -17,29 +17,89 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 
-class AutoAllowToolRequestHandler(ToolRequestHandler):
-    def __init__(self, logger):
-        self.logger = logger
+class StateAwareToolRequestHandler(ToolRequestHandler):
+    def __init__(self, logger: Callable[[str], None]) -> None:
+        self._logger = logger
+        self._pipeline_state: Any | None = None
+
+    def bind_pipeline_state(self, pipeline_state: Any | None) -> None:
+        """Bind the current benchmark pipeline state to permission decisions."""
+        self._pipeline_state = pipeline_state
+
+    def detect_pipeline_state(self) -> str:
+        """Detect the current benchmark pipeline stage from pipeline flags."""
+        state = self._pipeline_state
+        if state is None:
+            return "build"
+
+        build_passed = bool(getattr(state, "build_passed", False))
+        tests_passed_once = bool(getattr(state, "tests_passed_once", False))
+        hax_annotations_present_once = bool(
+            getattr(state, "hax_annotations_present_once", False)
+        )
+        hax_passed = bool(getattr(state, "hax_passed", False))
+        lake_passed = bool(getattr(state, "lake_passed", False))
+
+        if lake_passed:
+            return "completed"
+        if hax_passed:
+            return "lean_verification"
+        if tests_passed_once and hax_annotations_present_once:
+            return "hax_translation"
+        if tests_passed_once and not hax_annotations_present_once:
+            return "hax_annotation"
+        if build_passed:
+            return "testing"
+        return "build"
+
+    def _allowed_tools_for_state(self, state_name: str) -> set[str]:
+        base_tools = {"read_file", "list_files", "write_file", "report_intent"}
+        by_stage = {
+            "build": {"cargo_build"},
+            "testing": {"cargo_build", "subagent_write_rust_tests", "cargo_test"},
+            "hax_annotation": {"cargo_build", "subagent_add_hax_annotations"},
+            "hax_translation": {"cargo_build", "subagent_add_hax_annotations", "cargo_hax_into_lean"},
+            "lean_verification": {"cargo_build", "cargo_hax_into_lean", "lake_build"},
+            "completed": {"lake_build"},
+        }
+        return base_tools | by_stage.get(state_name, set())
 
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
+        state_name = self.detect_pipeline_state()
+        allowed = self._allowed_tools_for_state(state_name)
+        tool_name = request.get_tool_name()
         result = ToolRequestResult()
-        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
-        result.rules = []
-        result.feedback = "The tool call was allowed"
-        result.message = ""
+        if tool_name in allowed:
+            result.kind = ToolRequestResultKind.ALLOWED_REQUEST
+            result.rules = [f"Allowed for current pipeline stage: {state_name}"]
+            result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
+            result.message = ""
+        else:
+            result.kind = ToolRequestResultKind.REJECTED_REQUEST
+            result.rules = [
+                "Only tools relevant to the current verification pipeline stage are allowed.",
+                f"Current stage: {state_name}",
+            ]
+            result.feedback = (
+                f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'.\nAllowed tools for the current stage:{allowed}"
+            )
+            result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
         result.path = "/"
-        logger("Auto-approving tool request: " + str(request.get_tool_name()))
+        logger(
+            f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
+        )
         return result
 
 class ModelManager():
     def __init__(self, logger: Callable[[str], None]):
         self._logger = logger
 
-        self._permission_handler = AutoAllowToolRequestHandler(logger)
+        self.permission_handler = StateAwareToolRequestHandler(logger)
+        self._permission_handler = self.permission_handler
 
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
-        self._session: SDKSession | None
+        self._session: SDKSession | None = None
         self._active_workspace: Path | None = None
 
         self._workspace_mgr = BenchmarkWorkspace()
@@ -60,10 +120,19 @@ class ModelManager():
         #self._modelManager._active_workspace = ws
         ws: Path = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
         self._active_workspace = ws
+        self.set_pipeline_state(None)
         return ws
 
     def getActiveWorkspace(self):
         return self._active_workspace if hasattr(self, "_active_workspace") else None
+
+    def set_pipeline_state(self, pipeline_state: Any | None) -> None:
+        """Update the permission handler with the current pipeline state object."""
+        self.permission_handler.bind_pipeline_state(pipeline_state)
+
+    def detect_pipeline_state(self) -> str:
+        """Return the currently detected verification pipeline stage."""
+        return self.permission_handler.detect_pipeline_state()
 
     def get_active_session(self) -> Any | None:
         """Return the currently active model session, if one exists."""

@@ -930,6 +930,7 @@ class BenchmarkApp(App):
         self._bench_log("")
 
         tools, pipeline_state = create_benchmark_tools(workspace, on_output=self._on_tool_output)
+        self._modelManager.set_pipeline_state(pipeline_state)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -979,13 +980,18 @@ class BenchmarkApp(App):
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
         self._persist_benchmark_result(workspace, pipeline_state)
+        self._modelManager.set_pipeline_state(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
-        if self._modelManager.get_active_session() is None:
+        session: SDKSession | None = self._modelManager.get_active_session()
+        if session is None:
+            # Backward-compatible fallback for tests injecting `app._session` directly.
+            session = getattr(self, "_session", None)
+        if session is None:
             raise RuntimeError("No active agent session.")
 
         self._container = container
@@ -999,10 +1005,6 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            
-            session: SDKSession | None = self._modelManager.get_active_session()
-            if session is None:
-                raise RuntimeError("Failed to get session response.")
             await session.send_and_wait({"prompt": prompt}, timeout=1200)
         except (WorkerCancelled, asyncio.CancelledError):
             raise
