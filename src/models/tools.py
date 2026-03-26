@@ -1147,7 +1147,7 @@ def create_benchmark_tools(
     @define_tool(
         name="cargo_build",
         description=(
-            "Run `cargo build` on the Rust project in the benchmark workspace. "
+            "Run the `cargo_build` custom tool on the Rust project in the benchmark workspace. "
             "Returns exit_code and stdout on success. On failure returns "
             "exit_code, stdout, and stderr. "
             "PREREQUISITE: src/lib.rs must exist and contain code. "
