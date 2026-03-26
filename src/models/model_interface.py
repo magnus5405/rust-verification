@@ -48,11 +48,6 @@ class SDKClient(ABC):
         return None
 
     @abstractmethod
-    def get_tool_factory(self) -> Optional[ToolFactoryInterface[Any, Any]]:
-        """Return an optional SDK tool factory used by this model backend."""
-        return None
-
-    @abstractmethod
     def create_session(self, session_cfg: "SessionConfiguration") -> None:
         """Create and store a backend session using the provided configuration."""
         raise NotImplementedError

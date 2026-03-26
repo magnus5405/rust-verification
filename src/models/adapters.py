@@ -159,10 +159,6 @@ class _CopilotClientAdapterImpl(SDKClient):
         """Delegate token usage to the underlying implementation."""
         return self._impl.get_token_usage()
 
-    def get_tool_factory(self):
-        """Return a tool factory when Copilot exposes one; currently not implemented."""
-        return None
-
     def create_session(self, session_cfg: SessionConfiguration) -> None:
         """Create a new Copilot session with the given configuration.
 
@@ -173,7 +169,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "system_prompt": session_cfg.system_prompt,
             "user_prompt": session_cfg.user_prompt,
             "agent_name": session_cfg.agent_name,
-            "permission_handler": self._permission_handler
+            "permission_handler": CopilotRequestHandler(self._permission_handler)
         }
         
         copilot_session = self._impl.create_session(copilot_config_dict)
