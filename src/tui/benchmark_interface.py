@@ -54,6 +54,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from src.agent.log import log_to_file as _log
+from src.agent.config import load_config
 
 from src.models.model_interface import SDKSessionEventType, SessionConfiguration
 
@@ -284,6 +285,7 @@ class BenchmarkApp(App):
     def __init__(self) -> None:
         super().__init__()
         self._modelManager: ModelManager | None = None
+        self._sdk_id: str = "copilot"
         self._model_id: str | None = None
         self._reasoning: str | None = None
         self._busy = False
@@ -403,6 +405,36 @@ class BenchmarkApp(App):
 
             #load models from models/models.py
             self._modelManager = ModelManager(self._bench_log)
+
+            # Reuse the same persisted SDK/model/reasoning selections as the config TUI.
+            cfg = load_config()
+            saved_sdk = cfg.get("sdk")
+            available_clients = self._modelManager.get_available_clients()
+            if isinstance(saved_sdk, str) and saved_sdk in available_clients:
+                self._sdk_id = saved_sdk
+            elif "copilot" in available_clients:
+                _status.update(f"Client {saved_sdk} not found. Defaulting to Copilot client.")
+                self._sdk_id = "copilot"
+            elif available_clients:
+                _status.update(f"Client {saved_sdk} not found. Defaulting to {available_clients[0]} client.")
+                self._sdk_id = available_clients[0]
+
+            saved_model = cfg.get("model")
+            self._model_id = saved_model if isinstance(saved_model, str) and saved_model else None
+
+            saved_reasoning = cfg.get("reasoning_effort")
+            self._reasoning = (
+                saved_reasoning
+                if isinstance(saved_reasoning, str) and saved_reasoning
+                else None
+            )
+
+            model_label = self._model_id or "default"
+            _status.update(
+                "Loaded config: "
+                f"[b]sdk={escape(self._sdk_id)}[/b], "
+                f"[b]model={escape(model_label)}[/b]"
+            )
 
             self._set_boot_message("Loading Verina benchmark index...")
 
@@ -913,7 +945,7 @@ class BenchmarkApp(App):
         )
 
         session_cfg = SessionConfiguration()
-        session_cfg.client = "copilot"
+        session_cfg.client = self._sdk_id
         session_cfg.model = self._model_id or "gpt-4.1"
         session_cfg.streaming = True
         session_cfg.system_prompt = system_prompt
