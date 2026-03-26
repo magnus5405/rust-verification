@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 
 from pathlib import Path
@@ -93,40 +94,9 @@ class ClientLoader():
 
     
     def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
-        """Load the Copilot client and adapt it to our SDKClient interface."""
-        if COPILOT_CFG_PATH.exists():
-            with open(COPILOT_CFG_PATH) as f:
-                return yaml.safe_load(f) or {}
-        """try:
-            load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
-        except ImportError:
-            pass
-
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
-            self.logger("\n[red]✘ GITHUB_TOKEN not found.[/red]  \nAdd it to [b].env[/b] in the project root.")
-            return
-
-        # Start SDK - CopilotClient reads token from environment and validates auth
-        try:
-            client = CopilotClient()
-            client.start()
-        except Exception as exc:
-            self.logger(f"\n[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
-            return
-
-        # Get GitHub username for display
-        user = self._fetch_github_user(token) or "token"
-
-        # Read model config from the already-initialised client (avoids
-        # showing "default" when config.yaml exists but was just created).
-        self._model_id = self._client.model_name
-        self._reasoning = self._client._reasoning_effort
-
-        model_label = self._model_id
-        self.logger(f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  ")
-        self.logger(f"· model: [b]{escape(model_label)}[/b]")"""
-        return None
+        copilotClientImpl = CopilotClientImpl()
+        copilotClientImpl._ensure_started()
+        return self.CopilotClientAdapter(copilotClientImpl, request_handler)
 
     def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
         """Load the OpenCode client and adapt it to our SDKClient interface."""
@@ -136,9 +106,9 @@ class ClientLoader():
         #TODO: OpenCode adapter to SDKClient class
         return None
 
-    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
+    def CopilotClientAdapter(self, client: CopilotClientImpl, request_handler: ToolRequestHandler) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
-        return _CopilotClientAdapterImpl(client)
+        return _CopilotClientAdapterImpl(client, request_handler)
 
 
 class _CopilotClientAdapterImpl(SDKClient):
