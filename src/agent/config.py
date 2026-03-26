@@ -72,7 +72,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         """Create a config provider for the selected SDK."""
         if sdk_id == "copilot":
             return CopilotConfigModelProvider()
-        raise ValueError(f"Unsupported SDK: {sdk_id}")
+        raise NotImplementedError(f"Unsupported SDK: {sdk_id}")
 
 
 def _get_github_token() -> str:
