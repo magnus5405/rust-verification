@@ -285,8 +285,6 @@ async def _run_cmd(
             waiter = asyncio.create_task(proc.wait())
             last_pos = 0
             stream_cb = on_output
-            last_progress_time = time.monotonic()
-            last_heartbeat_time = last_progress_time
             while not waiter.done():
                 await asyncio.sleep(1.5)
                 if stream_cb and output_to_file.exists():
@@ -296,7 +294,6 @@ async def _run_cmd(
                             new_content = f.read()
                             last_pos = f.tell()
                         if new_content:
-                            last_progress_time = time.monotonic()
                             for line in new_content.splitlines():
                                 try:
                                     stream_cb(line)
@@ -304,16 +301,6 @@ async def _run_cmd(
                                     pass
                     except (OSError, UnicodeDecodeError):
                         pass
-                if (
-                    stream_cb
-                    and time.monotonic() - last_progress_time >= _RUN_CMD_HEARTBEAT_SECONDS
-                    and time.monotonic() - last_heartbeat_time >= _RUN_CMD_HEARTBEAT_SECONDS
-                ):
-                    try:
-                        stream_cb("Lake build still running...")
-                    except Exception:
-                        pass
-                    last_heartbeat_time = time.monotonic()
             # One final read for any remaining output
             if stream_cb and output_to_file.exists():
                 try:
@@ -1049,7 +1036,6 @@ _LEAN_SHARED_BUILD_CACHE_ROOT = Path(
         str(Path.home() / ".cache" / "lean-benchmark-builds"),
     )
 )
-_RUN_CMD_HEARTBEAT_SECONDS = float(os.environ.get("RUN_CMD_HEARTBEAT_SECONDS", "8.0"))
 
 
 def _write_text_if_changed(path: Path, content: str) -> bool:
