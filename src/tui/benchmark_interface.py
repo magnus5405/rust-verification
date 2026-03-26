@@ -24,7 +24,6 @@ from typing import Any
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
 
-import yaml
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
