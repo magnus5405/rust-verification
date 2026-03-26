@@ -200,6 +200,7 @@ class SessionConfiguration():
     model: str = "",
     streaming: bool = False,
     system_prompt: str = "",
+    user_prompt: str = "",
     tools: list = [],
     permission_handler: Callable[[ToolRequest], ToolRequestResult] = None,
     reasoning_effort: str = "",

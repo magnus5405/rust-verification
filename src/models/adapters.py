@@ -135,11 +135,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         Args:
             session_cfg: Configuration for the new session
         """
+        #TODO: adapt tools to Copilot format
+        #copilot_tools = CopilotToolAdapter.adapt_tools(session_cfg.tools)
+
         copilot_config_dict = {
+            "tools": session_cfg.tools,
+            "reasoning_effort": session_cfg.reasoning_effort,
             "system_prompt": session_cfg.system_prompt,
             "user_prompt": session_cfg.user_prompt,
-            "agent_name": session_cfg.agent_name,
-            "permission_handler": CopilotRequestHandler(self._permission_handler)
+            "model": session_cfg.model,
+            "streaming": session_cfg.streaming,
+            "on_permission_request": CopilotRequestHandler(self._permission_handler)
         }
         
         copilot_session = self._impl.create_session(copilot_config_dict)
