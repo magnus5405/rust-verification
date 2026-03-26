@@ -45,23 +45,6 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
         copilot_request: PermissionRequest,
         context: dict[str, str],
     ) -> PermissionRequestResult:
-        #Use the logger to log the incoming permission request and context
-        logger(f"Received Copilot permission request: {copilot_request.tool_name} with context: {context}")
-        #log the type of the received object
-        logger(f"Type of copilot_request: {type(copilot_request)}")
-        #log all attributes of the PermissionRequest object
-        for attr in dir(copilot_request):
-            if not attr.startswith("_") and not callable(getattr(copilot_request, attr)):
-                logger(f"PermissionRequest attribute: {attr} = {getattr(copilot_request, attr)}")
-        #log all keys and values in the input dictionary 'context'
-        for key, value in context.items():
-            logger(f"Context key: {key}, value: {value}")
-        #Get field values from the Copilot request and convert to our generic ToolRequest format
-        logger(f"{copilot_request.tool_name}")
-        logger(f"{copilot_request.tool_call_id}")
-        logger(f"{copilot_request.args}")
-        logger(f"{copilot_request.tool_description}")
-        logger(f"{copilot_request.full_command_text}")
         if copilot_request.tool_name is None:
             tool_name = ""
         else:
