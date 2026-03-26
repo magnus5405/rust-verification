@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,13 @@ from textual.widgets import Button, Footer, Header, Static
 
 from src.agent import CopilotClient
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
+from src.benchmark.cli_pretty import (
+    format_banner,
+    format_reasoning_label,
+    format_run_detail_lines,
+    run_passed,
+    run_with_braille_spinner,
+)
 from src.benchmark.lean_retry import (
     MAX_LEAN_AGENT_TURNS,
     lake_failure_excerpt,
@@ -455,35 +464,53 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         logger.error("--repeat must be >= 1")
         return 1
 
+    pretty_mode = args.repeat > 1 and sys.stdout.isatty()
+
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
     configured_reasoning = _load_copilot_reasoning()
     pipeline_mode = pipeline_mode_for_predefined(task)
 
-    client = CopilotClient()
-    await client.start()
-
-    model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
-    try:
-        for option in await client.list_models():
-            model_options_by_id[option.id] = (
-                list(option.supported_reasoning_efforts),
-                option.default_reasoning_effort,
-            )
-    except Exception as exc:
-        logger.warning("Failed to discover model reasoning capabilities: %s", exc)
+    copilot_logger = logging.getLogger("src.agent.sdk.copilot")
+    prev_copilot_level: int | None = None
+    if pretty_mode:
+        prev_copilot_level = copilot_logger.level
+        copilot_logger.setLevel(logging.WARNING)
 
     exit_code = 0
+    client = CopilotClient()
     try:
+        await client.start()
+        if pretty_mode:
+            print()
+            print("[SDK] started and authenticated")
+            print()
+            print(format_banner(task.task_id, models, args.repeat))
+            print()
+
+        model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
+        try:
+            for option in await client.list_models():
+                model_options_by_id[option.id] = (
+                    list(option.supported_reasoning_efforts),
+                    option.default_reasoning_effort,
+                )
+        except Exception as exc:
+            logger.warning("Failed to discover model reasoning capabilities: %s", exc)
+
         for model in models:
             supported_efforts, default_effort = model_options_by_id.get(model, ([], None))
             reasoning = _pick_highest_reasoning_effort(supported_efforts, default_effort)
             if reasoning is None:
                 reasoning = configured_reasoning
-            logger.info(
+            log_effort = (
                 "Using reasoning effort for model %s: %s",
                 model,
                 reasoning if reasoning else "<none>",
             )
+            if pretty_mode:
+                logger.debug(*log_effort)
+            else:
+                logger.info(*log_effort)
 
             slug = _sanitize_model_slug(model)
             batch_dir = out_root / task.task_id / slug
@@ -491,14 +518,15 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             next_run_index = _next_run_index(batch_dir)
             for i in range(args.repeat):
                 run_name = f"run_{next_run_index + i:03d}"
-                logger.info(
-                    "[%s | %s] %s start (%d/%d)",
-                    task.task_id,
-                    model,
-                    run_name,
-                    i + 1,
-                    args.repeat,
-                )
+                if not pretty_mode:
+                    logger.info(
+                        "[%s | %s] %s start (%d/%d)",
+                        task.task_id,
+                        model,
+                        run_name,
+                        i + 1,
+                        args.repeat,
+                    )
                 ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
                 ws = ws_mgr.create(run_name, input_type=task.input_type)
                 PredefinedTaskLoader.materialize(ws, task)
@@ -512,6 +540,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     log_f.flush()
 
                 bridge = HeadlessBenchmarkBridge()
+
                 def _specialist_bench_line(line: str) -> None:
                     _bench_log_write(line + "\n")
 
@@ -526,7 +555,18 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))
 
                 t0 = time.monotonic()
-                outcome = await run_copilot_benchmark_session(
+
+                def _on_lean_retry(completed_turn: int, max_turns: int) -> None:
+                    logger.warning(
+                        "[%s | %s] %s lean_build_success=false after turn %d/%d; retrying",
+                        task.task_id,
+                        model,
+                        run_name,
+                        completed_turn,
+                        max_turns,
+                    )
+
+                bench_coro = run_copilot_benchmark_session(
                     client=client,
                     workspace=ws,
                     workspace_mgr=ws_mgr,
@@ -542,24 +582,56 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     stream_bridge=bridge,
                     running_started_at=t0,
                     bench_log_write=_bench_log_write,
+                    lean_retry_max_turns=MAX_LEAN_AGENT_TURNS,
+                    on_lean_retry=_on_lean_retry,
                 )
+                run_label = f"[{run_name}]"
+                if pretty_mode:
+                    spinner_label = f"Running `{model}` ({i + 1}/{args.repeat}) {run_label}"
+                    outcome = await run_with_braille_spinner(
+                        spinner_label, bench_coro, log_path=log_path
+                    )
+                else:
+                    outcome = await bench_coro
                 run_elapsed_seconds = time.monotonic() - t0
                 log_f.close()
                 run_dirs.append(ws)
 
-                logger.info(
-                    "[%s | %s] %s done (%d/%d): %s",
-                    task.task_id,
-                    model,
-                    run_name,
-                    i + 1,
-                    args.repeat,
-                    _format_run_summary(
-                        ws,
-                        elapsed_seconds=run_elapsed_seconds,
-                        session_error=outcome.session_error,
-                    ),
+                metrics_data = load_run_metrics(ws)
+                summary_line = _format_run_summary(
+                    ws,
+                    elapsed_seconds=run_elapsed_seconds,
+                    session_error=outcome.session_error,
                 )
+                if pretty_mode:
+                    passed = run_passed(metrics_data, outcome.session_error)
+                    rl = format_reasoning_label(reasoning)
+                    if passed:
+                        print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
+                    else:
+                        print(
+                            f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}"
+                        )
+                    tok = metrics_data.get("tokens", {}) if metrics_data else {}
+                    tok_n = tok.get("tokens_total") if isinstance(tok, dict) else None
+                    tok_int = int(tok_n) if isinstance(tok_n, (int, float)) else 0
+                    print(
+                        f"Finished in {int(round(run_elapsed_seconds))} seconds "
+                        f"using {tok_int} tokens."
+                    )
+                    for line in format_run_detail_lines(metrics_data):
+                        print(line)
+                    print()
+                else:
+                    logger.info(
+                        "[%s | %s] %s done (%d/%d): %s",
+                        task.task_id,
+                        model,
+                        run_name,
+                        i + 1,
+                        args.repeat,
+                        summary_line,
+                    )
                 if outcome.session_error:
                     logger.warning("Run %s model %s: %s", run_name, model, outcome.session_error)
                     exit_code = 1
@@ -572,8 +644,16 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 run_dirs=run_dirs,
             )
             write_aggregate_json(batch_dir, payload)
-            logger.info("Wrote %s", batch_dir / "aggregate.json")
+            if pretty_mode:
+                logger.debug("Wrote %s", batch_dir / "aggregate.json")
+            else:
+                logger.info("Wrote %s", batch_dir / "aggregate.json")
+
+        if pretty_mode:
+            print("Benchmark finished.")
     finally:
+        if prev_copilot_level is not None:
+            copilot_logger.setLevel(prev_copilot_level)
         await client.stop()
 
     return exit_code
