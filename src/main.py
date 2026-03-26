@@ -512,7 +512,15 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     log_f.flush()
 
                 bridge = HeadlessBenchmarkBridge()
-                specialist = make_specialist_runner(client, model_id=model, reasoning=reasoning)
+                def _specialist_bench_line(line: str) -> None:
+                    _bench_log_write(line + "\n")
+
+                specialist = make_specialist_runner(
+                    client,
+                    model_id=model,
+                    reasoning=reasoning,
+                    bench_log=_specialist_bench_line,
+                )
 
                 def _tool_line(line: str) -> None:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))

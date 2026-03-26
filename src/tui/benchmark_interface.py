@@ -69,9 +69,11 @@ from src.benchmark.benchmark_session import (
     custom_agents_config,
     format_tool_result,
     format_tool_start,
+    make_specialist_runner,
     parse_tool_args,
     send_prompt_and_wait_benchmark_turn,
     step_from_tool_event,
+    write_benchmark_session_trace,
 )
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.predefined import (
@@ -1168,6 +1170,11 @@ class BenchmarkApp(App):
 
         assert self._session is not None
         self._session.on(self._on_stream_event)
+        self._bench_log(
+            "[session] created session_id="
+            f"{getattr(self._session, 'session_id', None)!r} "
+            f"workspace_path={getattr(self._session, 'workspace_path', None)!r}"
+        )
 
         current_prompt = user_prompt
         for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
@@ -1228,51 +1235,18 @@ class BenchmarkApp(App):
         self, workspace: Path
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
-
-        async def _run(agent_name: str, prompt: str) -> dict[str, Any]:
-            if self._client is None:
+        if self._client is None:
+            async def _missing(_agent: str, _prompt: str) -> dict[str, Any]:
                 return {"content": "", "error": "No Copilot client available."}
 
-            session_cfg: dict[str, Any] = {
-                "model": self._model_id or "gpt-4.1",
-                "streaming": True,
-                "agent": agent_name,
-                "custom_agents": custom_agents_config(),
-                "on_permission_request": PermissionHandler.approve_all,
-            }
-            skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
-            if skill_root.is_dir():
-                session_cfg["skill_directories"] = [str(skill_root)]
-            if self._reasoning:
-                session_cfg["reasoning_effort"] = self._reasoning
+            return _missing
 
-            response_parts: list[str] = []
-            session = None
-            try:
-                session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
-
-                def _on_event(event: Any) -> None:
-                    etype = event.type
-                    if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
-                        response_parts.append(getattr(event.data, "delta_content", "") or "")
-                    elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
-                        response_parts.append(getattr(event.data, "content", "") or "")
-
-                session.on(_on_event)
-                await send_prompt_and_wait_benchmark_turn(
-                    session, {"prompt": prompt}, timeout=600
-                )
-                return {"content": "".join(response_parts).strip()}
-            except Exception as exc:
-                return {"content": "", "error": str(exc)}
-            finally:
-                if session is not None and hasattr(session, "disconnect"):
-                    try:
-                        await session.disconnect()
-                    except Exception:
-                        pass
-
-        return _run
+        return make_specialist_runner(
+            self._client,
+            model_id=self._model_id or "gpt-4.1",
+            reasoning=self._reasoning,
+            bench_log=self._bench_log,
+        )
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
@@ -1292,7 +1266,10 @@ class BenchmarkApp(App):
 
         try:
             await send_prompt_and_wait_benchmark_turn(
-                self._session, {"prompt": prompt}, timeout=1200
+                self._session,
+                {"prompt": prompt},
+                timeout=1200,
+                debug_log=self._bench_log,
             )
         except (WorkerCancelled, asyncio.CancelledError):
             raise
@@ -1357,6 +1334,9 @@ class BenchmarkApp(App):
 
     async def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
         """Persist benchmark metadata after each agent turn (full metrics schema)."""
+        self._bench_log(
+            "[session] Persisting metrics (llvm-cov may run) and pipeline_stages.json …"
+        )
         cfg = BenchmarkWorkspace.load_config(workspace)
         collector = self._benchmark_metrics_collector or BenchmarkMetricsCollector()
         cov_t0 = time.monotonic()
@@ -1386,6 +1366,7 @@ class BenchmarkApp(App):
         if cfg.save_metrics:
             self._workspace_mgr.save_result(workspace, payload)
         self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+        self._bench_log("[session] Metrics and pipeline log write completed.")
 
     def _set_step(self, step_index: int) -> None:
         if not self._container or not self._step_mode:
@@ -1484,7 +1465,11 @@ class BenchmarkApp(App):
         if etype == SessionEventType.ASSISTANT_USAGE:
             self._input_tokens += int(getattr(data, "input_tokens", 0))
             self._output_tokens += int(getattr(data, "output_tokens", 0))
+            write_benchmark_session_trace(self._bench_log, event)
             return
+
+        # --- Session / agent state (benchmark.log; mirrors CLI) ---
+        write_benchmark_session_trace(self._bench_log, event)
 
         # --- Step tracking (existing heuristic) ---
         step = step_from_tool_event(self._step_mode, event, self._step_index)

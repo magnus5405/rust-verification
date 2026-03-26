@@ -59,16 +59,23 @@ async def send_prompt_and_wait_benchmark_turn(
     options: dict[str, Any],
     *,
     timeout: float | None = None,
+    debug_log: Callable[[str], None] | None = None,
 ) -> Any:
     """Send a prompt and wait until ``session.idle`` indicates no background work.
 
     Mirrors ``CopilotSession.send_and_wait`` but ignores intermediate idle events
     that still carry background agents or shells.
+
+    *debug_log*: optional one-line sink (e.g. benchmark.log) for turn-wait diagnostics.
     """
     effective_timeout = timeout if timeout is not None else 60.0
     idle_event = asyncio.Event()
     error_event: Exception | None = None
     last_assistant_message: Any = None
+
+    def _dl(msg: str) -> None:
+        if debug_log:
+            debug_log(msg)
 
     def handler(event: Any) -> None:
         nonlocal last_assistant_message, error_event
@@ -76,21 +83,37 @@ async def send_prompt_and_wait_benchmark_turn(
             last_assistant_message = event
         elif event.type == SessionEventType.SESSION_IDLE:
             if session_idle_benchmark_turn_complete(event):
+                _dl("[session] benchmark_turn: terminal session.idle — unblocking wait")
                 idle_event.set()
+            else:
+                _dl(
+                    "[session] benchmark_turn: non-terminal session.idle "
+                    "(background work still reported; continuing to wait)"
+                )
         elif event.type == SessionEventType.SESSION_ERROR:
-            error_event = Exception(
-                f"Session error: {getattr(event.data, 'message', str(event.data))}"
-            )
+            err_msg = getattr(event.data, "message", str(event.data))
+            _dl(f"[session] benchmark_turn: session.error in wait handler: {err_msg!r}")
+            error_event = Exception(f"Session error: {err_msg}")
             idle_event.set()
 
     unsubscribe = session.on(handler)
     try:
+        _dl(
+            f"[session] benchmark_turn: begin wait for completing session.idle "
+            f"(timeout={effective_timeout}s)"
+        )
         await session.send(options)
+        _dl("[session] benchmark_turn: session.send returned; waiting on idle signal…")
         await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
         if error_event:
             raise error_event
+        _dl("[session] benchmark_turn: wait finished successfully")
         return last_assistant_message
     except TimeoutError:
+        _dl(
+            f"[session] benchmark_turn: TIMEOUT after {effective_timeout}s "
+            "— no completing session.idle (see earlier session.idle lines)"
+        )
         raise TimeoutError(
             f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
         ) from None
@@ -114,6 +137,150 @@ def truncate(text: str, max_len: int = 500) -> str:
         return text
     half = max_len // 2
     return text[:half] + f"\n… ({len(text) - max_len} chars truncated) …\n" + text[-half:]
+
+
+def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
+    """Structured lines for ``benchmark.log``: session / agent state (Copilot SDK events).
+
+    Skips high-frequency streaming deltas. Used by CLI and TUI so logs match.
+    """
+    prefix = "[session]"
+    et = event.type
+    eid = getattr(event, "id", None)
+    eid_s = (str(eid)[:12] + "…") if eid else "?"
+
+    if et in (
+        SessionEventType.ASSISTANT_MESSAGE_DELTA,
+        SessionEventType.ASSISTANT_REASONING_DELTA,
+        SessionEventType.ASSISTANT_STREAMING_DELTA,
+    ):
+        return []
+
+    if et == SessionEventType.ASSISTANT_USAGE:
+        data = event.data
+        inp = int(getattr(data, "input_tokens", 0) or 0)
+        out = int(getattr(data, "output_tokens", 0) or 0)
+        return [f"{prefix} assistant.usage in={inp} out={out} event_id={eid_s}"]
+
+    if et == SessionEventType.ASSISTANT_TURN_START:
+        return [f"{prefix} assistant.turn_start event_id={eid_s}"]
+
+    if et == SessionEventType.ASSISTANT_TURN_END:
+        return [f"{prefix} assistant.turn_end event_id={eid_s}"]
+
+    if et == SessionEventType.ASSISTANT_MESSAGE:
+        content = getattr(event.data, "content", "") or ""
+        return [
+            f"{prefix} assistant.message event_id={eid_s} "
+            f"content_len={len(content)} preview={truncate(content, 200)!r}"
+        ]
+
+    if et == SessionEventType.SESSION_IDLE:
+        data = event.data
+        bt = getattr(data, "background_tasks", None)
+        complete = session_idle_benchmark_turn_complete(event)
+        lines = [
+            f"{prefix} session.idle event_id={eid_s} completes_benchmark_turn={complete}",
+        ]
+        if bt is None:
+            lines.append(f"{prefix}   background_tasks: <absent>")
+        else:
+            agents = getattr(bt, "agents", None) or []
+            shells = getattr(bt, "shells", None) or []
+            lines.append(
+                f"{prefix}   background_tasks agents={len(agents)} shells={len(shells)}"
+            )
+            for i, a in enumerate(agents[:12]):
+                desc = getattr(a, "description", None) or ""
+                lines.append(
+                    f"{prefix}     agent[{i}] id={getattr(a, 'agent_id', '?')!r} "
+                    f"type={getattr(a, 'agent_type', '?')!r} "
+                    f"desc={truncate(str(desc), 120)!r}"
+                )
+            if len(agents) > 12:
+                lines.append(f"{prefix}     … {len(agents) - 12} more agents")
+            for i, s in enumerate(shells[:12]):
+                desc = getattr(s, "description", None) or ""
+                lines.append(
+                    f"{prefix}     shell[{i}] id={getattr(s, 'shell_id', '?')!r} "
+                    f"desc={truncate(str(desc), 120)!r}"
+                )
+            if len(shells) > 12:
+                lines.append(f"{prefix}     … {len(shells) - 12} more shells")
+        return lines
+
+    if et == SessionEventType.SESSION_ERROR:
+        msg = getattr(event.data, "message", None) or str(event.data)
+        return [f"{prefix} session.error event_id={eid_s} message={truncate(str(msg), 500)!r}"]
+
+    if et == SessionEventType.SESSION_HANDOFF:
+        return [f"{prefix} session.handoff event_id={eid_s}"]
+
+    if et == SessionEventType.TOOL_EXECUTION_START:
+        tool = getattr(event.data, "tool_name", "?")
+        cid = getattr(event.data, "tool_call_id", "")
+        return [f"{prefix} tool.execution_start name={tool!r} call_id={cid!r}"]
+
+    if et == SessionEventType.TOOL_EXECUTION_COMPLETE:
+        tool = getattr(event.data, "tool_name", "?")
+        cid = getattr(event.data, "tool_call_id", "")
+        ec = getattr(event.data, "exit_code", None)
+        return [
+            f"{prefix} tool.execution_complete name={tool!r} call_id={cid!r} exit_code={ec!r}"
+        ]
+
+    if et == SessionEventType.USER_INPUT_REQUESTED:
+        return [
+            f"{prefix} user_input.requested event_id={eid_s} "
+            f"(session may be waiting for user — can block idle) "
+            f"data={truncate(str(getattr(event.data, 'message', event.data)), 300)!r}"
+        ]
+
+    if et == SessionEventType.PERMISSION_REQUESTED:
+        return [f"{prefix} permission.requested event_id={eid_s}"]
+
+    if et == SessionEventType.PERMISSION_COMPLETED:
+        return [f"{prefix} permission.completed event_id={eid_s}"]
+
+    if et in (
+        SessionEventType.SUBAGENT_STARTED,
+        SessionEventType.SUBAGENT_COMPLETED,
+        SessionEventType.SUBAGENT_FAILED,
+        SessionEventType.SUBAGENT_SELECTED,
+        SessionEventType.SUBAGENT_DESELECTED,
+    ):
+        d = event.data
+        bits = [f"{prefix} {et.value} event_id={eid_s}"]
+        for attr in (
+            "agent_id",
+            "agent_type",
+            "name",
+            "message",
+            "error",
+            "description",
+        ):
+            if hasattr(d, attr):
+                val = getattr(d, attr, None)
+                if val is not None:
+                    bits.append(f"{prefix}   {attr}={truncate(str(val), 200)!r}")
+        return bits
+
+    if et == SessionEventType.SESSION_TASK_COMPLETE:
+        return [f"{prefix} session.task_complete event_id={eid_s}"]
+
+    return [f"{prefix} event type={et.value} event_id={eid_s}"]
+
+
+def write_benchmark_session_trace(
+    bench_log: Callable[[str], None],
+    event: Any,
+) -> None:
+    """Append trace lines from *event* to benchmark log.
+
+    *bench_log* should write one line (caller typically appends a newline when writing to file).
+    """
+    for line in iter_benchmark_session_trace_lines(event):
+        bench_log(line)
 
 
 # ---------------------------------------------------------------------------
@@ -913,6 +1080,10 @@ async def run_copilot_benchmark_session(
         _blog(f"Session error: {exc}")
         return outcome
 
+    sid = getattr(session, "session_id", None)
+    wpath = getattr(session, "workspace_path", None)
+    _blog(f"[session] created session_id={sid!r} workspace_path={wpath!r}")
+
     def _on_usage(event: Any) -> None:
         nonlocal input_tokens, output_tokens
         if event.type == SessionEventType.ASSISTANT_USAGE:
@@ -923,12 +1094,16 @@ async def run_copilot_benchmark_session(
     def _on_event(event: Any) -> None:
         stream_handler(event)
         _on_usage(event)
+        write_benchmark_session_trace(_blog, event)
 
     session.on(_on_event)
 
     try:
         await send_prompt_and_wait_benchmark_turn(
-            session, {"prompt": user_prompt}, timeout=send_timeout
+            session,
+            {"prompt": user_prompt},
+            timeout=send_timeout,
+            debug_log=_blog,
         )
     except Exception as exc:
         outcome.session_error = str(exc)
@@ -952,6 +1127,10 @@ async def run_copilot_benchmark_session(
             source="benchmark",
         )
 
+        _blog(
+            "[session] LLM turn ended; persisting metrics (llvm-cov may run here) "
+            "and pipeline_stages.json …"
+        )
         await persist_benchmark_metrics(
             workspace=workspace,
             workspace_mgr=workspace_mgr,
@@ -966,13 +1145,16 @@ async def run_copilot_benchmark_session(
             response_length=len(outcome.response_text),
             last_llm_turn_elapsed_seconds=outcome.llm_turn_seconds,
         )
+        _blog("[session] Metrics and pipeline log write completed.")
         _blog(f"\n=== Agent turn finished: {outcome.llm_turn_seconds:.1f}s ===")
 
         if session is not None and hasattr(session, "disconnect"):
+            _blog("[session] disconnecting Copilot session …")
             try:
                 await session.disconnect()
             except Exception:
                 pass
+            _blog("[session] session.disconnect() returned.")
 
     return outcome
 
@@ -1011,8 +1193,13 @@ def make_specialist_runner(
     *,
     model_id: str,
     reasoning: Optional[str],
+    bench_log: Callable[[str], None] | None = None,
 ) -> Callable[[str, str], Any]:
-    """Factory matching the benchmark TUI specialist-runner behavior."""
+    """Factory matching the benchmark TUI specialist-runner behavior.
+
+    *bench_log*: optional sink for the same ``[session] …`` trace lines as the main
+    benchmark (e.g. ``benchmark.log`` in CLI batch runs).
+    """
 
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
         session_cfg: Dict[str, Any] = {
@@ -1032,9 +1219,21 @@ def make_specialist_runner(
         session = None
         try:
             session = await client.create_session(session_cfg)
+            if bench_log:
+                bench_log(
+                    "[session] specialist sub-session "
+                    f"agent={agent_name!r} session_id={getattr(session, 'session_id', None)!r} "
+                    f"workspace_path={getattr(session, 'workspace_path', None)!r}"
+                )
+
+            def _spec_log(line: str) -> None:
+                if bench_log:
+                    bench_log(line)
+                _log({"event": "benchmark_specialist_trace", "line": line}, source="benchmark")
 
             def _on_event(event: Any) -> None:
                 etype = event.type
+                write_benchmark_session_trace(_spec_log, event)
                 if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
                     response_parts.append(getattr(event.data, "delta_content", "") or "")
                 elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
@@ -1042,7 +1241,10 @@ def make_specialist_runner(
 
             session.on(_on_event)
             await send_prompt_and_wait_benchmark_turn(
-                session, {"prompt": prompt}, timeout=600
+                session,
+                {"prompt": prompt},
+                timeout=600,
+                debug_log=_spec_log,
             )
             return {"content": "".join(response_parts).strip()}
         except Exception as exc:
