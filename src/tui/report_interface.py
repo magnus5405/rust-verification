@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 
@@ -12,16 +13,18 @@ if str(_REPO_ROOT) not in sys.path:
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, RichLog, Static
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, LoadingIndicator, RichLog, Static
+from textual.worker import Worker, WorkerFailed
 
+from src.benchmark.discovery import discover_aggregate_batch_dirs
 from src.benchmark.workspace import BENCHMARKS_ROOT
+
+_GENERATE_LABEL = "Generate report"
 
 
 def _discover_batch_dirs() -> list[Path]:
-    if not BENCHMARKS_ROOT.is_dir():
-        return []
-    return sorted({p.parent for p in BENCHMARKS_ROOT.rglob("aggregate.json")})
+    return discover_aggregate_batch_dirs(BENCHMARKS_ROOT)
 
 
 class ReportApp(App[None]):
@@ -120,6 +123,39 @@ class ReportApp(App[None]):
         border: round $primary;
         margin-top: 1;
     }
+
+    #boot-overlay {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        align: center middle;
+        background: $background;
+    }
+    #boot-card {
+        width: auto;
+        height: auto;
+        min-width: 40;
+        padding: 1 2;
+        border: round $primary;
+        background: $panel;
+        layout: vertical;
+        align-horizontal: center;
+    }
+    #boot-card LoadingIndicator {
+        width: 100%;
+        height: 3;
+        content-align: center middle;
+        text-align: center;
+    }
+    #boot-message {
+        margin-top: 1;
+        width: auto;
+        height: 1;
+        text-align: center;
+        content-align: center middle;
+        color: ansi_bright_white;
+        text-style: bold;
+    }
     """
 
     def __init__(self) -> None:
@@ -147,20 +183,7 @@ class ReportApp(App[None]):
                     )
 
             with VerticalScroll(id="batch-scroll"):
-                self._batch_paths.clear()
-                batches = _discover_batch_dirs()
-                if not batches:
-                    yield Static("[dim]No aggregate.json found under benchmarks/.[/dim]")
-                for i, p in enumerate(batches[:500]):
-                    try:
-                        rel = str(p.relative_to(BENCHMARKS_ROOT))
-                    except ValueError:
-                        rel = str(p)
-                    cid = f"batch-{i}"
-                    self._batch_paths[cid] = p
-                    yield Checkbox(rel, id=cid, value=False)
-                if len(batches) > 500:
-                    yield Static(f"[dim]… {len(batches) - 500} more not shown[/dim]")
+                yield Static("[dim]Scanning benchmarks/…[/dim]", id="batch-placeholder")
 
             with Horizontal(id="form-band"):
                 with Vertical(id="form-fields"):
@@ -186,12 +209,80 @@ class ReportApp(App[None]):
                             classes="form-input",
                         )
                 with Vertical(id="generate-wrap"):
-                    yield Button("Generate report", variant="primary", id="generate")
+                    yield Button(_GENERATE_LABEL, variant="primary", id="generate", disabled=True)
 
             yield RichLog(id="log-panel", highlight=True, markup=True)
         yield Footer()
+        with Container(id="boot-overlay"):
+            with Vertical(id="boot-card"):
+                yield LoadingIndicator()
+                yield Label("Scanning benchmarks/…", id="boot-message")
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    def _set_boot_message(self, message: str) -> None:
+        try:
+            self.query_one("#boot-message", Label).update(message)
+        except Exception:
+            return
+
+    def _hide_boot_overlay(self) -> None:
+        try:
+            self.query_one("#boot-overlay", Container).display = False
+        except Exception:
+            return
+
+    async def on_mount(self) -> None:
+        # Do not await discovery here: Textual may not paint until mount handlers finish,
+        # so the loading overlay would never appear. Schedule the wait + UI updates instead.
+        self._set_boot_message("Scanning benchmarks/…")
+        worker = self.run_worker(
+            _discover_batch_dirs,
+            thread=True,
+            exclusive=True,
+            group="discover",
+            exit_on_error=False,
+            name="discover_batches",
+        )
+        asyncio.create_task(self._apply_discovery_results(worker))
+
+    async def _apply_discovery_results(self, worker: Worker[list[Path]]) -> None:
+        scroll = self.query_one("#batch-scroll", VerticalScroll)
+        placeholder = self.query_one("#batch-placeholder", Static)
+        gen_btn = self.query_one("#generate", Button)
+
+        try:
+            batches = await worker.wait()
+        except WorkerFailed as exc:
+            await placeholder.remove()
+            await scroll.mount(
+                Static(f"[red]Could not scan benchmarks/: {escape(str(exc.error))}[/red]")
+            )
+            self._hide_boot_overlay()
+            gen_btn.disabled = False
+            return
+
+        self._batch_paths.clear()
+        await placeholder.remove()
+
+        if not batches:
+            await scroll.mount(Static("[dim]No aggregate.json found under benchmarks/.[/dim]"))
+        else:
+            for i, p in enumerate(batches[:500]):
+                try:
+                    rel = str(p.relative_to(BENCHMARKS_ROOT))
+                except ValueError:
+                    rel = str(p)
+                cid = f"batch-{i}"
+                self._batch_paths[cid] = p
+                await scroll.mount(Checkbox(rel, id=cid, value=False))
+            if len(batches) > 500:
+                await scroll.mount(
+                    Static(f"[dim]… {len(batches) - 500} more not shown[/dim]")
+                )
+
+        self._hide_boot_overlay()
+        gen_btn.disabled = False
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "generate":
             return
         log = self.query_one("#log-panel", RichLog)
@@ -238,12 +329,31 @@ class ReportApp(App[None]):
             formats="png",
         )
         log.write(escape(f"Generating report → {output_dir} …"))
-        res = generate_report(cfg)
-        for w in res.warnings:
-            log.write(escape(f"Warning: {w}"))
-        for p in sorted(set(res.output_paths), key=lambda x: str(x)):
-            log.write(escape(str(p)))
-        if res.ok:
-            log.write("[green]Done.[/green]")
+
+        btn = self.query_one("#generate", Button)
+        btn.disabled = True
+        btn.label = "Generating..."
+        try:
+            report_worker = self.run_worker(
+                lambda: generate_report(cfg),
+                thread=True,
+                exclusive=True,
+                group="report",
+                exit_on_error=False,
+                name="generate_report",
+            )
+            res = await report_worker.wait()
+        except WorkerFailed as exc:
+            log.write(escape(f"Report failed: {exc.error}"))
         else:
-            log.write("[red]No cells loaded; see warnings above.[/red]")
+            for w in res.warnings:
+                log.write(escape(f"Warning: {w}"))
+            for p in sorted(set(res.output_paths), key=lambda x: str(x)):
+                log.write(escape(str(p)))
+            if res.ok:
+                log.write("[green]Done.[/green]")
+            else:
+                log.write("[red]No cells loaded; see warnings above.[/red]")
+        finally:
+            btn.disabled = False
+            btn.label = _GENERATE_LABEL
