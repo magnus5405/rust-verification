@@ -45,6 +45,7 @@ from src.utils.logging import get_logger, setup_logging
 logger = get_logger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+_MAX_AGENT_TURNS_PER_RUN = 3
 
 
 def _load_copilot_reasoning() -> str | None:
@@ -124,6 +125,82 @@ def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
     if isinstance(raw, dict):
         return raw
     return None
+
+
+def _load_pipeline_stages(workspace: Path) -> dict[str, Any] | None:
+    stages_path = workspace / "results" / "pipeline_stages.json"
+    if not stages_path.is_file():
+        return None
+    try:
+        raw = json.loads(stages_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    if isinstance(raw, dict):
+        return raw
+    return None
+
+
+def _lean_build_success(metrics: dict[str, Any] | None) -> bool:
+    if not metrics:
+        return False
+    lean = metrics.get("lean") or {}
+    if not isinstance(lean, dict):
+        return False
+    return bool(lean.get("lean_build_success"))
+
+
+def _lake_failure_excerpt(workspace: Path, *, max_chars: int = 1500) -> str:
+    data = _load_pipeline_stages(workspace)
+    if not data:
+        return ""
+    stages = data.get("stages")
+    if not isinstance(stages, list):
+        return ""
+
+    for stage in reversed(stages):
+        if not isinstance(stage, dict):
+            continue
+        if stage.get("stage") != "lake_build":
+            continue
+        if int(stage.get("exit_code", 0)) == 0:
+            return ""
+        stderr = stage.get("stderr")
+        stdout = stage.get("stdout")
+        text = ""
+        if isinstance(stderr, str) and stderr.strip():
+            text = stderr.strip()
+        elif isinstance(stdout, str) and stdout.strip():
+            text = stdout.strip()
+        if not text:
+            return ""
+        if len(text) <= max_chars:
+            return text
+        return text[: max_chars - 20] + "\n... (truncated) ..."
+    return ""
+
+
+def _retry_prompt_after_failed_lean(
+    workspace: Path,
+    *,
+    attempt: int,
+    max_attempts: int,
+) -> str:
+    excerpt = _lake_failure_excerpt(workspace)
+    guidance = (
+        "Previous turn ended with lake_build failure (lean_build_success=false).\n"
+        f"Start retry turn {attempt}/{max_attempts}.\n"
+        "Mandatory recovery flow:\n"
+        "1) Return to STAGE 4 (ADD HAX ANNOTATIONS).\n"
+        "2) Strengthen preconditions/contracts in src/lib.rs so extracted Lean obligations are provable.\n"
+        "3) Run cargo_build, then cargo_hax_into_lean, then lake_build.\n"
+        "4) If lake_build fails again, repeat from hax annotation stage within this turn.\n"
+        "5) Do not stop until lake_build exit_code is 0 or retries are exhausted.\n"
+        "6) Do not edit generated Lean files under proofs/lean/.\n"
+        "7) Do not ask questions. Continue autonomously."
+    )
+    if excerpt:
+        guidance += f"\n\nLatest lake_build failure excerpt:\n```\n{excerpt}\n```"
+    return guidance
 
 
 def _status_label(session_error: str | None) -> str:
@@ -518,26 +595,68 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))
 
                 t0 = time.monotonic()
-                outcome = await run_copilot_benchmark_session(
-                    client=client,
-                    workspace=ws,
-                    workspace_mgr=ws_mgr,
-                    pipeline_mode=pipeline_mode,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    model_id=model,
-                    reasoning=reasoning,
-                    verina_id=None,
-                    task_definition_id=task.task_id,
-                    specialist_runner=specialist,
-                    on_tool_output=_tool_line,
-                    stream_bridge=bridge,
-                    running_started_at=t0,
-                    bench_log_write=_bench_log_write,
-                )
+                outcome = None
+                current_prompt = user_prompt
+                for attempt in range(1, _MAX_AGENT_TURNS_PER_RUN + 1):
+                    outcome = await run_copilot_benchmark_session(
+                        client=client,
+                        workspace=ws,
+                        workspace_mgr=ws_mgr,
+                        pipeline_mode=pipeline_mode,
+                        system_prompt=system_prompt,
+                        user_prompt=current_prompt,
+                        model_id=model,
+                        reasoning=reasoning,
+                        verina_id=None,
+                        task_definition_id=task.task_id,
+                        specialist_runner=specialist,
+                        on_tool_output=_tool_line,
+                        stream_bridge=bridge,
+                        running_started_at=t0,
+                        bench_log_write=_bench_log_write,
+                    )
+
+                    metrics = _load_run_metrics(ws)
+                    if _lean_build_success(metrics):
+                        break
+
+                    if outcome.session_error:
+                        break
+
+                    if attempt == _MAX_AGENT_TURNS_PER_RUN:
+                        break
+
+                    logger.warning(
+                        "[%s | %s] %s lean_build_success=false after turn %d/%d; starting retry turn",
+                        task.task_id,
+                        model,
+                        run_name,
+                        attempt,
+                        _MAX_AGENT_TURNS_PER_RUN,
+                    )
+                    current_prompt = _retry_prompt_after_failed_lean(
+                        ws,
+                        attempt=attempt + 1,
+                        max_attempts=_MAX_AGENT_TURNS_PER_RUN,
+                    )
+
+                if outcome is None:
+                    raise RuntimeError("benchmark run produced no outcome")
+
                 run_elapsed_seconds = time.monotonic() - t0
                 log_f.close()
                 run_dirs.append(ws)
+
+                final_metrics = _load_run_metrics(ws)
+                if not _lean_build_success(final_metrics):
+                    logger.warning(
+                        "[%s | %s] %s finished without successful lake build after %d turn(s)",
+                        task.task_id,
+                        model,
+                        run_name,
+                        _MAX_AGENT_TURNS_PER_RUN,
+                    )
+                    exit_code = 1
 
                 logger.info(
                     "[%s | %s] %s done (%d/%d): %s",
