@@ -1,12 +1,14 @@
 """Helper class to load and manage available models across SDKs"""
 
 # Load environment
+from pathlib import Path
 from typing import Any, Callable
 
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.adapters import ClientLoader
 from src.models.model_interface import (
     SDKClient,
+    SDKSession,
     SessionConfiguration,
     SDKSessionEvent,
     ToolRequest,
@@ -29,15 +31,15 @@ class AutoAllowToolRequestHandler(ToolRequestHandler):
         return result
 
 class ModelManager():
-    def __init__(self, logger):
+    def __init__(self, logger: Callable[[str], None]):
         self._logger = logger
 
         self._permission_handler = AutoAllowToolRequestHandler(logger)
 
-        clientLoader = ClientLoader(logger)
+        clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
-        self._session: Any | None = None
-        self._active_workspace = None
+        self._session: SDKSession | None
+        self._active_workspace: Path | None = None
 
         self._workspace_mgr = BenchmarkWorkspace()
 
@@ -55,7 +57,7 @@ class ModelManager():
 
     def createWorkspace(self, name: str, input_type: str, overwrite: bool):
         #self._modelManager._active_workspace = ws
-        ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+        ws: Path = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
         self._active_workspace = ws
         return ws
 

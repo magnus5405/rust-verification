@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, Generic, Optional, TypeVar
+from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
@@ -166,11 +166,25 @@ class ToolRequest():
 
     tool_call_id: str
 
-    arguments: Any = None
+    arguments: List[str] = []
 
     intention_summary: str | None = None
 
     tool_title: str | None = None
+
+    def __init__(
+        self,
+        name: str,
+        tool_call_id: str,
+        arguments: List[str] = [],
+        intention_summary: str | None = None,
+        tool_title: str | None = None,
+    ):
+        self.name = name
+        self.tool_call_id = tool_call_id
+        self.arguments = arguments
+        self.intention_summary = intention_summary
+        self.tool_title = tool_title
 
 
     def get_tool_name(self) -> str:
@@ -180,7 +194,7 @@ class ToolRequest():
         """Unique identifier for the tool call"""
         return self.tool_call_id
             
-    def get_arguments(self) -> Optional[str]:
+    def get_arguments(self) -> List[str]:
         """Arguments to pass to the tool, format depends on the tool used"""
         return self.arguments
     
@@ -194,17 +208,17 @@ class ToolRequest():
     
 
 class ToolRequestResult():
-    kind: str = ""
-    rules: list = []
+    kind: ToolRequestResultKind = NULL_TOOL_REQUEST
+    rules: List[str] = []
     feedback: str = ""
     message: str = ""
     path: str = ""
 
-    def get_kind(self) -> list[Any]:
+    def get_kind(self) -> str:
         """Return a list of categories describing the nature of the result."""
         return self.kind
 
-    def get_rules(self) -> list[Any]:
+    def get_rules(self) -> list[str]:
         """Return a list of rules derived from the tool request result."""
         return self.rules
 
@@ -224,7 +238,7 @@ class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
     @abstractmethod
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
         """
         Handle a model request.
 
@@ -243,7 +257,7 @@ class SessionConfiguration():
     system_prompt: str = "",
     user_prompt: str = "",
     tools: list = [],
-    permission_handler: Callable[[ToolRequest], ToolRequestResult] = None,
+    permission_handler: ToolRequestHandler = None,
     reasoning_effort: str = "",
 
     def get_client_id(self) -> str:
@@ -266,7 +280,7 @@ class SessionConfiguration():
         """Return an optional list of tools to provide to the model."""
         return self.tools
     
-    def get_permission_handler(self) -> Callable[[ToolRequest], ToolRequestResult]:
+    def get_permission_handler(self) -> ToolRequestHandler:
         """Return an optional permission handler for model tool requests."""
         return self.permission_handler
     

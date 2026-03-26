@@ -55,7 +55,7 @@ if str(_REPO_ROOT) not in sys.path:
 from src.agent.log import log_to_file as _log
 from src.agent.config import load_config
 
-from src.models.model_interface import SDKSessionEventType, SessionConfiguration
+from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
 
 
 from src.models.tools import create_benchmark_tools
@@ -283,7 +283,7 @@ class BenchmarkApp(App):
 
     def __init__(self) -> None:
         super().__init__()
-        self._modelManager: ModelManager | None = None
+        self._modelManager: ModelManager
         self._sdk_id: str = "copilot"
         self._model_id: str | None = None
         self._reasoning: str | None = None
@@ -538,6 +538,8 @@ class BenchmarkApp(App):
         """Send a user follow-up into the active benchmark session."""
         if self._busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
+            return
+        if self._modelManager is None:
             return
         if not self._benchmark_active or self._modelManager.get_active_session() is None:
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
@@ -997,7 +999,11 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._modelManager.get_active_session().send_and_wait({"prompt": prompt}, timeout=1200)
+            
+            session: SDKSession | None = self._modelManager.get_active_session()
+            if session is None:
+                raise RuntimeError("Failed to get session response.")
+            await session.send_and_wait({"prompt": prompt}, timeout=1200)
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
@@ -1819,7 +1825,7 @@ class BenchmarkApp(App):
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
         if self._modelManager.get_active_session() is not None:
             try:
-                await self._modelManager.stop_session()
+                self._modelManager.stop_session()
             except Exception:
                 pass
         self.exit()
