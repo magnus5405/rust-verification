@@ -133,9 +133,10 @@ class ClientLoader():
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
-        opencodeSDKClient = self.load_opencode_client()
-        if opencodeSDKClient is not None:
-            self.initializedClients["opencode"] = opencodeSDKClient
+        #TODO: implement Opencode
+        #opencodeSDKClient = self.load_opencode_client()
+        #if opencodeSDKClient is not None:
+        #    self.initializedClients["opencode"] = opencodeSDKClient
 
     def get_clients(self) -> dict[str, SDKClient]:
         return self.initializedClients
