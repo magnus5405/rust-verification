@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import shutil
 import sys
+import time
 from pathlib import Path
-from typing import Any, Coroutine, TypeVar
+from typing import Any, Callable, Coroutine, TypeVar
 
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 
@@ -14,8 +15,63 @@ T = TypeVar("T")
 
 BRAILLE_FRAMES = ("⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷")
 
-LOG_TAIL_LINE_COUNT = 3
+LOG_TAIL_LINE_COUNT = 8
 _LOG_TAIL_READ_BYTES = 65536
+
+_ANSI_RESET = "\033[0m"
+_ANSI_BOLD = "\033[1m"
+
+
+def format_pretty_meta_line(
+    mode: str, models: list[str], task_name: str, repeats: int
+) -> str:
+    """Single-line summary: mode, models, task id, repeat count."""
+    models_s = ", ".join(models) if models else "(none)"
+    per = "1 time per model" if repeats == 1 else f"{repeats} times per model"
+    return f"{mode} | {models_s} | Task {task_name} | {per}"
+
+
+def format_elapsed_hms(seconds: float) -> str:
+    """Short human-readable duration for live timers."""
+    if seconds < 0:
+        seconds = 0.0
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    sec_i = int(seconds)
+    m, s = divmod(sec_i, 60)
+    h, m = divmod(m, 60)
+    if h:
+        return f"{h}h {m}m {s}s"
+    return f"{m}m {s}s"
+
+
+def _title_line_bold(title: str, width: int) -> str:
+    plain = _truncate_line(title, width)
+    pad = max(0, width - len(plain))
+    return f"{_ANSI_BOLD}{plain}{_ANSI_RESET}" + (" " * pad)
+
+
+def _title_meta_line_bold(title: str, meta: str, width: int) -> str:
+    """Single line: bold *title*, then *meta*; truncated to *width* display cells."""
+    if width < 1:
+        return ""
+    if not meta.strip():
+        return _title_line_bold(title, width)
+    sep = "  "
+    combined = f"{title}{sep}{meta}"
+    if len(combined) <= width:
+        pad = width - len(combined)
+        return (
+            f"{_ANSI_BOLD}{title}{_ANSI_RESET}{sep}{meta}" + (" " * pad)
+        )
+    if len(title) + len(sep) <= width:
+        room = width - len(title) - len(sep)
+        m = _truncate_line(meta, max(0, room))
+        out = f"{_ANSI_BOLD}{title}{_ANSI_RESET}{sep}{m}"
+        pad = width - len(out)
+        return out + (" " * max(0, pad))
+    t = _truncate_line(title, width)
+    return f"{_ANSI_BOLD}{t}{_ANSI_RESET}" + (" " * max(0, width - len(t)))
 
 
 def format_banner(task_id: str, models: list[str], repeat: int) -> str:
@@ -233,26 +289,37 @@ def _terminal_width() -> int:
 
 
 async def run_with_braille_spinner(
-    label: str,
     coro: Coroutine[Any, Any, T],
     *,
+    title: str = "",
+    meta_line: str = "",
+    model: str = "",
+    run_index: int = 1,
+    repeat_total: int = 1,
+    run_label: str = "",
+    get_stage: Callable[[], int] | None = None,
+    benchmark_started_monotonic: float = 0.0,
+    run_started_monotonic: float = 0.0,
     is_tty: bool | None = None,
     log_path: Path | None = None,
 ) -> T:
     """Run *coro* while animating a braille spinner (TTY only).
 
-    If *log_path* is set, the last :data:`LOG_TAIL_LINE_COUNT` non-``[session]`` lines
-    are shown below the spinner. The alternate screen buffer is used so redraws do not
-    corrupt the main terminal scrollback.
+    With *log_path*, uses the alternate screen: one line with bold *title* and
+    *meta_line*, status (Running … Stage *n*), a blank line, the last
+    :data:`LOG_TAIL_LINE_COUNT` non-``[session]`` log lines, another blank line, and
+    live total/current timers. Without *log_path*, a single-line spinner.
     """
     use_tty = sys.stdout.isatty() if is_tty is None else is_tty
     if not use_tty:
         return await coro
 
+    stage_fn = get_stage or (lambda: 1)
     task = asyncio.create_task(coro)
     frame_i = 0
     term_w = _terminal_width()
-    clear_w = min(_line_clear_width(label), term_w)
+    status_plain = f"Running {model} ({run_index}/{repeat_total}) {run_label} - Stage 1"
+    clear_w = min(_line_clear_width(status_plain), term_w)
     tail_lines = LOG_TAIL_LINE_COUNT
     alt_screen = False
     if log_path is not None:
@@ -266,13 +333,26 @@ async def run_with_braille_spinner(
             drew_status = True
             frame = BRAILLE_FRAMES[frame_i % len(BRAILLE_FRAMES)]
             frame_i += 1
-            line1_raw = f"{frame} {label}"
+            stage_n = stage_fn()
+            status_raw = (
+                f"{frame} Running {model} ({run_index}/{repeat_total}) {run_label} "
+                f"- Stage {stage_n}"
+            )
+            now = time.monotonic()
+            total_s = now - benchmark_started_monotonic
+            current_s = now - run_started_monotonic
+            timer_raw = (
+                f"Total: {format_elapsed_hms(total_s)} | "
+                f"Current: {format_elapsed_hms(current_s)}"
+            )
 
             if log_path is not None:
                 sys.stdout.write("\033[H")
-                line1 = _line_fixed_width(line1_raw, term_w)
-                sys.stdout.write(line1 + "\033[K")
-                sys.stdout.write("\n" + _line_fixed_width("", term_w) + "\033[K")
+                sys.stdout.write(
+                    _title_meta_line_bold(title, meta_line, term_w) + "\033[K\n"
+                )
+                sys.stdout.write(_line_fixed_width(status_raw, term_w) + "\033[K\n")
+                sys.stdout.write(_line_fixed_width("", term_w) + "\033[K\n")
                 raw_tail = read_last_log_lines_for_display(log_path, tail_lines)
                 while len(raw_tail) < tail_lines:
                     raw_tail.insert(0, "")
@@ -283,10 +363,13 @@ async def run_with_braille_spinner(
                     if not piece.strip():
                         piece = " …"
                     row_text = f" │ {piece}"
-                    sys.stdout.write("\n" + _line_fixed_width(row_text, term_w) + "\033[K")
+                    sys.stdout.write(_line_fixed_width(row_text, term_w) + "\033[K\n")
+                sys.stdout.write(_line_fixed_width("", term_w) + "\033[K\n")
+                sys.stdout.write(_line_fixed_width(timer_raw, term_w) + "\033[K")
+                sys.stdout.write("\033[J")
             else:
-                pad = max(0, clear_w - len(line1_raw))
-                sys.stdout.write("\r" + line1_raw + " " * pad + "\033[K")
+                pad = max(0, clear_w - len(status_raw))
+                sys.stdout.write("\r" + status_raw + " " * pad + "\033[K")
 
             sys.stdout.flush()
             await asyncio.sleep(0.08)

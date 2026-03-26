@@ -673,6 +673,9 @@ class BenchmarkSessionBridge:
 class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""
 
+    def __init__(self, on_pipeline_step: Callable[[int], None] | None = None) -> None:
+        self._on_pipeline_step = on_pipeline_step
+
     def schedule_coro(self, coro: Awaitable[Any]) -> None:
         try:
             asyncio.ensure_future(coro)
@@ -683,7 +686,8 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
         """Plain log is handled by :meth:`BenchmarkStreamHandler._mount_output`."""
 
     def set_pipeline_step(self, step_index: int) -> None:
-        pass
+        if self._on_pipeline_step is not None:
+            self._on_pipeline_step(step_index)
 
     def scroll_output(self) -> None:
         pass

@@ -131,7 +131,7 @@ async def test_spinner_non_tty_awaits_directly() -> None:
     async def coro() -> int:
         return 42
 
-    r = await run_with_braille_spinner("x", coro(), is_tty=False)
+    r = await run_with_braille_spinner(coro(), is_tty=False)
     assert r == 42
 
 
@@ -145,5 +145,5 @@ async def test_spinner_non_tty_skips_log_tail(tmp_path) -> None:
     async def coro() -> int:
         return 7
 
-    r = await run_with_braille_spinner("lbl", coro(), is_tty=False, log_path=log)
+    r = await run_with_braille_spinner(coro(), is_tty=False, log_path=log)
     assert r == 7

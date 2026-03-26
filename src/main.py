@@ -24,7 +24,7 @@ from textual.widgets import Button, Footer, Header, Static
 from src.agent import CopilotClient
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
-    format_banner,
+    format_pretty_meta_line,
     format_reasoning_label,
     format_run_detail_lines,
     run_passed,
@@ -484,9 +484,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             print()
             print("[SDK] started and authenticated")
             print()
-            print(format_banner(task.task_id, models, args.repeat))
-            print()
 
+        benchmark_started_monotonic = time.monotonic()
         model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
         try:
             for option in await client.list_models():
@@ -539,7 +538,12 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     log_f.write(text)
                     log_f.flush()
 
-                bridge = HeadlessBenchmarkBridge()
+                pipeline_step_holder = [1]
+
+                def _on_pipeline_step(step_index: int) -> None:
+                    pipeline_step_holder[0] = step_index
+
+                bridge = HeadlessBenchmarkBridge(on_pipeline_step=_on_pipeline_step)
 
                 def _specialist_bench_line(line: str) -> None:
                     _bench_log_write(line + "\n")
@@ -587,9 +591,22 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 )
                 run_label = f"[{run_name}]"
                 if pretty_mode:
-                    spinner_label = f"Running `{model}` ({i + 1}/{args.repeat}) {run_label}"
+                    pretty_title = task.name.strip() if task.name else task.task_id
+                    meta = format_pretty_meta_line(
+                        pipeline_mode, models, task.task_id, args.repeat
+                    )
                     outcome = await run_with_braille_spinner(
-                        spinner_label, bench_coro, log_path=log_path
+                        bench_coro,
+                        title=pretty_title,
+                        meta_line=meta,
+                        model=model,
+                        run_index=i + 1,
+                        repeat_total=args.repeat,
+                        run_label=run_label,
+                        get_stage=lambda: pipeline_step_holder[0],
+                        benchmark_started_monotonic=benchmark_started_monotonic,
+                        run_started_monotonic=t0,
+                        log_path=log_path,
                     )
                 else:
                     outcome = await bench_coro
