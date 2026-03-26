@@ -7,11 +7,8 @@ from unittest.mock import patch
 from src.main import (
     LauncherApp,
     _format_run_summary,
-    _lake_failure_excerpt,
-    _lean_build_success,
     _next_run_index,
     _pick_highest_reasoning_effort,
-    _retry_prompt_after_failed_lean,
     _status_label,
     parse_args,
 )
@@ -128,60 +125,3 @@ def test_format_run_summary_without_metrics_includes_error(tmp_path: Path) -> No
     assert "status=timeout" in summary
     assert "metrics=missing" in summary
     assert "Timeout after 1200.0s waiting for session.idle" in summary
-
-
-def test_lean_build_success_reads_metrics_flag() -> None:
-    assert _lean_build_success({"lean": {"lean_build_success": True}}) is True
-    assert _lean_build_success({"lean": {"lean_build_success": False}}) is False
-    assert _lean_build_success(None) is False
-
-
-def test_lake_failure_excerpt_reads_pipeline_stages(tmp_path: Path) -> None:
-    ws = tmp_path / "run_001"
-    results = ws / "results"
-    results.mkdir(parents=True)
-
-    payload = {
-        "summary": {"lake_passed": False},
-        "stages": [
-            {
-                "stage": "cargo_build",
-                "exit_code": 0,
-                "stdout": "ok",
-                "stderr": "",
-            },
-            {
-                "stage": "lake_build",
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "error: unknown identifier core_models.num.Impl_6.MAX",
-            },
-        ],
-    }
-    (results / "pipeline_stages.json").write_text(json.dumps(payload), encoding="utf-8")
-
-    excerpt = _lake_failure_excerpt(ws)
-    assert "unknown identifier" in excerpt
-
-
-def test_retry_prompt_mentions_hax_recovery_and_excerpt(tmp_path: Path) -> None:
-    ws = tmp_path / "run_002"
-    results = ws / "results"
-    results.mkdir(parents=True)
-
-    payload = {
-        "stages": [
-            {
-                "stage": "lake_build",
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "error: unsupported metavariable goals",
-            }
-        ]
-    }
-    (results / "pipeline_stages.json").write_text(json.dumps(payload), encoding="utf-8")
-
-    prompt = _retry_prompt_after_failed_lean(ws, attempt=2, max_attempts=3)
-    assert "Start retry turn 2/3" in prompt
-    assert "Return to STAGE 4 (ADD HAX ANNOTATIONS)" in prompt
-    assert "unsupported metavariable goals" in prompt
