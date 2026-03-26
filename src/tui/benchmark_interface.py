@@ -64,6 +64,7 @@ from src.benchmark.benchmark import (
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
+from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
     custom_agents_config,
@@ -509,7 +510,8 @@ class BenchmarkApp(App):
             sel.set_options([(vid, vid) for vid in self._verina_ids])
             psel = self.query_one("#predefined-select", Select)
             pre_tasks = self._predefined_loader.list_tasks()
-            psel.set_options([(t.task_id, f"{t.name} — {t.task_id}") for t in pre_tasks])
+            # Select options are (prompt, value); value must be task_id for resolve().
+            psel.set_options([(f"{t.name} — {t.task_id}", t.task_id) for t in pre_tasks])
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
@@ -1340,7 +1342,13 @@ class BenchmarkApp(App):
         cfg = BenchmarkWorkspace.load_config(workspace)
         collector = self._benchmark_metrics_collector or BenchmarkMetricsCollector()
         cov_t0 = time.monotonic()
-        cov_info = await collect_llvm_cov_metrics(workspace)
+        self._bench_log("[session] collect_llvm_cov_metrics starting …")
+
+        def _cov_line(msg: str) -> None:
+            self._bench_log(msg.rstrip("\n"))
+
+        cov_info = await collect_llvm_cov_metrics(workspace, log_line=_cov_line)
+        self._bench_log("[session] collect_llvm_cov_metrics finished …")
         collector.add_coverage_time(time.monotonic() - cov_t0)
 
         wall: float | None = None
@@ -1438,7 +1446,8 @@ class BenchmarkApp(App):
         ``call_later`` to stay thread-safe.
         """
         self._bench_log(line)
-        self._live_output_lines.append(line)
+        if not should_hide_benchmark_log_line_from_display(line):
+            self._live_output_lines.append(line)
         # Show last N lines to keep the widget manageable
         display_lines = self._live_output_lines[-50:]
         prefix = ""

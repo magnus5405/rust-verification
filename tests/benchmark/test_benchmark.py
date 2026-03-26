@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 
 import pytest
 
+from src.models.tools import _rust_tests_bypass_library_coverage
+
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
+    LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS,
     build_metrics_payload,
+    collect_llvm_cov_metrics,
     compute_quality,
     compute_score,
     compute_rates,
@@ -17,6 +22,18 @@ from src.benchmark.benchmark import (
     SCORE_ALPHA,
     SCORE_BETA,
 )
+
+
+def test_rust_tests_bypass_library_coverage_detects_path_include() -> None:
+    assert _rust_tests_bypass_library_coverage(
+        '#[path = "../src/lib.rs"]\nmod lib_under_test;\n'
+    )
+    assert _rust_tests_bypass_library_coverage(
+        'mod x { include!("../src/lib.rs"); }'
+    )
+    assert not _rust_tests_bypass_library_coverage(
+        "use mycrate::*;\n#[test]\nfn t() { assert_eq!(f(), 1); }\n"
+    )
 
 
 def test_parse_cargo_test_counts_ok() -> None:
@@ -178,3 +195,49 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
     assert payload["scoring"]["quality_lean"] == pytest.approx(0.0)
     assert payload["scoring"]["quality_unit"] == pytest.approx(0.0)
     assert payload["scoring"]["quality_prop"] == pytest.approx(0.0)
+
+
+@pytest.mark.asyncio
+async def test_collect_llvm_cov_metrics_subprocess_timeout(tmp_path, monkeypatch) -> None:
+    """Hung ``cargo llvm-cov`` must not block the benchmark forever."""
+
+    class FakeProc:
+        def __init__(self) -> None:
+            self.returncode: int | None = None
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            await asyncio.sleep(3600.0)
+            return b"", b""
+
+        def kill(self) -> None:
+            pass
+
+        async def wait(self) -> int:
+            self.returncode = -9
+            return 0
+
+    async def fake_exec(*_args: object, **_kwargs: object) -> FakeProc:
+        return FakeProc()
+
+    monkeypatch.setattr("src.benchmark.benchmark.asyncio.create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(
+        "src.benchmark.benchmark.shutil.which",
+        lambda name: "/fake/cargo" if name == "cargo" else None,
+    )
+
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "x"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
+
+    result = await collect_llvm_cov_metrics(tmp_path, timeout_seconds=0.05)
+    assert result["coverage"] is None
+    assert result["coverage_line_pct"] is None
+    assert result["coverage_region_pct"] is None
+    err = result.get("coverage_error") or ""
+    assert "timed out" in err
+    assert "0.05" in err
+
+
+def test_llvm_cov_default_timeout_constant_is_positive() -> None:
+    assert LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS >= 120.0
