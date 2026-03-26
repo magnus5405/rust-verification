@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from src.benchmark.discovery import discover_aggregate_batch_dirs, discover_metrics_json_paths
+from src.benchmark.discovery import (
+    SKIP_DIR_NAMES,
+    discover_aggregate_batch_dirs,
+    discover_metrics_json_paths,
+)
 from src.benchmark.reporting.models import ReportDataset, TaskModelCell
 
 _RUN_DIR_RE = re.compile(r"^run_\d{3}$")
@@ -139,6 +144,89 @@ def _model_filter_matches(filters: Set[str], model: str) -> bool:
     return False
 
 
+def _workspace_slug_for_report(c: TaskModelCell, slug_root: Optional[Path]) -> str:
+    """Short path used to disambiguate cells that share the same task_id+model."""
+    ref: Optional[Path] = None
+    if c.batch_dir:
+        ref = c.batch_dir.resolve()
+    elif c.runs:
+        ref = c.runs[0][0].resolve()
+    if ref is None:
+        return "unknown"
+    if slug_root is not None:
+        root_r = slug_root.resolve()
+        try:
+            rel = ref.relative_to(root_r)
+            return str(rel).replace("\\", "/")
+        except ValueError:
+            pass
+    parts = ref.parts
+    if len(parts) >= 2:
+        return f"{parts[-2]}/{parts[-1]}"
+    return parts[-1]
+
+
+def _workspace_paths_for_cell(c: TaskModelCell) -> Set[Path]:
+    out: Set[Path] = set()
+    if c.batch_dir:
+        out.add(c.batch_dir.resolve())
+    for p, _ in c.runs:
+        out.add(p.resolve())
+    return out
+
+
+def _already_covers_workspace(cells: List[TaskModelCell], ws: Path) -> bool:
+    wsr = ws.resolve()
+    for c in cells:
+        if wsr in _workspace_paths_for_cell(c):
+            return True
+    return False
+
+
+def _apply_report_task_disambiguation(
+    cells: List[TaskModelCell], slug_root: Optional[Path]
+) -> None:
+    """Set :attr:`TaskModelCell.report_task_id` when several cells share task_id+model."""
+    groups: Dict[Tuple[str, str], List[TaskModelCell]] = defaultdict(list)
+    for c in cells:
+        groups[(c.task_id, c.model)].append(c)
+    for (_tid, _mod), group in groups.items():
+        if len(group) <= 1:
+            continue
+        for c in group:
+            slug = _workspace_slug_for_report(c, slug_root)
+            c.report_task_id = f"{c.task_id} [{slug}]"
+
+
+def _ingest_top_level_metrics_only_workspaces(
+    root: Path,
+    cells: List[TaskModelCell],
+    claimed_run_dirs: Set[Path],
+    warnings: List[str],
+    ingest_cell: Callable[[TaskModelCell], None],
+) -> None:
+    """Pick up direct children of *root* with results/metrics.json but no aggregate (standalone runs)."""
+    try:
+        children = sorted(root.iterdir())
+    except OSError:
+        return
+    for child in children:
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        if child.name in SKIP_DIR_NAMES:
+            continue
+        met = child / "results" / "metrics.json"
+        agg = child / "aggregate.json"
+        if not met.is_file() or agg.is_file():
+            continue
+        ws = child.resolve()
+        if ws in claimed_run_dirs or _already_covers_workspace(cells, ws):
+            continue
+        cell = _cell_from_single_workspace(ws, warnings)
+        if cell:
+            ingest_cell(cell)
+
+
 def _task_filter_matches(filters: Set[str], task_id: str) -> bool:
     if not filters:
         return True
@@ -152,6 +240,7 @@ def load_report_dataset(
     task_filters: Optional[List[str]] = None,
     model_filters: Optional[List[str]] = None,
     progress: Optional[Callable[[str], None]] = None,
+    entire_benchmarks_tree: bool = False,
 ) -> ReportDataset:
     """Load and normalize cells from one or more filesystem roots."""
     tf = {x.strip() for x in (task_filters or []) if x.strip()}
@@ -225,7 +314,16 @@ def load_report_dataset(
             if cell:
                 ingest_cell(cell)
 
+        if entire_benchmarks_tree:
+            _p("  Including top-level standalone workspaces (metrics, no aggregate)…")
+            _ingest_top_level_metrics_only_workspaces(
+                root, cells, claimed_run_dirs, dataset.warnings, ingest_cell
+            )
+
         _p(f"  … +{len(cells) - cells_before} cells from this tree (running total {len(cells)}).")
+
+    slug_root = roots[0].resolve() if len(roots) == 1 else None
+    _apply_report_task_disambiguation(cells, slug_root)
 
     _p(f"Applying task/model filters ({len(cells)} raw cells)…")
 

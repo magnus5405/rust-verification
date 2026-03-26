@@ -17,6 +17,13 @@ class TaskModelCell:
     batch_dir: Optional[Path]
     aggregate: Optional[Dict[str, Any]]
     runs: List[Tuple[Path, Optional[Dict[str, Any]]]] = field(default_factory=list)
+    """Distinct label for plots/CSV when several cells share the same task_id+model (e.g. entire-tree mode)."""
+    report_task_id: Optional[str] = None
+
+    @property
+    def task_label(self) -> str:
+        """Task axis label: disambiguated when :attr:`report_task_id` is set."""
+        return self.report_task_id if self.report_task_id else self.task_id
 
     @property
     def n_runs(self) -> int:
@@ -198,7 +205,7 @@ class ReportDataset:
     warnings: List[str] = field(default_factory=list)
 
     def tasks(self) -> List[str]:
-        return sorted({c.task_id for c in self.cells})
+        return sorted({c.task_label for c in self.cells})
 
     def models(self) -> List[str]:
         return sorted({c.model for c in self.cells})

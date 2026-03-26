@@ -115,3 +115,35 @@ def test_bad_json_warning(tmp_path: Path) -> None:
     ds = load_report_dataset([tmp_path])
     assert ds.cells == []
     assert any("Invalid aggregate" in w for w in ds.warnings)
+
+
+def test_disambiguate_duplicate_task_model(tmp_path: Path) -> None:
+    """Same task_id+model in two batches must get distinct report labels (heatmaps, CSV)."""
+    for name in ("batch_a", "batch_b"):
+        b = tmp_path / name
+        rd = b / "run_001"
+        (rd / "results").mkdir(parents=True)
+        (rd / "results" / "metrics.json").write_text(
+            json.dumps(_metrics(score=0.5, task_id="same_task", model="same_model")),
+            encoding="utf-8",
+        )
+        agg = {
+            "task_id": "same_task",
+            "model": "same_model",
+            "input_type": "rust_code",
+            "batch_dir": str(b),
+            "runs_total": 1,
+            "success_rate": 1.0,
+            "lean_valid_rate": 1.0,
+            "mean_score": 0.5,
+            "run_references": [{"run_dir": str(rd.resolve())}],
+            "per_run": {"run_success": [True], "lean_valid": [True]},
+        }
+        (b / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
+
+    ds = load_report_dataset([tmp_path])
+    assert len(ds.cells) == 2
+    labels = {c.task_label for c in ds.cells}
+    assert len(labels) == 2
+    assert all(c.report_task_id for c in ds.cells)
+    assert all("same_task" in c.task_label for c in ds.cells)

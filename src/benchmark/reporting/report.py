@@ -13,6 +13,7 @@ import pandas as pd
 
 from src.benchmark.reporting.loader import load_report_dataset
 from src.benchmark.reporting.models import TaskModelCell
+from src.benchmark.workspace import BENCHMARKS_ROOT
 from src.benchmark.reporting.plots import (
     FormatKind,
     plot_coverage_by_model,
@@ -43,11 +44,18 @@ class ReportResult:
     ok: bool = True
 
 
+def _entire_benchmarks_tree_input(cfg: ReportConfig) -> bool:
+    """True when the report loads exactly the repo ``benchmarks/`` root (launcher “entire tree”)."""
+    if len(cfg.input_paths) != 1:
+        return False
+    return cfg.input_paths[0].expanduser().resolve() == BENCHMARKS_ROOT.resolve()
+
+
 def _cell_row(cell: TaskModelCell) -> Dict[str, Any]:
     ms = cell.mean_score_value()
     ql, qu, qp = cell.mean_quality_components()
     return {
-        "task_id": cell.task_id,
+        "task_id": cell.task_label,
         "model": cell.model,
         "input_type": cell.input_type,
         "n_runs": cell.n_runs,
@@ -90,6 +98,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         task_filters=cfg.task_filters,
         model_filters=cfg.model_filters,
         progress=cfg.progress,
+        entire_benchmarks_tree=_entire_benchmarks_tree_input(cfg),
     )
     result.warnings = list(ds.warnings)
     _emit(cfg, f"Dataset: {len(ds.cells)} cells after filters ({len(ds.warnings)} warnings).")
@@ -174,7 +183,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         def _matrix(getter) -> np.ndarray:
             mat = np.full((len(tasks), len(models)), np.nan)
             for c in ds.cells:
-                i = task_i.get(c.task_id)
+                i = task_i.get(c.task_label)
                 j = model_j.get(c.model)
                 if i is None or j is None:
                     continue
@@ -263,10 +272,11 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         me = c.mean_elapsed()
         if ms is None:
             continue
+        tl = c.task_label
         lab = (
-            f"{c.task_id[:12]}…|{c.model[:10]}"
-            if len(c.task_id) > 12
-            else f"{c.task_id}|{c.model[:12]}"
+            f"{tl[:12]}…|{c.model[:10]}"
+            if len(tl) > 12
+            else f"{tl}|{c.model[:12]}"
         )
         if mt is not None and mt > 0:
             tok_pts.append((float(mt), float(ms), lab))
