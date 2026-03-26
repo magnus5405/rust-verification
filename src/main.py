@@ -65,6 +65,24 @@ def _sanitize_model_slug(model: str) -> str:
     return s or "model"
 
 
+def _next_run_index(batch_dir: Path) -> int:
+    """Return the next run index for directories named ``run_###`` in *batch_dir*."""
+    if not batch_dir.exists():
+        return 1
+
+    run_pattern = re.compile(r"^run_(\d+)$")
+    highest_seen = 0
+    for child in batch_dir.iterdir():
+        if not child.is_dir():
+            continue
+        match = run_pattern.match(child.name)
+        if not match:
+            continue
+        highest_seen = max(highest_seen, int(match.group(1)))
+
+    return highest_seen + 1
+
+
 _REASONING_PRIORITY: dict[str, int] = {
     "none": 0,
     "minimal": 1,
@@ -392,10 +410,11 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             slug = _sanitize_model_slug(model)
             batch_dir = out_root / task.task_id / slug
             run_dirs: list[Path] = []
+            next_run_index = _next_run_index(batch_dir)
             for i in range(args.repeat):
-                run_name = f"run_{i + 1:03d}"
+                run_name = f"run_{next_run_index + i:03d}"
                 ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
-                ws = ws_mgr.create(run_name, input_type=task.input_type, overwrite=True)
+                ws = ws_mgr.create(run_name, input_type=task.input_type)
                 PredefinedTaskLoader.materialize(ws, task)
                 system_prompt, user_prompt = _user_prompt_for_task(ws, task)
 
