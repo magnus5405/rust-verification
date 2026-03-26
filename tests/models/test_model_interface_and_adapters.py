@@ -82,7 +82,7 @@ class DummyClient(SDKClient):
     def get_tool_factory(self) -> DummyToolFactory:
         return DummyToolFactory()
 
-    def create_session(self, session_cfg: Any) -> None:
+    async def create_session(self, session_cfg: Any) -> None:
         del session_cfg
         self._session = DummySession()
 
@@ -96,7 +96,7 @@ class DummyClient(SDKClient):
 class DummyRequestHandler(ToolRequestHandler):
     """Request handler test double for adapter-level tests."""
 
-    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         del request
         result = ToolRequestResult()
         result.kind = "approved"
@@ -144,7 +144,7 @@ class FakeCopilotImpl:
     def get_token_usage(self) -> dict[str, int]:
         return {"input_tokens": 3, "output_tokens": 2}
 
-    def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
+    async def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
         self.create_calls.append(config)
         return FakeCopilotSession()
 
@@ -159,7 +159,8 @@ def test_sdkclient_abstract_contract_enforced() -> None:
         IncompleteClient("model")
 
 
-def test_sdkclient_test_double_exposes_expected_state() -> None:
+@pytest.mark.asyncio
+async def test_sdkclient_test_double_exposes_expected_state() -> None:
     """Concrete SDKClient doubles should support model/config/session lifecycle."""
     client = DummyClient("demo", {"k": "v"})
 
@@ -168,7 +169,7 @@ def test_sdkclient_test_double_exposes_expected_state() -> None:
     assert client.get_token_usage()["input_tokens"] == 10
     assert isinstance(client.get_tool_factory(), DummyToolFactory)
 
-    client.create_session(SimpleNamespace())
+    await client.create_session(SimpleNamespace())
     assert isinstance(client.get_session(), DummySession)
 
     client.stop_session()
@@ -284,7 +285,8 @@ async def test_copilot_session_adapter_send_and_wait_variants() -> None:
     assert fake_session.send_calls[1] == (({"prompt": "hello-2"},), {"timeout": 17})
 
 
-def test_copilot_client_adapter_session_lifecycle() -> None:
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_session_lifecycle() -> None:
     """Client adapter should create/store/clear wrapped sessions consistently."""
     fake_impl = FakeCopilotImpl()
     adapter = _CopilotClientAdapterImpl(fake_impl, permission_handler="allow-all")
@@ -294,7 +296,7 @@ def test_copilot_client_adapter_session_lifecycle() -> None:
     assert adapter.get_token_usage() == {"input_tokens": 3, "output_tokens": 2}
 
     cfg = SimpleNamespace(system_prompt="sys", user_prompt="user", agent_name="agent")
-    adapter.create_session(cfg)
+    await adapter.create_session(cfg)
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)

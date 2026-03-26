@@ -15,7 +15,7 @@ from src.models.model_interface import (
 )
 
 class AutoAllowToolRequestHandler(ToolRequestHandler):
-    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         del request
         result = ToolRequestResult()
         result.kind = "approved"
@@ -76,7 +76,7 @@ class ModelManager():
         if client is None:
             raise RuntimeError(f"Client '{client_id}' is not available.")
 
-        client.create_session(session_cfg)
+        await client.create_session(session_cfg)
         self._session = client.get_session()
 
         #TODO: implement creating and handling sessions in SDKClient adapter

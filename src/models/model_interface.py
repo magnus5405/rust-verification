@@ -48,7 +48,7 @@ class SDKClient(ABC):
         return None
 
     @abstractmethod
-    def create_session(self, session_cfg: "SessionConfiguration") -> None:
+    async def create_session(self, session_cfg: "SessionConfiguration") -> None:
         """Create and store a backend session using the provided configuration."""
         raise NotImplementedError
 
@@ -183,7 +183,7 @@ class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
     @abstractmethod
-    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """
         Handle a model request.
 

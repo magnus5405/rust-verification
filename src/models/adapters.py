@@ -1,9 +1,7 @@
-import asyncio
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 
 from pathlib import Path
 from copilot import PermissionRequest, PermissionRequestResult
-import yaml
 
 from src.models.model_interface import (
     SDKSession,
@@ -95,7 +93,6 @@ class ClientLoader():
     
     def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
         copilotClientImpl = CopilotClientImpl()
-        copilotClientImpl._ensure_started()
         return self.CopilotClientAdapter(copilotClientImpl, request_handler)
 
     def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
@@ -129,7 +126,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         """Delegate token usage to the underlying implementation."""
         return self._impl.get_token_usage()
 
-    def create_session(self, session_cfg: SessionConfiguration) -> None:
+    async def create_session(self, session_cfg: SessionConfiguration) -> None:
         """Create a new Copilot session with the given configuration.
 
         Args:
@@ -148,7 +145,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "on_permission_request": CopilotRequestHandler(self._permission_handler)
         }
         
-        copilot_session = self._impl.create_session(copilot_config_dict)
+        copilot_session = await self._impl.create_session(copilot_config_dict)
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
     def stop_session(self) -> None:
