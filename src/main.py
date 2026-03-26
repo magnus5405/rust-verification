@@ -17,7 +17,6 @@ from textual.widgets import Button, Footer, Header, Static
 
 from src.models.model_manager import ModelManager
 from src.tui.benchmark_interface import BenchmarkApp
-from src.benchmark.runner import TaskRunner, load_task_from_json
 from src.benchmark.loader.verina import VerinaLoader
 from src.tui.config_interface import SDKConfiguration
 from src.utils.logging import get_logger, setup_logging
@@ -197,94 +196,7 @@ def _list_verina() -> int:
 
 
 async def _run_cli(args: argparse.Namespace) -> int:
-    """Run the benchmark pipeline in non-interactive CLI mode."""
-    if not args.task:
-        raise ValueError("--task is required in CLI mode")
-
-    if not args.client:
-        raise ValueError("--client is required in CLI mode")
-    
-    if not args.model:
-        raise ValueError("--model is required in CLI mode")
-
-    setup_logging(
-        level=args.log_level,
-        log_file=str(args.log_file) if args.log_file else None,
-    )
-
-    logger.info("=" * 60)
-    logger.info("Rust Verification Benchmark Framework")
-    logger.info("=" * 60)
-    logger.info("Loading task from: %s", args.task)
-
-    if not args.task.exists():
-        logger.error("Task file not found: %s", args.task)
-        return 1
-
-    task = load_task_from_json(args.task)
-    logger.info("Loaded task: %s (difficulty: %s)", task.id, task.difficulty.value)
-    modelManager = ModelManager(logger.info)
-
-    if args.client not in modelManager.get_available_clients():
-        logger.error("Client '%s' is not available. Available clients: %s", args.client, modelManager.get_available_clients())
-        return 1
-    
-    if args.model not in modelManager.get_available_models(args.client):
-        logger.error("Model '%s' is not available for client '%s'. Available models: %s", args.model, args.client, modelManager.get_available_models(args.client))
-        return 1
-
-    if args.workspace:
-        workspace = modelManager.createWorkspace(name=args.workspace.name, input_type="file", overwrite=False)
-        logger.info("Using workspace: %s", workspace.path)
-    else:
-        workspace = None
-        logger.info("No workspace specified, using temporary in-memory workspace")
-
-    validators = _get_validators(args.validators)
-    runner = TaskRunner(
-        modelManager = modelManager,
-        client_name = args.client,
-        model_name = args.model,
-        validators=validators,
-        workspace_dir=args.workspace,
-    )
-
-    logger.info("Using %d validators: %s", len(validators), [v.name for v in validators])
-    logger.info("Starting benchmark execution...")
-    result = await runner.run_task(task)
-
-    logger.info("Saving results to: %s", args.output)
-    with open(args.output, "w", encoding="utf-8") as handle:
-        json.dump(result.to_dict(), handle, indent=2)
-
-    logger.info("=" * 60)
-    logger.info("Benchmark Results Summary")
-    logger.info("=" * 60)
-    logger.info("Task ID: %s", result.task_id)
-    logger.info("Model: %s", result.model_name)
-    logger.info("Total Time: %.2fs", result.total_time)
-    logger.info("Generation Time: %.2fs", result.artifacts.generation_time)
-    logger.info("Success: %s", result.success)
-
-    if result.artifacts.token_usage:
-        logger.info("Token Usage: %s", result.artifacts.token_usage)
-
-    logger.info("Validation Results:")
-    for validation_result in result.validation_results:
-        logger.info(
-            "  %s %s: %s (%.2fs)",
-            (
-                "✓"
-                if validation_result.status.value == "passed"
-                else "✗" if validation_result.status.value == "failed" else "○"
-            ),
-            validation_result.validator_name,
-            validation_result.status.value,
-            validation_result.execution_time,
-        )
-
-    logger.info("=" * 60)
-    return 0 if result.success else 1
+    raise NotImplementedError("Deprecated CLI flow has been removed")
 
 
 def main(argv: list[str] | None = None) -> int:

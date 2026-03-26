@@ -1,6 +1,4 @@
 """Benchmark task definitions, runner, TUI, and workspace management."""
-
-from src.benchmark.runner import TaskRunner, load_task_from_json  # noqa: F401
 from src.benchmark.types import (  # noqa: F401
     BenchmarkConfig,
     BenchmarkRunResult,
