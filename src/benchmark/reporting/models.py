@@ -196,6 +196,32 @@ class TaskModelCell:
         n = len(leans)
         return sum(leans) / n, sum(units) / n, sum(props) / n
 
+    def mean_timing_components(self) -> Dict[str, float]:
+        """Per-run means of each ``timing.elapsed_seconds_*`` field except ``elapsed_seconds_total``."""
+        sums: Dict[str, float] = {}
+        counts: Dict[str, int] = {}
+        for _, m in self.runs:
+            if not m:
+                continue
+            t = m.get("timing")
+            if not isinstance(t, dict):
+                continue
+            for k, v in t.items():
+                if not isinstance(k, str) or not k.startswith("elapsed_seconds_"):
+                    continue
+                if k == "elapsed_seconds_total":
+                    continue
+                if not isinstance(v, (int, float)):
+                    continue
+                sums[k] = sums.get(k, 0.0) + float(v)
+                counts[k] = counts.get(k, 0) + 1
+        out: Dict[str, float] = {}
+        for k in sums:
+            c = counts.get(k, 0)
+            if c > 0:
+                out[k] = sums[k] / c
+        return out
+
 
 @dataclass
 class ReportDataset:

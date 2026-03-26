@@ -33,7 +33,12 @@ def _metrics(score: float) -> dict:
         "lean": {"lean_valid": True},
         "coverage": {"coverage": 0.85},
         "tokens": {"tokens_total": 200},
-        "timing": {"elapsed_seconds_total": 15.0},
+        "timing": {
+            "elapsed_seconds_total": 15.0,
+            "elapsed_seconds_llm_turn": 8.0,
+            "elapsed_seconds_lake_build": 4.0,
+            "elapsed_seconds_test": 3.0,
+        },
     }
 
 
@@ -78,3 +83,4 @@ def test_generate_report_smoke(tmp_path: Path) -> None:
     assert (out / "report.md").is_file()
     pngs = list(out.glob("*.png"))
     assert len(pngs) >= 1
+    assert (out / "timing_breakdown_by_model.png").is_file()

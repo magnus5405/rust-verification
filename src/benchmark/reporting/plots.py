@@ -9,9 +9,79 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 import numpy as np  # noqa: E402
 
 FormatKind = Literal["png", "svg", "both"]
+
+# Stacked timing bars: logical order (unknown keys are appended sorted).
+TIMING_STACK_KEYS_ORDER: List[str] = [
+    "elapsed_seconds_llm_turn",
+    "elapsed_seconds_read",
+    "elapsed_seconds_build_initial",
+    "elapsed_seconds_build_annotated",
+    "elapsed_seconds_generate_tests",
+    "elapsed_seconds_test",
+    "elapsed_seconds_hax_annotation",
+    "elapsed_seconds_hax_translation",
+    "elapsed_seconds_lake_build",
+    "elapsed_seconds_coverage",
+]
+
+
+def order_timing_stack_keys(keys: Sequence[str]) -> List[str]:
+    """Stable order for timing component keys (pipeline-ish order, extras last)."""
+    s = set(keys)
+    out = [k for k in TIMING_STACK_KEYS_ORDER if k in s]
+    rest = sorted(k for k in s if k not in set(out))
+    return out + rest
+
+
+def timing_key_caption(key: str) -> str:
+    """Short label for legend (e.g. ``elapsed_seconds_llm_turn`` → ``llm turn``)."""
+    if key.startswith("elapsed_seconds_"):
+        key = key[len("elapsed_seconds_") :]
+    return key.replace("_", " ")
+
+
+def _scatter_efficiency_by_task(
+    ax,
+    points: Sequence[Tuple[float, float, str, str]],
+    *,
+    xlabel: str,
+    title: Optional[str] = None,
+    task_to_color: Optional[Dict[str, Tuple[float, float, float, float]]] = None,
+) -> None:
+    """points: (x, mean score, annotation, task_label)."""
+    tasks = sorted({p[3] for p in points})
+    if not tasks:
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel("Mean score")
+        if title:
+            ax.set_title(title)
+        return
+    cmap = plt.colormaps["tab20"]
+    if task_to_color is None:
+        task_to_color = {t: cmap(i % 20 / 20.0) for i, t in enumerate(tasks)}
+    for t in tasks:
+        if t not in task_to_color:
+            continue
+        pts = [p for p in points if p[3] == t]
+        ax.scatter(
+            [p[0] for p in pts],
+            [p[1] for p in pts],
+            color=task_to_color[t],
+            alpha=0.85,
+            label=(t[:48] + "…") if len(t) > 48 else t,
+            edgecolors="white",
+            linewidths=0.35,
+        )
+    for x, y, lab, _ in points:
+        ax.annotate(lab, (x, y), fontsize=6, alpha=0.88)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("Mean score")
+    if title:
+        ax.set_title(title)
 
 
 def _save_fig(
@@ -116,54 +186,103 @@ def plot_stacked_quality(
     return _save_fig(path_base, fmt, progress=progress)
 
 
+def plot_timing_stacked_by_model(
+    models: Sequence[str],
+    component_keys: Sequence[str],
+    values: np.ndarray,
+    path_base: Path,
+    fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
+) -> List[Path]:
+    """Stacked bar: *values* shape (len(models), len(component_keys)), mean seconds per segment."""
+    n_m = len(models)
+    n_k = len(component_keys)
+    if n_m == 0 or n_k == 0:
+        return []
+    if values.shape != (n_m, n_k):
+        raise ValueError(f"values shape {values.shape} != ({n_m}, {n_k})")
+    x = np.arange(n_m)
+    fig, ax = plt.subplots(figsize=(max(6, n_m * 0.85), 5.0))
+    cmap = plt.colormaps["tab20"]
+    bottoms = np.zeros(n_m)
+    captions = [timing_key_caption(k) for k in component_keys]
+    for j in range(n_k):
+        seg = values[:, j]
+        if not np.any(seg > 0):
+            continue
+        ax.bar(
+            x,
+            seg,
+            bottom=bottoms,
+            label=captions[j],
+            color=cmap(j % 20 / 20.0),
+        )
+        bottoms += seg
+    ax.set_xticks(x, labels=list(models), rotation=35, ha="right")
+    ax.set_ylabel("Mean seconds (stacked)")
+    ax.set_title("Mean timing breakdown by model (avg across task cells)")
+    ax.legend(loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=8)
+    fig.tight_layout()
+    return _save_fig(path_base, fmt, progress=progress)
+
+
 def plot_efficiency_scatter(
-    points: Sequence[Tuple[float, float, str]],
+    points: Sequence[Tuple[float, float, str, str]],
     xlabel: str,
     title: str,
     path_base: Path,
     fmt: FormatKind,
     progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
-    """points: (x, score, label) per cell."""
-    fig, ax = plt.subplots(figsize=(6.5, 5))
-    xs = [p[0] for p in points]
-    ys = [p[1] for p in points]
-    labels = [p[2] for p in points]
-    ax.scatter(xs, ys, alpha=0.75)
-    for x, y, lab in zip(xs, ys, labels):
-        ax.annotate(lab, (x, y), fontsize=7, alpha=0.85)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel("Mean score")
-    ax.set_title(title)
-    fig.tight_layout()
+    """points: (x, score, annotation, task_label) per cell; dots colored by task."""
+    fig, ax = plt.subplots(figsize=(7.5, 5.2))
+    _scatter_efficiency_by_task(ax, points, xlabel=xlabel, title=title)
+    if sorted({p[3] for p in points}):
+        ax.legend(
+            loc="center left",
+            bbox_to_anchor=(1.02, 0.5),
+            fontsize=7,
+            framealpha=0.92,
+        )
+        fig.tight_layout(rect=[0, 0, 0.78, 1])
+    else:
+        fig.tight_layout()
     return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_efficiency_combined(
-    tok_pts: Sequence[Tuple[float, float, str]],
-    time_pts: Sequence[Tuple[float, float, str]],
+    tok_pts: Sequence[Tuple[float, float, str, str]],
+    time_pts: Sequence[Tuple[float, float, str, str]],
     path_base: Path,
     fmt: FormatKind,
     progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
-    """Two-panel score vs tokens and score vs time."""
-    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(11, 4.5))
-    for ax, pts, xlab in (
-        (ax0, tok_pts, "Mean tokens"),
-        (ax1, time_pts, "Mean elapsed (s)"),
-    ):
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        labs = [p[2] for p in pts]
-        ax.scatter(xs, ys, alpha=0.75)
-        for x, y, lab in zip(xs, ys, labs):
-            ax.annotate(lab, (x, y), fontsize=6, alpha=0.85)
-        ax.set_xlabel(xlab)
-        ax.set_ylabel("Mean score")
-    ax0.set_title("Score vs tokens")
-    ax1.set_title("Score vs time")
+    """Two-panel score vs tokens and score vs time; colors match by task name."""
+    cmap = plt.colormaps["tab20"]
+    all_tasks = sorted({p[3] for p in tok_pts} | {p[3] for p in time_pts})
+    shared_colors = {t: cmap(i % 20 / 20.0) for i, t in enumerate(all_tasks)}
+
+    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(12.5, 5.0))
+    _scatter_efficiency_by_task(
+        ax0, tok_pts, xlabel="Mean tokens", title="Score vs tokens", task_to_color=shared_colors
+    )
+    _scatter_efficiency_by_task(
+        ax1, time_pts, xlabel="Mean elapsed (s)", title="Score vs time", task_to_color=shared_colors
+    )
     fig.suptitle("Efficiency (per task–model cell)", y=1.02)
-    fig.tight_layout()
+    handles = [
+        Patch(facecolor=shared_colors[t], edgecolor="white", linewidth=0.35, label=t)
+        for t in all_tasks
+    ]
+    fig.legend(
+        handles=handles,
+        loc="center left",
+        bbox_to_anchor=(1.0, 0.5),
+        fontsize=7,
+        framealpha=0.92,
+        title="Task",
+    )
+    fig.tight_layout(rect=[0, 0, 0.82, 0.96])
     return _save_fig(path_base, fmt, progress=progress)
 
 

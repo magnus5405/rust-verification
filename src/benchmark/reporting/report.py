@@ -16,6 +16,7 @@ from src.benchmark.reporting.models import TaskModelCell
 from src.benchmark.workspace import BENCHMARKS_ROOT
 from src.benchmark.reporting.plots import (
     FormatKind,
+    order_timing_stack_keys,
     plot_coverage_by_model,
     plot_efficiency_combined,
     plot_efficiency_scatter,
@@ -23,6 +24,7 @@ from src.benchmark.reporting.plots import (
     plot_mean_score_by_model,
     plot_score_boxplot_by_model,
     plot_stacked_quality,
+    plot_timing_stacked_by_model,
 )
 
 
@@ -263,9 +265,49 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
     else:
         plot_notes["score_composition"] = "Skipped: no quality decomposition in metrics."
 
-    # 5) Efficiency scatter (mean tokens / time vs mean score), label task+model
-    tok_pts: List[tuple[float, float, str]] = []
-    time_pts: List[tuple[float, float, str]] = []
+    # 4b) Stacked mean timing by model (per-component seconds, averaged over task cells)
+    timing_keys: set[str] = set()
+    for c in ds.cells:
+        timing_keys.update(c.mean_timing_components().keys())
+    if timing_keys:
+        ordered_timing = order_timing_stack_keys(sorted(timing_keys))
+        models_t = sorted({c.model for c in ds.cells})
+        idx_t = {m: i for i, m in enumerate(models_t)}
+        n_m = len(models_t)
+        n_k = len(ordered_timing)
+        sums = np.zeros((n_m, n_k))
+        counts = np.zeros((n_m, n_k))
+        for c in ds.cells:
+            parts = c.mean_timing_components()
+            if not parts:
+                continue
+            i = idx_t[c.model]
+            for j, k in enumerate(ordered_timing):
+                if k in parts:
+                    sums[i, j] += parts[k]
+                    counts[i, j] += 1.0
+        with np.errstate(invalid="ignore"):
+            mat_t = np.divide(sums, counts, out=np.zeros_like(sums), where=counts > 0)
+        if np.any(mat_t > 0):
+            _emit(cfg, "Plot: timing breakdown by model…")
+            result.output_paths.extend(
+                plot_timing_stacked_by_model(
+                    models_t,
+                    ordered_timing,
+                    mat_t,
+                    out_dir / "timing_breakdown_by_model",
+                    fmt,
+                    progress=cfg.progress,
+                )
+            )
+        else:
+            plot_notes["timing_breakdown_by_model"] = "Skipped: timing sub-keys all zero."
+    else:
+        plot_notes["timing_breakdown_by_model"] = "Skipped: no per-component timing in metrics."
+
+    # 5) Efficiency scatter (mean tokens / time vs mean score), label task+model; color by task
+    tok_pts: List[tuple[float, float, str, str]] = []
+    time_pts: List[tuple[float, float, str, str]] = []
     for c in ds.cells:
         ms = c.mean_score_value()
         mt = c.mean_tokens()
@@ -279,9 +321,9 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             else f"{tl}|{c.model[:12]}"
         )
         if mt is not None and mt > 0:
-            tok_pts.append((float(mt), float(ms), lab))
+            tok_pts.append((float(mt), float(ms), lab, tl))
         if me is not None and me > 0:
-            time_pts.append((float(me), float(ms), lab))
+            time_pts.append((float(me), float(ms), lab, tl))
     if tok_pts and time_pts:
         _emit(cfg, "Plot: efficiency (tokens + time)…")
         result.output_paths.extend(

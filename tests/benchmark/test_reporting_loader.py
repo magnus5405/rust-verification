@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from src.benchmark.reporting.loader import load_report_dataset
+from src.benchmark.reporting.models import TaskModelCell
 
 
 def _metrics(score: float = 0.5, task_id: str = "t1", model: str = "m1") -> dict:
@@ -115,6 +116,35 @@ def test_bad_json_warning(tmp_path: Path) -> None:
     ds = load_report_dataset([tmp_path])
     assert ds.cells == []
     assert any("Invalid aggregate" in w for w in ds.warnings)
+
+
+def test_mean_timing_components_averages_runs(tmp_path: Path) -> None:
+    """Per-component timing means exclude elapsed_seconds_total."""
+    r1 = tmp_path / "run_001"
+    r2 = tmp_path / "run_002"
+    for rd, llm in ((r1, 10.0), (r2, 30.0)):
+        (rd / "results").mkdir(parents=True)
+        m = _metrics()
+        m["timing"] = {
+            "elapsed_seconds_total": 100.0,
+            "elapsed_seconds_llm_turn": llm,
+            "elapsed_seconds_read": 1.0,
+        }
+        (rd / "results" / "metrics.json").write_text(json.dumps(m), encoding="utf-8")
+    m1 = json.loads((r1 / "results" / "metrics.json").read_text(encoding="utf-8"))
+    m2 = json.loads((r2 / "results" / "metrics.json").read_text(encoding="utf-8"))
+    cell = TaskModelCell(
+        task_id="t",
+        model="m",
+        input_type="rust_code",
+        batch_dir=None,
+        aggregate=None,
+        runs=[(r1.resolve(), m1), (r2.resolve(), m2)],
+    )
+    parts = cell.mean_timing_components()
+    assert parts["elapsed_seconds_llm_turn"] == pytest.approx(20.0)
+    assert parts["elapsed_seconds_read"] == pytest.approx(1.0)
+    assert "elapsed_seconds_total" not in parts
 
 
 def test_disambiguate_duplicate_task_model(tmp_path: Path) -> None:
