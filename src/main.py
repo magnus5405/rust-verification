@@ -65,6 +65,34 @@ def _sanitize_model_slug(model: str) -> str:
     return s or "model"
 
 
+_REASONING_PRIORITY: dict[str, int] = {
+    "none": 0,
+    "minimal": 1,
+    "low": 2,
+    "medium": 3,
+    "high": 4,
+}
+
+
+def _reasoning_rank(effort: str) -> tuple[int, str]:
+    """Return a sortable rank for reasoning effort labels."""
+    normalized = effort.strip().lower()
+    return (_REASONING_PRIORITY.get(normalized, -1), normalized)
+
+
+def _pick_highest_reasoning_effort(
+    supported_efforts: list[str],
+    default_effort: str | None,
+) -> str | None:
+    """Choose the highest available reasoning effort for a model."""
+    normalized = [e.strip() for e in supported_efforts if isinstance(e, str) and e.strip()]
+    if normalized:
+        return max(normalized, key=_reasoning_rank)
+    if isinstance(default_effort, str) and default_effort.strip():
+        return default_effort.strip()
+    return None
+
+
 class LauncherApp(App[str | None]):
     """Simple home TUI that routes into the maintained applications."""
 
@@ -332,15 +360,35 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         return 1
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
-    reasoning = _load_copilot_reasoning()
+    configured_reasoning = _load_copilot_reasoning()
     pipeline_mode = pipeline_mode_for_predefined(task)
 
     client = CopilotClient()
     await client.start()
 
+    model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
+    try:
+        for option in await client.list_models():
+            model_options_by_id[option.id] = (
+                list(option.supported_reasoning_efforts),
+                option.default_reasoning_effort,
+            )
+    except Exception as exc:
+        logger.warning("Failed to discover model reasoning capabilities: %s", exc)
+
     exit_code = 0
     try:
         for model in models:
+            supported_efforts, default_effort = model_options_by_id.get(model, ([], None))
+            reasoning = _pick_highest_reasoning_effort(supported_efforts, default_effort)
+            if reasoning is None:
+                reasoning = configured_reasoning
+            logger.info(
+                "Using reasoning effort for model %s: %s",
+                model,
+                reasoning if reasoning else "<none>",
+            )
+
             slug = _sanitize_model_slug(model)
             batch_dir = out_root / task.task_id / slug
             run_dirs: list[Path] = []

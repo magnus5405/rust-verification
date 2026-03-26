@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from src.main import LauncherApp, parse_args
+from src.main import LauncherApp, _pick_highest_reasoning_effort, parse_args
 
 
 def test_parse_args_defaults_to_launcher_mode() -> None:
@@ -39,3 +39,13 @@ def test_launcher_config_action_exits_with_config_selection() -> None:
         app.action_open_config()
 
     exit_mock.assert_called_once_with("config")
+
+
+def test_pick_highest_reasoning_effort_prefers_highest_supported() -> None:
+    selected = _pick_highest_reasoning_effort(["low", "medium", "high"], "medium")
+    assert selected == "high"
+
+
+def test_pick_highest_reasoning_effort_falls_back_to_default() -> None:
+    selected = _pick_highest_reasoning_effort([], "medium")
+    assert selected == "medium"
