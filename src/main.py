@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import re
 import time
 from pathlib import Path
+from typing import Any
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -109,6 +111,82 @@ def _pick_highest_reasoning_effort(
     if isinstance(default_effort, str) and default_effort.strip():
         return default_effort.strip()
     return None
+
+
+def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
+    metrics_path = workspace / "results" / "metrics.json"
+    if not metrics_path.is_file():
+        return None
+    try:
+        raw = json.loads(metrics_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    if isinstance(raw, dict):
+        return raw
+    return None
+
+
+def _status_label(session_error: str | None) -> str:
+    if not session_error:
+        return "ok"
+    if "timeout" in session_error.lower():
+        return "timeout"
+    return "error"
+
+
+def _flag(value: Any) -> str:
+    if isinstance(value, bool):
+        return "Y" if value else "N"
+    return "-"
+
+
+def _fmt_float(value: Any, digits: int = 3) -> str:
+    if isinstance(value, (int, float)):
+        return f"{float(value):.{digits}f}"
+    return "-"
+
+
+def _fmt_int(value: Any) -> str:
+    if isinstance(value, int):
+        return str(value)
+    return "-"
+
+
+def _format_run_summary(
+    workspace: Path,
+    *,
+    elapsed_seconds: float,
+    session_error: str | None,
+) -> str:
+    """Return a compact one-line summary for a benchmark run."""
+    data = _load_run_metrics(workspace)
+    status = _status_label(session_error)
+    if not data:
+        if session_error:
+            return f"status={status} t={elapsed_seconds:.1f}s metrics=missing err={session_error}"
+        return f"status={status} t={elapsed_seconds:.1f}s metrics=missing"
+
+    pipeline = data.get("pipeline") or {}
+    scoring = data.get("scoring") or {}
+    coverage = data.get("coverage") or {}
+    tokens = data.get("tokens") or {}
+    lean = data.get("lean") or {}
+
+    summary = (
+        f"status={status} t={elapsed_seconds:.1f}s "
+        f"steps[b:{_flag(pipeline.get('build_passed'))} "
+        f"t:{_flag(pipeline.get('tests_passed_once'))} "
+        f"h:{_flag(pipeline.get('hax_passed'))} "
+        f"l:{_flag(pipeline.get('lake_passed'))}] "
+        f"lean:{_flag(lean.get('lean_valid'))} "
+        f"q={_fmt_float(scoring.get('quality'))} "
+        f"s={_fmt_float(scoring.get('score'))} "
+        f"cov={_fmt_float(coverage.get('coverage'))} "
+        f"tok={_fmt_int(tokens.get('tokens_total'))}"
+    )
+    if session_error:
+        summary += f" err={session_error}"
+    return summary
 
 
 class LauncherApp(App[str | None]):
@@ -413,6 +491,14 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             next_run_index = _next_run_index(batch_dir)
             for i in range(args.repeat):
                 run_name = f"run_{next_run_index + i:03d}"
+                logger.info(
+                    "[%s | %s] %s start (%d/%d)",
+                    task.task_id,
+                    model,
+                    run_name,
+                    i + 1,
+                    args.repeat,
+                )
                 ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
                 ws = ws_mgr.create(run_name, input_type=task.input_type)
                 PredefinedTaskLoader.materialize(ws, task)
@@ -449,8 +535,23 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     running_started_at=t0,
                     bench_log_write=_bench_log_write,
                 )
+                run_elapsed_seconds = time.monotonic() - t0
                 log_f.close()
                 run_dirs.append(ws)
+
+                logger.info(
+                    "[%s | %s] %s done (%d/%d): %s",
+                    task.task_id,
+                    model,
+                    run_name,
+                    i + 1,
+                    args.repeat,
+                    _format_run_summary(
+                        ws,
+                        elapsed_seconds=run_elapsed_seconds,
+                        session_error=outcome.session_error,
+                    ),
+                )
                 if outcome.session_error:
                     logger.warning("Run %s model %s: %s", run_name, model, outcome.session_error)
                     exit_code = 1

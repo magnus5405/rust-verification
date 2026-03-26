@@ -1,9 +1,17 @@
 """Tests for the unified launcher entry point."""
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
-from src.main import LauncherApp, _next_run_index, _pick_highest_reasoning_effort, parse_args
+from src.main import (
+    LauncherApp,
+    _format_run_summary,
+    _next_run_index,
+    _pick_highest_reasoning_effort,
+    _status_label,
+    parse_args,
+)
 
 
 def test_parse_args_defaults_to_launcher_mode() -> None:
@@ -67,3 +75,53 @@ def test_next_run_index_continues_after_existing_runs(tmp_path: Path) -> None:
     (batch / "run_old.txt").write_text("ignore", encoding="utf-8")
 
     assert _next_run_index(batch) == 4
+
+
+def test_status_label_detects_timeout() -> None:
+    assert _status_label("Timeout after 1200.0s waiting for session.idle") == "timeout"
+
+
+def test_format_run_summary_reads_compact_metrics(tmp_path: Path) -> None:
+    ws = tmp_path / "run_001"
+    results = ws / "results"
+    results.mkdir(parents=True)
+
+    payload = {
+        "pipeline": {
+            "build_passed": True,
+            "tests_passed_once": False,
+            "hax_passed": True,
+            "lake_passed": True,
+        },
+        "lean": {"lean_valid": True},
+        "scoring": {"quality": 0.321, "score": 0.213},
+        "coverage": {"coverage": 0.75},
+        "tokens": {"tokens_total": 4242},
+    }
+    (results / "metrics.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    summary = _format_run_summary(ws, elapsed_seconds=12.34, session_error=None)
+
+    assert "status=ok" in summary
+    assert "t=12.3s" in summary
+    assert "steps[b:Y t:N h:Y l:Y]" in summary
+    assert "lean:Y" in summary
+    assert "q=0.321" in summary
+    assert "s=0.213" in summary
+    assert "cov=0.750" in summary
+    assert "tok=4242" in summary
+
+
+def test_format_run_summary_without_metrics_includes_error(tmp_path: Path) -> None:
+    ws = tmp_path / "run_002"
+    ws.mkdir(parents=True)
+
+    summary = _format_run_summary(
+        ws,
+        elapsed_seconds=45.6,
+        session_error="Timeout after 1200.0s waiting for session.idle",
+    )
+
+    assert "status=timeout" in summary
+    assert "metrics=missing" in summary
+    assert "Timeout after 1200.0s waiting for session.idle" in summary
