@@ -38,22 +38,42 @@ def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
 
     return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
-def CopilotRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
+def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Any) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
     """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
     def _handler(
         copilot_request: PermissionRequest,
         context: dict[str, str],
     ) -> PermissionRequestResult:
+        #Use the logger to log the incoming permission request and context
+        logger(f"Received Copilot permission request: {copilot_request.tool_name} with context: {context}")
+        #log the type of the received object
+        logger(f"Type of copilot_request: {type(copilot_request)}")
+        #log all attributes of the PermissionRequest object
+        for attr in dir(copilot_request):
+            if not attr.startswith("_") and not callable(getattr(copilot_request, attr)):
+                logger(f"PermissionRequest attribute: {attr} = {getattr(copilot_request, attr)}")
+        #log all keys and values in the input dictionary 'context'
+        for key, value in context.items():
+            logger(f"Context key: {key}, value: {value}")
         #Get field values from the Copilot request and convert to our generic ToolRequest format
-        tool_request = ToolRequest(
+        tool_request = PermissionRequest(
             name=copilot_request.tool_name,
             tool_call_id=copilot_request.tool_call_id,
             arguments=copilot_request.args,
-            intention_summary=copilot_request.intention,
+            intention_summary=copilot_request.tool_description,
             tool_title=copilot_request.full_command_text,
         )
+        logger(f"b{1}")
         #Call the provided request handler and convert the result back to Copilot format
         result: ToolRequestResult = requestHandler.handle_request(tool_request)
+        logger(f"b{2}")
+        #log the type of the result object returned by the request handler
+        logger(f"Result from request handler: {result}")
+        #log all attributes of the ToolRequestResult object returned by the request handler
+        logger(f"ToolRequestResult from handler: {result}")
+        for attr in dir(result):
+            if not attr.startswith("_") and not callable(getattr(result, attr)):
+                logger(f"ToolRequestResult attribute: {attr} = {getattr(result, attr)}")
         copilot_result = PermissionRequestResult(
             kind=result.get_kind(),
             rules=result.get_rules(),
@@ -78,7 +98,7 @@ class ClientLoader():
         self.logger = logger
         self.initializedClients = {}
 
-        copilotSDKClient = self.load_copilot_client()
+        copilotSDKClient = self.load_copilot_client(logger)
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
@@ -90,9 +110,9 @@ class ClientLoader():
         return self.initializedClients
 
     
-    def load_copilot_client(self) -> SDKClient:
+    def load_copilot_client(self, logger) -> SDKClient:
         copilotClientImpl = CopilotClientImpl()
-        return self.CopilotClientAdapter(copilotClientImpl)
+        return self.CopilotClientAdapter(copilotClientImpl, logger)
 
     def load_opencode_client(self) -> SDKClient:
         """Load the OpenCode client and adapt it to our SDKClient interface."""
@@ -102,15 +122,15 @@ class ClientLoader():
         #TODO: OpenCode adapter to SDKClient class
         return None
 
-    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
+    def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
-        return _CopilotClientAdapterImpl(client)
+        return _CopilotClientAdapterImpl(client, logger)
 
 
 class _CopilotClientAdapterImpl(SDKClient):
     """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
 
-    def __init__(self, copilot_impl: CopilotClientImpl) -> None:
+    def __init__(self, copilot_impl: CopilotClientImpl, logger: Any) -> None:
         """Initialize adapter with a CopilotClientImpl instance.
 
         Args:
@@ -118,6 +138,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         """
         self._impl = copilot_impl
         self._session: SDKSession | None = None
+        self.logger = logger
         super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
@@ -140,7 +161,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "user_prompt": session_cfg.user_prompt,
             "model": session_cfg.model,
             "streaming": session_cfg.streaming,
-            "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler)
+            "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler, self.logger)
         }
         
         copilot_session = await self._impl.create_session(copilot_config_dict)
