@@ -258,14 +258,15 @@ class ToolRequestHandler(ABC):
         pass
 
 class SessionConfiguration():
-    client: str = "",
-    model: str = "",
-    streaming: bool = False,
-    system_prompt: str = "",
-    user_prompt: str = "",
-    tools: list = [],
-    permission_handler: ToolRequestHandler = None,
-    reasoning_effort: str = "",
+    client: str = ""
+    model: str = ""
+    streaming: bool = False
+    system_prompt: str = ""
+    user_prompt: str = ""
+    tools: list = []
+    permission_handler: ToolRequestHandler | None = None
+    reasoning_effort: str = ""
+
 
     def get_client_id(self) -> str:
         """Return the identifier of the client/backend to use for the session."""
@@ -287,7 +288,7 @@ class SessionConfiguration():
         """Return an optional list of tools to provide to the model."""
         return self.tools
     
-    def get_permission_handler(self) -> ToolRequestHandler:
+    def get_permission_handler(self) -> ToolRequestHandler | None:
         """Return an optional permission handler for model tool requests."""
         return self.permission_handler
     

@@ -14,6 +14,7 @@ from src.models.model_interface import (
     ToolRequest,
     ToolRequestHandler,
     ToolRequestResult,
+    ToolRequestResultKind,
 )
 
 class AutoAllowToolRequestHandler(ToolRequestHandler):
@@ -22,7 +23,7 @@ class AutoAllowToolRequestHandler(ToolRequestHandler):
 
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
         result = ToolRequestResult()
-        result.kind = "approved"
+        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = []
         result.feedback = "The tool call was allowed"
         result.message = ""

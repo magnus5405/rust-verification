@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
+from typing import Any, Callable, Dict, Optional, Literal, TYPE_CHECKING
 
 from pathlib import Path
 from copilot import PermissionRequest, PermissionRequestResult
@@ -11,6 +11,7 @@ from src.models.model_interface import (
     ToolRequestHandler,
     ToolRequest,
     ToolRequestResult,
+    ToolRequestResultKind,
     SDKClient,
 )
 from src.agent.sdk.copilot import CopilotClientImpl
@@ -89,8 +90,23 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
         for attr in dir(result):
             if not attr.startswith("_") and not callable(getattr(result, attr)):
                 logger(f"ToolRequestResult attribute: {attr} = {getattr(result, attr)}")
+
+        copilot_kind: Literal['approved', 'denied-by-rules']
+
+        match result.kind:
+            case ToolRequestResultKind.ALLOWED_REQUEST:
+                copilot_kind = "approved"
+            case ToolRequestResultKind.REJECTED_REQUEST:
+                copilot_kind = "denied-by-rules"
+            case ToolRequestResultKind.NONEXISTENT_TOOL:
+                copilot_kind = "denied-by-rules"
+            case ToolRequestResultKind.NULL_REQUEST_RESULT:
+                copilot_kind = "denied-by-rules"
+            case _:
+                copilot_kind = "denied-by-rules"
+        
         copilot_result = PermissionRequestResult(
-            kind=result.get_kind(),
+            kind=copilot_kind,
             rules=result.get_rules(),
             feedback=result.get_feedback(),
             message=result.get_message(),
@@ -168,6 +184,11 @@ class _CopilotClientAdapterImpl(SDKClient):
         """
         #TODO: adapt tools to Copilot format
         #copilot_tools = CopilotToolAdapter.adapt_tools(session_cfg.tools)
+
+        try:
+            assert session_cfg.permission_handler is not None
+        except AssertionError:
+            raise RuntimeError("Attempt to create a session without a permission handler")
 
         copilot_config_dict = {
             "tools": session_cfg.tools,
