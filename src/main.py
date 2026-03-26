@@ -223,8 +223,7 @@ async def _run_cli(args: argparse.Namespace) -> int:
 
     task = load_task_from_json(args.task)
     logger.info("Loaded task: %s (difficulty: %s)", task.id, task.difficulty.value)
-
-    modelManager = ModelManager(logger)
+    modelManager = ModelManager(logger.info)
 
     if args.client not in modelManager.get_available_clients():
         logger.error("Client '%s' is not available. Available clients: %s", args.client, modelManager.get_available_clients())
