@@ -208,7 +208,7 @@ class ToolRequest():
     
 
 class ToolRequestResult():
-    kind: ToolRequestResultKind = NULL_TOOL_REQUEST
+    kind: ToolRequestResultKind = ToolRequestResultKind.NULL_REQUEST_RESULT
     rules: List[str] = []
     feedback: str = ""
     message: str = ""
@@ -234,6 +234,12 @@ class ToolRequestResult():
         """Return an optional file path associated with the tool result."""
         return self.path
 
+class ToolRequestResultKind(str, Enum):
+    NULL_REQUEST_RESULT = "none"
+    ALLOWED_REQUEST = "allowed"
+    REJECTED_REQUEST = "rejected"
+    NONEXISTENT_TOOL = "nonexistent"
+
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
@@ -251,7 +257,7 @@ class ToolRequestHandler(ABC):
         pass
 
 class SessionConfiguration():
-    client: str = ""
+    client: str = "",
     model: str = "",
     streaming: bool = False,
     system_prompt: str = "",
