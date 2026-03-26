@@ -74,16 +74,15 @@ def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Any]
 
 class ClientLoader():
     """Helper class to load and adapt clients from different SDKs into a common interface."""
-    def __init__(self, logger, requestHandler: ToolRequestHandler):
+    def __init__(self, logger):
         self.logger = logger
-        self.requestHandler = requestHandler
         self.initializedClients = {}
 
-        copilotSDKClient = self.load_copilot_client(requestHandler)
+        copilotSDKClient = self.load_copilot_client()
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
-        opencodeSDKClient = self.load_opencode_client(requestHandler)
+        opencodeSDKClient = self.load_opencode_client()
         if opencodeSDKClient is not None:
             self.initializedClients["opencode"] = opencodeSDKClient
 
@@ -91,11 +90,11 @@ class ClientLoader():
         return self.initializedClients
 
     
-    def load_copilot_client(self, request_handler: ToolRequestHandler) -> SDKClient:
+    def load_copilot_client(self) -> SDKClient:
         copilotClientImpl = CopilotClientImpl()
-        return self.CopilotClientAdapter(copilotClientImpl, request_handler)
+        return self.CopilotClientAdapter(copilotClientImpl)
 
-    def load_opencode_client(self, request_handler: ToolRequestHandler) -> SDKClient:
+    def load_opencode_client(self) -> SDKClient:
         """Load the OpenCode client and adapt it to our SDKClient interface."""
         return None
 
@@ -103,22 +102,21 @@ class ClientLoader():
         #TODO: OpenCode adapter to SDKClient class
         return None
 
-    def CopilotClientAdapter(self, client: CopilotClientImpl, request_handler: ToolRequestHandler) -> SDKClient:
+    def CopilotClientAdapter(self, client: CopilotClientImpl) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
-        return _CopilotClientAdapterImpl(client, request_handler)
+        return _CopilotClientAdapterImpl(client)
 
 
 class _CopilotClientAdapterImpl(SDKClient):
     """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
 
-    def __init__(self, copilot_impl: CopilotClientImpl, permission_handler) -> None:
+    def __init__(self, copilot_impl: CopilotClientImpl) -> None:
         """Initialize adapter with a CopilotClientImpl instance.
 
         Args:
             copilot_impl: The underlying Copilot client implementation
         """
         self._impl = copilot_impl
-        self._permission_handler = permission_handler
         self._session: SDKSession | None = None
         super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
 
@@ -142,7 +140,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "user_prompt": session_cfg.user_prompt,
             "model": session_cfg.model,
             "streaming": session_cfg.streaming,
-            "on_permission_request": CopilotRequestHandler(self._permission_handler)
+            "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler)
         }
         
         copilot_session = await self._impl.create_session(copilot_config_dict)

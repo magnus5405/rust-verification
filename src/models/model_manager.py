@@ -15,21 +15,26 @@ from src.models.model_interface import (
 )
 
 class AutoAllowToolRequestHandler(ToolRequestHandler):
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-        del request
+    def __init__(self, logger):
+        self.logger = logger
+
+    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
         result = ToolRequestResult()
         result.kind = "approved"
         result.rules = []
         result.feedback = "The tool call was allowed"
         result.message = ""
         result.path = "/"
+        logger("Auto-approving tool request: " + str(request.get_tool_name()))
         return result
 
 class ModelManager():
     def __init__(self, logger):
-        self.logger = logger
+        self._logger = logger
 
-        clientLoader = ClientLoader(logger, AutoAllowToolRequestHandler())
+        self._permission_handler = AutoAllowToolRequestHandler(logger)
+
+        clientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
         self._session: Any | None = None
         self._active_workspace = None
@@ -47,8 +52,6 @@ class ModelManager():
             raise RuntimeError(f"Client '{client_id}' is not available.")
 
         return [client.get_available_models()] if hasattr(client, "get_available_models") else []
-
-
 
     def createWorkspace(self, name: str, input_type: str, overwrite: bool):
         #self._modelManager._active_workspace = ws
@@ -75,6 +78,8 @@ class ModelManager():
         client = self._clients.get(client_id)
         if client is None:
             raise RuntimeError(f"Client '{client_id}' is not available.")
+
+        session_cfg.permission_handler = self._permission_handler
 
         await client.create_session(session_cfg)
         self._session = client.get_session()

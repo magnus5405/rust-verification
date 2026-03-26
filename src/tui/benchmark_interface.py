@@ -44,7 +44,7 @@ from textual.widgets import (
 )
 from textual import work
 
-from src.models.model_manager import AutoAllowToolRequestHandler, ModelManager
+from src.models.model_manager import ModelManager
 
 # Ensure local package imports work when this file is executed directly
 # (e.g., `python src/benchmarks/tui.py`) instead of via `-m`.
@@ -950,8 +950,6 @@ class BenchmarkApp(App):
         session_cfg.streaming = True
         session_cfg.system_prompt = system_prompt
         session_cfg.tools = tools
-
-        session_cfg.permission_handler = AutoAllowToolRequestHandler()
 
         if self._reasoning:
             session_cfg.reasoning_effort = self._reasoning
