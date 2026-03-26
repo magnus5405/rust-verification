@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.benchmark.discovery import DEFAULT_MAX_SCAN_DEPTH, discover_aggregate_batch_dirs
+from src.benchmark.discovery import (
+    DEFAULT_MAX_SCAN_DEPTH,
+    discover_aggregate_batch_dirs,
+    discover_metrics_json_paths,
+)
 
 
 def test_discover_finds_task_model_aggregate(tmp_path: Path) -> None:
@@ -60,3 +64,29 @@ def test_max_depth_stops_deep_trees(tmp_path: Path) -> None:
 
     found = discover_aggregate_batch_dirs(bench, max_depth=DEFAULT_MAX_SCAN_DEPTH)
     assert found == []
+
+
+def test_discover_metrics_json_under_run_results(tmp_path: Path) -> None:
+    bench = tmp_path / "benchmarks"
+    ws = bench / "task" / "model" / "run_001"
+    (ws / "results").mkdir(parents=True)
+    metrics = ws / "results" / "metrics.json"
+    metrics.write_text("{}", encoding="utf-8")
+
+    paths = discover_metrics_json_paths(bench)
+    assert paths == [metrics.resolve()]
+
+
+def test_discover_metrics_skips_target_tree(tmp_path: Path) -> None:
+    bench = tmp_path / "benchmarks"
+    good = bench / "t" / "run_001"
+    (good / "results").mkdir(parents=True)
+    m_good = good / "results" / "metrics.json"
+    m_good.write_text("{}", encoding="utf-8")
+
+    bad = bench / "t" / "target" / "debug" / "run_001"
+    (bad / "results").mkdir(parents=True)
+    (bad / "results" / "metrics.json").write_text("{}", encoding="utf-8")
+
+    paths = discover_metrics_json_paths(bench)
+    assert paths == [m_good.resolve()]

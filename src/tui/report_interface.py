@@ -73,6 +73,9 @@ class ReportApp(App[None]):
         padding: 0 1;
         margin-top: 1;
     }
+    #batch-scroll.batch-pick-disabled {
+        opacity: 0.45;
+    }
 
     /* Output / tasks / models + Generate in one band */
     #form-band {
@@ -177,7 +180,7 @@ class ReportApp(App[None]):
                     )
                 with Vertical(id="use-all-wrap"):
                     yield Checkbox(
-                        "Use entire benchmarks/ tree (recommended)",
+                        "Use entire benchmarks/ tree",
                         id="use-all",
                         value=True,
                     )
@@ -230,6 +233,34 @@ class ReportApp(App[None]):
         except Exception:
             return
 
+    def _append_report_log_line(self, message: str) -> None:
+        """Append one log line from the UI thread only."""
+        try:
+            self.query_one("#log-panel", RichLog).write(escape(message))
+        except Exception:
+            return
+
+    def _report_progress(self, message: str) -> None:
+        """Stream status from the report worker thread to the log (thread-safe)."""
+        self.call_from_thread(self._append_report_log_line, message)
+
+    def _sync_batch_checkbox_enabled(self) -> None:
+        """When “entire tree” is on, batch folder checkboxes cannot be toggled."""
+        try:
+            use_all = self.query_one("#use-all", Checkbox).value
+            scroll = self.query_one("#batch-scroll", VerticalScroll)
+        except Exception:
+            return
+        scroll.set_class(use_all, "batch-pick-disabled")
+        for cb in self.query(Checkbox):
+            wid = cb.id or ""
+            if wid.startswith("batch-"):
+                cb.disabled = use_all
+
+    def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        if event.checkbox.id == "use-all":
+            self._sync_batch_checkbox_enabled()
+
     async def on_mount(self) -> None:
         # Do not await discovery here: Textual may not paint until mount handlers finish,
         # so the loading overlay would never appear. Schedule the wait + UI updates instead.
@@ -281,6 +312,7 @@ class ReportApp(App[None]):
 
         self._hide_boot_overlay()
         gen_btn.disabled = False
+        self._sync_batch_checkbox_enabled()
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "generate":
@@ -327,6 +359,7 @@ class ReportApp(App[None]):
             task_filters=task_filters,
             model_filters=model_filters,
             formats="png",
+            progress=self._report_progress,
         )
         log.write(escape(f"Generating report → {output_dir} …"))
 

@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
+from src.benchmark.discovery import discover_aggregate_batch_dirs, discover_metrics_json_paths
 from src.benchmark.reporting.models import ReportDataset, TaskModelCell
 
 _RUN_DIR_RE = re.compile(r"^run_\d{3}$")
@@ -150,6 +151,7 @@ def load_report_dataset(
     *,
     task_filters: Optional[List[str]] = None,
     model_filters: Optional[List[str]] = None,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> ReportDataset:
     """Load and normalize cells from one or more filesystem roots."""
     tf = {x.strip() for x in (task_filters or []) if x.strip()}
@@ -163,14 +165,23 @@ def load_report_dataset(
             claimed_run_dirs.add(p.resolve())
         cells.append(cell)
 
+    def _p(msg: str) -> None:
+        if progress:
+            progress(msg)
+
     for root in roots:
         root = root.expanduser().resolve()
+        cells_before = len(cells)
         if not root.exists():
             dataset.warnings.append(f"Path does not exist: {root}")
+            _p(f"Skip missing path: {root}")
             continue
         if not root.is_dir():
             dataset.warnings.append(f"Not a directory: {root}")
+            _p(f"Skip (not a directory): {root}")
             continue
+
+        _p(f"Reading {root} …")
 
         agg = root / "aggregate.json"
         met = root / "results" / "metrics.json"
@@ -181,29 +192,42 @@ def load_report_dataset(
                 dataset.warnings.append(f"Invalid aggregate.json: {agg}")
             else:
                 ingest_cell(_cell_from_aggregate(root, data, dataset.warnings))
+                _p(f"  Loaded root aggregate.json (+{len(cells) - cells_before} cells).")
             continue
 
         if met.is_file():
             cell = _cell_from_single_workspace(root, dataset.warnings)
             if cell:
                 ingest_cell(cell)
+            _p(f"  Loaded root metrics ({len(cells) - cells_before} new cells).")
             continue
 
-        for ap in sorted(root.rglob("aggregate.json")):
-            batch_dir = ap.parent.resolve()
+        _p("  Scanning for aggregate batches (skipping target/.git/node_modules/results/)…")
+        batch_dirs = discover_aggregate_batch_dirs(root)
+        bd = len(batch_dirs)
+        _p(f"  Found {bd} batch {'directory' if bd == 1 else 'directories'} with aggregate.json.")
+        for batch_dir in sorted(batch_dirs):
+            ap = batch_dir / "aggregate.json"
+            if not ap.is_file():
+                continue
             data = _load_json(ap)
             if not isinstance(data, dict):
                 dataset.warnings.append(f"Invalid aggregate.json: {ap}")
                 continue
-            ingest_cell(_cell_from_aggregate(batch_dir, data, dataset.warnings))
+            ingest_cell(_cell_from_aggregate(batch_dir.resolve(), data, dataset.warnings))
 
-        for mp in sorted(root.rglob("results/metrics.json")):
+        _p("  Scanning for extra metrics-only workspaces (pruned walk, results/metrics.json)…")
+        for mp in discover_metrics_json_paths(root):
             ws = mp.parent.parent.resolve()
             if ws in claimed_run_dirs:
                 continue
             cell = _cell_from_single_workspace(ws, dataset.warnings)
             if cell:
                 ingest_cell(cell)
+
+        _p(f"  … +{len(cells) - cells_before} cells from this tree (running total {len(cells)}).")
+
+    _p(f"Applying task/model filters ({len(cells)} raw cells)…")
 
     for cell in cells:
         if not _task_filter_matches(tf, cell.task_id):
@@ -214,5 +238,7 @@ def load_report_dataset(
 
     if not dataset.cells and cells:
         dataset.warnings.append("All cells filtered out by --tasks / --models.")
+
+    _p(f"Dataset ready: {len(dataset.cells)} cells (from {len(cells)} raw).")
 
     return dataset

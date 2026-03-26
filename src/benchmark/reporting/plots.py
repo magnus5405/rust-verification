@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Literal, Sequence, Tuple
+from typing import Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import matplotlib
 
@@ -14,9 +14,15 @@ import numpy as np  # noqa: E402
 FormatKind = Literal["png", "svg", "both"]
 
 
-def _save_fig(path_base: Path, fmt: FormatKind) -> List[Path]:
+def _save_fig(
+    path_base: Path,
+    fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
+) -> List[Path]:
     out: List[Path] = []
     path_base.parent.mkdir(parents=True, exist_ok=True)
+    if progress:
+        progress(f"  Saving figure {path_base.name} ({fmt})…")
     if fmt in ("png", "both"):
         p = path_base.with_suffix(".png")
         plt.savefig(p, dpi=150, bbox_inches="tight")
@@ -33,6 +39,7 @@ def plot_mean_score_by_model(
     model_to_scores: Dict[str, List[float]],
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     """Bar chart: mean of per-cell scores per model (each value is one task's mean)."""
     models = sorted(model_to_scores.keys())
@@ -44,13 +51,14 @@ def plot_mean_score_by_model(
     ax.set_title("Mean final score by model")
     ax.set_xticks(x, list(models), rotation=35, ha="right")
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_score_boxplot_by_model(
     model_to_run_scores: Dict[str, List[float]],
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     """Box plot of per-run scores (repeated runs only)."""
     models = sorted(model_to_run_scores.keys())
@@ -61,7 +69,7 @@ def plot_score_boxplot_by_model(
     ax.set_title("Score distribution by model (repeated runs)")
     ax.tick_params(axis="x", rotation=35)
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_heatmap(
@@ -71,6 +79,7 @@ def plot_heatmap(
     title: str,
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.6), max(4, len(tasks) * 0.45)))
     cmap = plt.colormaps["viridis"].copy()
@@ -82,7 +91,7 @@ def plot_heatmap(
     ax.set_title(title)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_stacked_quality(
@@ -92,6 +101,7 @@ def plot_stacked_quality(
     prop: np.ndarray,
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     x = np.arange(len(models))
     fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.8), 4.5))
@@ -103,7 +113,7 @@ def plot_stacked_quality(
     ax.set_title("Stacked quality composition (mean across runs)")
     ax.legend(loc="upper right")
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_efficiency_scatter(
@@ -112,6 +122,7 @@ def plot_efficiency_scatter(
     title: str,
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     """points: (x, score, label) per cell."""
     fig, ax = plt.subplots(figsize=(6.5, 5))
@@ -125,7 +136,7 @@ def plot_efficiency_scatter(
     ax.set_ylabel("Mean score")
     ax.set_title(title)
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_efficiency_combined(
@@ -133,6 +144,7 @@ def plot_efficiency_combined(
     time_pts: Sequence[Tuple[float, float, str]],
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     """Two-panel score vs tokens and score vs time."""
     fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(11, 4.5))
@@ -152,13 +164,14 @@ def plot_efficiency_combined(
     ax1.set_title("Score vs time")
     fig.suptitle("Efficiency (per task–model cell)", y=1.02)
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)
 
 
 def plot_coverage_by_model(
     model_to_coverages: Dict[str, List[float]],
     path_base: Path,
     fmt: FormatKind,
+    progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     models = sorted(model_to_coverages.keys())
     means = [
@@ -172,4 +185,4 @@ def plot_coverage_by_model(
     ax.set_title("Coverage by model (mean across loaded cells)")
     ax.set_xticks(x, list(models), rotation=35, ha="right")
     fig.tight_layout()
-    return _save_fig(path_base, fmt)
+    return _save_fig(path_base, fmt, progress=progress)

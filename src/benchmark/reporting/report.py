@@ -6,7 +6,7 @@ import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,7 @@ class ReportConfig:
     task_filters: Optional[List[str]] = None
     model_filters: Optional[List[str]] = None
     formats: FormatKind = "png"
+    progress: Optional[Callable[[str], None]] = None  # live status; may be called from a worker thread
 
 
 @dataclass
@@ -64,6 +65,11 @@ def _cell_row(cell: TaskModelCell) -> Dict[str, Any]:
     }
 
 
+def _emit(cfg: ReportConfig, msg: str) -> None:
+    if cfg.progress:
+        cfg.progress(msg)
+
+
 def _mirror_outputs(files: List[Path], dest_dir: Path) -> List[Path]:
     dest_dir.mkdir(parents=True, exist_ok=True)
     mirrored: List[Path] = []
@@ -78,17 +84,22 @@ def _mirror_outputs(files: List[Path], dest_dir: Path) -> List[Path]:
 
 def generate_report(cfg: ReportConfig) -> ReportResult:
     result = ReportResult()
+    _emit(cfg, "Loading benchmark datasets…")
     ds = load_report_dataset(
         cfg.input_paths,
         task_filters=cfg.task_filters,
         model_filters=cfg.model_filters,
+        progress=cfg.progress,
     )
     result.warnings = list(ds.warnings)
+    _emit(cfg, f"Dataset: {len(ds.cells)} cells after filters ({len(ds.warnings)} warnings).")
     out_dir = cfg.output_dir.expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     fmt = cfg.formats
+    _emit(cfg, f"Output directory: {out_dir}")
 
     if not ds.cells:
+        _emit(cfg, "No cells to plot; writing summary stub.")
         result.ok = False
         result.warnings.append("No benchmark cells loaded; skipping plots.")
         result.summary = {
@@ -105,6 +116,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
     rows = [_cell_row(c) for c in ds.cells]
     df = pd.DataFrame(rows)
     csv_path = out_dir / "summary.csv"
+    _emit(cfg, f"Writing {csv_path.name}…")
     df.to_csv(csv_path, index=False)
     result.output_paths.append(csv_path)
 
@@ -118,11 +130,15 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             continue
         model_scores.setdefault(c.model, []).append(msv)
     if model_scores:
+        _emit(cfg, "Plot: mean score by model…")
         result.output_paths.extend(
-            plot_mean_score_by_model(model_scores, out_dir / "score_by_model", fmt)
+            plot_mean_score_by_model(
+                model_scores, out_dir / "score_by_model", fmt, progress=cfg.progress
+            )
         )
     else:
         plot_notes["score_by_model"] = "Skipped: no scores available."
+        _emit(cfg, "Skipped plot: mean score by model (no scores).")
 
     # 2) Box plot — only repeated-run cells contribute run-level scores
     model_run_scores: Dict[str, List[float]] = {}
@@ -133,13 +149,20 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             model_run_scores.setdefault(c.model, []).append(s)
     box_data = {m: v for m, v in model_run_scores.items() if len(v) >= 2}
     if box_data:
+        _emit(cfg, "Plot: score distribution boxplot…")
         result.output_paths.extend(
-            plot_score_boxplot_by_model(box_data, out_dir / "score_distribution_boxplot", fmt)
+            plot_score_boxplot_by_model(
+                box_data,
+                out_dir / "score_distribution_boxplot",
+                fmt,
+                progress=cfg.progress,
+            )
         )
     else:
         plot_notes[
             "score_distribution_boxplot"
         ] = "Skipped: need at least one model with two or more run scores."
+        _emit(cfg, "Skipped plot: score boxplot (need ≥2 run scores per model).")
 
     # 3) Heatmaps
     tasks = ds.tasks()
@@ -162,6 +185,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
 
         succ = _matrix(lambda c: c.success_rate())
         if np.any(~np.isnan(succ)):
+            _emit(cfg, "Plot: success rate heatmap…")
             result.output_paths.extend(
                 plot_heatmap(
                     tasks,
@@ -170,10 +194,12 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
                     "Pipeline success rate",
                     out_dir / "success_rate_heatmap",
                     fmt,
+                    progress=cfg.progress,
                 )
             )
         lean_m = _matrix(lambda c: c.lean_valid_rate())
         if np.any(~np.isnan(lean_m)):
+            _emit(cfg, "Plot: Lean valid rate heatmap…")
             result.output_paths.extend(
                 plot_heatmap(
                     tasks,
@@ -182,6 +208,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
                     "Lean valid rate",
                     out_dir / "lean_valid_rate_heatmap",
                     fmt,
+                    progress=cfg.progress,
                 )
             )
 
@@ -208,9 +235,16 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             lean_v = np.divide(lean_v, counts, out=np.zeros_like(lean_v), where=counts > 0)
             unit_v = np.divide(unit_v, counts, out=np.zeros_like(unit_v), where=counts > 0)
             prop_v = np.divide(prop_v, counts, out=np.zeros_like(prop_v), where=counts > 0)
+        _emit(cfg, "Plot: stacked quality composition…")
         result.output_paths.extend(
             plot_stacked_quality(
-                models_s, lean_v, unit_v, prop_v, out_dir / "score_composition", fmt
+                models_s,
+                lean_v,
+                unit_v,
+                prop_v,
+                out_dir / "score_composition",
+                fmt,
+                progress=cfg.progress,
             )
         )
         if missing_comp:
@@ -239,16 +273,19 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         if me is not None and me > 0:
             time_pts.append((float(me), float(ms), lab))
     if tok_pts and time_pts:
+        _emit(cfg, "Plot: efficiency (tokens + time)…")
         result.output_paths.extend(
             plot_efficiency_combined(
                 tok_pts,
                 time_pts,
                 out_dir / "efficiency_scatter",
                 fmt,
+                progress=cfg.progress,
             )
         )
     else:
         if tok_pts:
+            _emit(cfg, "Plot: efficiency vs tokens…")
             result.output_paths.extend(
                 plot_efficiency_scatter(
                     tok_pts,
@@ -256,9 +293,11 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
                     "Score vs tokens (per task–model cell)",
                     out_dir / "efficiency_scatter_tokens",
                     fmt,
+                    progress=cfg.progress,
                 )
             )
         if time_pts:
+            _emit(cfg, "Plot: efficiency vs time…")
             result.output_paths.extend(
                 plot_efficiency_scatter(
                     time_pts,
@@ -266,6 +305,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
                     "Score vs time (per task–model cell)",
                     out_dir / "efficiency_scatter_time",
                     fmt,
+                    progress=cfg.progress,
                 )
             )
     if not tok_pts and not time_pts:
@@ -278,11 +318,15 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         if mc is not None:
             model_cov.setdefault(c.model, []).append(mc)
     if model_cov:
+        _emit(cfg, "Plot: coverage by model…")
         result.output_paths.extend(
-            plot_coverage_by_model(model_cov, out_dir / "coverage_comparison", fmt)
+            plot_coverage_by_model(
+                model_cov, out_dir / "coverage_comparison", fmt, progress=cfg.progress
+            )
         )
     else:
         plot_notes["coverage_comparison"] = "Skipped: no coverage values."
+        _emit(cfg, "Skipped plot: coverage (no values).")
 
     # summary.json
     summary: Dict[str, Any] = {
@@ -293,6 +337,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         "aggregation_note": "Mean score by model uses unweighted mean of per-task cell means.",
     }
     json_path = out_dir / "summary.json"
+    _emit(cfg, f"Writing {json_path.name}…")
     json_path.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
     result.output_paths.append(json_path)
 
@@ -319,6 +364,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         ]
     )
     md_path = out_dir / "report.md"
+    _emit(cfg, f"Writing {md_path.name}…")
     md_path.write_text("\n".join(lines), encoding="utf-8")
     result.output_paths.append(md_path)
 
@@ -334,7 +380,9 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         else:
             gdir = None
         if gdir is not None:
+            _emit(cfg, f"Mirroring figures to {gdir}…")
             plot_files = [p for p in result.output_paths if p.suffix in {".png", ".svg"}]
             result.output_paths.extend(_mirror_outputs(plot_files, gdir))
 
+    _emit(cfg, "Report generation complete.")
     return result
