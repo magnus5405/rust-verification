@@ -536,17 +536,17 @@ class BenchmarkApp(App):
 
     def _request_followup_send(self) -> None:
         """Send a user follow-up into the active benchmark session."""
-        if self._modelManager._busy:
+        if self._busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
             return
-        if not self._benchmark_active or self.modelManager.get_active_session() is None:
+        if not self._benchmark_active or self._modelManager.get_active_session() is None:
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
-        prompt = self._modelManager.query_one("#followup-input", Input).value.strip()
+        prompt = self.query_one("#followup-input", Input).value.strip()
         if not prompt:
             self.notify("Enter a follow-up message.", severity="warning")
             return
-        self._modelManager._send_followup(prompt)
+        self._send_followup(prompt)
 
     def _request_benchmark_end(self) -> None:
         """End the current benchmark and return to setup mode."""
@@ -554,7 +554,7 @@ class BenchmarkApp(App):
             return
         self._manual_end_requested = True
         self.query_one("#followup-input", Input).value = ""
-        if self._modelManager._busy:
+        if self._busy:
             self.notify("Ending benchmark...", severity="warning")
             self.workers.cancel_group(self, "benchmark")
             return
@@ -1062,7 +1062,7 @@ class BenchmarkApp(App):
         """Persist benchmark metadata after the initial pipeline turn finishes."""
         model_used = self._model_id or "gpt-4.1"
         response_text = "".join(self._response_buf)
-        self._workspace_mgr.save_result(
+        self._modelManager._workspace_mgr.save_result(
             workspace,
             {
                 "model": model_used,
@@ -1073,7 +1073,7 @@ class BenchmarkApp(App):
                 "pipeline": pipeline_state.summary(),
             },
         )
-        self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+        self._modelManager._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
     def _set_step(self, step_index: int) -> None:
         if not self._container or not self._step_mode:
