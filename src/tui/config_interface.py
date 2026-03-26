@@ -32,7 +32,7 @@ from src.models.model_interface import (
 )
 
 
-class CopilotConfiguration(App):
+class SDKConfiguration(App):
     """Interactive TUI for configuring Copilot model and reasoning effort."""
 
     TITLE = "Agent Configuration"
@@ -535,7 +535,7 @@ class CopilotConfiguration(App):
 
 def main() -> None:
     """Run the configuration TUI."""
-    CopilotConfiguration().run()
+    SDKConfiguration().run()
 
 
 if __name__ == "__main__":

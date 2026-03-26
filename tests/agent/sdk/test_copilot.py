@@ -169,7 +169,7 @@ class TestCopilotClientErrors:
 
 # GitHub user fetching
 class TestFetchGitHubUser:
-    """CopilotConfiguration._fetch_github_user queries the GitHub REST API."""
+    """SDKConfiguration._fetch_github_user queries the GitHub REST API."""
 
     def _make_url_response(self, body: dict) -> MagicMock:
         """Return a context-manager mock that yields the given JSON body."""
