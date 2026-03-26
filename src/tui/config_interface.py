@@ -25,10 +25,10 @@ from textual import work
 from src.agent.config import AgentConfigProviderRegistry, load_config, save_config
 from src.agent.log import log_to_file as _log
 from src.models.model_interface import (
-    ChatSessionEvent,
+    ConfigChatSessionEvent,
+    ConfigSessionEventKind,
     ConfigModelInterface,
     ModelSelectionOption,
-    SessionEventKind,
 )
 
 
@@ -504,11 +504,11 @@ class SDKConfiguration(App):
         dots = "." * n
         self._streaming_widget.update(f"[bold green]Agent:[/bold green] [dim]{dots}[/dim]")
 
-    def _on_stream_event(self, event: ChatSessionEvent) -> None:
-        if event.kind == SessionEventKind.USAGE:
+    def _on_stream_event(self, event: ConfigChatSessionEvent) -> None:
+        if event.kind == ConfigSessionEventKind.USAGE:
             self._chat_input_tokens += event.input_tokens
             self._chat_output_tokens += event.output_tokens
-        if event.kind == SessionEventKind.MESSAGE_DELTA and self._streaming_widget:
+        if event.kind == ConfigSessionEventKind.MESSAGE_DELTA and self._streaming_widget:
             if not self._got_first_token:
                 self._got_first_token = True
                 if self._dot_timer:

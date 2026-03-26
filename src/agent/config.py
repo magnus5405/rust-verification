@@ -14,13 +14,13 @@ from copilot import PermissionHandler
 from copilot.generated.session_events import SessionEventType
 
 from src.models.model_interface import (
-    ChatSessionEvent,
+    ConfigChatSessionEvent,
+    ConfigSessionEventKind,
     ConfigProviderRegistryInterface,
     ConfigChatSessionInterface,
     ConfigModelInterface,
     ModelSelectionOption,
     SdkSelectionOption,
-    SessionEventKind,
 )
 
 # Path for local configuration file.
@@ -107,14 +107,14 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
     def __init__(self, sdk_session: Any):
         self._sdk_session = sdk_session
 
-    def on_event(self, handler: Callable[[ChatSessionEvent], None]) -> None:
+    def on_event(self, handler: Callable[[ConfigChatSessionEvent], None]) -> None:
         """Map SDK events into SDK-neutral events before forwarding."""
 
         def _on_sdk_event(event: Any) -> None:
             if event.type == SessionEventType.ASSISTANT_USAGE:
                 handler(
-                    ChatSessionEvent(
-                        kind=SessionEventKind.USAGE,
+                    ConfigChatSessionEvent(
+                        kind=ConfigSessionEventKind.USAGE,
                         input_tokens=int(getattr(event.data, "input_tokens", 0)),
                         output_tokens=int(getattr(event.data, "output_tokens", 0)),
                     )
@@ -122,14 +122,14 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
                 return
             if event.type == SessionEventType.ASSISTANT_MESSAGE_DELTA:
                 handler(
-                    ChatSessionEvent(
-                        kind=SessionEventKind.MESSAGE_DELTA,
+                    ConfigChatSessionEvent(
+                        kind=ConfigSessionEventKind.MESSAGE_DELTA,
                         delta_content=str(getattr(event.data, "delta_content", "")),
                     )
                 )
                 return
             if event.type == SessionEventType.SESSION_IDLE:
-                handler(ChatSessionEvent(kind=SessionEventKind.IDLE))
+                handler(ConfigChatSessionEvent(kind=ConfigSessionEventKind.IDLE))
 
         self._sdk_session.on(_on_sdk_event)
 

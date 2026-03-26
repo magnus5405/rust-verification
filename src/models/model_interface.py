@@ -259,8 +259,10 @@ class SDKClientKind(str, Enum):
     COPILOT_CLIENT = "copilot"
     OPENCODE_CLIENT = "opencode"
 
-class SessionEventKind(str, Enum):
-    """SDK-neutral session event categories consumed by the TUI."""
+
+
+class ConfigSessionEventKind(str, Enum):
+    """SDK-neutral session event categories consumed by the config TUI."""
 
     MESSAGE_DELTA = "message_delta"
     USAGE = "usage"
@@ -268,10 +270,10 @@ class SessionEventKind(str, Enum):
 
 
 @dataclass(frozen=True)
-class ChatSessionEvent:
-    """Normalized streaming event emitted by a chat session."""
+class ConfigChatSessionEvent:
+    """Streaming event emitted by a config chat session."""
 
-    kind: SessionEventKind
+    kind: ConfigSessionEventKind
     delta_content: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -281,7 +283,7 @@ class ConfigChatSessionInterface(ABC):
     """Session abstraction used by the config TUI for quick connectivity checks."""
 
     @abstractmethod
-    def on_event(self, handler: Callable[[ChatSessionEvent], None]) -> None:
+    def on_event(self, handler: Callable[[ConfigChatSessionEvent], None]) -> None:
         """Register an event callback."""
         raise NotImplementedError
 
