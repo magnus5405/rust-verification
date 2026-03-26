@@ -206,6 +206,11 @@ class ToolRequest():
         """Human-readable display title for the tool"""
         return self.tool_title
     
+class ToolRequestResultKind(str, Enum):
+    NULL_REQUEST_RESULT = "none"
+    ALLOWED_REQUEST = "allowed"
+    REJECTED_REQUEST = "rejected"
+    NONEXISTENT_TOOL = "nonexistent"
 
 class ToolRequestResult():
     kind: ToolRequestResultKind = ToolRequestResultKind.NULL_REQUEST_RESULT
@@ -234,11 +239,7 @@ class ToolRequestResult():
         """Return an optional file path associated with the tool result."""
         return self.path
 
-class ToolRequestResultKind(str, Enum):
-    NULL_REQUEST_RESULT = "none"
-    ALLOWED_REQUEST = "allowed"
-    REJECTED_REQUEST = "rejected"
-    NONEXISTENT_TOOL = "nonexistent"
+
 
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
