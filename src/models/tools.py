@@ -457,6 +457,22 @@ def _cargo_crate_name(workspace: Path) -> str:
     return _lean_package_name(workspace)
 
 
+def _rust_tests_bypass_library_coverage(tests_src: str) -> bool:
+    """True if integration tests compile ``src/lib.rs`` inside the test crate.
+
+    Patterns like ``#[path = \"../src/lib.rs\"] mod ...`` or ``include!(\"../src/lib.rs\")``
+    cause tests to exercise a second copy of the source. The package library is then
+    unused, so ``cargo llvm-cov`` reports 0%% line coverage for ``src/lib.rs`` even
+    when tests pass. Prefer ``use <crate_name>::*;`` against the library crate.
+    """
+    if "#[path" in tests_src and "lib.rs" in tests_src:
+        return True
+    compact = "".join(tests_src.split())
+    if 'include!("../src/lib.rs")' in compact or "include!('../src/lib.rs')" in compact:
+        return True
+    return False
+
+
 _PUB_FN_RE = re.compile(
     r"^\s*pub\s+fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
     r"(?:\s*<[^>\n]*>)?\s*\((?P<args>[^)]*)\)"
@@ -1275,12 +1291,16 @@ def create_benchmark_tools(
         tests_target = _safe_resolve(ws, params.tests_path)
         tests_target.parent.mkdir(parents=True, exist_ok=True)
         lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
+        crate_name = _cargo_crate_name(ws)
         tests_content = ""
         if specialist_runner is not None:
             specialist_prompt = (
                 "Read the Rust crate source and generate compile-safe tests for tests/test_unit.rs.\n"
                 "Return ONLY Rust test code (no explanation).\n"
                 "Requirements:\n"
+                f"- Import the library under test with `use {crate_name}::*;` (integration tests link the crate).\n"
+                "- Do NOT use `#[path = ...] mod ...` or `include!(\"../src/lib.rs\")` — that duplicates "
+                "the source and breaks `cargo llvm-cov` (0% coverage on src/lib.rs).\n"
                 "- No smoke tests\n"
                 "- Prefer assert_eq semantic checks\n"
                 "- Include deterministic checks\n"
@@ -1295,6 +1315,7 @@ def create_benchmark_tools(
                     candidate
                     and "#[test]" in candidate
                     and not _is_smoke_like_test_content(candidate)
+                    and not _rust_tests_bypass_library_coverage(candidate)
                 ):
                     tests_content = candidate
             except Exception:
@@ -1333,6 +1354,7 @@ def create_benchmark_tools(
         tests_target = _safe_resolve(ws, params.tests_path)
         tests_target.parent.mkdir(parents=True, exist_ok=True)
         lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
+        crate_name = _cargo_crate_name(ws)
         tests_content = ""
         if specialist_runner is not None:
             specialist_prompt = (
@@ -1340,6 +1362,9 @@ def create_benchmark_tools(
                 "tests/test_prop.rs.\n"
                 "Return ONLY Rust test code (no explanation).\n"
                 "Requirements:\n"
+                f"- Import the library with `use {crate_name}::*;` after `use proptest::prelude::*;`.\n"
+                "- Do NOT use `#[path = ...] mod ...` or `include!(\"../src/lib.rs\")` — that duplicates "
+                "the source and breaks `cargo llvm-cov` (0% coverage on src/lib.rs).\n"
                 "- Use proptest::prelude::*\n"
                 "- Include meaningful invariants\n"
                 "- Prefer prop_assert_eq!/prop_assert! checks\n"
@@ -1352,7 +1377,12 @@ def create_benchmark_tools(
                 )
                 raw = str(specialist_result.get("content", ""))
                 candidate = _extract_first_rust_code_block(raw)
-                if candidate and "prop_assert" in candidate and "proptest" in candidate:
+                if (
+                    candidate
+                    and "prop_assert" in candidate
+                    and "proptest" in candidate
+                    and not _rust_tests_bypass_library_coverage(candidate)
+                ):
                     tests_content = candidate
             except Exception:
                 tests_content = ""

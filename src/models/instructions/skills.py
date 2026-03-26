@@ -108,6 +108,7 @@ _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
         "Do not mutate source files outside the tests target path.",
         "Do not emit property tests without concrete assertions.",
         "Do not bypass pipeline ordering (tests come before first cargo_test).",
+        "Do not use #[path] or include!(../src/lib.rs) in tests; use use <crate>::* so llvm-cov measures the library.",
     ),
     expected_outputs=(
         "Rust property-test file containing proptest-based assertions.",
