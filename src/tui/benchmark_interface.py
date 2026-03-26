@@ -407,7 +407,7 @@ class BenchmarkApp(App):
 
             # Reuse the same persisted SDK/model/reasoning selections as the config TUI.
             cfg = load_config()
-            saved_sdk = cfg.get("sdk")
+            saved_sdk = cfg.get("selected_sdk")
             available_clients = self._modelManager.get_available_clients()
             if isinstance(saved_sdk, str) and saved_sdk in available_clients:
                 self._sdk_id = saved_sdk
@@ -418,10 +418,11 @@ class BenchmarkApp(App):
                 _status.update(f"Client {saved_sdk} not found. Defaulting to {available_clients[0]} client.")
                 self._sdk_id = available_clients[0]
 
-            saved_model = cfg.get("model")
+            saved_model_key = "copilot_model" if self._sdk_id == "copilot" else "opencode_model"
+            saved_model = cfg.get(saved_model_key)
             self._model_id = saved_model if isinstance(saved_model, str) and saved_model else None
 
-            saved_reasoning = cfg.get("reasoning_effort")
+            saved_reasoning = cfg.get("copilot_reasoning_effort")
             self._reasoning = (
                 saved_reasoning
                 if isinstance(saved_reasoning, str) and saved_reasoning

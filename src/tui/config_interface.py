@@ -189,7 +189,7 @@ class SDKConfiguration(App):
             sdk_select.set_options([(str(s.name), str(s.id)) for s in sdk_options])
             sdk_select.disabled = False
 
-            sdk_value = cfg.get("sdk")
+            sdk_value = cfg.get("selected_sdk")
             saved_sdk: str | None = sdk_value if isinstance(sdk_value, str) else None
             valid_sdks = {s.id for s in sdk_options}
             self._selected_sdk = saved_sdk if saved_sdk in valid_sdks else "copilot"
@@ -223,7 +223,10 @@ class SDKConfiguration(App):
 
             self._set_boot_message("Loading available models...")
             cfg = load_config()
-            saved_model = cfg.get("model")
+            saved_model_key = (
+                "copilot_model" if self._selected_sdk == "copilot" else "opencode_model"
+            )
+            saved_model = cfg.get(saved_model_key)
             models = await self._provider.list_models()
             self._models_by_id = {m.id: m for m in models}
             self.query_one("#model-select", Select).set_options(
@@ -280,7 +283,7 @@ class SDKConfiguration(App):
             rs.set_options([(e, e) for e in efforts])
             rs.disabled = False
             cfg = load_config()
-            saved = cfg.get("reasoning_effort")
+            saved = cfg.get("copilot_reasoning_effort")
             default = m.default_reasoning_effort
             if saved and saved in efforts:
                 rs.value = saved

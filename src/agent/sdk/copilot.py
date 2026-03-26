@@ -26,7 +26,7 @@ SdkClient = CopilotClient
 def _load_copilot_config() -> Dict[str, Any]:
     """Load model config persisted by the config TUI."""
     cfg = load_config()
-    sdk = cfg.get("sdk")
+    sdk = cfg.get("selected_sdk")
     if sdk not in (None, "copilot"):
         return {}
     return cfg
@@ -68,12 +68,12 @@ class CopilotClientImpl():
         config: Optional[Dict[str, Any]] = None,
     ):
         cfg = _load_copilot_config()
-        resolved_model = model_name or cfg.get("model", "gpt-4")
+        resolved_model = model_name or cfg.get("copilot_model", "gpt-4")
         self.model_name = resolved_model
         self.config = config or {}
 
         self._reasoning_effort: Optional[str] = (config or {}).get("reasoning_effort") or cfg.get(
-            "reasoning_effort"
+            "copilot_reasoning_effort"
         )
         self._sdk: Optional[CopilotClient] = None
         self._started = False

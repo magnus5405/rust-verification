@@ -37,11 +37,53 @@ except ImportError:
 
 
 def load_config() -> dict[str, Any]:
-    """Load model/reasoning configuration from YAML."""
+    """Load SDK/model configuration from YAML with legacy-key migration."""
     if CONFIG_PATH.exists():
         with open(CONFIG_PATH, encoding="utf-8") as handle:
             data = yaml.safe_load(handle) or {}
-            return data if isinstance(data, dict) else {}
+            if not isinstance(data, dict):
+                return {}
+
+            normalized: dict[str, Any] = {}
+
+            # New schema
+            selected_sdk = data.get("selected_sdk")
+            if isinstance(selected_sdk, str) and selected_sdk:
+                normalized["selected_sdk"] = selected_sdk
+
+            copilot_model = data.get("copilot_model")
+            if isinstance(copilot_model, str) and copilot_model:
+                normalized["copilot_model"] = copilot_model
+
+            copilot_reasoning_effort = data.get("copilot_reasoning_effort")
+            if isinstance(copilot_reasoning_effort, str) and copilot_reasoning_effort:
+                normalized["copilot_reasoning_effort"] = copilot_reasoning_effort
+
+            opencode_model = data.get("opencode_model")
+            if isinstance(opencode_model, str) and opencode_model:
+                normalized["opencode_model"] = opencode_model
+
+            # Legacy schema fallback
+            legacy_sdk = data.get("sdk")
+            legacy_model = data.get("model")
+            legacy_reasoning = data.get("reasoning_effort")
+            if "selected_sdk" not in normalized and isinstance(legacy_sdk, str) and legacy_sdk:
+                normalized["selected_sdk"] = legacy_sdk
+            if (
+                "copilot_model" not in normalized
+                and normalized.get("selected_sdk") == "copilot"
+                and isinstance(legacy_model, str)
+                and legacy_model
+            ):
+                normalized["copilot_model"] = legacy_model
+            if (
+                "copilot_reasoning_effort" not in normalized
+                and isinstance(legacy_reasoning, str)
+                and legacy_reasoning
+            ):
+                normalized["copilot_reasoning_effort"] = legacy_reasoning
+
+            return normalized
     return {}
 
 
@@ -50,10 +92,27 @@ def save_config(
     reasoning_effort: str | None = None,
     sdk_id: str = "copilot",
 ) -> None:
-    """Persist selected SDK, model and optional reasoning effort to YAML."""
-    cfg: dict[str, Any] = {"sdk": sdk_id, "model": model_id}
-    if isinstance(reasoning_effort, str):
-        cfg["reasoning_effort"] = reasoning_effort
+    """Persist selected SDK and per-SDK model settings to YAML."""
+    existing = load_config()
+    cfg: dict[str, Any] = {
+        "selected_sdk": sdk_id,
+        "copilot_model": str(existing.get("copilot_model", "")),
+        "opencode_model": str(existing.get("opencode_model", "")),
+    }
+
+    if sdk_id == "copilot":
+        cfg["copilot_model"] = model_id
+        if isinstance(reasoning_effort, str) and reasoning_effort:
+            cfg["copilot_reasoning_effort"] = reasoning_effort
+        elif "copilot_reasoning_effort" in existing:
+            cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+    elif sdk_id == "opencode":
+        cfg["opencode_model"] = model_id
+        if "copilot_reasoning_effort" in existing:
+            cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+    elif "copilot_reasoning_effort" in existing:
+        cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+
     with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
         yaml.safe_dump(cfg, handle, default_flow_style=False)
 
