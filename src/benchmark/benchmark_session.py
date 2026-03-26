@@ -34,6 +34,70 @@ if TYPE_CHECKING:
     from src.agent import CopilotClient
 
 
+def session_idle_benchmark_turn_complete(event: Any) -> bool:
+    """Return True if ``session.idle`` means the user prompt is fully finished.
+
+    :meth:`CopilotSession.send_and_wait` completes on the *first* ``session.idle``.
+    For tool-heavy benchmarks, idle may be emitted while background agents or
+    shells are still listed on the payload; treating that as completion ends the
+    turn too early (metrics + disconnect while work continues). Only treat idle
+    as completion when no background tasks are reported, or both lists are empty.
+    """
+    if event.type != SessionEventType.SESSION_IDLE:
+        return False
+    data = event.data
+    bt = getattr(data, "background_tasks", None)
+    if bt is None:
+        return True
+    agents = getattr(bt, "agents", None) or []
+    shells = getattr(bt, "shells", None) or []
+    return len(agents) == 0 and len(shells) == 0
+
+
+async def send_prompt_and_wait_benchmark_turn(
+    session: Any,
+    options: dict[str, Any],
+    *,
+    timeout: float | None = None,
+) -> Any:
+    """Send a prompt and wait until ``session.idle`` indicates no background work.
+
+    Mirrors ``CopilotSession.send_and_wait`` but ignores intermediate idle events
+    that still carry background agents or shells.
+    """
+    effective_timeout = timeout if timeout is not None else 60.0
+    idle_event = asyncio.Event()
+    error_event: Exception | None = None
+    last_assistant_message: Any = None
+
+    def handler(event: Any) -> None:
+        nonlocal last_assistant_message, error_event
+        if event.type == SessionEventType.ASSISTANT_MESSAGE:
+            last_assistant_message = event
+        elif event.type == SessionEventType.SESSION_IDLE:
+            if session_idle_benchmark_turn_complete(event):
+                idle_event.set()
+        elif event.type == SessionEventType.SESSION_ERROR:
+            error_event = Exception(
+                f"Session error: {getattr(event.data, 'message', str(event.data))}"
+            )
+            idle_event.set()
+
+    unsubscribe = session.on(handler)
+    try:
+        await session.send(options)
+        await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
+        if error_event:
+            raise error_event
+        return last_assistant_message
+    except TimeoutError:
+        raise TimeoutError(
+            f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
+        ) from None
+    finally:
+        unsubscribe()
+
+
 # ---------------------------------------------------------------------------
 # Text helpers (match TUI behavior)
 # ---------------------------------------------------------------------------
@@ -863,7 +927,9 @@ async def run_copilot_benchmark_session(
     session.on(_on_event)
 
     try:
-        await session.send_and_wait({"prompt": user_prompt}, timeout=send_timeout)
+        await send_prompt_and_wait_benchmark_turn(
+            session, {"prompt": user_prompt}, timeout=send_timeout
+        )
     except Exception as exc:
         outcome.session_error = str(exc)
         _blog(f"ERROR: {exc}")
@@ -975,7 +1041,9 @@ def make_specialist_runner(
                     response_parts.append(getattr(event.data, "content", "") or "")
 
             session.on(_on_event)
-            await session.send_and_wait({"prompt": prompt}, timeout=600)
+            await send_prompt_and_wait_benchmark_turn(
+                session, {"prompt": prompt}, timeout=600
+            )
             return {"content": "".join(response_parts).strip()}
         except Exception as exc:
             return {"content": "", "error": str(exc)}

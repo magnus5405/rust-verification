@@ -70,6 +70,7 @@ from src.benchmark.benchmark_session import (
     format_tool_result,
     format_tool_start,
     parse_tool_args,
+    send_prompt_and_wait_benchmark_turn,
     step_from_tool_event,
 )
 from src.models.tools import create_benchmark_tools
@@ -1258,7 +1259,9 @@ class BenchmarkApp(App):
                         response_parts.append(getattr(event.data, "content", "") or "")
 
                 session.on(_on_event)
-                await session.send_and_wait({"prompt": prompt}, timeout=600)
+                await send_prompt_and_wait_benchmark_turn(
+                    session, {"prompt": prompt}, timeout=600
+                )
                 return {"content": "".join(response_parts).strip()}
             except Exception as exc:
                 return {"content": "", "error": str(exc)}
@@ -1288,7 +1291,9 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await send_prompt_and_wait_benchmark_turn(
+                self._session, {"prompt": prompt}, timeout=1200
+            )
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
