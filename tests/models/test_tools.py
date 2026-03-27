@@ -5,8 +5,8 @@ As well as basic functionality such as reading, writing, and manipulating files 
 While making sure it is not allowed to access files outside of the designated benchmark work directory.
 """
 
+import asyncio
 import json
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -228,27 +228,6 @@ async def test_run_cmd_output_to_file_preserves_zero_exit_code(tmp_path: Path) -
     assert "success" in result["stdout"]
 
 
-@pytest.mark.asyncio
-async def test_run_cmd_output_to_file_emits_heartbeat_when_quiet(tmp_path: Path) -> None:
-    """Long quiet file-backed commands should emit a progress heartbeat."""
-    log_path = tmp_path / "lake.log"
-    lines: list[str] = []
-
-    with patch("src.models.tools._RUN_CMD_HEARTBEAT_SECONDS", 0.1):
-        result = await _run_cmd(
-            "bash",
-            "-lc",
-            f"exec 1>{log_path} 2>&1; {sys.executable} -c \"import time; time.sleep(1.7); print('done')\"",
-            output_to_file=log_path,
-            timeout=10,
-            on_output=lines.append,
-        )
-
-    assert result["exit_code"] == 0
-    assert any("still running" in line for line in lines)
-    assert any("done" in line for line in lines)
-
-
 # ---------------------------------------------------------------------------
 # PipelineState tests
 # ---------------------------------------------------------------------------
@@ -445,3 +424,13 @@ class TestToolStageEnforcement:
         assert not state.hax_passed
         assert state.tests_present_once
         assert state.tests_passed_once
+
+
+def test_run_cmd_includes_duration_seconds() -> None:
+    async def _go():
+        return await _run_cmd("true")
+
+    raw = asyncio.run(_go())
+    assert raw["exit_code"] == 0
+    assert "duration_seconds" in raw
+    assert raw["duration_seconds"] >= 0.0

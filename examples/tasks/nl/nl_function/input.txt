@@ -1,0 +1,5 @@
+Define a public function `fx` that maps an unsigned byte to another unsigned byte using a simple quadratic expression.
+
+Signature: `pub fn fx(x: u8) -> u8`
+
+Return `x * x - 2`. Use Rust arithmetic on `u8` as in the reference (the tests use inputs where the expression is well-defined for the expected wrapping or range behavior of the reference implementation).

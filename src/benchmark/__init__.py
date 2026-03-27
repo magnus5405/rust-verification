@@ -1,10 +1,6 @@
 """Benchmark task definitions, runner, TUI, and workspace management."""
 from src.benchmark.types import (  # noqa: F401
     BenchmarkConfig,
-    BenchmarkRunResult,
-    BenchmarkTask,
-    Difficulty,
-    GenerationArtifacts,
     ValidationResult,
     ValidationStatus,
     VerinaEntry,
@@ -14,18 +10,12 @@ from src.benchmark.loader.verina import VerinaLoader  # noqa: F401
 
 __all__ = [
     "BenchmarkConfig",
-    "BenchmarkRunResult",
-    "BenchmarkTask",
     "BenchmarkWorkspace",
-    "Difficulty",
-    "GenerationArtifacts",
-    "TaskRunner",
     "ValidationResult",
     "ValidationStatus",
     "VerinaEntry",
     "VerinaLoader",
     "BenchmarkApp",
-    "load_task_from_json",
 ]
 
 

@@ -1,0 +1,11 @@
+Implement `division_for_loop` that repeatedly divides a `u64` by another `u64` in a fixed-length `for` loop.
+
+Signature: `pub fn division_for_loop(x: u64, y: u64) -> u64`
+
+Algorithm (match the reference behavior):
+1. Let `x0` be the initial value of `x` (you may keep `x0` for documentation or future use; the reference binds it).
+2. Use a `for` loop with the range `0usize..5usize` (exactly five iterations).
+3. In each iteration, replace `x` with `x / y` using integer division.
+4. After the loop, return the final `x`.
+
+Assume `y` is non-zero for tests. The loop count must be exactly five iterations over `0..5`, not a `while` loop.

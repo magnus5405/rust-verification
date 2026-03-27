@@ -23,6 +23,7 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 - Never emit call-only tests without assertions when semantics are inferable.
 - Never leave placeholders or malformed Rust (e.g., `let arr: = ;`, `vec!;`).
 - Do not edit files outside test outputs.
+- Do not use `#[path = "../src/lib.rs"] mod ...` or `include!("../src/lib.rs")` in integration tests: that compiles the library source a second time inside the test crate and makes `cargo llvm-cov` report 0% on `src/lib.rs`. Always `use <crate_name>::*;` so tests execute the real library crate.
 
 ## Output quality gates (must pass)
 - `cargo test` compiles and runs.

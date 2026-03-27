@@ -143,6 +143,29 @@ class CopilotClientImpl():
         assert self._sdk is not None
         return await self._sdk.create_session(config)  # type: ignore[arg-type]
 
+    async def list_models(self) -> List[ModelSelectionOption]:
+        """Return enabled model metadata from the SDK."""
+        await self._ensure_started()
+        assert self._sdk is not None
+
+        models = await self._sdk.list_models()
+        options: List[ModelSelectionOption] = []
+        for model in models:
+            policy = getattr(model, "policy", None)
+            if policy and getattr(policy, "state", None) == "disabled":
+                continue
+            options.append(
+                ModelSelectionOption(
+                    id=str(getattr(model, "id", "")),
+                    name=str(getattr(model, "name", "")),
+                    supported_reasoning_efforts=list(
+                        getattr(model, "supported_reasoning_efforts", []) or []
+                    ),
+                    default_reasoning_effort=getattr(model, "default_reasoning_effort", None),
+                )
+            )
+        return options
+
     async def _run_agent(
         self,
         agent_name: str,

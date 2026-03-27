@@ -1,0 +1,6 @@
+task_id: newton_raphson
+name: Newton Raphsons method
+input_type: rust_code
+rust_input_file: input.rs
+tags: [root]
+difficulty: hard

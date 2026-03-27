@@ -66,6 +66,25 @@ class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
 
     @abstractmethod
+    def get_file_name(self) -> Optional[str]:
+        """Return the file name associated with the tool request, if any."""
+        return None
+
+    @abstractmethod
+    def get_path(self) -> Optional[str]:
+        """Return the file path associated with the tool request, if any."""
+        return None
+
+    @abstractmethod
+    def get_intention(self) -> Optional[str]:
+        """Return the intention behind the tool request, if any."""
+        return None
+
+    @abstractmethod
+    def get_command_text(self) -> Optional[str]:
+        """Return the command text associated with the tool request, if any."""
+        return None
+
     def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
         """Register a stream-event callback and return an unsubscribe function."""
         raise NotImplementedError
@@ -241,6 +260,7 @@ class ToolRequestResult():
 
 
 
+
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
@@ -278,6 +298,20 @@ class SessionConfiguration():
 
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
+        return True
+
+    @abstractmethod
+    def get_system_prompt(self) -> Optional[str]:
+        """Return an optional system prompt to guide the model's behavior."""
+        return None
+
+    @abstractmethod
+    def get_tools(self) -> Optional[list[Any]]:
+        """Return an optional list of tools to provide to the model."""
+        return None
+
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        """Handle a tool request from the model and return a result."""
         return self.streaming
     
     def get_system_prompt(self) -> str:
@@ -294,6 +328,7 @@ class SessionConfiguration():
     
     def get_reasoning_effort(self) -> str:
         return self.reasoning_effort
+
 
 # Configuration model interfaces for TUI-driven model selection and testing
 

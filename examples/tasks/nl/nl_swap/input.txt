@@ -1,0 +1,9 @@
+Define a generic function `swap` that takes an array of `u8` with a const generic length `N`, plus two indices `i` and `j`, and returns a new array with the elements at those two positions exchanged.
+
+Signature shape: `pub fn swap<const N: usize>(mut arr: [u8; N], i: usize, j: usize) -> [u8; N]`
+
+Behavior:
+- Copy out the value at `i`, put the value from `j` into `i`, then put the saved value into `j`.
+- Return the modified array. Indices are assumed valid for the test inputs (`i` and `j` are in range for the array length).
+
+Do not use external crates; plain Rust array indexing and a temporary local for the swap is enough.

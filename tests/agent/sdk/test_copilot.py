@@ -115,6 +115,40 @@ class TestCopilotClientTracking:
             }
 
 
+class TestCopilotModelDiscovery:
+    """Model metadata listing for reasoning selection in CLI runs."""
+
+    @pytest.mark.asyncio
+    async def test_list_models_filters_disabled_and_preserves_reasoning_metadata(self):
+        env_p, sdk_p = patch_client()
+        with env_p, sdk_p as sdk_ctor:
+            sdk = sdk_ctor.return_value
+            sdk.list_models.return_value = [
+                MagicMock(
+                    id="gpt-5.3-codex",
+                    name="GPT-5.3 Codex",
+                    supported_reasoning_efforts=["low", "medium", "high"],
+                    default_reasoning_effort="medium",
+                    policy=MagicMock(state="enabled"),
+                ),
+                MagicMock(
+                    id="disabled-model",
+                    name="Disabled",
+                    supported_reasoning_efforts=["high"],
+                    default_reasoning_effort="high",
+                    policy=MagicMock(state="disabled"),
+                ),
+            ]
+
+            client = CopilotClient(model_name="gpt-4")
+            models = await client.list_models()
+            await client.stop()
+
+        assert [m.id for m in models] == ["gpt-5.3-codex"]
+        assert models[0].supported_reasoning_efforts == ["low", "medium", "high"]
+        assert models[0].default_reasoning_effort == "medium"
+
+
 # Error handling and edge cases
 class TestCopilotClientErrors:
     """The client surfaces configuration and authentication problems clearly."""

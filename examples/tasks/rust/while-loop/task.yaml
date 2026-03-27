@@ -1,0 +1,6 @@
+task_id: while-loop
+name: While loop
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops]
+difficulty: hard
