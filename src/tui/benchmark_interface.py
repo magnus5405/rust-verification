@@ -18,7 +18,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, List
 
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
@@ -66,6 +66,7 @@ from src.benchmark.benchmark import (
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
+    custom_agents_config,
     format_tool_result,
     format_tool_start,
     make_specialist_runner,
@@ -1126,13 +1127,12 @@ class BenchmarkApp(App):
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
             session_cfg["skill_directories"] = [str(skill_root)]
 
-        session_cfg.custom_agents = self._custom_agents_config()
+        #custom_agents_config = custom_agents_config()
 
         if self._reasoning:
             session_cfg.reasoning_effort = self._reasoning
         else:
             session_cfg.reasoning_effort = ""
-
         
         try:
             await self._modelManager.create_session(session_cfg)  # type: ignore[union-attr]
@@ -1226,7 +1226,9 @@ class BenchmarkApp(App):
             async def _missing(_agent: str, _prompt: str) -> dict[str, Any]:
                 return {"content": "", "error": "No Copilot client available."}
 
-            custom_agent_session_cfg: SessionConfiguration = self._custom_agents_config()
+            custom_agent_session_cfg: List[SessionConfiguration] = custom_agents_config()
+            prompt = custom_agent_session_cfg.system_prompt
+
             skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
             if skill_root.is_dir():
                 custom_agent_session_cfg.skill_directories = [str(skill_root)]
@@ -1246,14 +1248,14 @@ class BenchmarkApp(App):
                         response_parts.append(getattr(event.data, "content", "") or "")
 
                 session.on(_on_event)
-                await session.send_and_wait({"prompt": prompt}, timeout=600)
+                session.send_and_wait({"prompt": prompt}, timeout=600)
                 return {"content": "".join(response_parts).strip()}
             except Exception as exc:
                 return {"content": "", "error": str(exc)}
             finally:
                 if session is not None and hasattr(session, "disconnect"):
                     try:
-                        await session.disconnect()
+                        session.disconnect()
                     except Exception:
                         pass
 

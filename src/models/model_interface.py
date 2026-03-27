@@ -85,6 +85,7 @@ class SDKSession(ABC):
         """Return the command text associated with the tool request, if any."""
         return None
 
+    @abstractmethod
     def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
         """Register a stream-event callback and return an unsubscribe function."""
         raise NotImplementedError

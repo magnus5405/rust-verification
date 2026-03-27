@@ -33,6 +33,7 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
+from src.models.model_interface import SessionConfiguration
 from src.models.tools import create_benchmark_tools
 
 if TYPE_CHECKING:
@@ -1242,32 +1243,50 @@ async def run_copilot_benchmark_session(
     return outcome
 
 
-def custom_agents_config() -> List[Dict[str, Any]]:
+"""
+    client: str = ""
+    model: str = ""
+    streaming: bool = False
+    system_prompt: str = ""
+    user_prompt: str = ""
+    tools: list = []
+    permission_handler: ToolRequestHandler | None = None
+    reasoning_effort: str = ""
+    skill_directories: list[Path] = []
+"""
+
+def custom_agents_config() -> List[SessionConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
     from src.models.instructions.skills import get_subagent_skill_instruction
-
     return [
-        {
-            "name": "rust-test-writer",
-            "display_name": "Rust Test Writer",
-            "description": "Writes robust Rust tests and validates test quality.",
-            "tools": ["read_file", "write_file", "list_files", "cargo_test"],
-            "prompt": get_subagent_skill_instruction("subagent_write_rust_tests"),
-        },
-        {
-            "name": "rust-property-test-writer",
-            "display_name": "Rust Property Test Writer",
-            "description": "Writes robust Rust property tests and validates invariants.",
-            "tools": ["read_file", "write_file", "list_files", "cargo_test"],
-            "prompt": get_subagent_skill_instruction("subagent_write_rust_property_tests"),
-        },
-        {
-            "name": "hax-annotator",
-            "display_name": "Hax Annotator",
-            "description": "Adds and refines hax contracts before Lean translation.",
+        SessionConfiguration(
+            client = "rust-test-writer",
+            streaming = True,
+            tools =  ["read_file", "write_file", "list_files", "cargo_test"],
+            user_prompt = get_subagent_skill_instruction("subagent_write_rust_tests"),
+        ),
+        SessionConfiguration(
+            client = "rust-property-test-writer",
+            streaming = True,
+            tools =  ["read_file", "write_file", "list_files", "cargo_test"],
+            user_prompt = get_subagent_skill_instruction("subagent_write_rust_property_tests"),
+        ),
+        SessionConfiguration(
+            client = "hax-annotator",
+            streaming = True,
+            tools =  ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
+            user_prompt = get_subagent_skill_instruction("subagent_add_hax_annotations"),
+        ),
+    ]
+
+
+def make_specialist_runner(
+    client: SDKClient,
+    *,
+    model_id: str,
             "tools": ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
             "prompt": get_subagent_skill_instruction("subagent_add_hax_annotations"),
-        },
+        ),
     ]
 
 
