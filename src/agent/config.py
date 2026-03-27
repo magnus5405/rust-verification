@@ -14,13 +14,13 @@ from copilot import PermissionHandler
 from copilot.generated.session_events import SessionEventType
 
 from src.models.model_interface import (
-    ChatSessionEvent,
+    ConfigChatSessionEvent,
+    ConfigSessionEventKind,
     ConfigProviderRegistryInterface,
     ConfigChatSessionInterface,
     ConfigModelInterface,
     ModelSelectionOption,
     SdkSelectionOption,
-    SessionEventKind,
 )
 
 # Path for local configuration file.
@@ -37,11 +37,53 @@ except ImportError:
 
 
 def load_config() -> dict[str, Any]:
-    """Load model/reasoning configuration from YAML."""
+    """Load SDK/model configuration from YAML with legacy-key migration."""
     if CONFIG_PATH.exists():
         with open(CONFIG_PATH, encoding="utf-8") as handle:
             data = yaml.safe_load(handle) or {}
-            return data if isinstance(data, dict) else {}
+            if not isinstance(data, dict):
+                return {}
+
+            normalized: dict[str, Any] = {}
+
+            # New schema
+            selected_sdk = data.get("selected_sdk")
+            if isinstance(selected_sdk, str) and selected_sdk:
+                normalized["selected_sdk"] = selected_sdk
+
+            copilot_model = data.get("copilot_model")
+            if isinstance(copilot_model, str) and copilot_model:
+                normalized["copilot_model"] = copilot_model
+
+            copilot_reasoning_effort = data.get("copilot_reasoning_effort")
+            if isinstance(copilot_reasoning_effort, str) and copilot_reasoning_effort:
+                normalized["copilot_reasoning_effort"] = copilot_reasoning_effort
+
+            opencode_model = data.get("opencode_model")
+            if isinstance(opencode_model, str) and opencode_model:
+                normalized["opencode_model"] = opencode_model
+
+            # Legacy schema fallback
+            legacy_sdk = data.get("sdk")
+            legacy_model = data.get("model")
+            legacy_reasoning = data.get("reasoning_effort")
+            if "selected_sdk" not in normalized and isinstance(legacy_sdk, str) and legacy_sdk:
+                normalized["selected_sdk"] = legacy_sdk
+            if (
+                "copilot_model" not in normalized
+                and normalized.get("selected_sdk") == "copilot"
+                and isinstance(legacy_model, str)
+                and legacy_model
+            ):
+                normalized["copilot_model"] = legacy_model
+            if (
+                "copilot_reasoning_effort" not in normalized
+                and isinstance(legacy_reasoning, str)
+                and legacy_reasoning
+            ):
+                normalized["copilot_reasoning_effort"] = legacy_reasoning
+
+            return normalized
     return {}
 
 
@@ -50,10 +92,27 @@ def save_config(
     reasoning_effort: str | None = None,
     sdk_id: str = "copilot",
 ) -> None:
-    """Persist selected SDK, model and optional reasoning effort to YAML."""
-    cfg: dict[str, Any] = {"sdk": sdk_id, "model": model_id}
-    if isinstance(reasoning_effort, str):
-        cfg["reasoning_effort"] = reasoning_effort
+    """Persist selected SDK and per-SDK model settings to YAML."""
+    existing = load_config()
+    cfg: dict[str, Any] = {
+        "selected_sdk": sdk_id,
+        "copilot_model": str(existing.get("copilot_model", "")),
+        "opencode_model": str(existing.get("opencode_model", "")),
+    }
+
+    if sdk_id == "copilot":
+        cfg["copilot_model"] = model_id
+        if isinstance(reasoning_effort, str) and reasoning_effort:
+            cfg["copilot_reasoning_effort"] = reasoning_effort
+        elif "copilot_reasoning_effort" in existing:
+            cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+    elif sdk_id == "opencode":
+        cfg["opencode_model"] = model_id
+        if "copilot_reasoning_effort" in existing:
+            cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+    elif "copilot_reasoning_effort" in existing:
+        cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+
     with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
         yaml.safe_dump(cfg, handle, default_flow_style=False)
 
@@ -61,7 +120,8 @@ def save_config(
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
     """Registry exposing available SDK-backed config providers."""
 
-    _SDK_OPTIONS = [SdkSelectionOption(id="copilot", name="GitHub Copilot")]
+    _SDK_OPTIONS = [SdkSelectionOption(id="copilot", name="GitHub Copilot SDK"),
+                    SdkSelectionOption(id="opencode", name="OpenCode SDK")]
 
     def list_sdks(self) -> list[SdkSelectionOption]:
         """Return available SDK options for the configuration TUI."""
@@ -71,7 +131,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         """Create a config provider for the selected SDK."""
         if sdk_id == "copilot":
             return CopilotConfigModelProvider()
-        raise ValueError(f"Unsupported SDK: {sdk_id}")
+        raise NotImplementedError(f"Unsupported SDK: {sdk_id}")
 
 
 def _get_github_token() -> str:
@@ -106,14 +166,14 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
     def __init__(self, sdk_session: Any):
         self._sdk_session = sdk_session
 
-    def on_event(self, handler: Callable[[ChatSessionEvent], None]) -> None:
+    def on_event(self, handler: Callable[[ConfigChatSessionEvent], None]) -> None:
         """Map SDK events into SDK-neutral events before forwarding."""
 
         def _on_sdk_event(event: Any) -> None:
             if event.type == SessionEventType.ASSISTANT_USAGE:
                 handler(
-                    ChatSessionEvent(
-                        kind=SessionEventKind.USAGE,
+                    ConfigChatSessionEvent(
+                        kind=ConfigSessionEventKind.USAGE,
                         input_tokens=int(getattr(event.data, "input_tokens", 0)),
                         output_tokens=int(getattr(event.data, "output_tokens", 0)),
                     )
@@ -121,14 +181,14 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
                 return
             if event.type == SessionEventType.ASSISTANT_MESSAGE_DELTA:
                 handler(
-                    ChatSessionEvent(
-                        kind=SessionEventKind.MESSAGE_DELTA,
+                    ConfigChatSessionEvent(
+                        kind=ConfigSessionEventKind.MESSAGE_DELTA,
                         delta_content=str(getattr(event.data, "delta_content", "")),
                     )
                 )
                 return
             if event.type == SessionEventType.SESSION_IDLE:
-                handler(ChatSessionEvent(kind=SessionEventKind.IDLE))
+                handler(ConfigChatSessionEvent(kind=ConfigSessionEventKind.IDLE))
 
         self._sdk_session.on(_on_sdk_event)
 

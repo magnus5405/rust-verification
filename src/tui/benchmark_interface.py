@@ -15,18 +15,15 @@ import asyncio
 import ast
 import io
 import json
-import os
 import re
 import sys
 import time
-import urllib.request
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
 
-import yaml
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -47,17 +44,19 @@ from textual.widgets import (
 )
 from textual import work
 
+from src.models.model_manager import ModelManager
+
 # Ensure local package imports work when this file is executed directly
 # (e.g., `python src/benchmarks/tui.py`) instead of via `-m`.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from copilot import PermissionHandler
-from copilot.generated.session_events import SessionEventType
-
-from src.agent import CopilotClient
 from src.agent.log import log_to_file as _log
+from src.agent.config import load_config
+
+from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
+
 
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
@@ -70,21 +69,9 @@ from src.models.instructions.prompt import (
     VERINA_PROMPT as _VERINA_PROMPT,
 )
 
-# Copilot model config written by the config TUI.
-_COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"
-
-
-def _load_copilot_config() -> dict:
-    if _COPILOT_CFG_PATH.exists():
-        with open(_COPILOT_CFG_PATH) as f:
-            return yaml.safe_load(f) or {}
-    return {}
-
-
 # ---------------------------------------------------------------------------
 # TUI App
 # ---------------------------------------------------------------------------
-
 
 class BenchmarkApp(App):
     """Interactive TUI for running AI-driven benchmarks."""
@@ -298,8 +285,8 @@ class BenchmarkApp(App):
 
     def __init__(self) -> None:
         super().__init__()
-        self._client: CopilotClient | None = None
-        self._session = None
+        self._modelManager: ModelManager
+        self._sdk_id: str = "copilot"
         self._model_id: str | None = None
         self._reasoning: str | None = None
         self._busy = False
@@ -311,7 +298,6 @@ class BenchmarkApp(App):
         self._t0 = 0.0
         self._step_mode: str | None = None
         self._step_index = 0
-        self._workspace_mgr = BenchmarkWorkspace()
         self._verina_loader = VerinaLoader()
         self._verina_ids: list[str] = []
         self._input_mode = "rust_code"
@@ -388,7 +374,7 @@ class BenchmarkApp(App):
         with Container(id="boot-overlay"):
             with Vertical(id="boot-card"):
                 yield LoadingIndicator()
-                yield Label("Connecting to GitHub SDK...", id="boot-message")
+                yield Label("Initializing models...", id="boot-message")
 
     # ------------------------------------------------------------------
     # Boot
@@ -413,52 +399,43 @@ class BenchmarkApp(App):
 
     @work(exclusive=True, group="boot")
     async def _boot(self) -> None:
-        status = self.query_one("#status-bar", Static)
+        _status = self.query_one("#status-bar", Static)
 
         try:
-            self._set_boot_message("Checking GitHub token...")
+            self._set_boot_message("Loading available models...")
 
-            # Load environment
-            try:
-                from dotenv import load_dotenv
+            #load models from models/models.py
+            self._modelManager = ModelManager(self._bench_log)
 
-                load_dotenv(str(Path(__file__).resolve().parent.parent.parent / ".env"))
-            except ImportError:
-                pass
+            # Reuse the same persisted SDK/model/reasoning selections as the config TUI.
+            cfg = load_config()
+            saved_sdk = cfg.get("selected_sdk")
+            available_clients = self._modelManager.get_available_clients()
+            if isinstance(saved_sdk, str) and saved_sdk in available_clients:
+                self._sdk_id = saved_sdk
+            elif "copilot" in available_clients:
+                _status.update(f"Client {saved_sdk} not found. Defaulting to Copilot client.")
+                self._sdk_id = "copilot"
+            elif available_clients:
+                _status.update(f"Client {saved_sdk} not found. Defaulting to {available_clients[0]} client.")
+                self._sdk_id = available_clients[0]
 
-            token = os.environ.get("GITHUB_TOKEN")
-            if not token:
-                status.update(
-                    "[red]✘ GITHUB_TOKEN not found.[/red]  "
-                    "Add it to [b].env[/b] in the project root."
-                )
-                return
+            saved_model_key = "copilot_model" if self._sdk_id == "copilot" else "opencode_model"
+            saved_model = cfg.get(saved_model_key)
+            self._model_id = saved_model if isinstance(saved_model, str) and saved_model else None
 
-            self._set_boot_message("Connecting to GitHub SDK...")
+            saved_reasoning = cfg.get("copilot_reasoning_effort")
+            self._reasoning = (
+                saved_reasoning
+                if isinstance(saved_reasoning, str) and saved_reasoning
+                else None
+            )
 
-            # Start SDK - CopilotClient reads token from environment and validates auth
-            try:
-                self._client = CopilotClient()
-                await self._client.start()
-            except Exception as exc:
-                status.update(f"[red]✘ Failed to start Copilot: {escape(str(exc))}[/red]")
-                return
-
-            self._set_boot_message("Loading GitHub username and model config...")
-
-            # Get GitHub username for display
-            user = self._fetch_github_user(token) or "token"
-            _log({"event": "benchmark_tui_authenticated", "user": user}, source="benchmark")
-
-            # Read model config from the already-initialised client (avoids
-            # showing "default" when config.yaml exists but was just created).
-            self._model_id = self._client.model_name
-            self._reasoning = self._client._reasoning_effort
-
-            model_label = self._model_id
-            status.update(
-                f"[green]✔[/green] Authenticated as [b]{escape(user)}[/b]  "
-                f"· model: [b]{escape(model_label)}[/b]"
+            model_label = self._model_id or "default"
+            _status.update(
+                "Loaded config: "
+                f"[b]sdk={escape(self._sdk_id)}[/b], "
+                f"[b]model={escape(model_label)}[/b]"
             )
 
             self._set_boot_message("Loading Verina benchmark index...")
@@ -471,22 +448,6 @@ class BenchmarkApp(App):
         finally:
             self._hide_boot_overlay()
 
-    @staticmethod
-    def _fetch_github_user(token: str) -> str | None:
-        req = urllib.request.Request(
-            "https://api.github.com/user",
-            headers={
-                "Authorization": f"token {token}",
-                "Accept": "application/vnd.github+json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = json.loads(resp.read())
-                login = data.get("login")
-                return login if isinstance(login, str) else None
-        except Exception:
-            return None
 
     def _get_benchmark_name(self) -> str:
         """Return the trimmed benchmark name from the input field."""
@@ -580,7 +541,9 @@ class BenchmarkApp(App):
         if self._busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
             return
-        if not self._benchmark_active or self._session is None:
+        if self._modelManager is None:
+            return
+        if not self._benchmark_active or self._modelManager.get_active_session() is None:
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
         prompt = self.query_one("#followup-input", Input).value.strip()
@@ -603,16 +566,14 @@ class BenchmarkApp(App):
 
     def _finalize_benchmark_end(self) -> None:
         """Reset benchmark-scoped state after an explicit end action."""
-        if self._active_workspace is not None:
+        if self._modelManager.getActiveWorkspace() is not None:
             try:
-                with (self._active_workspace / "benchmark.log").open("a", encoding="utf-8") as f:
+                with (self._modelManager.getActiveWorkspace() / "benchmark.log").open("a", encoding="utf-8") as f:
                     f.write("\n=== Benchmark ended manually ===\n")
             except Exception:
                 pass
-        self._busy = False
-        self._manual_end_requested = False
-        self._session = None
-        self._active_workspace = None
+        
+        self._modelManager.stop_session()
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
@@ -651,7 +612,7 @@ class BenchmarkApp(App):
             self._update_run_button_state()
             return
 
-        existing = self._workspace_mgr.base_dir / name
+        existing = self._modelManager._workspace_mgr.base_dir / name
         if existing.exists():
             self.notify(
                 f"Benchmark '{name}' already exists under benchmarks/. Choose a different name.",
@@ -796,7 +757,7 @@ class BenchmarkApp(App):
                 self._bench_log_file.close()
             self._bench_log_file = None
             self._busy = False
-            if self._manual_end_requested or self._session is None:
+            if self._manual_end_requested or self._modelManager.get_active_session() is None:
                 self._finalize_benchmark_end()
             else:
                 self._update_run_button_state()
@@ -805,7 +766,7 @@ class BenchmarkApp(App):
     async def _send_followup(self, prompt: str) -> None:
         """Continue the active benchmark session with user input."""
         container = self.query_one("#output-container", VerticalScroll)
-        session = self._session
+        session = self._modelManager.get_active_session()
         if not self._benchmark_active or session is None:
             self.notify("No active benchmark session to continue.", severity="warning")
             return
@@ -858,13 +819,12 @@ class BenchmarkApp(App):
     ) -> None:
         # Create workspace
         try:
-            ws = self._workspace_mgr.create(name, input_type=mode, overwrite=True)
+            ws = self._modelManager.createWorkspace(name, input_type=mode, overwrite=True)
         except Exception as exc:
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
             return
-        self._active_workspace = ws
 
         # Write input
         if mode == "rust_code":
@@ -907,14 +867,13 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._workspace_mgr.create(name, input_type="verina", overwrite=True)
+            ws = self._modelManager.createWorkspace(name, input_type="verina", overwrite=True)
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
             )
             return
-        self._active_workspace = ws
 
         sig = entry.signature
         params_list = sig.get("parameters", {})
@@ -949,6 +908,8 @@ class BenchmarkApp(App):
 
         await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
+    
+
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
     # ------------------------------------------------------------------
@@ -961,7 +922,7 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        """Create a Copilot session with tools and run a single prompt."""
+        """Create an agent session with tools and run a single prompt."""
         # Open benchmark log file
         log_path = workspace / "benchmark.log"
         self._bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -978,6 +939,7 @@ class BenchmarkApp(App):
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
         )
+        self._modelManager.set_pipeline_state(pipeline_state)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -994,13 +956,13 @@ class BenchmarkApp(App):
             )
         )
 
-        session_cfg: dict[str, Any] = {
-            "model": self._model_id or "gpt-4.1",
-            "streaming": True,
-            "system_prompt": system_prompt,
-            "tools": tools,
-            "on_permission_request": PermissionHandler.approve_all,
-        }
+        session_cfg = SessionConfiguration()
+        session_cfg.client = self._sdk_id
+        session_cfg.model = self._model_id or "gpt-4.1"
+        session_cfg.streaming = True
+        session_cfg.system_prompt = system_prompt
+        session_cfg.tools = tools
+
 
         skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
         if skill_root.is_dir():
@@ -1010,11 +972,16 @@ class BenchmarkApp(App):
         session_cfg["custom_agents"] = self._custom_agents_config()
 
         if self._reasoning:
-            session_cfg["reasoning_effort"] = self._reasoning
+            session_cfg.reasoning_effort = self._reasoning
+        else:
+            session_cfg.reasoning_effort = ""
 
+        
         try:
-            self._session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
+            await self._modelManager.create_session(session_cfg)  # type: ignore[union-attr]
+            self._bench_log("Successfully created agent session")
         except Exception as exc:
+            self._bench_log("{}".format(exc))
             await container.mount(
                 Static(
                     f"[red]Session error: {escape(str(exc))}[/red]",
@@ -1026,10 +993,11 @@ class BenchmarkApp(App):
             self._bench_log_file = None
             return
 
-        assert self._session is not None
-        self._session.on(self._on_stream_event)
+        assert self._modelManager.get_active_session() is not None
+        self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
         self._persist_benchmark_result(workspace, pipeline_state)
+        self._modelManager.set_pipeline_state(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
@@ -1110,8 +1078,12 @@ class BenchmarkApp(App):
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
-        if self._session is None:
-            raise RuntimeError("No active Copilot session.")
+        session: SDKSession | None = self._modelManager.get_active_session()
+        if session is None:
+            # Backward-compatible fallback for tests injecting `app._session` directly.
+            session = getattr(self, "_session", None)
+        if session is None:
+            raise RuntimeError("No active agent session.")
 
         self._container = container
         self._streaming_widget = None
@@ -1124,7 +1096,7 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await session.send_and_wait({"prompt": prompt}, timeout=1200)
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
@@ -1140,10 +1112,11 @@ class BenchmarkApp(App):
             elapsed = time.monotonic() - self._t0
             model_used = self._model_id or "gpt-4.1"
             response_text = "".join(self._response_buf)
+            workspaceString = str(self._modelManager.getActiveWorkspace()) if self._modelManager.getActiveWorkspace() else ""
             _log(
                 {
                     "event": "benchmark_session_done",
-                    "workspace": str(self._active_workspace) if self._active_workspace else "",
+                    "workspace": workspaceString,
                     "model": model_used,
                     "response_length": len(response_text),
                     "input_tokens": self._input_tokens,
@@ -1186,7 +1159,7 @@ class BenchmarkApp(App):
         """Persist benchmark metadata after the initial pipeline turn finishes."""
         model_used = self._model_id or "gpt-4.1"
         response_text = "".join(self._response_buf)
-        self._workspace_mgr.save_result(
+        self._modelManager._workspace_mgr.save_result(
             workspace,
             {
                 "model": model_used,
@@ -1197,7 +1170,7 @@ class BenchmarkApp(App):
                 "pipeline": pipeline_state.summary(),
             },
         )
-        self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+        self._modelManager._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
     def _set_step(self, step_index: int) -> None:
         if not self._container or not self._step_mode:
@@ -1219,9 +1192,15 @@ class BenchmarkApp(App):
         if not self._step_mode:
             return None
 
-        if event.type not in (
-            SessionEventType.TOOL_EXECUTION_START,
-            SessionEventType.TOOL_EXECUTION_COMPLETE,
+        raw_type = getattr(event, "type", None)
+        try:
+            event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        except ValueError:
+            return None
+
+        if event_type not in (
+            SDKSessionEventType.TOOL_EXECUTION_START,
+            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
         ):
             return None
 
@@ -1665,11 +1644,15 @@ class BenchmarkApp(App):
         return "[green]✔ Edit applied[/green]"
 
     def _on_stream_event(self, event: Any) -> None:  # noqa: C901
-        etype = event.type
+        raw_type = getattr(event, "type", None)
+        try:
+            etype = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        except ValueError:
+            return
         data = event.data
 
         # --- Token usage ---
-        if etype == SessionEventType.ASSISTANT_USAGE:
+        if etype == SDKSessionEventType.ASSISTANT_USAGE:
             self._input_tokens += int(getattr(data, "input_tokens", 0))
             self._output_tokens += int(getattr(data, "output_tokens", 0))
             return
@@ -1680,7 +1663,7 @@ class BenchmarkApp(App):
             self._set_step(step)
 
         # --- Turn boundaries (reset state, no UI noise) ---
-        if etype == SessionEventType.ASSISTANT_TURN_START:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self._streaming_widget = None
             self._response_buf = []
             self._got_first_token = False
@@ -1688,7 +1671,7 @@ class BenchmarkApp(App):
             self._reasoning_buf = []
             return
 
-        if etype == SessionEventType.ASSISTANT_TURN_END:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_END:
             # Log final reasoning and response text
             if self._reasoning_buf:
                 self._bench_log(f"Thinking: {''.join(self._reasoning_buf)}")
@@ -1697,7 +1680,7 @@ class BenchmarkApp(App):
             return
 
         # --- Reasoning (thinking) ---
-        if etype == SessionEventType.ASSISTANT_REASONING_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             text = getattr(data, "reasoning_text", "") or ""
             if text:
                 self._reasoning_buf.append(text)
@@ -1718,7 +1701,7 @@ class BenchmarkApp(App):
                 self._scroll_output()
             return
 
-        if etype == SessionEventType.ASSISTANT_REASONING:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING:
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self._reasoning_buf:
                 self._mount_output(
@@ -1728,7 +1711,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution start ---
-        if etype == SessionEventType.TOOL_EXECUTION_START:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_START:
             tool_name = getattr(data, "tool_name", "?") or "?"
             call_id = getattr(data, "tool_call_id", None)
             if call_id:
@@ -1773,7 +1756,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution complete ---
-        if etype == SessionEventType.TOOL_EXECUTION_COMPLETE:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:
@@ -1819,7 +1802,7 @@ class BenchmarkApp(App):
             return
 
         # --- Tool execution progress ---
-        if etype == SessionEventType.TOOL_EXECUTION_PROGRESS:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
@@ -1830,7 +1813,7 @@ class BenchmarkApp(App):
             return
 
         # --- Session errors ---
-        if etype == SessionEventType.SESSION_ERROR:
+        if etype == SDKSessionEventType.SESSION_ERROR:
             msg = getattr(data, "message", "") or "Unknown error"
             err_type = getattr(data, "error_type", "") or ""
             label = f"[bold red]✘ Error:[/bold red] {escape(msg)}"
@@ -1840,7 +1823,7 @@ class BenchmarkApp(App):
             return
 
         # --- Session warnings / info ---
-        if etype == SessionEventType.SESSION_WARNING:
+        if etype == SDKSessionEventType.SESSION_WARNING:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(
                 f"[bold yellow]⚠ Warning:[/bold yellow] {escape(msg)}",
@@ -1848,7 +1831,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SESSION_INFO:
+        if etype == SDKSessionEventType.SESSION_INFO:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(
                 f"[dim]ℹ {escape(msg)}[/dim]",
@@ -1857,14 +1840,14 @@ class BenchmarkApp(App):
             return
 
         # --- Compaction ---
-        if etype == SessionEventType.SESSION_COMPACTION_START:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_START:
             self._mount_output(
                 "[dim]⟳ Context compaction starting…[/dim]",
                 "meta-msg",
             )
             return
 
-        if etype == SessionEventType.SESSION_COMPACTION_COMPLETE:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_COMPLETE:
             pre = getattr(data, "pre_compaction_tokens", "?")
             post = getattr(data, "post_compaction_tokens", "?")
             self._mount_output(
@@ -1874,7 +1857,7 @@ class BenchmarkApp(App):
             return
 
         # --- Assistant message delta (streaming reply) ---
-        if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
             delta = getattr(data, "delta_content", "") or ""
             if not delta:
                 return
@@ -1905,11 +1888,11 @@ class BenchmarkApp(App):
 
         # --- Intent ---
         # Suppressed: report_intent tool already displays bold intent titles.
-        if etype == SessionEventType.ASSISTANT_INTENT:
+        if etype == SDKSessionEventType.ASSISTANT_INTENT:
             return
 
         # --- Subagent events ---
-        if etype == SessionEventType.SUBAGENT_STARTED:
+        if etype == SDKSessionEventType.SUBAGENT_STARTED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
@@ -1917,7 +1900,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_COMPLETED:
+        if etype == SDKSessionEventType.SUBAGENT_COMPLETED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
@@ -1925,7 +1908,7 @@ class BenchmarkApp(App):
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_FAILED:
+        if etype == SDKSessionEventType.SUBAGENT_FAILED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
@@ -1958,14 +1941,13 @@ class BenchmarkApp(App):
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
         self.query_one("#followup-input", Input).value = ""
-        self._session = None
         self._update_run_button_state()
 
     async def action_quit(self) -> None:
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
-        if self._client:
+        if self._modelManager.get_active_session() is not None:
             try:
-                await self._client.stop()
+                self._modelManager.stop_session()
             except Exception:
                 pass
         self.exit()
