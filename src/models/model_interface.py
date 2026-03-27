@@ -301,16 +301,6 @@ class SessionConfiguration():
         """Return whether streaming mode is enabled for the model."""
         return True
 
-    @abstractmethod
-    def get_system_prompt(self) -> Optional[str]:
-        """Return an optional system prompt to guide the model's behavior."""
-        return None
-
-    @abstractmethod
-    def get_tools(self) -> Optional[list[Any]]:
-        """Return an optional list of tools to provide to the model."""
-        return None
-
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """Handle a tool request from the model and return a result."""
         return self.streaming
