@@ -1,6 +1,6 @@
 # Rust Verification Benchmark Framework
 
-A Python toolkit for running Rust verification benchmarks through GitHub Copilot, with a single launcher TUI for both benchmark execution and Copilot model configuration.
+A Python toolkit for running Rust verification benchmarks through GitHub Copilot, with Textual TUIs for benchmark execution, model comparison reports, and Copilot configuration.
 
 ## Credit
 
@@ -41,29 +41,30 @@ This project builds on the excellent work of the following languages, tools, and
 
 ## Overview
 
-The maintained runtime has three main parts:
+The maintained runtime has these main parts:
 
-- `src/main.py`: the unified entry point. By default it opens a home TUI where you can launch the benchmark TUI or the Copilot config TUI.
-- `src/benchmark/`: benchmark workspaces, task loading, Verina dataset support, Copilot tools, and the benchmark TUI.
+- `src/main.py`: unified entry point. With no subcommand, it opens a home TUI where you can launch the benchmark TUI, the reporting TUI, or the Copilot config TUI.
+- `src/benchmark/`: predefined tasks, workspaces, Verina support, Copilot-driven benchmark sessions, per-run metrics, batch aggregation, and the benchmark TUI.
+- `src/benchmark/reporting/`: discovery of saved runs, comparison plots, and `benchmark report` / reporting TUI output.
 - `src/copilot/`: Copilot SDK integration, config persistence, and the config TUI.
 
-Benchmark runs can still be executed non-interactively by passing `--task` to the main executable.
+Verification stages (build, tests, hax, Lean, and related scoring) run inside the benchmark session and are reflected in each run’s `results/metrics.json`, not via a separate validator CLI.
 
 ## Project Structure
 
 ```
 src/
 ├── __main__.py       # Supports `python -m src`
-├── main.py           # Unified launcher + CLI entry point
-├── benchmark/        # Benchmark and workspace management, examples loaders, task runners,  
-├── agent/            # SDK specific implemenations of the model interface
-├── models/           # Shared model interface, and tool definitions
-├── tui/              # Implementations of TUI interfaces
-├── utils/            # Shared utilities, logging helpers
-└── validators/       # cargo, lean, and hax validators
+├── main.py           # Launcher, global flags, and `benchmark` subcommands
+├── benchmark/        # Sessions, workspace, loaders, aggregate metrics, reporting
+├── agent/            # SDK-specific model client implementations
+├── models/           # Shared model interface and tool definitions
+├── tui/              # Benchmark, report, and config TUIs
+└── utils/            # Shared utilities and logging helpers
 
-benchmarks/           # Generated benchmark workspaces and results
-examples/             # Task JSON files and the Verina dataset
+benchmarks/           # Generated benchmark workspaces and results (e.g. per task/model/run)
+examples/             # Predefined tasks under examples/tasks/, Verina dataset, sample inputs
+reports/              # Default output root for `benchmark report` (created as needed)
 tests/                # Split by area: benchmark/, agent/, devcontainer/
 ```
 
@@ -73,18 +74,17 @@ tests/                # Split by area: benchmark/, agent/, devcontainer/
 
 - Docker with the repository opened in the provided devcontainer
 - Python 3.11 or higher inside the container
-- Optional verifier tooling if you want the full validator pipeline available
+- A `GITHUB_TOKEN` environment variable (or `.env`) for **benchmark runs** that call Copilot
 
 ### Setup
 
-Use the devcontainer environment. The container already has all dependencies installed
+Use the devcontainer environment. The container already has all dependencies installed.
 
 > Do not create a local `.venv` in the repository!
 
 1. Create a GitHub Personal Access Token:
-   - GitHub -> Settings -> Developer settings -> Personal access tokens
-   - Generate new token (classic) with following scope:
-     - `read:packages`
+   - GitHub → Settings → Developer settings → Personal access tokens
+   - Generate new token (classic) with scope: `read:packages`
 
 2. Log in from terminal:
 
@@ -93,172 +93,150 @@ docker login ghcr.io
 ```
 
 3. Enter:
- * **Username**: your GitHub username
- * **Password**: your GitHub token, **not** your GitHub password
+
+- **Username**: your GitHub username  
+- **Password**: your GitHub token, **not** your GitHub password  
+
+For Copilot-backed benchmarks, also set `GITHUB_TOKEN` (see your team’s docs for required Copilot/scopes).
 
 ## Usage
 
-### Start the Main TUI
-
-Open the launcher TUI:
+### Start the main launcher TUI
 
 ```bash
 python -m src
 ```
 
-If installed as a package, the same entry point is available as:
+If the package is installed, the same entry point is available as:
 
 ```bash
 rust-verification
 ```
 
-From the launcher you can open either:
+From the launcher you can open the benchmark TUI, the reports TUI, or the Copilot config TUI.
 
-- the benchmark TUI
-- the Copilot config TUI
-
-### Open a Specific TUI Directly
+### Open a specific TUI directly
 
 ```bash
-python -m src --tui
+python -m src --benchmark-tui
+python -m src --report-tui
 python -m src --config-tui
 ```
 
-### Run a Benchmark Non-Interactively
+Global options (before any subcommand):
 
-Use the unified executable with `--task`:
+| Option | Description |
+|--------|-------------|
+| `--benchmark-tui` | Open the benchmark TUI directly |
+| `--report-tui` | Open the reporting / comparison TUI directly |
+| `--config-tui` | Open the Copilot configuration TUI directly |
+| `--log-level LEVEL` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` (default: `INFO`) |
+| `--log-file PATH` | Optional log file path |
 
-```bash
-python -m src --model gpt-4 --task examples/simple_rust_task.json
-```
+### Benchmark CLI (`benchmark` subcommand)
 
-### Command Line Options
-
-```
---tui                Open the benchmark TUI directly
---config-tui         Open the Copilot config TUI directly
---list-verina        List available Verina benchmark IDs
---model MODEL        Model to use (default: gpt-4)
---task PATH          Path to a benchmark task JSON file
---output PATH        Output JSON file (default: benchmark_result.json)
---workspace PATH     Persistent workspace directory (optional)
---validators NAMES   Validators to run: cargo, lean, hax, all
---log-level LEVEL    Logging level: DEBUG, INFO, WARNING, ERROR
---log-file PATH      Optional log file path
-```
-
-### Example
+All benchmark CLI actions are under `python -m src benchmark …` (or `rust-verification benchmark …`).
 
 ```bash
-# Run with specific validators
-python -m src \
-  --model gpt-4 \
-  --task examples/simple_rust_task.json \
-  --validators cargo hax \
-  --output results/my_benchmark.json \
-  --log-level DEBUG
+# List predefined task IDs (tab-separated: id, category/slug, name)
+python -m src benchmark list-tasks
+
+# List Verina benchmark IDs by difficulty
+python -m src benchmark list-verina
+
+# Run a predefined task one or more times (requires GITHUB_TOKEN)
+python -m src benchmark run \
+  --task <task_id> \
+  --model <model_name> \
+  --repeat 3 \
+  --output /path/to/benchmarks
+
+# Same with multiple models (comma-separated; overrides --model)
+python -m src benchmark run \
+  --task <task_id> \
+  --models model-a,model-b \
+  --repeat 1
 ```
 
-## Task Definition Format
+`benchmark run` arguments:
 
-Tasks are defined in JSON files:
+| Argument | Description |
+|----------|-------------|
+| `--task` | **Required.** Predefined `task_id` (see `benchmark list-tasks`) |
+| `--model` | Single model name |
+| `--models` | Comma-separated models; if set, overrides `--model` |
+| `--repeat` | Repetitions per model (default: 1) |
+| `--output` | Root directory for outputs (default: `<repo>/benchmarks`) |
 
-```json
-{
-  "id": "unique_task_id",
-  "problem_statement": "Description of the problem to solve",
-  "difficulty": "easy|medium|hard|expert",
-  "expected_properties": [
-    "Property 1 to verify",
-    "Property 2 to verify"
-  ],
-  "language": "rust",
-  "metadata": {
-    "category": "optional_category",
-    "tags": ["tag1", "tag2"]
-  }
-}
+Outputs are laid out under `<output>/<task_id>/<model_slug>/run_NNN/` with `results/metrics.json` and logs; after each model’s repeats, `aggregate.json` is written in the model’s batch directory.
+
+### Comparison reports (`benchmark report`)
+
+Generate bar/box/heatmap-style comparison plots from saved benchmark trees:
+
+```bash
+python -m src benchmark report \
+  --input /path/to/benchmarks \
+  --output /path/to/reports/model-comparison \
+  --format png
 ```
 
-See `examples/simple_rust_task.json` for a complete example.
+| Argument | Description |
+|----------|-------------|
+| `--input` | Benchmarks root, a single batch folder, or one run workspace (default: `<repo>/benchmarks`) |
+| `--output` | Report output directory (default: `<repo>/reports/model-comparison`) |
+| `--tasks` | Optional comma-separated `task_id` filter |
+| `--models` | Optional comma-separated model substring / slug filter |
+| `--format` | `png`, `svg`, or `both` (default: `png`) |
 
-## Benchmark Flow
+## Predefined tasks
 
-1. **Load Task**: Parse JSON task definition
-2. **Generate Artifacts**: Use AI model to generate:
-   - Rust implementation
-   - Tests
-   - Formal specification
-   - Proof attempt
-3. **Create Workspace**: Set up temporary Cargo project
-4. **Run Validators**: Execute all configured validators
-5. **Collect Results**: Gather metrics and validation results
-6. **Output JSON**: Save structured results
+Tasks live under `examples/tasks/` as `task.yaml` files (category/slug directories). Each task defines metadata such as `task_id`, `name`, `input_type` (`rust_code`, `natural_language`, or `cargo_crate`), and optional tags or backends.
 
-## Results Format
+Use `python -m src benchmark list-tasks` to see installed task IDs.
 
-The framework outputs a JSON file with:
+## Benchmark flow (high level)
 
-```json
-{
-  "task_id": "task_identifier",
-  "model_name": "gpt-4",
-  "timestamp": "2026-02-16T10:56:53.700Z",
-  "artifacts": {
-    "rust_implementation": "...",
-    "tests": "...",
-    "specification": "...",
-    "proof": "...",
-    "generation_time": 1.23,
-    "token_usage": {"prompt_tokens": 100, "completion_tokens": 200}
-  },
-  "validation_results": [
-    {
-      "validator_name": "cargo_test",
-      "status": "passed|failed|skipped|error",
-      "execution_time": 0.5,
-      "stdout": "...",
-      "stderr": "...",
-      "error_message": null
-    }
-  ],
-  "total_time": 5.67,
-  "success": true,
-  "error": null
-}
-```
+1. **Resolve task**: Load a predefined task and materialize inputs into a fresh workspace.
+2. **Run session**: Drive the Copilot agent through the configured pipeline (build, tests, hax, Lean, etc.).
+3. **Record metrics**: Write `results/metrics.json` (pipeline flags, timing, tokens, coverage, scoring helpers).
+4. **Aggregate** (CLI batch): After repeats, write `aggregate.json` with success rates, quality metrics, and run references.
+
+## Results layout
+
+- **Per run**: `…/run_NNN/results/metrics.json` — structured pipeline, timing, tokens, coverage, and scoring-related fields used by aggregation and reports.
+- **Per model batch**: `…/<task_id>/<model_slug>/aggregate.json` — summaries over repeats (success semantics, flaky rate, optional quality/efficiency aggregates).
+
+For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/benchmark/aggregate.py` and reporting loaders under `src/benchmark/reporting/`.
 
 ## Notes
 
-- `benchmarks/` contains generated workspaces, not framework source code.
-- `examples/` is now limited to maintained task inputs and the Verina dataset.
-- `src/models/model_interface.py` is still relevant: it is the shared contract between the benchmark runner and the Copilot-backed model implementation.
+- `benchmarks/` holds generated workspaces and metrics, not framework source.
+- `examples/` holds predefined tasks and the Verina dataset; it is not only loose JSON task files.
+- `src/models/model_interface.py` remains the shared contract between the benchmark runner and Copilot-backed tooling where applicable.
 
 ## Development
 
-### Running Tests
+### Running tests
 
 ```bash
 pytest tests/
 ```
 
-### Code Formatting
+### Code formatting
 
 ```bash
-# Format code
 black src/ tests/
-
-# Lint code
 ruff check src/ tests/
 ```
 
-### Type Checking
+### Type checking
 
 ```bash
 mypy src/
 ```
 
-## Dependency Automation
+## Dependency automation
 
 Dependabot is configured in `.github/dependabot.yml` and runs weekly for:
 
@@ -266,25 +244,18 @@ Dependabot is configured in `.github/dependabot.yml` and runs weekly for:
 - Python dependencies from `requirements.txt` and `pyproject.toml`
 - GitHub Actions workflow dependencies
 
-Dependabot pull requests are labeled for easier review and grouped by ecosystem. For devcontainer
-dependency updates, `.github/workflows/build-devcontainer.yml` runs on pull requests to rebuild and
-verify the image, then publishes the devcontainer image to GHCR after changes are merged to `main`.
+Dependabot pull requests are labeled for easier review and grouped by ecosystem. For devcontainer dependency updates, `.github/workflows/build-devcontainer.yml` runs on pull requests to rebuild and verify the image, then publishes the devcontainer image to GHCR after changes are merged to `main`.
 
-## Current Limitations
+## Current limitations
 
-- The Copilot SDK integration is a placeholder (actual SDK integration needed)
-- Some validators require external tools to be installed
-- No UI or web interface (CLI only)
-- No database for storing historical results
-- Single-machine execution only
+- Full Copilot/SDK behavior depends on GitHub token and product access.
+- Pipeline stages expect a capable devcontainer (Rust, Lean, hax, etc.) where those steps are enabled.
+- Primary UX is TUIs plus CLI; there is no separate web app in this repo.
+- No central database for historical results (files under `benchmarks/` and generated reports).
 
-## Future Enhancements
+## Future enhancements
 
-- Integrate actual GitHub Copilot SDK
-- Add support for auto-generated problems
-- Implement result aggregation and comparison
-- Add more validation tools
-- Create web dashboard for results
-- Support distributed execution
-- Add retry logic and error recovery
-
+- Deeper Copilot SDK integration and configuration surfaces
+- More predefined tasks and automation around dataset ingestion
+- Richer reporting and historical tracking
+- Optional distributed or queued execution

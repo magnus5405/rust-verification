@@ -1,0 +1,6 @@
+task_id: division
+name: Division of two numbers
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: easy

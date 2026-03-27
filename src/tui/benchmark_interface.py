@@ -1,9 +1,10 @@
 """Benchmark TUI — interactive Textual app for running benchmarks.
 
-Supports three input modes:
+Supports four input modes:
   1. **Rust Code** — user pastes Rust code, AI builds/tests/verifies it.
   2. **Natural Language** — user describes the problem, AI generates + verifies.
   3. **Verina Benchmark** — user picks a pre-existing Lean 4 benchmark.
+  4. **Predefined Task** — user picks a task from the repo ``tasks/`` tree (single run).
 
 The AI drives the pipeline via custom Copilot SDK tools (cargo build, cargo
 test, cargo hax into lean, lake build, read/write file) and reacts to errors.
@@ -12,7 +13,6 @@ test, cargo hax into lean, lake build, read/write file) and reacts to errors.
 from __future__ import annotations
 
 import asyncio
-import ast
 import io
 import json
 import os
@@ -64,10 +64,31 @@ from src.benchmark.benchmark import (
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
+from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
+from src.benchmark.benchmark_session import (
+    LIVE_OUTPUT_TOOLS,
+    custom_agents_config,
+    format_tool_result,
+    format_tool_start,
+    make_specialist_runner,
+    parse_tool_args,
+    send_prompt_and_wait_benchmark_turn,
+    step_from_tool_event,
+    write_benchmark_session_trace,
+)
 from src.models.tools import create_benchmark_tools
+from src.benchmark.loader.predefined import (
+    PredefinedTaskLoader,
+    pipeline_mode_for_predefined,
+)
 from src.benchmark.loader.verina import VerinaLoader
+from src.benchmark.lean_retry import (
+    MAX_LEAN_AGENT_TURNS,
+    lean_build_success,
+    load_run_metrics,
+    retry_prompt_after_failed_lean,
+)
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.instructions.skills import get_subagent_skill_instruction
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
@@ -84,11 +105,6 @@ def _load_copilot_config() -> dict:
         with open(_COPILOT_CFG_PATH) as f:
             return yaml.safe_load(f) or {}
     return {}
-
-
-# ---------------------------------------------------------------------------
-# TUI App
-# ---------------------------------------------------------------------------
 
 
 class BenchmarkApp(App):
@@ -147,8 +163,13 @@ class BenchmarkApp(App):
         margin: 0 1;
         display: none;
     }
-    #verina-select.show {
+    #verina-select.show, #predefined-select.show {
         display: block;
+    }
+    #predefined-select {
+        width: 24;
+        margin: 0 1;
+        display: none;
     }
     #input-area {
         height: 10;
@@ -318,6 +339,7 @@ class BenchmarkApp(App):
         self._step_index = 0
         self._workspace_mgr = BenchmarkWorkspace()
         self._verina_loader = VerinaLoader()
+        self._predefined_loader = PredefinedTaskLoader()
         self._verina_ids: list[str] = []
         self._input_mode = "rust_code"
         self._reasoning_widget: Static | None = None
@@ -343,6 +365,7 @@ class BenchmarkApp(App):
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._last_llm_turn_elapsed_seconds = 0.0
+        self._last_turn_session_error: str | None = None
 
     # ------------------------------------------------------------------
     # Layout
@@ -363,10 +386,17 @@ class BenchmarkApp(App):
                     yield RadioButton("Rust Code", value=True, id="rb-rust")
                     yield RadioButton("Natural Language", id="rb-nl")
                     yield RadioButton("Verina", id="rb-verina")
+                    yield RadioButton("Predefined Task", id="rb-predefined")
                 yield Select(
                     [],
                     prompt="Select verina benchmark…",
                     id="verina-select",
+                    disabled=True,
+                )
+                yield Select(
+                    [],
+                    prompt="Select predefined task…",
+                    id="predefined-select",
                     disabled=True,
                 )
             with Horizontal(id="running-panel"):
@@ -478,6 +508,10 @@ class BenchmarkApp(App):
             self._verina_ids = self._verina_loader.list_ids()
             sel = self.query_one("#verina-select", Select)
             sel.set_options([(vid, vid) for vid in self._verina_ids])
+            psel = self.query_one("#predefined-select", Select)
+            pre_tasks = self._predefined_loader.list_tasks()
+            # Select options are (prompt, value); value must be task_id for resolve().
+            psel.set_options([(f"{t.name} — {t.task_id}", t.task_id) for t in pre_tasks])
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
@@ -515,6 +549,7 @@ class BenchmarkApp(App):
         bench_name = self.query_one("#bench-name", Input)
         mode_radio = self.query_one("#mode-radio", RadioSet)
         sel = self.query_one("#verina-select", Select)
+        psel = self.query_one("#predefined-select", Select)
         ta = self.query_one("#input-area", TextArea)
         followup_row = self.query_one("#followup-row", Horizontal)
         followup_input = self.query_one("#followup-input", Input)
@@ -522,6 +557,7 @@ class BenchmarkApp(App):
 
         show_setup = not self._benchmark_active
         show_verina = show_setup and self._input_mode == "verina"
+        show_predefined = show_setup and self._input_mode == "predefined_task"
         show_followup = self._benchmark_active and not self._busy
 
         idle_panel.display = show_setup
@@ -540,8 +576,16 @@ class BenchmarkApp(App):
         sel.display = show_verina
         sel.disabled = not show_verina
 
-        ta.display = show_setup and self._input_mode != "verina"
-        ta.disabled = not show_setup or self._input_mode == "verina"
+        if show_predefined:
+            psel.add_class("show")
+        else:
+            psel.remove_class("show")
+        psel.display = show_predefined
+        psel.disabled = not show_predefined
+
+        hide_ta = self._input_mode in ("verina", "predefined_task")
+        ta.display = show_setup and not hide_ta
+        ta.disabled = not show_setup or hide_ta
 
         followup_row.display = show_followup
         followup_input.disabled = not show_followup
@@ -683,29 +727,43 @@ class BenchmarkApp(App):
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         btn_id = event.pressed.id
         sel = self.query_one("#verina-select", Select)
+        psel = self.query_one("#predefined-select", Select)
         ta = self.query_one("#input-area", TextArea)
 
-        if btn_id == "rb-rust":
-            self._input_mode = "rust_code"
+        def _hide_preset_selects() -> None:
             sel.remove_class("show")
             sel.display = False
             sel.disabled = True
+            psel.remove_class("show")
+            psel.display = False
+            psel.disabled = True
+
+        if btn_id == "rb-rust":
+            self._input_mode = "rust_code"
+            _hide_preset_selects()
             ta.display = True
             ta.disabled = False
             ta.language = "rust"
         elif btn_id == "rb-nl":
             self._input_mode = "natural_language"
-            sel.remove_class("show")
-            sel.display = False
-            sel.disabled = True
+            _hide_preset_selects()
             ta.display = True
             ta.disabled = False
             ta.language = "markdown"
         elif btn_id == "rb-verina":
             self._input_mode = "verina"
+            _hide_preset_selects()
             sel.add_class("show")
             sel.display = True
             sel.disabled = False
+            ta.display = False
+            ta.disabled = True
+        elif btn_id == "rb-predefined":
+            self._input_mode = "predefined_task"
+            _hide_preset_selects()
+            psel.add_class("show")
+            psel.display = True
+            psel.disabled = False
             ta.display = False
             ta.disabled = True
         self._update_run_button_state()
@@ -773,6 +831,7 @@ class BenchmarkApp(App):
         mode = self._input_mode
         container = self.query_one("#output-container", VerticalScroll)
         verina_id: str | None = None
+        predefined_task_id: str | None = None
         text = ""
 
         if mode == "verina":
@@ -782,6 +841,13 @@ class BenchmarkApp(App):
                 self.notify("Select a verina benchmark.", severity="warning")
                 return
             verina_id = selected
+        elif mode == "predefined_task":
+            psel = self.query_one("#predefined-select", Select)
+            picked = psel.value
+            if not isinstance(picked, str):
+                self.notify("Select a predefined task.", severity="warning")
+                return
+            predefined_task_id = picked
         else:
             text = self.query_one("#input-area", TextArea).text.strip()
             if not text:
@@ -802,6 +868,9 @@ class BenchmarkApp(App):
             if mode == "verina":
                 assert verina_id is not None
                 await self._do_benchmark_verina(name, verina_id, container)
+            elif mode == "predefined_task":
+                assert predefined_task_id is not None
+                await self._do_benchmark_predefined(name, predefined_task_id, container)
             else:
                 await self._do_benchmark(name, text, mode, container)
         except (WorkerCancelled, asyncio.CancelledError):
@@ -975,6 +1044,49 @@ class BenchmarkApp(App):
         self._benchmark_verina_id = verina_id
         await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
+    async def _do_benchmark_predefined(
+        self,
+        name: str,
+        task_id: str,
+        container: VerticalScroll,
+    ) -> None:
+        try:
+            task = self._predefined_loader.resolve(task_id)
+        except (FileNotFoundError, ValueError) as exc:
+            await container.mount(Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg"))
+            return
+
+        try:
+            ws = self._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
+            PredefinedTaskLoader.materialize(ws, task)
+        except Exception as exc:
+            await container.mount(
+                Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
+            )
+            return
+        self._active_workspace = ws
+
+        pipeline_mode = pipeline_mode_for_predefined(task)
+        if task.input_type in ("rust_code", "cargo_crate"):
+            system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
+            user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
+        else:
+            system_prompt = _NATURAL_LANGUAGE_PROMPT.format(max_retries=3)
+            body = (ws / "input.rs").read_text(encoding="utf-8")
+            user_prompt = f"Problem description:\n\n{body}"
+
+        await container.mount(
+            Static(
+                f"[bold cyan]Predefined task:[/bold cyan] {escape(task.name)} ({escape(task.task_id)})",
+                classes="user-msg",
+            )
+        )
+        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
+        container.scroll_end(animate=False)
+
+        self._benchmark_verina_id = None
+        await self._run_session(ws, system_prompt, user_prompt, pipeline_mode, container)
+
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
     # ------------------------------------------------------------------
@@ -987,7 +1099,7 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        """Create a Copilot session with tools and run a single prompt."""
+        """Create a Copilot session with tools and run the benchmark (with lean retry)."""
         # Open benchmark log file
         log_path = workspace / "benchmark.log"
         self._bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -1039,7 +1151,7 @@ class BenchmarkApp(App):
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
             session_cfg["skill_directories"] = [str(skill_root)]
 
-        session_cfg["custom_agents"] = self._custom_agents_config()
+        session_cfg["custom_agents"] = custom_agents_config()
 
         if self._reasoning:
             session_cfg["reasoning_effort"] = self._reasoning
@@ -1060,91 +1172,90 @@ class BenchmarkApp(App):
 
         assert self._session is not None
         self._session.on(self._on_stream_event)
-        await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
+        self._bench_log(
+            "[session] created session_id="
+            f"{getattr(self._session, 'session_id', None)!r} "
+            f"workspace_path={getattr(self._session, 'workspace_path', None)!r}"
+        )
+
+        current_prompt = user_prompt
+        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
+            await self._run_session_turn(current_prompt, container)
+            await self._persist_benchmark_result(workspace, pipeline_state)
+
+            if self._last_turn_session_error:
+                break
+
+            metrics = load_run_metrics(workspace)
+            if metrics is not None:
+                lake_ok = lean_build_success(metrics)
+            elif self._benchmark_metrics_collector is not None:
+                lake_ok = self._benchmark_metrics_collector.lean_build_last_success
+            else:
+                lake_ok = False
+
+            if lake_ok:
+                break
+            if attempt == MAX_LEAN_AGENT_TURNS:
+                break
+
+            _log(
+                {
+                    "event": "benchmark_lean_retry",
+                    "workspace": str(workspace),
+                    "attempt": attempt,
+                    "max_attempts": MAX_LEAN_AGENT_TURNS,
+                },
+                source="benchmark",
+            )
+            self._bench_log(
+                f"[lean retry] lake_build_success=false after turn {attempt}/"
+                f"{MAX_LEAN_AGENT_TURNS}; starting retry turn {attempt + 1}/"
+                f"{MAX_LEAN_AGENT_TURNS}"
+            )
+            if container.is_attached:
+                await container.mount(
+                    Static(
+                        f"[bold yellow]Retry {attempt + 1}/{MAX_LEAN_AGENT_TURNS}:[/bold yellow] "
+                        "lake build did not succeed; sending recovery prompt.",
+                        classes="meta-msg",
+                    )
+                )
+                container.scroll_end(animate=False)
+
+            current_prompt = retry_prompt_after_failed_lean(
+                workspace,
+                attempt=attempt + 1,
+                max_attempts=MAX_LEAN_AGENT_TURNS,
+            )
+
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
-
-    def _custom_agents_config(self) -> list[dict[str, Any]]:
-        """Return custom-agent configuration shared by main and specialist sessions."""
-        return [
-            {
-                "name": "rust-test-writer",
-                "display_name": "Rust Test Writer",
-                "description": "Writes robust Rust tests and validates test quality.",
-                "tools": ["read_file", "write_file", "list_files", "cargo_test"],
-                "prompt": get_subagent_skill_instruction("subagent_write_rust_tests"),
-            },
-            {
-                "name": "rust-property-test-writer",
-                "display_name": "Rust Property Test Writer",
-                "description": "Writes robust Rust property tests and validates invariants.",
-                "tools": ["read_file", "write_file", "list_files", "cargo_test"],
-                "prompt": get_subagent_skill_instruction("subagent_write_rust_property_tests"),
-            },
-            {
-                "name": "hax-annotator",
-                "display_name": "Hax Annotator",
-                "description": "Adds and refines hax contracts before Lean translation.",
-                "tools": ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
-                "prompt": get_subagent_skill_instruction("subagent_add_hax_annotations"),
-            },
-        ]
 
     def _make_specialist_runner(
         self, workspace: Path
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
-
-        async def _run(agent_name: str, prompt: str) -> dict[str, Any]:
-            if self._client is None:
+        if self._client is None:
+            async def _missing(_agent: str, _prompt: str) -> dict[str, Any]:
                 return {"content": "", "error": "No Copilot client available."}
 
-            session_cfg: dict[str, Any] = {
-                "model": self._model_id or "gpt-4.1",
-                "streaming": True,
-                "agent": agent_name,
-                "custom_agents": self._custom_agents_config(),
-                "on_permission_request": PermissionHandler.approve_all,
-            }
-            skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
-            if skill_root.is_dir():
-                session_cfg["skill_directories"] = [str(skill_root)]
-            if self._reasoning:
-                session_cfg["reasoning_effort"] = self._reasoning
+            return _missing
 
-            response_parts: list[str] = []
-            session = None
-            try:
-                session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
-
-                def _on_event(event: Any) -> None:
-                    etype = event.type
-                    if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
-                        response_parts.append(getattr(event.data, "delta_content", "") or "")
-                    elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
-                        response_parts.append(getattr(event.data, "content", "") or "")
-
-                session.on(_on_event)
-                await session.send_and_wait({"prompt": prompt}, timeout=600)
-                return {"content": "".join(response_parts).strip()}
-            except Exception as exc:
-                return {"content": "", "error": str(exc)}
-            finally:
-                if session is not None and hasattr(session, "disconnect"):
-                    try:
-                        await session.disconnect()
-                    except Exception:
-                        pass
-
-        return _run
+        return make_specialist_runner(
+            self._client,
+            model_id=self._model_id or "gpt-4.1",
+            reasoning=self._reasoning,
+            bench_log=self._bench_log,
+        )
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
         if self._session is None:
             raise RuntimeError("No active Copilot session.")
 
+        self._last_turn_session_error = None
         self._container = container
         self._streaming_widget = None
         self._reasoning_widget = None
@@ -1156,10 +1267,16 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await send_prompt_and_wait_benchmark_turn(
+                self._session,
+                {"prompt": prompt},
+                timeout=1200,
+                debug_log=self._bench_log,
+            )
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
+            self._last_turn_session_error = str(exc)
             await container.mount(
                 Static(
                     f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
@@ -1219,10 +1336,19 @@ class BenchmarkApp(App):
 
     async def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
         """Persist benchmark metadata after each agent turn (full metrics schema)."""
+        self._bench_log(
+            "[session] Persisting metrics (llvm-cov may run) and pipeline_stages.json …"
+        )
         cfg = BenchmarkWorkspace.load_config(workspace)
         collector = self._benchmark_metrics_collector or BenchmarkMetricsCollector()
         cov_t0 = time.monotonic()
-        cov_info = await collect_llvm_cov_metrics(workspace)
+        self._bench_log("[session] collect_llvm_cov_metrics starting …")
+
+        def _cov_line(msg: str) -> None:
+            self._bench_log(msg.rstrip("\n"))
+
+        cov_info = await collect_llvm_cov_metrics(workspace, log_line=_cov_line)
+        self._bench_log("[session] collect_llvm_cov_metrics finished …")
         collector.add_coverage_time(time.monotonic() - cov_t0)
 
         wall: float | None = None
@@ -1235,6 +1361,7 @@ class BenchmarkApp(App):
             input_type=cfg.input_type,
             model=self._model_id or "gpt-4.1",
             verina_id=self._benchmark_verina_id,
+            task_definition_id=cfg.task_id,
             pipeline_summary=pipeline_state.summary(),
             collector=collector,
             elapsed_seconds_total=wall,
@@ -1247,6 +1374,7 @@ class BenchmarkApp(App):
         if cfg.save_metrics:
             self._workspace_mgr.save_result(workspace, payload)
         self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+        self._bench_log("[session] Metrics and pipeline log write completed.")
 
     def _set_step(self, step_index: int) -> None:
         if not self._container or not self._step_mode:
@@ -1263,53 +1391,6 @@ class BenchmarkApp(App):
             classes="meta-msg",
         )
         self._mount_widget(step_widget)
-
-    def _step_from_tool_event(self, event: Any) -> int | None:
-        if not self._step_mode:
-            return None
-
-        if event.type not in (
-            SessionEventType.TOOL_EXECUTION_START,
-            SessionEventType.TOOL_EXECUTION_COMPLETE,
-        ):
-            return None
-
-        data = getattr(event, "data", None)
-        tool_name = str(getattr(data, "tool_name", "") or "")
-        if not tool_name:
-            call_id = getattr(data, "tool_call_id", None)
-            if call_id:
-                tool_name = self._tool_names.get(call_id, "")
-        if not tool_name:
-            return None
-
-        if tool_name == "cargo_build":
-            return 2
-        if tool_name == "subagent_generate_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_property_tests":
-            return 3
-        if tool_name == "cargo_test":
-            return 3
-        if tool_name == "subagent_add_hax_annotations":
-            return 4
-        if tool_name == "cargo_hax_into_lean":
-            return 5
-        if tool_name == "lake_build":
-            return 4 if self._step_mode == "verina" else 6
-        if tool_name == "read_file":
-            return 1
-        if tool_name == "write_file":
-            if self._step_mode == "natural_language":
-                return 1
-            if self._step_mode == "verina":
-                return 3
-            if self._step_mode == "rust_code":
-                return 4 if self._step_index >= 3 else 2
-
-        return None
 
     # ------------------------------------------------------------------
     # Streaming helpers
@@ -1365,7 +1446,8 @@ class BenchmarkApp(App):
         ``call_later`` to stay thread-safe.
         """
         self._bench_log(line)
-        self._live_output_lines.append(line)
+        if not should_hide_benchmark_log_line_from_display(line):
+            self._live_output_lines.append(line)
         # Show last N lines to keep the widget manageable
         display_lines = self._live_output_lines[-50:]
         prefix = ""
@@ -1384,335 +1466,6 @@ class BenchmarkApp(App):
             self._live_output_widget = Static(markup, classes="tool-result-msg")
             self._mount_widget(self._live_output_widget)
 
-    @staticmethod
-    def _truncate(text: str, max_len: int = 500) -> str:
-        """Truncate long text for display, preserving useful prefix/suffix."""
-        if len(text) <= max_len:
-            return text
-        half = max_len // 2
-        return text[:half] + f"\n… ({len(text) - max_len} chars truncated) …\n" + text[-half:]
-
-    # ------------------------------------------------------------------
-    # Tool display formatters
-    # ------------------------------------------------------------------
-
-    _TOOL_ICONS: dict[str, str] = {
-        "subagent_generate_rust_tests": "🤖",
-        "subagent_write_rust_tests": "🤖",
-        "subagent_write_rust_property_tests": "🤖",
-        "subagent_add_hax_annotations": "🤖",
-        "read_file": "📄",
-        "write_file": "📝",
-        "edit": "✏️",
-        "list_files": "📂",
-        "cargo_build": "📦",
-        "cargo_test": "🧪",
-        "cargo_hax_into_lean": "🔀",
-        "lake_build": "🛠️",
-    }
-
-    _LIVE_OUTPUT_TOOLS: set[str] = {
-        "cargo_build",
-        "cargo_test",
-        "cargo_hax_into_lean",
-        "lake_build",
-    }
-
-    def _format_tool_start(self, tool_name: str, args: Any) -> str:
-        """Format tool invocation start for pretty TUI display."""
-        icon = self._TOOL_ICONS.get(tool_name, "⚙")
-        args_dict = self._parse_tool_args(args)
-
-        if tool_name == "read_file":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Reading[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "subagent_generate_rust_tests":
-            unit_path = args_dict.get("unit_tests_path", "tests/test_unit.rs")
-            prop_path = args_dict.get("prop_tests_path", "tests/test_prop.rs")
-            return (
-                f"\n{icon} [bold blue]Subagents[/bold blue] Rust Test Generators in progress… "
-                f"[dim]→ {escape(unit_path)}, {escape(prop_path)}[/dim]"
-            )
-
-        if tool_name == "subagent_write_rust_tests":
-            path = args_dict.get("tests_path", "tests/test_unit.rs")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Test Writer in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "subagent_write_rust_property_tests":
-            path = args_dict.get("tests_path", "tests/test_prop.rs")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Rust Property Test Writer in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "subagent_add_hax_annotations":
-            path = args_dict.get("spec_path", "specs/hax_annotations.txt")
-            return (
-                f"\n{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
-                f"[dim]→ {escape(path)}[/dim]"
-            )
-
-        if tool_name == "write_file":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Writing to[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "edit":
-            path = args_dict.get("path", "?")
-            return f"\n{icon} [bold]Editing[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "list_files":
-            path = args_dict.get("path", ".")
-            return f"\n{icon} [bold]Listing[/bold] [cyan]{escape(path)}[/cyan]"
-
-        if tool_name == "cargo_build":
-            return f"\n{icon} [bold]Running cargo build…[/bold]"
-
-        if tool_name == "cargo_test":
-            return f"\n{icon} [bold]Running cargo test…[/bold]"
-
-        if tool_name == "cargo_hax_into_lean":
-            return f"\n{icon} [bold]Translating Rust → Lean with hax…[/bold]"
-
-        if tool_name == "lake_build":
-            lean_dir = args_dict.get("lean_dir", "proofs")
-            return f"\n{icon} [bold] Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
-
-        # Fallback for unknown tools
-        args_str = ""
-        if args_dict:
-            try:
-                args_str = json.dumps(args_dict, indent=None, default=str)
-            except Exception:
-                args_str = str(args_dict)
-            args_str = self._truncate(args_str, 600)
-        label = f"\n⚙ [bold yellow]Tool call:[/bold yellow] [b]{escape(tool_name)}[/b]"
-        if args_str:
-            label += f"\n[dim]{escape(args_str)}[/dim]"
-        return label
-
-    @staticmethod
-    def _parse_tool_args(args: Any) -> dict[str, Any]:
-        """Parse tool arguments into a dict from various SDK formats."""
-        if not args:
-            return {}
-        if isinstance(args, dict):
-            return args
-        if isinstance(args, str):
-            try:
-                parsed = json.loads(args)
-                if isinstance(parsed, dict):
-                    return parsed
-            except (json.JSONDecodeError, ValueError):
-                pass
-        # Try extracting from object attributes
-        result: dict[str, Any] = {}
-        for attr in (
-            "path",
-            "content",
-            "lean_dir",
-            "description",
-            "query",
-            "old_str",
-            "new_str",
-            "tests_path",
-            "unit_tests_path",
-            "prop_tests_path",
-            "spec_path",
-        ):
-            val = getattr(args, attr, None)
-            if val is not None:
-                result[attr] = val
-        return result
-
-    @staticmethod
-    def _parse_tool_result(result_text: str) -> dict[str, Any]:
-        """Try to parse tool result text as JSON dict."""
-        if not result_text:
-            return {}
-        try:
-            parsed = json.loads(result_text)
-            if isinstance(parsed, dict):
-                return parsed
-        except (json.JSONDecodeError, ValueError):
-            pass
-        # Handle Python dict repr (e.g. {'key': 'value'})
-        try:
-            parsed = ast.literal_eval(result_text)
-            if isinstance(parsed, dict):
-                return parsed
-        except (ValueError, SyntaxError):
-            pass
-        return {}
-
-    def _format_tool_result(
-        self,
-        tool_name: str,
-        result_text: str,
-        *,
-        written_content: str = "",
-        edit_info: dict[str, str] | None = None,
-    ) -> str:
-        """Format tool result for pretty TUI display based on tool type."""
-        parsed = self._parse_tool_result(result_text)
-
-        # -- edit result: show mini diff --
-        if tool_name == "edit":
-            return self._format_edit_result(parsed, result_text, edit_info or {})
-
-        # -- write_file result: show what was written --
-        if tool_name == "write_file":
-            status = parsed.get("status", "")
-            path = parsed.get("path", "")
-            if "error" in parsed:
-                return f"[red]✘ Write failed: {escape(parsed['error'])}[/red]"
-            header = (
-                f"[green]✔ Written to[/green] [cyan]{escape(path)}[/cyan]"
-                if status == "ok" and path
-                else f"[green]✔[/green] {escape(tool_name)}"
-            )
-            if written_content:
-                preview = self._truncate(written_content.strip(), 800)
-                return (
-                    f"{header}\n"
-                    f"[dim]{'─' * 40}[/dim]\n"
-                    f"[dim]{escape(preview)}[/dim]\n"
-                    f"[dim]{'─' * 40}[/dim]"
-                )
-            return header
-
-        # -- specialist subagent results --
-        if tool_name in (
-            "subagent_generate_rust_tests",
-            "subagent_write_rust_tests",
-            "subagent_write_rust_property_tests",
-            "subagent_add_hax_annotations",
-        ):
-            if "error" in parsed:
-                return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
-            if parsed.get("exit_code") == 0:
-                subagent = parsed.get("subagent", tool_name)
-                details = []
-                if "path" in parsed:
-                    details.append(f"path={parsed['path']}")
-                if "generated_tests" in parsed:
-                    details.append(f"tests={parsed['generated_tests']}")
-                if "annotated_functions" in parsed:
-                    details.append(f"annotated={parsed['annotated_functions']}")
-                if "spec_path" in parsed:
-                    details.append(f"spec={parsed['spec_path']}")
-                detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
-                return f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"
-
-        # -- list_files result: compact listing --
-        if tool_name == "list_files":
-            if "error" in parsed:
-                return f"[red]✘ {escape(parsed['error'])}[/red]"
-            entries = parsed.get("entries", [])
-            path = parsed.get("path", ".")
-            if entries:
-                listing = "  ".join(entries[:30])
-                extra = f" (+{len(entries) - 30} more)" if len(entries) > 30 else ""
-                return (
-                    f"[green]✔[/green] [dim]{escape(path)}/[/dim]\n"
-                    f"[dim]{escape(listing)}{extra}[/dim]"
-                )
-            return f"[green]✔[/green] [dim]{escape(path)}/ (empty)[/dim]"
-
-        # -- Command results (cargo_build, cargo_test, hax, lake) --
-        if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build"):
-            return self._format_command_result(tool_name, parsed, result_text)
-
-        # -- Fallback --
-        if result_text:
-            truncated = self._truncate(result_text, 800)
-            return (
-                f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n"
-                f"[dim]{escape(truncated)}[/dim]"
-            )
-        return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
-
-    def _format_command_result(self, tool_name: str, parsed: dict[str, Any], raw: str) -> str:
-        """Format a command tool result with exit code awareness."""
-        _CMD_LABELS = {
-            "cargo_build": "Build",
-            "cargo_test": "Tests",
-            "cargo_hax_into_lean": "Hax translation",
-            "lake_build": "Lean verification",
-        }
-        label = _CMD_LABELS.get(tool_name, tool_name)
-
-        exit_code = parsed.get("exit_code")
-        error_msg = parsed.get("error", "")
-
-        # BLOCKED error (prerequisite not met)
-        if error_msg and exit_code == -1:
-            return f"[bold red]⛔ {escape(label)}:[/bold red] {escape(error_msg)}"
-
-        # Exit code 0: success — show stdout
-        if exit_code == 0:
-            # Tools with live output stream already show stdout during execution.
-            # Showing it again here leads to duplicated output.
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
-                return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
-
-            stdout = parsed.get("stdout", "").strip()
-            if stdout:
-                preview = self._truncate(stdout, 1200)
-                return (
-                    f"[bold green]✔ {escape(label)} succeeded[/bold green]\n"
-                    f"[dim]{escape(preview)}[/dim]"
-                )
-            return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
-
-        # Non-zero exit code: failure — show stderr
-        if exit_code is not None and exit_code != 0:
-            stderr = parsed.get("stderr", "").strip()
-            stdout = parsed.get("stdout", "").strip()
-            output = stderr or stdout or "(no output)"
-            preview = self._truncate(output, 800)
-            return (
-                f"[bold red]✘ {escape(label)} failed[/bold red] "
-                f"[dim](exit code {exit_code})[/dim]\n"
-                f"[red]{escape(preview)}[/red]"
-            )
-
-        # Couldn't parse — show raw
-        truncated = self._truncate(raw, 800)
-        return (
-            f"[bold yellow]{escape(tool_name)}:[/bold yellow]\n" f"[dim]{escape(truncated)}[/dim]"
-        )
-
-    def _format_edit_result(
-        self,
-        parsed: dict[str, Any],
-        raw: str,
-        edit_info: dict[str, str],
-    ) -> str:
-        """Format an edit tool result as a compact inline diff."""
-        # Check for errors
-        if "error" in parsed:
-            return f"[red]✘ Edit failed: {escape(str(parsed['error']))}[/red]"
-
-        old_str = edit_info.get("old_str", "")
-        new_str = edit_info.get("new_str", "")
-
-        if old_str or new_str:
-            old_preview = self._truncate(old_str.strip(), 600)
-            new_preview = self._truncate(new_str.strip(), 600)
-            return (
-                f"[green]✔ Edit applied[/green]\n"
-                f"[dim]{'─' * 40}[/dim]\n"
-                f"[red]- {escape(old_preview)}[/red]\n"
-                f"[green]+ {escape(new_preview)}[/green]\n"
-                f"[dim]{'─' * 40}[/dim]"
-            )
-
-        return "[green]✔ Edit applied[/green]"
-
     def _on_stream_event(self, event: Any) -> None:  # noqa: C901
         etype = event.type
         data = event.data
@@ -1721,10 +1474,14 @@ class BenchmarkApp(App):
         if etype == SessionEventType.ASSISTANT_USAGE:
             self._input_tokens += int(getattr(data, "input_tokens", 0))
             self._output_tokens += int(getattr(data, "output_tokens", 0))
+            write_benchmark_session_trace(self._bench_log, event)
             return
 
+        # --- Session / agent state (benchmark.log; mirrors CLI) ---
+        write_benchmark_session_trace(self._bench_log, event)
+
         # --- Step tracking (existing heuristic) ---
-        step = self._step_from_tool_event(event)
+        step = step_from_tool_event(self._step_mode, event, self._step_index)
         if step:
             self._set_step(step)
 
@@ -1786,7 +1543,7 @@ class BenchmarkApp(App):
 
             # report_intent: display as bold intent title, skip tool chrome
             if tool_name == "report_intent":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 intent = args_dict.get("intent", "")
                 if intent:
                     self._mount_output(
@@ -1797,25 +1554,25 @@ class BenchmarkApp(App):
 
             # Store write_file content for display in the result handler
             if tool_name == "write_file":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 content = args_dict.get("content", "")
                 if call_id and content:
                     self._pending_writes[call_id] = content
 
             # Store edit args for display in the result handler
             if tool_name == "edit":
-                args_dict = self._parse_tool_args(args)
+                args_dict = parse_tool_args(args)
                 if call_id:
                     self._pending_edits[call_id] = {
                         "old_str": args_dict.get("old_str", ""),
                         "new_str": args_dict.get("new_str", ""),
                     }
 
-            label = self._format_tool_start(tool_name, args)
+            label = format_tool_start(tool_name, args)
             self._mount_output(label, "tool-msg")
 
             # Reset live output state for command tools
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
+            if tool_name in LIVE_OUTPUT_TOOLS:
                 self._live_output_lines = []
                 self._live_output_widget = None
 
@@ -1838,7 +1595,7 @@ class BenchmarkApp(App):
                 return
 
             # Stop live output updates for command tools
-            if tool_name in self._LIVE_OUTPUT_TOOLS:
+            if tool_name in LIVE_OUTPUT_TOOLS:
                 self._live_output_widget = None
 
             result = getattr(data, "result", None)
@@ -1858,7 +1615,7 @@ class BenchmarkApp(App):
             if tool_name == "edit" and call_id:
                 edit_info = self._pending_edits.pop(call_id, {})
 
-            label = self._format_tool_result(
+            label = format_tool_result(
                 tool_name,
                 result_text,
                 written_content=written_content,

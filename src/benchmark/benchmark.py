@@ -14,7 +14,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple
 
 
 def __getattr__(name: str):
@@ -108,11 +108,35 @@ def scan_extraction_for_sorry(workspace: Path, proofs_subdir: str = "proofs") ->
 # llvm-cov JSON (optional)
 # ---------------------------------------------------------------------------
 
+# Running tests under instrumentation can be slow on cold builds; keep bounded.
+LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS = 600.0
 
-async def collect_llvm_cov_metrics(workspace: Path) -> Dict[str, Any]:
-    """Run ``cargo llvm-cov report --json --summary-only``; return coverage fields.
+
+async def collect_llvm_cov_metrics(
+    workspace: Path,
+    *,
+    timeout_seconds: float | None = None,
+    log_line: Callable[[str], None] | None = None,
+) -> Dict[str, Any]:
+    """Run ``cargo llvm-cov --json --summary-only`` (tests + JSON summary); return coverage fields.
+
+    Uses the default ``llvm-cov`` subcommand so tests run and ``*.profraw`` data
+    exists. The older ``llvm-cov report`` path only reads prior profiles and
+    often fails or blocks on rustup/llvm-tools setup when nothing was measured.
+
+    Integration tests must call into the package library (e.g. ``use mycrate::*``).
+    If tests instead pull in ``src/lib.rs`` via ``#[path = ...]`` or ``include!``,
+    coverage for ``src/lib.rs`` stays at 0% because the instrumented library crate
+    is never executed.
 
     On failure or missing tool, returns error metadata and null coverage numbers.
+
+    The subprocess is bounded by *timeout_seconds* (default
+    :data:`LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS`) so benchmarks cannot hang
+    indefinitely if ``cargo llvm-cov`` stalls.
+
+    *log_line*: optional sink for human-readable lines (e.g. ``benchmark.log``).
+    Full subprocess output is appended to ``results/llvm-cov.log`` on failure.
     """
     ws = workspace.resolve()
     cargo_toml = ws / "Cargo.toml"
@@ -134,10 +158,46 @@ async def collect_llvm_cov_metrics(workspace: Path) -> Dict[str, Any]:
             "coverage_region_pct": None,
         }
 
+    effective_timeout = (
+        timeout_seconds
+        if timeout_seconds is not None
+        else LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS
+    )
+
+    def _log(msg: str) -> None:
+        if log_line:
+            log_line(msg)
+
+    def _append_llvm_cov_file(label: str, out_b: bytes, err_b: bytes) -> None:
+        log_path = ws / "results" / "llvm-cov.log"
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            from datetime import datetime, timezone
+
+            ts = datetime.now(timezone.utc).isoformat()
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write(f"\n--- [{ts}] {label} ---\n")
+                fh.write("--- stdout ---\n")
+                fh.write(out_b.decode("utf-8", errors="replace"))
+                if not out_b.endswith(b"\n"):
+                    fh.write("\n")
+                fh.write("--- stderr ---\n")
+                fh.write(err_b.decode("utf-8", errors="replace"))
+                if not err_b.endswith(b"\n"):
+                    fh.write("\n")
+                fh.flush()
+        except OSError:
+            pass
+
+    cov_cmd = (
+        "cargo llvm-cov --json --summary-only "
+        f"--manifest-path {cargo_toml!s} (cwd={ws!s}, timeout={effective_timeout:g}s)"
+    )
+    _log(f"[cov] {cov_cmd}")
+
     proc = await asyncio.create_subprocess_exec(
         "cargo",
         "llvm-cov",
-        "report",
         "--json",
         "--summary-only",
         "--manifest-path",
@@ -146,29 +206,65 @@ async def collect_llvm_cov_metrics(workspace: Path) -> Dict[str, Any]:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    out_b, err_b = await proc.communicate()
+    try:
+        out_b, err_b = await asyncio.wait_for(
+            proc.communicate(),
+            timeout=effective_timeout,
+        )
+    except TimeoutError:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=30.0)
+        except TimeoutError:
+            pass
+        err_msg = f"cargo llvm-cov timed out after {effective_timeout:g}s"
+        _log(f"[cov] {err_msg}")
+        _append_llvm_cov_file(
+            "timeout",
+            b"",
+            b"(subprocess killed after timeout; no stdout/stderr captured)\n",
+        )
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": err_msg,
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
     stdout = out_b.decode("utf-8", errors="replace")
     stderr = err_b.decode("utf-8", errors="replace")
 
     if proc.returncode != 0:
+        err_text = (stderr or stdout or f"exit {proc.returncode}").strip()[:2000]
+        preview = err_text[:500] + ("…" if len(err_text) > 500 else "")
+        _log(f"[cov] exit {proc.returncode}: {preview!r}")
+        _append_llvm_cov_file(f"exit_{proc.returncode}", out_b, err_b)
         return {
             "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": (stderr or stdout or f"exit {proc.returncode}").strip()[:2000],
+            "coverage_error": err_text,
             "coverage": None,
             "coverage_line_pct": None,
             "coverage_region_pct": None,
         }
 
-    try:
-        data = json.loads(stdout)
-    except json.JSONDecodeError as exc:
+    data = _parse_llvm_cov_json_object(stdout)
+    if data is None:
+        exc_txt = stdout[:1500] if stdout else "(empty stdout)"
+        _log(f"[cov] invalid json, stdout preview: {exc_txt!r}")
+        _append_llvm_cov_file("invalid_json", out_b, err_b)
         return {
             "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": f"invalid json: {exc}",
+            "coverage_error": "cargo llvm-cov produced no parseable JSON on stdout",
             "coverage": None,
             "coverage_line_pct": None,
             "coverage_region_pct": None,
         }
+
+    _log("[cov] llvm-cov JSON parsed OK")
 
     line_pct, region_pct = _parse_llvm_cov_summary_json(data)
     cov01 = line_pct if line_pct is not None else region_pct
@@ -182,6 +278,25 @@ async def collect_llvm_cov_metrics(workspace: Path) -> Dict[str, Any]:
         "coverage_line_pct": line_pct,
         "coverage_region_pct": region_pct,
     }
+
+
+def _parse_llvm_cov_json_object(stdout: str) -> Any | None:
+    """Parse JSON from ``cargo llvm-cov`` stdout; tolerate extra lines."""
+    text = stdout.strip()
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                continue
+    return None
 
 
 def _parse_llvm_cov_summary_json(data: Any) -> Tuple[Optional[float], Optional[float]]:
@@ -202,15 +317,19 @@ def _parse_llvm_cov_summary_json(data: Any) -> Tuple[Optional[float], Optional[f
             if isinstance(lines, dict):
                 count = lines.get("count")
                 covered = lines.get("covered")
-                if isinstance(count, (int, float)) and count > 0 and isinstance(
-                    covered, (int, float)
+                if (
+                    isinstance(count, (int, float))
+                    and count > 0
+                    and isinstance(covered, (int, float))
                 ):
                     line_pct = float(covered) / float(count)
             if isinstance(regions, dict):
                 count = regions.get("count")
                 covered = regions.get("covered")
-                if isinstance(count, (int, float)) and count > 0 and isinstance(
-                    covered, (int, float)
+                if (
+                    isinstance(count, (int, float))
+                    and count > 0
+                    and isinstance(covered, (int, float))
                 ):
                     region_pct = float(covered) / float(count)
 
@@ -355,6 +474,7 @@ def build_metrics_payload(
     input_type: str,
     model: str,
     verina_id: Optional[str],
+    task_definition_id: Optional[str] = None,
     pipeline_summary: Dict[str, Any],
     collector: BenchmarkMetricsCollector,
     elapsed_seconds_total: Optional[float],
@@ -385,9 +505,7 @@ def build_metrics_payload(
 
     unit_rate, prop_rate = compute_rates(up, ut, pp, pt)
 
-    lean_valid = bool(
-        collector.lean_build_success_achieved and not collector.lean_has_sorry
-    )
+    lean_valid = bool(collector.lean_build_success_achieved and not collector.lean_has_sorry)
 
     quality = compute_quality(
         lean_attempts=collector.lean_attempts,
@@ -403,6 +521,14 @@ def build_metrics_payload(
         tokens_total=tokens_total,
         elapsed_seconds_total=wall,
     )
+
+    lean_denom = max(int(collector.lean_attempts), 1)
+    quality_lean = (0.5 / float(lean_denom)) * (1.0 if lean_valid else 0.0)
+    quality_unit = 0.5 * 0.4 * unit_rate * coverage_f
+    quality_prop = 0.5 * 0.6 * prop_rate * coverage_f
+    eff_log_tok = SCORE_ALPHA * math.log1p(max(tokens_total, 0))
+    eff_log_time = SCORE_BETA * math.log1p(max(wall, 0.0))
+    efficiency_denominator = 1.0 + eff_log_tok + eff_log_time
 
     timing = {
         "elapsed_seconds_total": round(wall, 6),
@@ -426,6 +552,8 @@ def build_metrics_payload(
     }
     if verina_id:
         meta["verina_id"] = verina_id
+    if task_definition_id:
+        meta["task_id"] = task_definition_id
 
     tests_block: Dict[str, Any] = {
         "snapshot": {
@@ -462,6 +590,12 @@ def build_metrics_payload(
     scoring = {
         "quality": round(quality, 8),
         "score": round(score, 8),
+        "quality_lean": round(quality_lean, 8),
+        "quality_unit": round(quality_unit, 8),
+        "quality_prop": round(quality_prop, 8),
+        "efficiency_denominator": round(efficiency_denominator, 8),
+        "efficiency_log_tokens_term": round(eff_log_tok, 8),
+        "efficiency_log_time_term": round(eff_log_time, 8),
         "score_alpha": SCORE_ALPHA,
         "score_beta": SCORE_BETA,
         "formula_version": FORMULA_VERSION,
@@ -492,6 +626,7 @@ __all__ = [
     "BenchmarkApp",
     "BenchmarkMetricsCollector",
     "FORMULA_VERSION",
+    "LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS",
     "SCORE_ALPHA",
     "SCORE_BETA",
     "build_metrics_payload",

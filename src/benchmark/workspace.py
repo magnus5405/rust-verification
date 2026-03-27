@@ -30,7 +30,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dev-dependencies]
-proptest = "1.0.0"
+proptest = "1.11.0"
+cargo-llvm-cov = "0.8.5"
 
 [dependencies]
 hax-lib = {{ git = "https://github.com/hacspec/hax", branch = "main" }}
@@ -88,7 +89,7 @@ class BenchmarkWorkspace:
 
         # config.yaml
         cfg = BenchmarkConfig(name=name, input_type=input_type)
-        self._write_config(ws, cfg)
+        BenchmarkWorkspace.write_config(ws, cfg)
 
         return ws
 
@@ -97,13 +98,26 @@ class BenchmarkWorkspace:
     # ------------------------------------------------------------------
 
     @staticmethod
+    def write_config(ws: Path, cfg: BenchmarkConfig) -> None:
+        """Write ``config.yaml`` for an existing workspace."""
+        BenchmarkWorkspace._write_config(ws, cfg)
+
+    @staticmethod
     def _write_config(ws: Path, cfg: BenchmarkConfig) -> None:
+        inp: Dict[str, Any] = {
+            "type": cfg.input_type,
+            "file": cfg.input_file,
+        }
+        if cfg.task_id:
+            inp["task_id"] = cfg.task_id
+        if cfg.task_source_path:
+            inp["task_source_path"] = cfg.task_source_path
+        if cfg.verina_id:
+            inp["verina_id"] = cfg.verina_id
+
         data: Dict[str, Any] = {
             "name": cfg.name,
-            "input": {
-                "type": cfg.input_type,
-                "file": cfg.input_file,
-            },
+            "input": inp,
             "generator": {
                 "generate_tests": cfg.generate_tests,
                 "generate_specs": cfg.generate_specs,
@@ -142,6 +156,9 @@ class BenchmarkWorkspace:
             name=raw.get("name", ws.name),
             input_type=inp.get("type", "rust_code"),
             input_file=inp.get("file", "input.rs"),
+            task_id=inp.get("task_id"),
+            task_source_path=inp.get("task_source_path"),
+            verina_id=inp.get("verina_id"),
             generate_tests=gen.get("generate_tests", True),
             generate_specs=gen.get("generate_specs", True),
             generate_proofs=gen.get("generate_proofs", True),
