@@ -174,6 +174,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         except AssertionError:
             raise RuntimeError("Attempt to create a session without a permission handler")
 
+        #Convert SubagentConfiguration to the format used by Copilot SDK
+        copilot_subagent_configurations = []
+        for subagent_cfg in session_cfg.subagent_configurations:
+            copilot_subagent_configurations.append({
+                "name": subagent_cfg.client,
+                "display_name": subagent_cfg.client,
+                "description": "",
+                "tools": subagent_cfg.tools,
+                "prompt": subagent_cfg.user_prompt,
+            })
+
         copilot_config_dict = {
             "tools": session_cfg.tools,
             "reasoning_effort": session_cfg.reasoning_effort,
@@ -182,6 +193,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "model": session_cfg.model,
             "streaming": session_cfg.streaming,
             "skill_directiories": session_cfg.skill_directories,
+            "custom_agents": copilot_subagent_configurations,
             "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler, self.logger)
         }
         
