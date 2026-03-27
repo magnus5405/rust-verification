@@ -9,7 +9,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import Patch  # noqa: E402
 import numpy as np  # noqa: E402
 
 FormatKind = Literal["png", "svg", "both"]
@@ -271,7 +270,15 @@ def plot_efficiency_combined(
     )
     fig.suptitle("Efficiency (per task–model cell)", y=1.02)
     handles = [
-        Patch(facecolor=shared_colors[t], edgecolor="white", linewidth=0.35, label=t)
+        ax0.scatter(
+            [],
+            [],
+            color=shared_colors[t],
+            alpha=0.85,
+            edgecolors="white",
+            linewidths=0.35,
+            label=t,
+        )
         for t in all_tasks
     ]
     fig.legend(
