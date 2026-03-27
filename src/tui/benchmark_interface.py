@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import json
 import re
 import sys
 import time
@@ -66,12 +65,10 @@ from src.benchmark.benchmark import (
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
-    custom_agents_config,
     format_tool_result,
     format_tool_start,
     make_specialist_runner,
     parse_tool_args,
-    send_prompt_and_wait_benchmark_turn,
     step_from_tool_event,
     write_benchmark_session_trace,
 )
@@ -88,7 +85,6 @@ from src.benchmark.lean_retry import (
     retry_prompt_after_failed_lean,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.instructions.skills import get_subagent_skill_instruction
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
