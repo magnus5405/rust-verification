@@ -25,14 +25,14 @@ from textual import work
 from src.agent.config import AgentConfigProviderRegistry, load_config, save_config
 from src.agent.log import log_to_file as _log
 from src.models.model_interface import (
-    ChatSessionEvent,
+    ConfigChatSessionEvent,
+    ConfigSessionEventKind,
     ConfigModelInterface,
     ModelSelectionOption,
-    SessionEventKind,
 )
 
 
-class CopilotConfiguration(App):
+class SDKConfiguration(App):
     """Interactive TUI for configuring Copilot model and reasoning effort."""
 
     TITLE = "Agent Configuration"
@@ -189,7 +189,7 @@ class CopilotConfiguration(App):
             sdk_select.set_options([(str(s.name), str(s.id)) for s in sdk_options])
             sdk_select.disabled = False
 
-            sdk_value = cfg.get("sdk")
+            sdk_value = cfg.get("selected_sdk")
             saved_sdk: str | None = sdk_value if isinstance(sdk_value, str) else None
             valid_sdks = {s.id for s in sdk_options}
             self._selected_sdk = saved_sdk if saved_sdk in valid_sdks else "copilot"
@@ -223,7 +223,10 @@ class CopilotConfiguration(App):
 
             self._set_boot_message("Loading available models...")
             cfg = load_config()
-            saved_model = cfg.get("model")
+            saved_model_key = (
+                "copilot_model" if self._selected_sdk == "copilot" else "opencode_model"
+            )
+            saved_model = cfg.get(saved_model_key)
             models = await self._provider.list_models()
             self._models_by_id = {m.id: m for m in models}
             self.query_one("#model-select", Select).set_options(
@@ -280,7 +283,7 @@ class CopilotConfiguration(App):
             rs.set_options([(e, e) for e in efforts])
             rs.disabled = False
             cfg = load_config()
-            saved = cfg.get("reasoning_effort")
+            saved = cfg.get("copilot_reasoning_effort")
             default = m.default_reasoning_effort
             if saved and saved in efforts:
                 rs.value = saved
@@ -504,11 +507,11 @@ class CopilotConfiguration(App):
         dots = "." * n
         self._streaming_widget.update(f"[bold green]Agent:[/bold green] [dim]{dots}[/dim]")
 
-    def _on_stream_event(self, event: ChatSessionEvent) -> None:
-        if event.kind == SessionEventKind.USAGE:
+    def _on_stream_event(self, event: ConfigChatSessionEvent) -> None:
+        if event.kind == ConfigSessionEventKind.USAGE:
             self._chat_input_tokens += event.input_tokens
             self._chat_output_tokens += event.output_tokens
-        if event.kind == SessionEventKind.MESSAGE_DELTA and self._streaming_widget:
+        if event.kind == ConfigSessionEventKind.MESSAGE_DELTA and self._streaming_widget:
             if not self._got_first_token:
                 self._got_first_token = True
                 if self._dot_timer:
@@ -535,7 +538,7 @@ class CopilotConfiguration(App):
 
 def main() -> None:
     """Run the configuration TUI."""
-    CopilotConfiguration().run()
+    SDKConfiguration().run()
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
-"""Benchmark task definitions, TUI, and workspace management."""
-
+"""Benchmark task definitions, runner, TUI, and workspace management."""
 from src.benchmark.types import (  # noqa: F401
     BenchmarkConfig,
     ValidationResult,

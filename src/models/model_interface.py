@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, Generic, Optional, TypeVar
+from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
@@ -22,10 +22,10 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
         """Create tools and associated state bound to *workspace*."""
         raise NotImplementedError
 
-
-class ModelInterface(ABC):
+class SDKClient(ABC):
     """Abstract interface for AI models."""
 
+    @abstractmethod
     def __init__(self, model_name: str, config: Optional[Dict] = None):
         """
         Initialize the model.
@@ -38,18 +38,6 @@ class ModelInterface(ABC):
         self.config = config or {}
 
     @abstractmethod
-    async def generate(self, prompt: str) -> str:
-        """
-        Generate output text based on the prompt.
-
-        Args:
-            prompt: Prompt text to send to the model
-
-        Returns:
-            Generated text as a string
-        """
-        pass
-
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """
         Get token usage statistics if available.
@@ -59,18 +47,23 @@ class ModelInterface(ABC):
         """
         return None
 
-    def get_tool_factory(self) -> Optional[ToolFactoryInterface[Any, Any]]:
-        """Return an optional SDK tool factory used by this model backend."""
-        return None
-
-
-class ToolRequest(ABC):
-    """Abstract interface for representing tool call requests by the agent."""
+    @abstractmethod
+    async def create_session(self, session_cfg: "SessionConfiguration") -> None:
+        """Create and store a backend session using the provided configuration."""
+        raise NotImplementedError
 
     @abstractmethod
-    def get_tool_name(self) -> str:
-        """Return the name of the tool being requested."""
-        pass
+    def stop_session(self) -> None:
+        """Stop and clear any currently active backend session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_session(self) -> "SDKSession | None":
+        """Return the currently active backend session, if any."""
+        raise NotImplementedError
+
+class SDKSession(ABC):
+    """Abstract interface for an interactive model session"""
 
     @abstractmethod
     def get_file_name(self) -> Optional[str]:
@@ -92,36 +85,187 @@ class ToolRequest(ABC):
         """Return the command text associated with the tool request, if any."""
         return None
 
-
-class ToolRequestResult(ABC):
-    """Abstract interface for representing tool request results."""
+    def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
+        """Register a stream-event callback and return an unsubscribe function."""
+        raise NotImplementedError
 
     @abstractmethod
-    def get_rules(self) -> list[Any]:
+    async def send_message(self, message: str) -> None:
+        """Send a message to the model session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def receive_message(self) -> str:
+        """Receive a message from the model session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def send_and_wait(
+        self,
+        payload: dict[str, Any],
+        timeout: int | None = None,
+    ) -> None:
+        """Send payload to the model session and wait until processing is complete."""
+        raise NotImplementedError
+
+
+class SDKSessionEventType(str, Enum):
+    """SDK-neutral stream event types consumed by benchmark/config TUIs."""
+    ABORT = "abort"
+    ASSISTANT_INTENT = "assistant.intent"
+    ASSISTANT_MESSAGE = "assistant.message"
+    ASSISTANT_MESSAGE_DELTA = "assistant.message_delta"
+    ASSISTANT_REASONING = "assistant.reasoning"
+    ASSISTANT_REASONING_DELTA = "assistant.reasoning_delta"
+    ASSISTANT_STREAMING_DELTA = "assistant.streaming_delta"
+    ASSISTANT_TURN_END = "assistant.turn_end"
+    ASSISTANT_TURN_START = "assistant.turn_start"
+    ASSISTANT_USAGE = "assistant.usage"
+    COMMAND_COMPLETED = "command.completed"
+    COMMAND_QUEUED = "command.queued"
+    ELICITATION_COMPLETED = "elicitation.completed"
+    ELICITATION_REQUESTED = "elicitation.requested"
+    EXIT_PLAN_MODE_COMPLETED = "exit_plan_mode.completed"
+    EXIT_PLAN_MODE_REQUESTED = "exit_plan_mode.requested"
+    EXTERNAL_TOOL_COMPLETED = "external_tool.completed"
+    EXTERNAL_TOOL_REQUESTED = "external_tool.requested"
+    HOOK_END = "hook.end"
+    HOOK_START = "hook.start"
+    PENDING_MESSAGES_MODIFIED = "pending_messages.modified"
+    PERMISSION_COMPLETED = "permission.completed"
+    PERMISSION_REQUESTED = "permission.requested"
+    SESSION_COMPACTION_COMPLETE = "session.compaction_complete"
+    SESSION_COMPACTION_START = "session.compaction_start"
+    SESSION_CONTEXT_CHANGED = "session.context_changed"
+    SESSION_ERROR = "session.error"
+    SESSION_HANDOFF = "session.handoff"
+    SESSION_IDLE = "session.idle"
+    SESSION_INFO = "session.info"
+    SESSION_MODEL_CHANGE = "session.model_change"
+    SESSION_MODE_CHANGED = "session.mode_changed"
+    SESSION_PLAN_CHANGED = "session.plan_changed"
+    SESSION_RESUME = "session.resume"
+    SESSION_SHUTDOWN = "session.shutdown"
+    SESSION_SNAPSHOT_REWIND = "session.snapshot_rewind"
+    SESSION_START = "session.start"
+    SESSION_TASK_COMPLETE = "session.task_complete"
+    SESSION_TITLE_CHANGED = "session.title_changed"
+    SESSION_TRUNCATION = "session.truncation"
+    SESSION_USAGE_INFO = "session.usage_info"
+    SESSION_WARNING = "session.warning"
+    SESSION_WORKSPACE_FILE_CHANGED = "session.workspace_file_changed"
+    SKILL_INVOKED = "skill.invoked"
+    SUBAGENT_COMPLETED = "subagent.completed"
+    SUBAGENT_DESELECTED = "subagent.deselected"
+    SUBAGENT_FAILED = "subagent.failed"
+    SUBAGENT_SELECTED = "subagent.selected"
+    SUBAGENT_STARTED = "subagent.started"
+    SYSTEM_MESSAGE = "system.message"
+    TOOL_EXECUTION_COMPLETE = "tool.execution_complete"
+    TOOL_EXECUTION_PARTIAL_RESULT = "tool.execution_partial_result"
+    TOOL_EXECUTION_PROGRESS = "tool.execution_progress"
+    TOOL_EXECUTION_START = "tool.execution_start"
+    TOOL_USER_REQUESTED = "tool.user_requested"
+    USER_INPUT_COMPLETED = "user_input.completed"
+    USER_INPUT_REQUESTED = "user_input.requested"
+    USER_MESSAGE = "user.message"
+    # UNKNOWN is used for forward compatibility
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class SDKSessionEvent:
+    """Normalized event object with the same shape used by TUI stream callbacks."""
+
+    type: SDKSessionEventType
+    data: Any = None
+
+class ToolRequest():
+    name: str
+
+    tool_call_id: str
+
+    arguments: List[str] = []
+
+    intention_summary: str | None = None
+
+    tool_title: str | None = None
+
+    def __init__(
+        self,
+        name: str,
+        tool_call_id: str,
+        arguments: List[str] = [],
+        intention_summary: str | None = None,
+        tool_title: str | None = None,
+    ):
+        self.name = name
+        self.tool_call_id = tool_call_id
+        self.arguments = arguments
+        self.intention_summary = intention_summary
+        self.tool_title = tool_title
+
+
+    def get_tool_name(self) -> str:
+        return self.name
+
+    def get_tool_call_id(self) -> Optional[str]:
+        """Unique identifier for the tool call"""
+        return self.tool_call_id
+            
+    def get_arguments(self) -> List[str]:
+        """Arguments to pass to the tool, format depends on the tool used"""
+        return self.arguments
+    
+    def get_intention_summary(self) -> Optional[str]:
+        """Return the intention behind the tool request, if any."""
+        return self.intention_summary
+    
+    def get_tool_title(self) -> Optional[str]:
+        """Human-readable display title for the tool"""
+        return self.tool_title
+    
+class ToolRequestResultKind(str, Enum):
+    NULL_REQUEST_RESULT = "none"
+    ALLOWED_REQUEST = "allowed"
+    REJECTED_REQUEST = "rejected"
+    NONEXISTENT_TOOL = "nonexistent"
+
+class ToolRequestResult():
+    kind: ToolRequestResultKind = ToolRequestResultKind.NULL_REQUEST_RESULT
+    rules: List[str] = []
+    feedback: str = ""
+    message: str = ""
+    path: str = ""
+
+    def get_kind(self) -> str:
+        """Return a list of categories describing the nature of the result."""
+        return self.kind
+
+    def get_rules(self) -> list[str]:
         """Return a list of rules derived from the tool request result."""
-        pass
+        return self.rules
 
-    @abstractmethod
     def get_feedback(self) -> str:
         """Return optional feedback text for the model based on the tool result."""
-        return ""
-
-    @abstractmethod
+        return self.feedback
+    
     def get_message(self) -> str:
         """Return an optional message to log or display based on the tool result."""
-        return ""
-
-    @abstractmethod
+        return self.message
+    
     def get_path(self) -> str:
         """Return an optional file path associated with the tool result."""
-        return ""
+        return self.path
+
+
 
 
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
     @abstractmethod
-    async def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
         """
         Handle a model request.
 
@@ -133,16 +277,25 @@ class ToolRequestHandler(ABC):
         """
         pass
 
+class SessionConfiguration():
+    client: str = ""
+    model: str = ""
+    streaming: bool = False
+    system_prompt: str = ""
+    user_prompt: str = ""
+    tools: list = []
+    permission_handler: ToolRequestHandler | None = None
+    reasoning_effort: str = ""
 
-class ModelConfiguration(ABC):
-    """Abstract interface for model configuration parameters."""
 
-    @abstractmethod
+    def get_client_id(self) -> str:
+        """Return the identifier of the client/backend to use for the session."""
+        return self.client
+
     def get_model_id(self) -> str:
         """Return the identifier of the model to use."""
-        pass
+        return self.model
 
-    @abstractmethod
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
         return True
@@ -159,7 +312,22 @@ class ModelConfiguration(ABC):
 
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """Handle a tool request from the model and return a result."""
-        raise NotImplementedError
+        return self.streaming
+    
+    def get_system_prompt(self) -> str:
+        """Return an optional system prompt to guide the model's behavior."""
+        return self.system_prompt
+    
+    def get_tools(self) -> list[Any]:
+        """Return an optional list of tools to provide to the model."""
+        return self.tools
+    
+    def get_permission_handler(self) -> ToolRequestHandler | None:
+        """Return an optional permission handler for model tool requests."""
+        return self.permission_handler
+    
+    def get_reasoning_effort(self) -> str:
+        return self.reasoning_effort
 
 
 # Configuration model interfaces for TUI-driven model selection and testing
@@ -178,13 +346,17 @@ class ModelSelectionOption:
 @dataclass(frozen=True)
 class SdkSelectionOption:
     """Configurable SDK option shown in the configuration UI."""
-
     id: str
     name: str
 
+class SDKClientKind(str, Enum):
+    COPILOT_CLIENT = "copilot"
+    OPENCODE_CLIENT = "opencode"
 
-class SessionEventKind(str, Enum):
-    """SDK-neutral session event categories consumed by the TUI."""
+
+
+class ConfigSessionEventKind(str, Enum):
+    """SDK-neutral session event categories consumed by the config TUI."""
 
     MESSAGE_DELTA = "message_delta"
     USAGE = "usage"
@@ -192,10 +364,10 @@ class SessionEventKind(str, Enum):
 
 
 @dataclass(frozen=True)
-class ChatSessionEvent:
-    """Normalized streaming event emitted by a chat session."""
+class ConfigChatSessionEvent:
+    """Streaming event emitted by a config chat session."""
 
-    kind: SessionEventKind
+    kind: ConfigSessionEventKind
     delta_content: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
@@ -205,7 +377,7 @@ class ConfigChatSessionInterface(ABC):
     """Session abstraction used by the config TUI for quick connectivity checks."""
 
     @abstractmethod
-    def on_event(self, handler: Callable[[ChatSessionEvent], None]) -> None:
+    def on_event(self, handler: Callable[[ConfigChatSessionEvent], None]) -> None:
         """Register an event callback."""
         raise NotImplementedError
 

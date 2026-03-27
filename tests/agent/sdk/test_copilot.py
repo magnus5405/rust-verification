@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.agent.sdk.copilot import CopilotClient
+from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.config import _fetch_github_user
 
 
@@ -73,19 +73,19 @@ class TestCopilotClientInitialisation:
 
     def test_explicit_model_name_overrides_config_yaml(self):
         """Passing model_name should win over whatever is in config.yaml."""
-        client = CopilotClient(model_name="claude-3-opus")
+        client = CopilotClientImpl(model_name="claude-3-opus")
         assert client.model_name == "claude-3-opus"
 
     def test_reasoning_effort_can_be_supplied_via_config_dict(self):
         """A reasoning_effort key in the config dict must be stored on the client."""
-        client = CopilotClient(model_name="gpt-4", config={"reasoning_effort": "high"})
+        client = CopilotClientImpl(model_name="gpt-4", config={"reasoning_effort": "high"})
         assert client._reasoning_effort == "high"
 
     def test_model_falls_back_to_config_yaml_when_omitted(self, tmp_path, monkeypatch):
         """Without an explicit model_name, the client reads the saved config.yaml."""
         monkeypatch.setattr("src.agent.sdk.copilot.load_config", lambda: {"model": "saved-model"})
 
-        client = CopilotClient()
+        client = CopilotClientImpl()
         assert client.model_name == "saved-model"
 
     def test_reasoning_effort_falls_back_to_config_yaml(self, tmp_path, monkeypatch):
@@ -95,93 +95,8 @@ class TestCopilotClientInitialisation:
             lambda: {"model": "gpt-4", "reasoning_effort": "low"},
         )
 
-        client = CopilotClient()
+        client = CopilotClientImpl()
         assert client._reasoning_effort == "low"
-
-
-# Client generation
-class TestCopilotClientGeneration:
-    """Each of the four generation methods calls the right agent and returns text."""
-
-    @pytest.mark.asyncio
-    async def test_generate_code_returns_the_completion_text(self):
-        """generate_code should pass the prompt to the code agent and return its output."""
-        env_p, sdk_p = patch_client("fn hello() {}")
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            result = await client.generate_code("Write a hello function")
-            assert result == "fn hello() {}"
-            await client.stop()
-
-    @pytest.mark.asyncio
-    async def test_generate_spec_embeds_code_and_properties_in_prompt(self):
-        """generate_spec must wrap the code in a ```rust block alongside the requirements."""
-        captured: list[str] = []
-        env_p, sdk_p = patch_client()
-
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            original = client._run_agent
-
-            async def spy(name, system, user):
-                captured.append(user)
-                return await original(name, system, user)
-
-            client._run_agent = spy
-            code = "fn add(a: i32, b: i32) -> i32 { a + b }"
-            await client.generate_spec(code, "must handle overflow")
-            await client.stop()
-
-        assert "```rust" in captured[0], "code should be in a rust fenced block"
-        assert code in captured[0]
-        assert "must handle overflow" in captured[0]
-
-    @pytest.mark.asyncio
-    async def test_generate_tests_embeds_code_and_requirements(self):
-        """generate_tests bundles the implementation with the test requirements."""
-        captured: list[str] = []
-        env_p, sdk_p = patch_client()
-
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            original = client._run_agent
-
-            async def spy(name, system, user):
-                captured.append(user)
-                return await original(name, system, user)
-
-            client._run_agent = spy
-            code = "fn sub(a: i32, b: i32) -> i32 { a - b }"
-            await client.generate_tests(code, "cover edge cases")
-            await client.stop()
-
-        assert "```rust" in captured[0]
-        assert code in captured[0]
-        assert "cover edge cases" in captured[0]
-
-    @pytest.mark.asyncio
-    async def test_generate_proof_includes_both_code_and_specification(self):
-        """generate_proof must forward the implementation AND its spec to the agent."""
-        captured: list[str] = []
-        env_p, sdk_p = patch_client()
-
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            original = client._run_agent
-
-            async def spy(name, system, user):
-                captured.append(user)
-                return await original(name, system, user)
-
-            client._run_agent = spy
-            code = "fn mul(a: i32, b: i32) -> i32 { a * b }"
-            spec = "ensures result == a * b"
-            await client.generate_proof(code, spec, "prove correctness")
-            await client.stop()
-
-        assert code in captured[0]
-        assert spec in captured[0]
-        assert "prove correctness" in captured[0]
 
 
 # Metadata tracking and logging
@@ -192,59 +107,12 @@ class TestCopilotClientTracking:
     async def test_token_usage_starts_at_zero_before_any_call(self):
         env_p, sdk_p = patch_client()
         with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             assert client.get_token_usage() == {
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
                 "total_tokens": 0,
             }
-
-    @pytest.mark.asyncio
-    async def test_tokens_accumulate_across_multiple_generation_calls(self):
-        """Each call should add to the running tally (mock sends 10 in + 5 out per call)."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            await client.generate_code("task one")
-            await client.generate_code("task two")
-            usage = client.get_token_usage()
-            assert usage["prompt_tokens"] == 20
-            assert usage["completion_tokens"] == 10
-            assert usage["total_tokens"] == 30
-            await client.stop()
-
-    @pytest.mark.asyncio
-    async def test_each_call_appends_an_interaction_with_the_right_agent_tag(self):
-        """Interactions list grows by one entry per generate_* call."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            await client.generate_code("write something")
-            await client.generate_tests("fn x() {}", "test it")
-            interactions = client.get_interactions()
-
-            assert len(interactions) == 2
-            assert interactions[0]["agent"] == "code"
-            assert interactions[1]["agent"] == "tests"
-            assert all(i["elapsed_seconds"] >= 0 for i in interactions)
-            await client.stop()
-
-    @pytest.mark.asyncio
-    async def test_session_summary_aggregates_all_interaction_totals(self):
-        """The summary should reflect the sum of every interaction in the session."""
-        env_p, sdk_p = patch_client()
-        with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
-            await client.generate_code("any task")
-            summary = client.get_session_summary()
-
-            assert summary["model"] == "gpt-4"
-            assert summary["interaction_count"] == 1
-            assert summary["total_input_tokens"] == 10
-            assert summary["total_output_tokens"] == 5
-            assert summary["total_tokens"] == 15
-            assert len(summary["interactions"]) == 1
-            await client.stop()
 
 
 class TestCopilotModelDiscovery:
@@ -292,7 +160,7 @@ class TestCopilotClientErrors:
             "src.agent.sdk.copilot._get_github_token",
             side_effect=EnvironmentError("GITHUB_TOKEN not set. Add it to .env"),
         ):
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             with pytest.raises(EnvironmentError, match="GITHUB_TOKEN"):
                 await client.start()
 
@@ -306,7 +174,7 @@ class TestCopilotClientErrors:
         sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=unauthenticated_sdk)
 
         with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             with pytest.raises(RuntimeError, match="authentication failed"):
                 await client.start()
 
@@ -318,7 +186,7 @@ class TestCopilotClientErrors:
         sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=sdk_mock)
 
         with env_p, sdk_p:
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             await client.start()
             await client.start()  # should return early, not call SDK.start() twice
             assert sdk_mock.start.call_count == 1
@@ -329,13 +197,13 @@ class TestCopilotClientErrors:
         """Calling stop() before start() should exit cleanly without raising."""
         env_p, _ = patch_client()
         with env_p:
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             await client.stop()  # _sdk is None, nothing should blow up
 
 
 # GitHub user fetching
 class TestFetchGitHubUser:
-    """CopilotConfiguration._fetch_github_user queries the GitHub REST API."""
+    """SDKConfiguration._fetch_github_user queries the GitHub REST API."""
 
     def _make_url_response(self, body: dict) -> MagicMock:
         """Return a context-manager mock that yields the given JSON body."""

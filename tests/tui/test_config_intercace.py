@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.tui.config_interface import CopilotConfiguration
+from src.tui.config_interface import SDKConfiguration
 
 
-class TestCopilotConfigurationTui:
+class TestSDKConfigurationTui:
     """Light-touch tests for the Textual TUI's boot and widget state."""
 
     @pytest.mark.asyncio
@@ -20,7 +20,7 @@ class TestCopilotConfigurationTui:
 
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
-            app = CopilotConfiguration()
+            app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
                 status = app.query_one("#status-bar", Static)
@@ -33,7 +33,7 @@ class TestCopilotConfigurationTui:
 
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
-            app = CopilotConfiguration()
+            app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
                 chat_input = app.query_one("#chat-input", Input)
@@ -58,7 +58,7 @@ class TestCopilotConfigurationTui:
                 "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
             ),
         ):
-            app = CopilotConfiguration()
+            app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
                 status = app.query_one("#status-bar", Static)
@@ -83,7 +83,7 @@ class TestCopilotConfigurationTui:
                 "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
             ),
         ):
-            app = CopilotConfiguration()
+            app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
                 chat_input = app.query_one("#chat-input", Input)
