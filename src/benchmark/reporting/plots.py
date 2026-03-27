@@ -244,7 +244,7 @@ def plot_efficiency_scatter(
             fontsize=7,
             framealpha=0.92,
         )
-        fig.tight_layout(rect=[0, 0, 0.78, 1])
+        fig.tight_layout(rect=(0, 0, 0.78, 1))
     else:
         fig.tight_layout()
     return _save_fig(path_base, fmt, progress=progress)
@@ -282,7 +282,7 @@ def plot_efficiency_combined(
         framealpha=0.92,
         title="Task",
     )
-    fig.tight_layout(rect=[0, 0, 0.82, 0.96])
+    fig.tight_layout(rect=(0, 0, 0.82, 0.96))
     return _save_fig(path_base, fmt, progress=progress)
 
 
