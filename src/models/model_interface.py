@@ -63,10 +63,10 @@ class ModelInterface(ABC):
         """Return an optional SDK tool factory used by this model backend."""
         return None
 
+
 class ToolRequest(ABC):
     """Abstract interface for representing tool call requests by the agent."""
 
-    
     @abstractmethod
     def get_tool_name(self) -> str:
         """Return the name of the tool being requested."""
@@ -76,23 +76,22 @@ class ToolRequest(ABC):
     def get_file_name(self) -> Optional[str]:
         """Return the file name associated with the tool request, if any."""
         return None
-            
+
     @abstractmethod
     def get_path(self) -> Optional[str]:
         """Return the file path associated with the tool request, if any."""
         return None
-    
+
     @abstractmethod
     def get_intention(self) -> Optional[str]:
         """Return the intention behind the tool request, if any."""
         return None
-    
+
     @abstractmethod
     def get_command_text(self) -> Optional[str]:
         """Return the command text associated with the tool request, if any."""
         return None
-    
-    
+
 
 class ToolRequestResult(ABC):
     """Abstract interface for representing tool request results."""
@@ -106,16 +105,17 @@ class ToolRequestResult(ABC):
     def get_feedback(self) -> str:
         """Return optional feedback text for the model based on the tool result."""
         return ""
-    
+
     @abstractmethod
     def get_message(self) -> str:
         """Return an optional message to log or display based on the tool result."""
         return ""
-    
+
     @abstractmethod
     def get_path(self) -> str:
         """Return an optional file path associated with the tool result."""
         return ""
+
 
 class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
@@ -133,6 +133,7 @@ class ToolRequestHandler(ABC):
         """
         pass
 
+
 class ModelConfiguration(ABC):
     """Abstract interface for model configuration parameters."""
 
@@ -145,20 +146,21 @@ class ModelConfiguration(ABC):
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
         return True
-    
+
     @abstractmethod
     def get_system_prompt(self) -> Optional[str]:
         """Return an optional system prompt to guide the model's behavior."""
         return None
-    
+
     @abstractmethod
     def get_tools(self) -> Optional[list[Any]]:
         """Return an optional list of tools to provide to the model."""
         return None
-    
+
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """Handle a tool request from the model and return a result."""
         raise NotImplementedError
+
 
 # Configuration model interfaces for TUI-driven model selection and testing
 

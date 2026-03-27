@@ -30,7 +30,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dev-dependencies]
-proptest = "1.0.0"
+proptest = "1.11.0"
+cargo-llvm-cov = "0.8.5"
 
 [dependencies]
 hax-lib = {{ git = "https://github.com/hacspec/hax", branch = "main" }}

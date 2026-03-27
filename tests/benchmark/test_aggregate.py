@@ -67,6 +67,8 @@ def test_aggregate_batch_success_rates(tmp_path) -> None:
     assert agg["lean_valid_rate"] == 0.5
     assert agg["flaky_rate"] == 0.5
     assert agg["mean_tokens_total"] == 100.0
+    assert agg["mean_quality_lean"] == 0.0
+    assert "mean_efficiency_denominator" in agg
 
 
 def test_aggregate_verina_success(tmp_path) -> None:

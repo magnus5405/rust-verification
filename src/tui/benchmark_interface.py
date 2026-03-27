@@ -64,13 +64,17 @@ from src.benchmark.benchmark import (
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
+from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
     custom_agents_config,
     format_tool_result,
     format_tool_start,
+    make_specialist_runner,
     parse_tool_args,
+    send_prompt_and_wait_benchmark_turn,
     step_from_tool_event,
+    write_benchmark_session_trace,
 )
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.predefined import (
@@ -78,6 +82,12 @@ from src.benchmark.loader.predefined import (
     pipeline_mode_for_predefined,
 )
 from src.benchmark.loader.verina import VerinaLoader
+from src.benchmark.lean_retry import (
+    MAX_LEAN_AGENT_TURNS,
+    lean_build_success,
+    load_run_metrics,
+    retry_prompt_after_failed_lean,
+)
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
@@ -355,6 +365,7 @@ class BenchmarkApp(App):
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._last_llm_turn_elapsed_seconds = 0.0
+        self._last_turn_session_error: str | None = None
 
     # ------------------------------------------------------------------
     # Layout
@@ -499,7 +510,8 @@ class BenchmarkApp(App):
             sel.set_options([(vid, vid) for vid in self._verina_ids])
             psel = self.query_one("#predefined-select", Select)
             pre_tasks = self._predefined_loader.list_tasks()
-            psel.set_options([(t.task_id, f"{t.name} — {t.task_id}") for t in pre_tasks])
+            # Select options are (prompt, value); value must be task_id for resolve().
+            psel.set_options([(f"{t.name} — {t.task_id}", t.task_id) for t in pre_tasks])
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
@@ -1087,7 +1099,7 @@ class BenchmarkApp(App):
         mode: str,
         container: VerticalScroll,
     ) -> None:
-        """Create a Copilot session with tools and run a single prompt."""
+        """Create a Copilot session with tools and run the benchmark (with lean retry)."""
         # Open benchmark log file
         log_path = workspace / "benchmark.log"
         self._bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -1160,8 +1172,63 @@ class BenchmarkApp(App):
 
         assert self._session is not None
         self._session.on(self._on_stream_event)
-        await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
+        self._bench_log(
+            "[session] created session_id="
+            f"{getattr(self._session, 'session_id', None)!r} "
+            f"workspace_path={getattr(self._session, 'workspace_path', None)!r}"
+        )
+
+        current_prompt = user_prompt
+        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
+            await self._run_session_turn(current_prompt, container)
+            await self._persist_benchmark_result(workspace, pipeline_state)
+
+            if self._last_turn_session_error:
+                break
+
+            metrics = load_run_metrics(workspace)
+            if metrics is not None:
+                lake_ok = lean_build_success(metrics)
+            elif self._benchmark_metrics_collector is not None:
+                lake_ok = self._benchmark_metrics_collector.lean_build_last_success
+            else:
+                lake_ok = False
+
+            if lake_ok:
+                break
+            if attempt == MAX_LEAN_AGENT_TURNS:
+                break
+
+            _log(
+                {
+                    "event": "benchmark_lean_retry",
+                    "workspace": str(workspace),
+                    "attempt": attempt,
+                    "max_attempts": MAX_LEAN_AGENT_TURNS,
+                },
+                source="benchmark",
+            )
+            self._bench_log(
+                f"[lean retry] lake_build_success=false after turn {attempt}/"
+                f"{MAX_LEAN_AGENT_TURNS}; starting retry turn {attempt + 1}/"
+                f"{MAX_LEAN_AGENT_TURNS}"
+            )
+            if container.is_attached:
+                await container.mount(
+                    Static(
+                        f"[bold yellow]Retry {attempt + 1}/{MAX_LEAN_AGENT_TURNS}:[/bold yellow] "
+                        "lake build did not succeed; sending recovery prompt.",
+                        classes="meta-msg",
+                    )
+                )
+                container.scroll_end(animate=False)
+
+            current_prompt = retry_prompt_after_failed_lean(
+                workspace,
+                attempt=attempt + 1,
+                max_attempts=MAX_LEAN_AGENT_TURNS,
+            )
+
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
@@ -1170,55 +1237,25 @@ class BenchmarkApp(App):
         self, workspace: Path
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
-
-        async def _run(agent_name: str, prompt: str) -> dict[str, Any]:
-            if self._client is None:
+        if self._client is None:
+            async def _missing(_agent: str, _prompt: str) -> dict[str, Any]:
                 return {"content": "", "error": "No Copilot client available."}
 
-            session_cfg: dict[str, Any] = {
-                "model": self._model_id or "gpt-4.1",
-                "streaming": True,
-                "agent": agent_name,
-                "custom_agents": custom_agents_config(),
-                "on_permission_request": PermissionHandler.approve_all,
-            }
-            skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
-            if skill_root.is_dir():
-                session_cfg["skill_directories"] = [str(skill_root)]
-            if self._reasoning:
-                session_cfg["reasoning_effort"] = self._reasoning
+            return _missing
 
-            response_parts: list[str] = []
-            session = None
-            try:
-                session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
-
-                def _on_event(event: Any) -> None:
-                    etype = event.type
-                    if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
-                        response_parts.append(getattr(event.data, "delta_content", "") or "")
-                    elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
-                        response_parts.append(getattr(event.data, "content", "") or "")
-
-                session.on(_on_event)
-                await session.send_and_wait({"prompt": prompt}, timeout=600)
-                return {"content": "".join(response_parts).strip()}
-            except Exception as exc:
-                return {"content": "", "error": str(exc)}
-            finally:
-                if session is not None and hasattr(session, "disconnect"):
-                    try:
-                        await session.disconnect()
-                    except Exception:
-                        pass
-
-        return _run
+        return make_specialist_runner(
+            self._client,
+            model_id=self._model_id or "gpt-4.1",
+            reasoning=self._reasoning,
+            bench_log=self._bench_log,
+        )
 
     async def _run_session_turn(self, prompt: str, container: VerticalScroll) -> None:
         """Run one prompt against the current session and update the UI/log state."""
         if self._session is None:
             raise RuntimeError("No active Copilot session.")
 
+        self._last_turn_session_error = None
         self._container = container
         self._streaming_widget = None
         self._reasoning_widget = None
@@ -1230,10 +1267,16 @@ class BenchmarkApp(App):
         self._output_tokens = 0
 
         try:
-            await self._session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await send_prompt_and_wait_benchmark_turn(
+                self._session,
+                {"prompt": prompt},
+                timeout=1200,
+                debug_log=self._bench_log,
+            )
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
+            self._last_turn_session_error = str(exc)
             await container.mount(
                 Static(
                     f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
@@ -1293,10 +1336,19 @@ class BenchmarkApp(App):
 
     async def _persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
         """Persist benchmark metadata after each agent turn (full metrics schema)."""
+        self._bench_log(
+            "[session] Persisting metrics (llvm-cov may run) and pipeline_stages.json …"
+        )
         cfg = BenchmarkWorkspace.load_config(workspace)
         collector = self._benchmark_metrics_collector or BenchmarkMetricsCollector()
         cov_t0 = time.monotonic()
-        cov_info = await collect_llvm_cov_metrics(workspace)
+        self._bench_log("[session] collect_llvm_cov_metrics starting …")
+
+        def _cov_line(msg: str) -> None:
+            self._bench_log(msg.rstrip("\n"))
+
+        cov_info = await collect_llvm_cov_metrics(workspace, log_line=_cov_line)
+        self._bench_log("[session] collect_llvm_cov_metrics finished …")
         collector.add_coverage_time(time.monotonic() - cov_t0)
 
         wall: float | None = None
@@ -1322,6 +1374,7 @@ class BenchmarkApp(App):
         if cfg.save_metrics:
             self._workspace_mgr.save_result(workspace, payload)
         self._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
+        self._bench_log("[session] Metrics and pipeline log write completed.")
 
     def _set_step(self, step_index: int) -> None:
         if not self._container or not self._step_mode:
@@ -1393,7 +1446,8 @@ class BenchmarkApp(App):
         ``call_later`` to stay thread-safe.
         """
         self._bench_log(line)
-        self._live_output_lines.append(line)
+        if not should_hide_benchmark_log_line_from_display(line):
+            self._live_output_lines.append(line)
         # Show last N lines to keep the widget manageable
         display_lines = self._live_output_lines[-50:]
         prefix = ""
@@ -1420,7 +1474,11 @@ class BenchmarkApp(App):
         if etype == SessionEventType.ASSISTANT_USAGE:
             self._input_tokens += int(getattr(data, "input_tokens", 0))
             self._output_tokens += int(getattr(data, "output_tokens", 0))
+            write_benchmark_session_trace(self._bench_log, event)
             return
+
+        # --- Session / agent state (benchmark.log; mirrors CLI) ---
+        write_benchmark_session_trace(self._bench_log, event)
 
         # --- Step tracking (existing heuristic) ---
         step = step_from_tool_event(self._step_mode, event, self._step_index)
