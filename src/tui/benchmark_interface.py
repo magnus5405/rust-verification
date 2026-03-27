@@ -1033,7 +1033,7 @@ class BenchmarkApp(App):
             return
 
         try:
-            ws = self._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
+            ws = self._modelManager._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
             PredefinedTaskLoader.materialize(ws, task)
         except Exception as exc:
             await container.mount(
@@ -1223,7 +1223,8 @@ class BenchmarkApp(App):
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
         return make_specialist_runner(
-            self._modelManager,
+            model_manager=self._modelManager,
+            client= self._sdk_id,
             model_id=self._model_id,
             reasoning=self._reasoning,
             bench_log=self._bench_log,

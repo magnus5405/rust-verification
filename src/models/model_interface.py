@@ -64,27 +64,6 @@ class SDKClient(ABC):
 
 class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
-
-    @abstractmethod
-    def get_file_name(self) -> Optional[str]:
-        """Return the file name associated with the tool request, if any."""
-        return None
-
-    @abstractmethod
-    def get_path(self) -> Optional[str]:
-        """Return the file path associated with the tool request, if any."""
-        return None
-
-    @abstractmethod
-    def get_intention(self) -> Optional[str]:
-        """Return the intention behind the tool request, if any."""
-        return None
-
-    @abstractmethod
-    def get_command_text(self) -> Optional[str]:
-        """Return the command text associated with the tool request, if any."""
-        return None
-
     @abstractmethod
     def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
         """Register a stream-event callback and return an unsubscribe function."""
@@ -323,10 +302,6 @@ class SessionConfiguration():
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
         return True
-
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-        """Handle a tool request from the model and return a result."""
-        return self.streaming
     
     def get_system_prompt(self) -> str:
         """Return an optional system prompt to guide the model's behavior."""

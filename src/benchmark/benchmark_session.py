@@ -13,10 +13,8 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from copilot import PermissionHandler
-from copilot.generated.session_events import SessionEventType
 from rich.markup import escape
 from textual.widgets import Static
 
@@ -33,13 +31,9 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
-from src.models.model_interface import SessionConfiguration, SubagentConfiguration
+from src.models.model_interface import SDKSessionEventType, SdkSelectionOption, SessionConfiguration, SubagentConfiguration
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
-
-if TYPE_CHECKING:
-    from src.agent import CopilotClient
-
 
 def session_idle_benchmark_turn_complete(event: Any) -> bool:
     """Return True if ``session.idle`` means the user prompt is fully finished.
@@ -50,7 +44,7 @@ def session_idle_benchmark_turn_complete(event: Any) -> bool:
     turn too early (metrics + disconnect while work continues). Only treat idle
     as completion when no background tasks are reported, or both lists are empty.
     """
-    if event.type != SessionEventType.SESSION_IDLE:
+    if event.type != SDKSessionEventType.SESSION_IDLE:
         return False
     data = event.data
     bt = getattr(data, "background_tasks", None)
@@ -86,9 +80,9 @@ async def send_prompt_and_wait_benchmark_turn(
 
     def handler(event: Any) -> None:
         nonlocal last_assistant_message, error_event
-        if event.type == SessionEventType.ASSISTANT_MESSAGE:
+        if event.type == SDKSessionEventType.ASSISTANT_MESSAGE:
             last_assistant_message = event
-        elif event.type == SessionEventType.SESSION_IDLE:
+        elif event.type == SDKSessionEventType.SESSION_IDLE:
             if session_idle_benchmark_turn_complete(event):
                 _dl("[session] benchmark_turn: terminal session.idle — unblocking wait")
                 idle_event.set()
@@ -97,7 +91,7 @@ async def send_prompt_and_wait_benchmark_turn(
                     "[session] benchmark_turn: non-terminal session.idle "
                     "(background work still reported; continuing to wait)"
                 )
-        elif event.type == SessionEventType.SESSION_ERROR:
+        elif event.type == SDKSessionEventType.SESSION_ERROR:
             err_msg = getattr(event.data, "message", str(event.data))
             _dl(f"[session] benchmark_turn: session.error in wait handler: {err_msg!r}")
             error_event = Exception(f"Session error: {err_msg}")
@@ -157,32 +151,32 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
     eid_s = (str(eid)[:12] + "…") if eid else "?"
 
     if et in (
-        SessionEventType.ASSISTANT_MESSAGE_DELTA,
-        SessionEventType.ASSISTANT_REASONING_DELTA,
-        SessionEventType.ASSISTANT_STREAMING_DELTA,
+        SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+        SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+        SDKSessionEventType.ASSISTANT_STREAMING_DELTA,
     ):
         return []
 
-    if et == SessionEventType.ASSISTANT_USAGE:
+    if et == SDKSessionEventType.ASSISTANT_USAGE:
         data = event.data
         inp = int(getattr(data, "input_tokens", 0) or 0)
         out = int(getattr(data, "output_tokens", 0) or 0)
         return [f"{prefix} assistant.usage in={inp} out={out} event_id={eid_s}"]
 
-    if et == SessionEventType.ASSISTANT_TURN_START:
+    if et == SDKSessionEventType.ASSISTANT_TURN_START:
         return [f"{prefix} assistant.turn_start event_id={eid_s}"]
 
-    if et == SessionEventType.ASSISTANT_TURN_END:
+    if et == SDKSessionEventType.ASSISTANT_TURN_END:
         return [f"{prefix} assistant.turn_end event_id={eid_s}"]
 
-    if et == SessionEventType.ASSISTANT_MESSAGE:
+    if et == SDKSessionEventType.ASSISTANT_MESSAGE:
         content = getattr(event.data, "content", "") or ""
         return [
             f"{prefix} assistant.message event_id={eid_s} "
             f"content_len={len(content)} preview={truncate(content, 200)!r}"
         ]
 
-    if et == SessionEventType.SESSION_IDLE:
+    if et == SDKSessionEventType.SESSION_IDLE:
         data = event.data
         bt = getattr(data, "background_tasks", None)
         complete = session_idle_benchmark_turn_complete(event)
@@ -216,19 +210,19 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
                 lines.append(f"{prefix}     … {len(shells) - 12} more shells")
         return lines
 
-    if et == SessionEventType.SESSION_ERROR:
+    if et == SDKSessionEventType.SESSION_ERROR:
         msg = getattr(event.data, "message", None) or str(event.data)
         return [f"{prefix} session.error event_id={eid_s} message={truncate(str(msg), 500)!r}"]
 
-    if et == SessionEventType.SESSION_HANDOFF:
+    if et == SDKSessionEventType.SESSION_HANDOFF:
         return [f"{prefix} session.handoff event_id={eid_s}"]
 
-    if et == SessionEventType.TOOL_EXECUTION_START:
+    if et == SDKSessionEventType.TOOL_EXECUTION_START:
         tool = getattr(event.data, "tool_name", "?")
         cid = getattr(event.data, "tool_call_id", "")
         return [f"{prefix} tool.execution_start name={tool!r} call_id={cid!r}"]
 
-    if et == SessionEventType.TOOL_EXECUTION_COMPLETE:
+    if et == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
         tool = getattr(event.data, "tool_name", "?")
         cid = getattr(event.data, "tool_call_id", "")
         ec = getattr(event.data, "exit_code", None)
@@ -236,25 +230,25 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
             f"{prefix} tool.execution_complete name={tool!r} call_id={cid!r} exit_code={ec!r}"
         ]
 
-    if et == SessionEventType.USER_INPUT_REQUESTED:
+    if et == SDKSessionEventType.USER_INPUT_REQUESTED:
         return [
             f"{prefix} user_input.requested event_id={eid_s} "
             f"(session may be waiting for user — can block idle) "
             f"data={truncate(str(getattr(event.data, 'message', event.data)), 300)!r}"
         ]
 
-    if et == SessionEventType.PERMISSION_REQUESTED:
+    if et == SDKSessionEventType.PERMISSION_REQUESTED:
         return [f"{prefix} permission.requested event_id={eid_s}"]
 
-    if et == SessionEventType.PERMISSION_COMPLETED:
+    if et == SDKSessionEventType.PERMISSION_COMPLETED:
         return [f"{prefix} permission.completed event_id={eid_s}"]
 
     if et in (
-        SessionEventType.SUBAGENT_STARTED,
-        SessionEventType.SUBAGENT_COMPLETED,
-        SessionEventType.SUBAGENT_FAILED,
-        SessionEventType.SUBAGENT_SELECTED,
-        SessionEventType.SUBAGENT_DESELECTED,
+        SDKSessionEventType.SUBAGENT_STARTED,
+        SDKSessionEventType.SUBAGENT_COMPLETED,
+        SDKSessionEventType.SUBAGENT_FAILED,
+        SDKSessionEventType.SUBAGENT_SELECTED,
+        SDKSessionEventType.SUBAGENT_DESELECTED,
     ):
         d = event.data
         bits = [f"{prefix} {et.value} event_id={eid_s}"]
@@ -272,7 +266,7 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
                     bits.append(f"{prefix}   {attr}={truncate(str(val), 200)!r}")
         return bits
 
-    if et == SessionEventType.SESSION_TASK_COMPLETE:
+    if et == SDKSessionEventType.SESSION_TASK_COMPLETE:
         return [f"{prefix} session.task_complete event_id={eid_s}"]
 
     return [f"{prefix} event type={et.value} event_id={eid_s}"]
@@ -586,8 +580,8 @@ def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: 
         return None
     etype = event.type
     if etype not in (
-        SessionEventType.TOOL_EXECUTION_START,
-        SessionEventType.TOOL_EXECUTION_COMPLETE,
+        SDKSessionEventType.TOOL_EXECUTION_START,
+        SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
     ):
         return None
     data = getattr(event, "data", None)
@@ -749,14 +743,14 @@ class BenchmarkStreamHandler:
         etype = event.type
         data = event.data
 
-        if etype == SessionEventType.ASSISTANT_USAGE:
+        if etype == SDKSessionEventType.ASSISTANT_USAGE:
             return
 
         step = step_from_tool_event(self.step_mode, event, self.state.step_index)
         if step:
             self._set_step(step)
 
-        if etype == SessionEventType.ASSISTANT_TURN_START:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self.state.streaming_widget = None
             self.state.response_buf = []
             self.state.got_first_token = False
@@ -764,14 +758,14 @@ class BenchmarkStreamHandler:
             self.state.reasoning_buf = []
             return
 
-        if etype == SessionEventType.ASSISTANT_TURN_END:
+        if etype == SDKSessionEventType.ASSISTANT_TURN_END:
             if self.state.reasoning_buf:
                 self.bench_log(f"Thinking: {''.join(self.state.reasoning_buf)}")
             if self.state.response_buf:
                 self.bench_log(f"Agent: {''.join(self.state.response_buf)}")
             return
 
-        if etype == SessionEventType.ASSISTANT_REASONING_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             text = getattr(data, "reasoning_text", "") or ""
             if text:
                 self.state.reasoning_buf.append(text)
@@ -781,7 +775,7 @@ class BenchmarkStreamHandler:
                 self.bridge.scroll_output()
             return
 
-        if etype == SessionEventType.ASSISTANT_REASONING:
+        if etype == SDKSessionEventType.ASSISTANT_REASONING:
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self.state.reasoning_buf:
                 self._mount_output(
@@ -790,7 +784,7 @@ class BenchmarkStreamHandler:
                 )
             return
 
-        if etype == SessionEventType.TOOL_EXECUTION_START:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_START:
             tool_name = getattr(data, "tool_name", "?") or "?"
             call_id = getattr(data, "tool_call_id", None)
             if call_id:
@@ -826,7 +820,7 @@ class BenchmarkStreamHandler:
                 self.state.live_output_widget = None
             return
 
-        if etype == SessionEventType.TOOL_EXECUTION_COMPLETE:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:
@@ -865,7 +859,7 @@ class BenchmarkStreamHandler:
             self._mount_output(label, "tool-result-msg")
             return
 
-        if etype == SessionEventType.TOOL_EXECUTION_PROGRESS:
+        if etype == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
@@ -875,7 +869,7 @@ class BenchmarkStreamHandler:
                 )
             return
 
-        if etype == SessionEventType.SESSION_ERROR:
+        if etype == SDKSessionEventType.SESSION_ERROR:
             msg = getattr(data, "message", "") or "Unknown error"
             err_type = getattr(data, "error_type", "") or ""
             label = f"[bold red]✘ Error:[/bold red] {escape(msg)}"
@@ -884,7 +878,7 @@ class BenchmarkStreamHandler:
             self._mount_output(label, "error-msg")
             return
 
-        if etype == SessionEventType.SESSION_WARNING:
+        if etype == SDKSessionEventType.SESSION_WARNING:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(
                 f"[bold yellow]⚠ Warning:[/bold yellow] {escape(msg)}",
@@ -892,16 +886,16 @@ class BenchmarkStreamHandler:
             )
             return
 
-        if etype == SessionEventType.SESSION_INFO:
+        if etype == SDKSessionEventType.SESSION_INFO:
             msg = getattr(data, "message", "") or str(data)
             self._mount_output(f"[dim]ℹ {escape(msg)}[/dim]", "session-msg")
             return
 
-        if etype == SessionEventType.SESSION_COMPACTION_START:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_START:
             self._mount_output("[dim]⟳ Context compaction starting…[/dim]", "meta-msg")
             return
 
-        if etype == SessionEventType.SESSION_COMPACTION_COMPLETE:
+        if etype == SDKSessionEventType.SESSION_COMPACTION_COMPLETE:
             pre = getattr(data, "pre_compaction_tokens", "?")
             post = getattr(data, "post_compaction_tokens", "?")
             self._mount_output(
@@ -910,7 +904,7 @@ class BenchmarkStreamHandler:
             )
             return
 
-        if etype == SessionEventType.ASSISTANT_MESSAGE:
+        if etype == SDKSessionEventType.ASSISTANT_MESSAGE:
             content = getattr(data, "content", "") or ""
             if content and not self.state.response_buf:
                 self.state.got_first_token = True
@@ -919,7 +913,7 @@ class BenchmarkStreamHandler:
                 self._start_assistant_stream_widget(full_markup)
             return
 
-        if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+        if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
             delta = getattr(data, "delta_content", "") or ""
             if not delta:
                 return
@@ -937,10 +931,10 @@ class BenchmarkStreamHandler:
             self.bridge.scroll_output()
             return
 
-        if etype == SessionEventType.ASSISTANT_INTENT:
+        if etype == SDKSessionEventType.ASSISTANT_INTENT:
             return
 
-        if etype == SessionEventType.SUBAGENT_STARTED:
+        if etype == SDKSessionEventType.SUBAGENT_STARTED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
@@ -948,7 +942,7 @@ class BenchmarkStreamHandler:
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_COMPLETED:
+        if etype == SDKSessionEventType.SUBAGENT_COMPLETED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
@@ -956,7 +950,7 @@ class BenchmarkStreamHandler:
             )
             return
 
-        if etype == SessionEventType.SUBAGENT_FAILED:
+        if etype == SDKSessionEventType.SUBAGENT_FAILED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
@@ -1039,7 +1033,8 @@ async def persist_benchmark_metrics(
 
 async def run_copilot_benchmark_session(
     *,
-    client: CopilotClient,
+    modelManager: ModelManager,
+    sdk: SdkSelectionOption,
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
@@ -1084,22 +1079,22 @@ async def run_copilot_benchmark_session(
         metrics=metrics_collector,
     )
 
-    session_cfg: dict[str, Any] = {
-        "model": model_id or "gpt-4.1",
-        "streaming": True,
-        "system_prompt": system_prompt,
-        "tools": tools,
-        "on_permission_request": PermissionHandler.approve_all,
-    }
+    session_cfg = SessionConfiguration()
 
-    skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+    session_cfg.client = str(sdk)
+    session_cfg.tools = tools
+    session_cfg.model = model_id
+    session_cfg.streaming = True
+    session_cfg.system_prompt = system_prompt
+
+    skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
     if skill_root.is_dir():
-        session_cfg["skill_directories"] = [str(skill_root)]
+        session_cfg.skill_directories = [skill_root]
 
-    session_cfg["custom_agents"] = custom_agents_config()
+    session_cfg.subagent_configurations = custom_agents_config()
 
     if reasoning:
-        session_cfg["reasoning_effort"] = reasoning
+        session_cfg.reasoning_effort = reasoning
 
     stream_handler = BenchmarkStreamHandler(
         bridge=stream_bridge,
@@ -1113,7 +1108,10 @@ async def run_copilot_benchmark_session(
     current_prompt = user_prompt
 
     try:
-        session = await client.create_session(session_cfg)
+        await modelManager.create_session(session_cfg)
+        session = modelManager.get_active_session()
+        if session is None:
+            raise RuntimeError("Failed to create session")
     except Exception as exc:
         outcome.session_error = str(exc)
         _blog(f"Session error: {exc}")
@@ -1128,7 +1126,7 @@ async def run_copilot_benchmark_session(
 
     def _on_usage(event: Any) -> None:
         nonlocal input_tokens, output_tokens
-        if event.type == SessionEventType.ASSISTANT_USAGE:
+        if event.type == SDKSessionEventType.ASSISTANT_USAGE:
             data = event.data
             input_tokens += int(getattr(data, "input_tokens", 0))
             output_tokens += int(getattr(data, "output_tokens", 0))
@@ -1282,6 +1280,7 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 
 def make_specialist_runner(
+    client: SdkSelectionOption,
     modelManager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
@@ -1294,24 +1293,26 @@ def make_specialist_runner(
     """
 
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
-        active_client = modelManager.get_active_client()
-        session_cfg = SessionConfiguration(
-            client=active_client,
-            model=model_id,
-            streaming=True,
-            subagent_configurations=custom_agents_config()
-        )
+        session_cfg = SessionConfiguration()
+
+        session_cfg.client=str(client)
+        session_cfg.model=model_id
+        session_cfg.streaming=True
+        session_cfg.subagent_configurations=custom_agents_config()
 
         skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
         if skill_root.is_dir():
-            session_cfg.skill_directories = [str(skill_root)]
+            session_cfg.skill_directories = [skill_root]
         if reasoning:
             session_cfg.reasoning_effort = reasoning
 
         response_parts: List[str] = []
         session = None
         try:
-            session = await modelManager.create_session(session_cfg)
+            await modelManager.create_session(session_cfg)
+            session = modelManager.get_active_session()
+            if session is None:
+                raise RuntimeError("Failed to create specialist session")
             if bench_log:
                 bench_log(
                     "[session] specialist sub-session "
@@ -1327,9 +1328,9 @@ def make_specialist_runner(
             def _on_event(event: Any) -> None:
                 etype = event.type
                 write_benchmark_session_trace(_spec_log, event)
-                if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+                if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
                     response_parts.append(getattr(event.data, "delta_content", "") or "")
-                elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
+                elif etype == SDKSessionEventType.ASSISTANT_MESSAGE and not response_parts:
                     response_parts.append(getattr(event.data, "content", "") or "")
 
             session.on(_on_event)
