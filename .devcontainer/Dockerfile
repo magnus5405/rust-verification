@@ -23,16 +23,10 @@ RUN apt-get update \
         ocaml-dune=3.17.2-1+b1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Clone Hax repository and set permissions
-WORKDIR /mnt/
-RUN git clone https://github.com/cryspen/hax.git
-RUN chown -R vscode:vscode hax
-
 # Set up OCaml environment and install dependencies
-WORKDIR /home/vscode/
 USER vscode
+WORKDIR /home/vscode/
 RUN opam init --disable-sandboxing --yes --no-setup
-RUN eval $(opam env --switch=default)
 RUN opam install -y \
     base.v0.17.3 \
     core.v0.17.1 \
@@ -48,6 +42,16 @@ RUN opam install -y \
     yojson.3.0.0 \
     fstar.2025.12.15
 RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
+
+
+# Clone Hax repository and set permissions
+USER root
+ARG HAX_REF=main
+WORKDIR /mnt/
+RUN git clone https://github.com/cryspen/hax.git \
+    && cd hax \
+    && git checkout "$HAX_REF" \
+    && chown -R vscode:vscode /mnt/hax
 
 # Set up Hax environment
 WORKDIR /mnt/hax/
