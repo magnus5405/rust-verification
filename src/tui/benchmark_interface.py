@@ -60,7 +60,6 @@ from src.models.model_interface import SDKSession, SDKSessionEventType, SessionC
 
 from src.models.tools import create_benchmark_tools
 from src.benchmark.loader.verina import VerinaLoader
-from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.skills import get_subagent_skill_instruction
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
@@ -969,7 +968,7 @@ class BenchmarkApp(App):
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
             session_cfg["skill_directories"] = [str(skill_root)]
 
-        session_cfg["custom_agents"] = self._custom_agents_config()
+        session_cfg.custom_agents = self._custom_agents_config()
 
         if self._reasoning:
             session_cfg.reasoning_effort = self._reasoning
@@ -1037,13 +1036,7 @@ class BenchmarkApp(App):
             if self._client is None:
                 return {"content": "", "error": "No Copilot client available."}
 
-            session_cfg: dict[str, Any] = {
-                "model": self._model_id or "gpt-4.1",
-                "streaming": True,
-                "agent": agent_name,
-                "custom_agents": self._custom_agents_config(),
-                "on_permission_request": PermissionHandler.approve_all,
-            }
+            custom_agent_session_cfg: SessionConfiguration = self._custom_agents_config()
             skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
             if skill_root.is_dir():
                 session_cfg["skill_directories"] = [str(skill_root)]
@@ -1053,13 +1046,13 @@ class BenchmarkApp(App):
             response_parts: list[str] = []
             session = None
             try:
-                session = await self._client.create_session(session_cfg)  # type: ignore[union-attr]
+                session = await self._modelManager.create_session(custom_agent_session_cfg)  # type: ignore[union-attr]
 
                 def _on_event(event: Any) -> None:
                     etype = event.type
-                    if etype == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+                    if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
                         response_parts.append(getattr(event.data, "delta_content", "") or "")
-                    elif etype == SessionEventType.ASSISTANT_MESSAGE and not response_parts:
+                    elif etype == SDKSessionEventType.ASSISTANT_MESSAGE and not response_parts:
                         response_parts.append(getattr(event.data, "content", "") or "")
 
                 session.on(_on_event)

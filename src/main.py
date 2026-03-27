@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 from pathlib import Path
 
 from textual.app import App, ComposeResult
@@ -15,11 +14,10 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
-from src.models.model_manager import ModelManager
 from src.tui.benchmark_interface import BenchmarkApp
 from src.benchmark.loader.verina import VerinaLoader
 from src.tui.config_interface import SDKConfiguration
-from src.utils.logging import get_logger, setup_logging
+from src.utils.logging import get_logger
 from src.validators.cargo import CargoValidator
 from src.validators.hax import HaxValidator
 from src.validators.lean import LeanValidator
