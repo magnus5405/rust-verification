@@ -327,7 +327,7 @@ class BenchmarkApp(App):
         super().__init__()
         self._modelManager: ModelManager
         self._sdk_id: str = "copilot"
-        self._model_id: str | None = None
+        self._model_id: str = ""
         self._reasoning: str | None = None
         self._busy = False
         self._streaming_widget: Static | None = None
@@ -1116,7 +1116,7 @@ class BenchmarkApp(App):
 
         session_cfg = SessionConfiguration()
         session_cfg.client = self._sdk_id
-        session_cfg.model = self._model_id or "gpt-4.1"
+        session_cfg.model = self._model_id
         session_cfg.streaming = True
         session_cfg.system_prompt = system_prompt
         session_cfg.tools = tools
@@ -1222,46 +1222,9 @@ class BenchmarkApp(App):
         self, workspace: Path
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
-        if self._client is None:
-            async def _missing(_agent: str, _prompt: str) -> dict[str, Any]:
-                return {"content": "", "error": "No Copilot client available."}
-
-            custom_agent_session_cfg: List[SessionConfiguration] = custom_agents_config()
-            prompt = custom_agent_session_cfg.system_prompt
-
-            skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
-            if skill_root.is_dir():
-                custom_agent_session_cfg.skill_directories = [str(skill_root)]
-            if self._reasoning:
-                custom_agent_session_cfg.reasoning_effort = self._reasoning
-
-            response_parts: list[str] = []
-            session = None
-            try:
-                session = await self._modelManager.create_session(custom_agent_session_cfg)  # type: ignore[union-attr]
-
-                def _on_event(event: Any) -> None:
-                    etype = event.type
-                    if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
-                        response_parts.append(getattr(event.data, "delta_content", "") or "")
-                    elif etype == SDKSessionEventType.ASSISTANT_MESSAGE and not response_parts:
-                        response_parts.append(getattr(event.data, "content", "") or "")
-
-                session.on(_on_event)
-                session.send_and_wait({"prompt": prompt}, timeout=600)
-                return {"content": "".join(response_parts).strip()}
-            except Exception as exc:
-                return {"content": "", "error": str(exc)}
-            finally:
-                if session is not None and hasattr(session, "disconnect"):
-                    try:
-                        session.disconnect()
-                    except Exception:
-                        pass
-
         return make_specialist_runner(
-            self._client,
-            model_id=self._model_id or "gpt-4.1",
+            self._modelManager,
+            model_id=self._model_id,
             reasoning=self._reasoning,
             bench_log=self._bench_log,
         )
@@ -1305,7 +1268,7 @@ class BenchmarkApp(App):
             self._last_llm_turn_elapsed_seconds = float(elapsed)
             self._run_input_tokens_total += self._input_tokens
             self._run_output_tokens_total += self._output_tokens
-            model_used = self._model_id or "gpt-4.1"
+            model_used = self._model_id
             response_text = "".join(self._response_buf)
             workspaceString = str(self._modelManager.getActiveWorkspace()) if self._modelManager.getActiveWorkspace() else ""
             _log(

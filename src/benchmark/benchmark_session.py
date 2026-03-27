@@ -33,7 +33,8 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
-from src.models.model_interface import SessionConfiguration
+from src.models.model_interface import SessionConfiguration, SubagentConfiguration
+from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
 if TYPE_CHECKING:
@@ -1255,23 +1256,23 @@ async def run_copilot_benchmark_session(
     skill_directories: list[Path] = []
 """
 
-def custom_agents_config() -> List[SessionConfiguration]:
+def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
     from src.models.instructions.skills import get_subagent_skill_instruction
     return [
-        SessionConfiguration(
+        SubagentConfiguration(
             client = "rust-test-writer",
             streaming = True,
             tools =  ["read_file", "write_file", "list_files", "cargo_test"],
             user_prompt = get_subagent_skill_instruction("subagent_write_rust_tests"),
         ),
-        SessionConfiguration(
+        SubagentConfiguration(
             client = "rust-property-test-writer",
             streaming = True,
             tools =  ["read_file", "write_file", "list_files", "cargo_test"],
             user_prompt = get_subagent_skill_instruction("subagent_write_rust_property_tests"),
         ),
-        SessionConfiguration(
+        SubagentConfiguration(
             client = "hax-annotator",
             streaming = True,
             tools =  ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
@@ -1281,18 +1282,7 @@ def custom_agents_config() -> List[SessionConfiguration]:
 
 
 def make_specialist_runner(
-    client: SDKClient,
-    *,
-    model_id: str,
-            "tools": ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
-            "prompt": get_subagent_skill_instruction("subagent_add_hax_annotations"),
-        ),
-    ]
-
-
-def make_specialist_runner(
-    client: CopilotClient,
-    *,
+    modelManager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
     bench_log: Callable[[str], None] | None = None,
@@ -1304,23 +1294,24 @@ def make_specialist_runner(
     """
 
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
-        session_cfg: Dict[str, Any] = {
-            "model": model_id or "gpt-4.1",
-            "streaming": True,
-            "agent": agent_name,
-            "custom_agents": custom_agents_config(),
-            "on_permission_request": PermissionHandler.approve_all,
-        }
+        active_client = modelManager.get_active_client()
+        session_cfg = SessionConfiguration(
+            client=active_client,
+            model=model_id,
+            streaming=True,
+            subagent_configurations=custom_agents_config()
+        )
+
         skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
         if skill_root.is_dir():
-            session_cfg["skill_directories"] = [str(skill_root)]
+            session_cfg.skill_directories = [str(skill_root)]
         if reasoning:
-            session_cfg["reasoning_effort"] = reasoning
+            session_cfg.reasoning_effort = reasoning
 
         response_parts: List[str] = []
         session = None
         try:
-            session = await client.create_session(session_cfg)
+            session = await modelManager.create_session(session_cfg)
             if bench_log:
                 bench_log(
                     "[session] specialist sub-session "

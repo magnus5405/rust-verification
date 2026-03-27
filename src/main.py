@@ -21,7 +21,7 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
-from src.agent import CopilotClient
+from src.agent import CopilotClientImpl
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -477,12 +477,12 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         copilot_logger.setLevel(logging.WARNING)
 
     exit_code = 0
-    client = CopilotClient()
+    client = CopilotClientImpl()
     try:
         await client.start()
         if pretty_mode:
             print()
-            print("[SDK] started and authenticated")
+            print("Copilot SDK started and authenticated")
             print()
 
         benchmark_started_monotonic = time.monotonic()

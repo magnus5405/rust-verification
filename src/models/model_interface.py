@@ -278,6 +278,27 @@ class ToolRequestHandler(ABC):
         """
         pass
 
+class SubagentConfiguration():
+    client: str
+    streaming: bool
+    tools: list[str]
+    user_prompt: str
+
+    def __init__(
+        self,
+        client: str,
+        streaming: bool,
+        tools: list[str],
+        user_prompt: str,
+    ):
+        self.client = client
+        self.streaming = streaming
+        self.tools = tools
+        self.user_prompt = user_prompt
+    
+
+
+
 class SessionConfiguration():
     client: str = ""
     model: str = ""
@@ -288,6 +309,7 @@ class SessionConfiguration():
     permission_handler: ToolRequestHandler | None = None
     reasoning_effort: str = ""
     skill_directories: list[Path] = []
+    subagent_configurations: list[SubagentConfiguration] = []
 
 
     def get_client_id(self) -> str:
