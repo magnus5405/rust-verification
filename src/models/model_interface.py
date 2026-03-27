@@ -266,7 +266,7 @@ class ToolRequestHandler(ABC):
 
     @abstractmethod
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-~        """
+        """
         Handle a model request.
 
         Args:
