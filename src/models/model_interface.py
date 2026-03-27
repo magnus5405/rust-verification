@@ -342,8 +342,6 @@ class SDKClientKind(str, Enum):
     COPILOT_CLIENT = "copilot"
     OPENCODE_CLIENT = "opencode"
 
-
-
 class ConfigSessionEventKind(str, Enum):
     """SDK-neutral session event categories consumed by the config TUI."""
 

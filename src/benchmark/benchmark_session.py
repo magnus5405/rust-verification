@@ -31,7 +31,7 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
-from src.models.model_interface import SDKSessionEventType, SdkSelectionOption, SessionConfiguration, SubagentConfiguration
+from src.models.model_interface import SDKClientKind, SDKSessionEventType, SdkSelectionOption, SessionConfiguration, SubagentConfiguration
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
@@ -1280,8 +1280,8 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 
 def make_specialist_runner(
-    client: SdkSelectionOption,
-    modelManager: ModelManager,
+    client: SDKClientKind,
+    model_manager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
     bench_log: Callable[[str], None] | None = None,
@@ -1309,8 +1309,8 @@ def make_specialist_runner(
         response_parts: List[str] = []
         session = None
         try:
-            await modelManager.create_session(session_cfg)
-            session = modelManager.get_active_session()
+            await model_manager.create_session(session_cfg)
+            session = model_manager.get_active_session()
             if session is None:
                 raise RuntimeError("Failed to create specialist session")
             if bench_log:

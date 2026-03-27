@@ -18,7 +18,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Callable, List
+from typing import Any, Awaitable, Callable
 
 from textual.timer import Timer
 from textual.worker import WorkerCancelled
@@ -55,7 +55,7 @@ if str(_REPO_ROOT) not in sys.path:
 from src.agent.log import log_to_file as _log
 from src.agent.config import load_config
 
-from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
+from src.models.model_interface import SDKSession, SDKSessionEventType, SDKClientKind, SessionConfiguration
 
 
 from src.benchmark.benchmark import (
@@ -66,7 +66,6 @@ from src.benchmark.benchmark import (
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
-    custom_agents_config,
     format_tool_result,
     format_tool_start,
     make_specialist_runner,
@@ -465,6 +464,7 @@ class BenchmarkApp(App):
             # Reuse the same persisted SDK/model/reasoning selections as the config TUI.
             cfg = load_config()
             saved_sdk = cfg.get("selected_sdk")
+
             available_clients = self._modelManager.get_available_clients()
             if isinstance(saved_sdk, str) and saved_sdk in available_clients:
                 self._sdk_id = saved_sdk
@@ -475,9 +475,20 @@ class BenchmarkApp(App):
                 _status.update(f"Client {saved_sdk} not found. Defaulting to {available_clients[0]} client.")
                 self._sdk_id = available_clients[0]
 
-            saved_model_key = "copilot_model" if self._sdk_id == "copilot" else "opencode_model"
-            saved_model = cfg.get(saved_model_key)
-            self._model_id = saved_model if isinstance(saved_model, str) and saved_model else None
+            saved_model = cfg.get(self._sdk_id)
+
+            if saved_model is None:
+                raise RuntimeError(f"No saved model for {self._sdk_id}.")
+            match self._sdk_id:
+                case "copilot":
+                    self._saved_sdk_option = SDKClientKind.COPILOT_CLIENT
+                case "opencode":
+                    self._saved_sdk_option = SDKClientKind.OPENCODE_CLIENT
+                case _:
+                    raise RuntimeError(f"Invalid SDK selected:{self._sdk_id}")
+
+
+            self._model_id = saved_model
 
             saved_reasoning = cfg.get("copilot_reasoning_effort")
             self._reasoning = (
@@ -1122,10 +1133,10 @@ class BenchmarkApp(App):
         session_cfg.tools = tools
 
 
-        skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
+        skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
         if skill_root.is_dir():
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
-            session_cfg["skill_directories"] = [str(skill_root)]
+            session_cfg.skill_directories = [skill_root]
 
         #custom_agents_config = custom_agents_config()
 
@@ -1224,7 +1235,7 @@ class BenchmarkApp(App):
         """Create a callable that runs a prompt through a dedicated custom-agent session."""
         return make_specialist_runner(
             model_manager=self._modelManager,
-            client= self._sdk_id,
+            client= self._saved_sdk_option,
             model_id=self._model_id,
             reasoning=self._reasoning,
             bench_log=self._bench_log,
