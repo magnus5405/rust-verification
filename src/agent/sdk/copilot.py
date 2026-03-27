@@ -16,6 +16,7 @@ from copilot import CopilotClient, CopilotSession
 
 from src.agent.config import load_config
 from src.agent.log import log_to_file as _log_to_file
+from src.models.model_interface import ModelSelectionOption
 
 logger = logging.getLogger(__name__)
 

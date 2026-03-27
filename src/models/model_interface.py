@@ -266,7 +266,7 @@ class ToolRequestHandler(ABC):
 
     @abstractmethod
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-        """
+~        """
         Handle a model request.
 
         Args:
@@ -286,6 +286,7 @@ class SessionConfiguration():
     tools: list = []
     permission_handler: ToolRequestHandler | None = None
     reasoning_effort: str = ""
+    skill_directories: list[Path] = []
 
 
     def get_client_id(self) -> str:

@@ -181,6 +181,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "user_prompt": session_cfg.user_prompt,
             "model": session_cfg.model,
             "streaming": session_cfg.streaming,
+            "skill_directiories": session_cfg.skill_directories,
             "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler, self.logger)
         }
         

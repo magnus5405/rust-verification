@@ -1228,9 +1228,9 @@ class BenchmarkApp(App):
             custom_agent_session_cfg: SessionConfiguration = self._custom_agents_config()
             skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
             if skill_root.is_dir():
-                session_cfg["skill_directories"] = [str(skill_root)]
+                custom_agent_session_cfg.skill_directories = [str(skill_root)]
             if self._reasoning:
-                session_cfg["reasoning_effort"] = self._reasoning
+                custom_agent_session_cfg.reasoning_effort = self._reasoning
 
             response_parts: list[str] = []
             session = None
