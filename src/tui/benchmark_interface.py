@@ -42,6 +42,7 @@ from textual.widgets import (
     TextArea,
 )
 from textual import work
+import yaml
 
 from src.models.model_manager import ModelManager
 
