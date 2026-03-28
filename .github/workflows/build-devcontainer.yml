@@ -103,11 +103,6 @@ jobs:
           docker tag rust-verification-devcontainer:latest "$IMAGE_NAME"
           docker push "$IMAGE_NAME"
 
-      - name: Prune old builder cache
-        if: always()
-        run: |
-          docker builder prune -af --filter until=168h --keep-storage 40GB || true
-
       - name: Prune unused Docker images
         if: always()
         run: |
