@@ -50,6 +50,7 @@ jobs:
       - name: Ensure persistent build cache dir exists
         run: |
           mkdir -p /srv/buildx-cache/rust-verification-devcontainer
+          rm -rf /srv/buildx-cache/rust-verification-devcontainer-new
           mkdir -p /srv/buildx-cache/rust-verification-devcontainer-new
 
       - name: Build devcontainer image

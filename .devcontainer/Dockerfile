@@ -3,7 +3,7 @@ FROM mcr.microsoft.com/devcontainers/rust:2-1-trixie
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ELAN_HOME="/home/vscode/.elan"
 ENV VIRTUAL_ENV="/opt/venv"
-ENV PATH="${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
+ENV PATH="/home/vscode/.cargo/bin:${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
 ENV ELAN_FILENAME="elan-x86_64-unknown-linux-gnu.tar.gz"
 
 # Install dependencies
@@ -43,7 +43,6 @@ RUN opam install -y \
     fstar.2025.12.15
 RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
 
-
 # Clone Hax repository and set permissions
 USER root
 ARG HAX_REF=main
@@ -53,23 +52,22 @@ RUN git clone https://github.com/cryspen/hax.git \
     && git checkout "$HAX_REF" \
     && chown -R vscode:vscode /mnt/hax
 
-# Set up Hax environment
+# Set up Hax environment as vscode, not root
+USER vscode
 WORKDIR /mnt/hax/
 RUN ./setup.sh
 
-# Install Elan (Lean version manager) and set up Lean environment
+# Install Elan and set up Lean environment as vscode
 WORKDIR /tmp/
 RUN curl -OL https://github.com/leanprover/elan/releases/download/v4.2.0/$ELAN_FILENAME
 RUN tar -xzf $ELAN_FILENAME
-WORKDIR /tmp/
 RUN /tmp/elan-init -y --no-modify-path
 
-# Install Lean 4.0.0 and set it as the default version
 WORKDIR /home/vscode/
 RUN elan --version
 RUN lake --version
 
-# Coverage reports for benchmark metrics (cargo llvm-cov)
+# Coverage reports for benchmark metrics
 RUN cargo install cargo-llvm-cov --locked
 
 # Install Python dependencies in a virtual environment
