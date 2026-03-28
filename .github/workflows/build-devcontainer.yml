@@ -49,9 +49,9 @@ jobs:
 
       - name: Ensure persistent build cache dir exists
         run: |
-          mkdir -p /srv/buildx-cache/rust-verification-devcontainer
-          rm -rf /srv/buildx-cache/rust-verification-devcontainer-new
-          mkdir -p /srv/buildx-cache/rust-verification-devcontainer-new
+          mkdir -p /ci-storage/buildx-cache/rust-verification-devcontainer
+          rm -rf /ci-storage/buildx-cache/rust-verification-devcontainer-new
+          mkdir -p /ci-storage/buildx-cache/rust-verification-devcontainer-new
 
       - name: Build devcontainer image
         uses: docker/build-push-action@v7
@@ -60,15 +60,15 @@ jobs:
           file: .devcontainer/Dockerfile
           load: true
           tags: rust-verification-devcontainer:latest
-          cache-from: type=local,src=/srv/buildx-cache/rust-verification-devcontainer
-          cache-to: type=local,dest=/srv/buildx-cache/rust-verification-devcontainer-new,mode=max
+          cache-from: type=local,src=/ci-storage/buildx-cache/rust-verification-devcontainer
+          cache-to: type=local,dest=/ci-storage/buildx-cache/rust-verification-devcontainer-new,mode=max
 
       - name: Rotate build cache
         if: success()
         run: |
-          test -f /srv/buildx-cache/rust-verification-devcontainer-new/index.json
-          rm -rf /srv/buildx-cache/rust-verification-devcontainer
-          mv /srv/buildx-cache/rust-verification-devcontainer-new /srv/buildx-cache/rust-verification-devcontainer
+          test -f /ci-storage/buildx-cache/rust-verification-devcontainer-new/index.json
+          rm -rf /ci-storage/buildx-cache/rust-verification-devcontainer
+          mv /ci-storage/buildx-cache/rust-verification-devcontainer-new /ci-storage/buildx-cache/rust-verification-devcontainer
           
       - name: Show built image
         run: |
