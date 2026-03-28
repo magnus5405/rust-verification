@@ -26,6 +26,34 @@ if TYPE_CHECKING:
 COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
 
 
+def _copilot_event_token_to_sdk_value() -> dict[str, str]:
+    """Underscore Copilot tokens (``assistant_message_delta``) -> dotted enum values."""
+    m: dict[str, str] = {}
+    for et in SDKSessionEventType:
+        if et is SDKSessionEventType.UNKNOWN:
+            continue
+        m[et.value.replace(".", "_")] = et.value
+    return m
+
+
+_COPILOT_EVENT_TOKEN_TO_SDK_VALUE = _copilot_event_token_to_sdk_value()
+
+
+def _normalize_copilot_event_type_token(raw: Any) -> str:
+    """Map Copilot event type tokens to :class:`SDKSessionEventType` string values."""
+    token = getattr(raw, "value", raw)
+    if not isinstance(token, str):
+        raise ValueError("event type token must be str")
+    mapped = _COPILOT_EVENT_TOKEN_TO_SDK_VALUE.get(token)
+    if mapped is not None:
+        return mapped
+    try:
+        SDKSessionEventType(token)
+    except ValueError as exc:
+        raise ValueError(f"unknown session event type: {token!r}") from exc
+    return token
+
+
 def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
     """Convert a Copilot SessionEvent into an SDKSessionEvent.
 
@@ -33,7 +61,8 @@ def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
     """
     raw_type = getattr(event, "type", None)
     try:
-        event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        normalized = _normalize_copilot_event_type_token(raw_type)
+        event_type = SDKSessionEventType(normalized)
     except ValueError:
         return None
 
@@ -108,18 +137,21 @@ def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Any]
 
 class ClientLoader():
     """Helper class to load and adapt clients from different SDKs into a common interface."""
-    def __init__(self, logger: Callable[[str], None]):
+    def __init__(self, logger: Callable[[str], None], requestHandler: Any = None):
         self.logger = logger
+        self.requestHandler = requestHandler
         self.initializedClients = {}
 
         copilotSDKClient = self.load_copilot_client(logger)
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
-        #TODO: implement Opencode
-        #opencodeSDKClient = self.load_opencode_client()
-        #if opencodeSDKClient is not None:
-        #    self.initializedClients["opencode"] = opencodeSDKClient
+        try:
+            opencodeSDKClient = self.load_opencode_client(logger)
+        except NotImplementedError:
+            opencodeSDKClient = None
+        if opencodeSDKClient is not None:
+            self.initializedClients["opencode"] = opencodeSDKClient
 
     def get_clients(self) -> dict[str, SDKClient]:
         return self.initializedClients
@@ -129,7 +161,7 @@ class ClientLoader():
         copilotClientImpl = CopilotClientImpl()
         return self.CopilotClientAdapter(copilotClientImpl, logger)
 
-    def load_opencode_client(self) -> SDKClient:
+    def load_opencode_client(self, logger: Callable[[str], None]) -> SDKClient:
         """Load the OpenCode client and adapt it to our SDKClient interface."""
         raise NotImplementedError("Opencode client is not implemented.")
 
@@ -145,7 +177,13 @@ class ClientLoader():
 class _CopilotClientAdapterImpl(SDKClient):
     """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
 
-    def __init__(self, copilot_impl: CopilotClientImpl, logger: Any) -> None:
+    def __init__(
+        self,
+        copilot_impl: CopilotClientImpl,
+        logger: Any = None,
+        *,
+        permission_handler: Any = None,
+    ) -> None:
         """Initialize adapter with a CopilotClientImpl instance.
 
         Args:
@@ -154,6 +192,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         self._impl = copilot_impl
         self._session: SDKSession | None = None
         self.logger = logger
+        self._default_permission_handler = permission_handler
         super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
@@ -169,14 +208,15 @@ class _CopilotClientAdapterImpl(SDKClient):
         #TODO: adapt tools to Copilot format
         #copilot_tools = CopilotToolAdapter.adapt_tools(session_cfg.tools)
 
-        try:
-            assert session_cfg.permission_handler is not None
-        except AssertionError:
+        permission_handler = (
+            getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
+        )
+        if permission_handler is None:
             raise RuntimeError("Attempt to create a session without a permission handler")
 
         #Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations = []
-        for subagent_cfg in session_cfg.subagent_configurations:
+        for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
             copilot_subagent_configurations.append({
                 "name": subagent_cfg.client,
                 "display_name": subagent_cfg.client,
@@ -185,18 +225,23 @@ class _CopilotClientAdapterImpl(SDKClient):
                 "prompt": subagent_cfg.user_prompt,
             })
 
-        copilot_config_dict = {
-            "tools": session_cfg.tools,
-            "reasoning_effort": session_cfg.reasoning_effort,
-            "system_prompt": session_cfg.system_prompt,
-            "user_prompt": session_cfg.user_prompt,
-            "model": session_cfg.model,
-            "streaming": session_cfg.streaming,
-            "skill_directiories": session_cfg.skill_directories,
+        copilot_config_dict: dict[str, Any] = {
+            "tools": getattr(session_cfg, "tools", None) or [],
+            "reasoning_effort": getattr(session_cfg, "reasoning_effort", None) or "",
+            "system_prompt": getattr(session_cfg, "system_prompt", None) or "",
+            "user_prompt": getattr(session_cfg, "user_prompt", None) or "",
+            "model": getattr(session_cfg, "model", None) or "",
+            "streaming": bool(getattr(session_cfg, "streaming", False)),
+            "skill_directiories": getattr(session_cfg, "skill_directories", None) or [],
             "custom_agents": copilot_subagent_configurations,
-            "on_permission_request": CopilotRequestHandler(session_cfg.permission_handler, self.logger)
+            "permission_handler": permission_handler,
         }
-        
+        if isinstance(permission_handler, ToolRequestHandler):
+            log = self.logger if callable(self.logger) else (lambda _m: None)
+            copilot_config_dict["on_permission_request"] = CopilotRequestHandler(
+                permission_handler, log
+            )
+
         copilot_session = await self._impl.create_session(copilot_config_dict)
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
@@ -209,7 +254,11 @@ class _CopilotClientAdapterImpl(SDKClient):
     def get_session(self) -> SDKSession | None:
         """Return the active Copilot session adapter, if one exists."""
         return self._session
-    
+
+    def get_tool_factory(self) -> None:
+        """Copilot sessions do not expose a separate tool factory on the client."""
+        return None
+
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
 

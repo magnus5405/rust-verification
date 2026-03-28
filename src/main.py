@@ -22,6 +22,8 @@ from textual.containers import Vertical
 from textual.widgets import Button, Footer, Header, Static
 
 from src.agent import CopilotClientImpl
+from src.models.model_interface import SDKClientKind
+from src.models.model_manager import ModelManager
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -477,9 +479,18 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         copilot_logger.setLevel(logging.WARNING)
 
     exit_code = 0
-    client = CopilotClientImpl()
+    model_manager = ModelManager(lambda msg: logger.debug("%s", msg))
+    copilot_adapter = model_manager._clients.get("copilot")
+    if copilot_adapter is None:
+        logger.error("Copilot backend is not available (check ClientLoader / GITHUB_TOKEN).")
+        return 1
+    copilot_impl = getattr(copilot_adapter, "_impl", None)
+    if not isinstance(copilot_impl, CopilotClientImpl):
+        logger.error("Copilot adapter is missing the expected implementation.")
+        return 1
+
     try:
-        await client.start()
+        await copilot_impl.start()
         if pretty_mode:
             print()
             print("Copilot SDK started and authenticated")
@@ -488,7 +499,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         benchmark_started_monotonic = time.monotonic()
         model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
         try:
-            for option in await client.list_models():
+            for option in await copilot_impl.list_models():
                 model_options_by_id[option.id] = (
                     list(option.supported_reasoning_efforts),
                     option.default_reasoning_effort,
@@ -549,7 +560,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     _bench_log_write(line + "\n")
 
                 specialist = make_specialist_runner(
-                    client,
+                    SDKClientKind.COPILOT_CLIENT,
+                    model_manager,
                     model_id=model,
                     reasoning=reasoning,
                     bench_log=_specialist_bench_line,
@@ -571,7 +583,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     )
 
                 bench_coro = run_copilot_benchmark_session(
-                    client=client,
+                    modelManager=model_manager,
+                    sdk=SDKClientKind.COPILOT_CLIENT,
                     workspace=ws,
                     workspace_mgr=ws_mgr,
                     pipeline_mode=pipeline_mode,
@@ -671,7 +684,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     finally:
         if prev_copilot_level is not None:
             copilot_logger.setLevel(prev_copilot_level)
-        await client.stop()
+        await copilot_impl.stop()
 
     return exit_code
 

@@ -475,7 +475,8 @@ class BenchmarkApp(App):
                 _status.update(f"Client {saved_sdk} not found. Defaulting to {available_clients[0]} client.")
                 self._sdk_id = available_clients[0]
 
-            saved_model = cfg.get(self._sdk_id)
+            model_key = f"{self._sdk_id}_model"
+            saved_model = cfg.get(model_key)
 
             if saved_model is None:
                 raise RuntimeError(f"No saved model for {self._sdk_id}.")
@@ -679,7 +680,8 @@ class BenchmarkApp(App):
             await container.remove_children(to_remove)
             container.scroll_home(animate=False)
 
-        self.call_later(_do_reset)
+        # Prefer call_next so teardown runs before the next test assertion frame.
+        self.call_next(_do_reset)
 
     def _request_benchmark_start(self) -> None:
         """Validate required fields before launching a benchmark run."""

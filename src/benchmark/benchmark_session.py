@@ -31,7 +31,7 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
-from src.models.model_interface import SDKClientKind, SDKSessionEventType, SdkSelectionOption, SessionConfiguration, SubagentConfiguration
+from src.models.model_interface import SDKClientKind, SDKSessionEventType, SessionConfiguration, SubagentConfiguration
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
@@ -44,7 +44,8 @@ def session_idle_benchmark_turn_complete(event: Any) -> bool:
     turn too early (metrics + disconnect while work continues). Only treat idle
     as completion when no background tasks are reported, or both lists are empty.
     """
-    if event.type != SDKSessionEventType.SESSION_IDLE:
+    ev_type = getattr(event.type, "value", event.type)
+    if ev_type != SDKSessionEventType.SESSION_IDLE.value:
         return False
     data = event.data
     bt = getattr(data, "background_tasks", None)
@@ -1034,7 +1035,7 @@ async def persist_benchmark_metrics(
 async def run_copilot_benchmark_session(
     *,
     modelManager: ModelManager,
-    sdk: SdkSelectionOption,
+    sdk: SDKClientKind,
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
