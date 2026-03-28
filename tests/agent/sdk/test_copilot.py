@@ -140,7 +140,7 @@ class TestCopilotModelDiscovery:
                 ),
             ]
 
-            client = CopilotClient(model_name="gpt-4")
+            client = CopilotClientImpl(model_name="gpt-4")
             models = await client.list_models()
             await client.stop()
 

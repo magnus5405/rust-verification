@@ -4,7 +4,7 @@ Tests for the benchmark TUI.
 
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -138,6 +138,9 @@ class TestBenchmarkAppTui:
             async def send(self, _payload):
                 return "mid"
 
+            async def send_and_wait(self, _payload, timeout=None):
+                return None
+
             def on(self, _handler):
                 def _unsub():
                     return None
@@ -154,12 +157,7 @@ class TestBenchmarkAppTui:
                 app._set_benchmark_active(True, benchmark_name="increment-5")
 
                 container = app.query_one("#output-container")
-                with patch(
-                    "src.tui.benchmark_interface.send_prompt_and_wait_benchmark_turn",
-                    new_callable=AsyncMock,
-                ) as _wait_mock:
-                    _wait_mock.return_value = None
-                    await app._run_session_turn("continue", container)
+                await app._run_session_turn("continue", container)
                 app._busy = False
                 app._update_run_button_state()
                 await pilot.pause(0.2)

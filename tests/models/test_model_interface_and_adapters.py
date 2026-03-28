@@ -205,8 +205,8 @@ async def test_sdksession_test_double_supports_send_and_wait() -> None:
 
 def test_sdksession_event_type_values_are_string_backed() -> None:
     """Event type enum values should be stable and string-backed."""
-    assert SDKSessionEventType.ASSISTANT_USAGE.value == "assistant_usage"
-    assert SDKSessionEventType.SESSION_IDLE.value == "session_idle"
+    assert SDKSessionEventType.ASSISTANT_USAGE.value == "assistant.usage"
+    assert SDKSessionEventType.SESSION_IDLE.value == "session.idle"
 
 
 def test_sdksession_event_is_frozen_dataclass() -> None:
