@@ -14,6 +14,16 @@ from src.benchmark.benchmark import BenchmarkApp
 class TestBenchmarkAppTui:
     """Widget-state tests for the benchmark runner TUI."""
 
+    @pytest.fixture(autouse=True)
+    def _stub_benchmark_boot_config(self):
+        """CI runners and ``patch.dict(..., clear=True)`` have no saved copilot model file."""
+        fake_cfg = {
+            "selected_sdk": "copilot",
+            "copilot_model": "gpt-4o-mini",
+        }
+        with patch("src.tui.benchmark_interface.load_config", return_value=fake_cfg):
+            yield
+
     @pytest.mark.asyncio
     async def test_run_button_stays_enabled_when_idle(self):
         """The run button should remain enabled when idle, even without a name."""
@@ -115,12 +125,17 @@ class TestBenchmarkAppTui:
                 container = app.query_one("#output-container")
                 await container.mount(Static("old output", id="test-output"))
                 app._finalize_benchmark_end()
-                await pilot.pause(0.2)
+                # Output reset is scheduled via ``call_next``; wait until it runs.
+                children_ids: list[str | None] = []
+                for _ in range(200):
+                    await pilot.pause(0.01)
+                    children_ids = [child.id for child in container.children]
+                    if children_ids == ["welcome-msg"]:
+                        break
 
                 run_button = app.query_one("#run-btn", Button)
                 followup_row = app.query_one("#followup-row", Horizontal)
                 idle_panel = app.query_one("#idle-panel", Horizontal)
-                children_ids = [child.id for child in container.children]
 
                 assert str(run_button.label) == "▶ Run"
                 assert run_button.variant == "success"
