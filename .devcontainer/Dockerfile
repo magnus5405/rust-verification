@@ -40,7 +40,17 @@ RUN opam install -y \
     ppx_inline_test.v0.17.1 \
     sedlex.3.7 \
     yojson.3.0.0 \
-    fstar.2025.12.15
+    fstar.2025.12.15 \
+    visitors \
+    easy_logging \
+    zarith \
+    core_unix \
+    odoc \
+    menhir \
+    ocamlformat.0.27.0 \
+    unionFind \
+    progress \
+    domainslib
 RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
 
 # Clone Hax repository and set permissions
