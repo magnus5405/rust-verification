@@ -12,14 +12,14 @@ on:
       - ".github/workflows/build-devcontainer.yml"
       - "requirements.txt"
       - "pyproject.toml"
-      - "tests/devcontainer/**"
+      - "tests/container/**"
   pull_request:
     paths:
       - ".devcontainer/**"
       - ".github/workflows/build-devcontainer.yml"
       - "requirements.txt"
       - "pyproject.toml"
-      - "tests/devcontainer/**"
+      - "tests/container/**"
   workflow_dispatch:
 
 concurrency:
@@ -42,14 +42,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Prune unused Docker images before build
+      - name: Clean CI Docker leftovers before build
         run: |
-          docker image prune -af || true
+          docker container prune -f || true
+          docker volume prune -af || true
+          docker builder prune -af || true
+          docker image prune -f || true
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          keep-state: true
+          name: rust-verification-devcontainer-builder
+          cleanup: true
+          keep-state: false
 
       - name: Ensure persistent build cache dir exists
         run: |
@@ -106,3 +111,19 @@ jobs:
           IMAGE_NAME="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
           docker tag rust-verification-devcontainer:latest "$IMAGE_NAME"
           docker push "$IMAGE_NAME"
+
+      - name: Remove temporary GHCR tag locally
+        if: always()
+        run: |
+          IMAGE_NAME="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+          docker image rm "$IMAGE_NAME" || true
+
+      - name: Final Docker cleanup
+        if: always()
+        run: |
+          docker buildx rm rust-verification-devcontainer-builder || true
+          docker container prune -f || true
+          docker volume prune -af || true
+          docker builder prune -af || true
+          rm -rf /ci-storage/buildx-cache/rust-verification-devcontainer-new
+          docker system df || true

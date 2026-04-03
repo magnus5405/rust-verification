@@ -12,7 +12,7 @@ on:
       - "requirements.txt"
       - "pyproject.toml"
       - ".github/workflows/build-devcontainer.yml"
-      - "tests/devcontainer/**"
+      - "tests/container/**"
   pull_request:
   workflow_run:
     workflows: ["Build Devcontainer Image"]
@@ -67,6 +67,7 @@ jobs:
             echo "Local image missing, trying GHCR..."
             docker pull "$IMAGE"
             docker tag "$IMAGE" rust-verification-devcontainer:latest
+            docker image rm "$IMAGE" || true
           fi
 
       - name: Refresh from GHCR if available
@@ -75,6 +76,7 @@ jobs:
 
           if docker pull "$IMAGE"; then
             docker tag "$IMAGE" rust-verification-devcontainer:latest
+            docker image rm "$IMAGE" || true
             echo "Updated local image from GHCR."
           else
             echo "GHCR image not available or not accessible, using local image."
@@ -131,3 +133,11 @@ jobs:
             -w /workspaces/hax \
             rust-verification-devcontainer:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
+
+      - name: Final Docker cleanup
+        if: always()
+        run: |
+          docker container prune -f || true
+          docker volume prune -af || true
+          docker builder prune -af || true
+          docker system df || true 
