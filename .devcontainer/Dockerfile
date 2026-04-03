@@ -67,6 +67,18 @@ USER vscode
 WORKDIR /mnt/hax/
 RUN ./setup.sh
 
+#set up the Aeneas Verification workspace
+USER root
+WORKDIR /aeneas_workspace/
+RUN git clone https://github.com/AeneasVerif/aeneas.git
+WORKDIR /aeneas_workspace/aeneas
+RUN make setup-charon
+RUN make
+# optional test, make sure workspace is set up correctly, to allow us to produce proofs with aeneas
+RUN make test
+RUN make verify
+
+
 # Install Elan and set up Lean environment as vscode
 WORKDIR /tmp/
 RUN curl -OL https://github.com/leanprover/elan/releases/download/v4.2.0/$ELAN_FILENAME
