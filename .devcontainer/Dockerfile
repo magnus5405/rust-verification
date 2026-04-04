@@ -78,7 +78,7 @@ WORKDIR /aeneas_workspace/aeneas
 RUN eval "$(opam env)" && make setup-charon
 RUN eval "$(opam env)" && make
 RUN eval "$(opam env)" && make test
-RUN eval "$(opam env)" && make verify
+#RUN eval "$(opam env)" && make verify Uses Fsat, but we only care for the lean backend and benchmarks, so we skip this step. 
 
 
 # Install Elan and set up Lean environment as vscode
