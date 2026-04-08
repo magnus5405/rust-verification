@@ -6,6 +6,7 @@ from src.models.instructions.examples import (
     RUST_CODE_EXAMPLE_ARRAY,
     RUST_CODE_EXAMPLE_SQUARE,
 )
+from src.models.pipeline import load_pipeline_prompt_steps
 
 
 def _with_stage_number(template: str, stage_number: int) -> str:
@@ -15,33 +16,7 @@ def _with_stage_number(template: str, stage_number: int) -> str:
 
 # Metadata for benchmark pipelines and prompts
 
-BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = {
-    "rust_code": [
-        "Read the provided Rust source.",
-        "Build with cargo.",
-        "Generate and run unit and property-based tests.",
-        "Add hax annotations and rebuild.",
-        "Translate Rust+hax to Lean.",
-        "Verify Lean proofs with lake.",
-        "Summarise pass/fail status.",
-    ],
-    "natural_language": [
-        "Generate Rust code from description.",
-        "Build with cargo.",
-        "Generate and run unit and property-based tests.",
-        "Add hax annotations and rebuild.",
-        "Translate Rust+hax to Lean.",
-        "Verify Lean proofs with lake.",
-        "Summarise pass/fail status.",
-    ],
-    "verina": [
-        "Read the Lean skeleton.",
-        "Identify benchmark code markers.",
-        "Implement code between the markers.",
-        "Verify with lake build.",
-        "Summarise pass/fail status.",
-    ],
-}
+BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = load_pipeline_prompt_steps()
 
 BENCHMARK_PROMPT_BRIEFS: dict[str, str] = {
     "rust_code": "Validate the provided Rust code via build, tests, hax translation, and Lean proof checks.",

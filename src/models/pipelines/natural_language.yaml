@@ -1,0 +1,112 @@
+name: natural_language
+steps:
+  - stage_name: build
+    title: Generate Rust and build
+    prompts:
+      - Generate Rust code from description.
+      - Build with cargo.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+    skills: []
+    allowed_paths:
+      - src/
+    allowed_files:
+      - src/lib.rs
+  - stage_name: testing
+    title: Generate and run tests
+    prompts:
+      - Generate unit and property-based tests.
+      - Run cargo test and fix failing code or tests.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+      - cargo_test
+      - subagent_generate_rust_tests
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    skills:
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    allowed_paths:
+      - src/
+      - tests/
+    allowed_files:
+      - src/lib.rs
+      - tests/test_unit.rs
+      - tests/test_prop.rs
+  - stage_name: hax_annotation
+    title: Add hax annotations
+    prompts:
+      - Add hax annotations and rebuild.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+      - subagent_add_hax_annotations
+    skills:
+      - subagent_add_hax_annotations
+    allowed_paths:
+      - src/
+      - specs/
+    allowed_files:
+      - src/lib.rs
+      - specs/hax_annotations.txt
+  - stage_name: hax_translation
+    title: Translate Rust plus hax to Lean
+    prompts:
+      - Translate Rust+hax to Lean.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+      - cargo_hax_into_lean
+      - subagent_add_hax_annotations
+    skills:
+      - subagent_add_hax_annotations
+    allowed_paths:
+      - src/
+      - specs/
+    allowed_files:
+      - src/lib.rs
+      - specs/hax_annotations.txt
+  - stage_name: lean_verification
+    title: Verify Lean proofs
+    prompts:
+      - Verify Lean proofs with lake.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+      - cargo_hax_into_lean
+      - lake_build
+    skills: []
+    allowed_paths:
+      - src/
+      - specs/
+    allowed_files:
+      - src/lib.rs
+      - specs/hax_annotations.txt
+  - stage_name: completed
+    title: Summarise result
+    prompts:
+      - Summarise pass/fail status.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+    skills: []
+    allowed_paths: []
+    allowed_files: []

@@ -1,0 +1,46 @@
+name: verina
+steps:
+  - stage_name: build
+    title: Implement Lean code
+    prompts:
+      - Read the Lean skeleton.
+      - Identify benchmark code markers.
+      - Implement code between the markers.
+      - Verify with lake build.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - lake_build
+    skills: []
+    allowed_paths:
+      - proofs/
+    allowed_files:
+      - proofs/lean_code.lean
+  - stage_name: lean_verification
+    title: Verify Lean proofs
+    prompts:
+      - Verify with lake build.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - lake_build
+    skills: []
+    allowed_paths:
+      - proofs/
+    allowed_files:
+      - proofs/lean_code.lean
+  - stage_name: completed
+    title: Summarise result
+    prompts:
+      - Summarise pass/fail status.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+    skills: []
+    allowed_paths: []
+    allowed_files: []

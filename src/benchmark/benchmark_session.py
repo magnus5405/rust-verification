@@ -1078,6 +1078,7 @@ async def run_copilot_benchmark_session(
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
         metrics=metrics_collector,
+        pipeline_mode=pipeline_mode,
     )
 
     session_cfg = SessionConfiguration()

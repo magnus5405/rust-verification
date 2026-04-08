@@ -1108,8 +1108,9 @@ class BenchmarkApp(App):
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
             metrics=metrics_collector,
+            pipeline_mode=mode,
         )
-        self._modelManager.set_pipeline_state(pipeline_state)
+        self._modelManager.set_pipeline(pipeline_state)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -1225,7 +1226,7 @@ class BenchmarkApp(App):
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
         await self._persist_benchmark_result(workspace, pipeline_state)
-        self._modelManager.set_pipeline_state(None)
+        self._modelManager.set_pipeline(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None

@@ -12,131 +12,22 @@ import json
 import os
 import shlex
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 import re
 import shutil
 import tomllib
-from typing import Any, Awaitable, Callable, Dict, List
+from typing import Any, Awaitable, Callable, Dict
 
 from copilot.tools import define_tool
 from pydantic import BaseModel, Field
 
+from src.models.pipeline import Pipeline, PipelineStageRecord, PipelineState
 from src.models.model_interface import ToolFactoryInterface
 from src.models.instructions.skills import get_subagent_skill_instruction
 
 # ---------------------------------------------------------------------------
 # Pipeline state tracker
 # ---------------------------------------------------------------------------
-
-
-@dataclass
-class PipelineStageRecord:
-    """A single recorded stage execution."""
-
-    stage: str
-    exit_code: int
-    stdout: str
-    stderr: str
-    duration_seconds: float | None = None
-
-
-@dataclass
-class PipelineState:
-    """Tracks which pipeline stages have completed successfully.
-
-    Enforces the sequential ordering:
-      cargo_build -> cargo_test -> cargo_hax_into_lean -> lake_build
-
-    Stage pass flags reflect the current workspace snapshot. Separate sticky
-    gates remember whether key first-run prerequisites were ever satisfied so
-    the benchmark does not re-block later in the run after unrelated failures.
-    """
-
-    build_passed: bool = False
-    tests_passed: bool = False
-    hax_passed: bool = False
-    lake_passed: bool = False
-    tests_subagent_ran: bool = False
-    unit_tests_subagent_ran: bool = False
-    prop_tests_subagent_ran: bool = False
-    hax_subagent_ran: bool = False
-    tests_present_once: bool = False
-    tests_passed_once: bool = False
-    hax_annotations_present_once: bool = False
-    log: List[PipelineStageRecord] = field(default_factory=list)
-
-    def on_src_written(self) -> None:
-        """Source code changed - rebuild/retranslate required for this snapshot."""
-        self.build_passed = False
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def on_tests_written(self) -> None:
-        """Test files changed - retest required for the current snapshot."""
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def note_tests_present(self) -> None:
-        """Unlock the first cargo_test prerequisite for the rest of the run."""
-        self.tests_present_once = True
-
-    def note_tests_passed(self) -> None:
-        """Record that cargo_test has succeeded at least once in this run."""
-        self.tests_passed = True
-        self.tests_passed_once = True
-
-    def note_hax_annotations_present(self) -> None:
-        """Unlock the first cargo_hax_into_lean prerequisite for the rest of the run."""
-        self.hax_annotations_present_once = True
-
-    def record(
-        self,
-        stage: str,
-        exit_code: int,
-        stdout: str,
-        stderr: str,
-        duration_seconds: float | None = None,
-    ) -> None:
-        self.log.append(
-            PipelineStageRecord(
-                stage=stage,
-                exit_code=exit_code,
-                stdout=stdout,
-                stderr=stderr,
-                duration_seconds=duration_seconds,
-            )
-        )
-
-    def summary(self) -> Dict[str, Any]:
-        """Return a JSON-safe summary of stage pass/fail status."""
-        return {
-            "build_passed": self.build_passed,
-            "tests_passed": self.tests_passed,
-            "hax_passed": self.hax_passed,
-            "lake_passed": self.lake_passed,
-            "tests_subagent_ran": self.tests_subagent_ran,
-            "unit_tests_subagent_ran": self.unit_tests_subagent_ran,
-            "prop_tests_subagent_ran": self.prop_tests_subagent_ran,
-            "hax_subagent_ran": self.hax_subagent_ran,
-            "tests_present_once": self.tests_present_once,
-            "tests_passed_once": self.tests_passed_once,
-            "hax_annotations_present_once": self.hax_annotations_present_once,
-            "stages": [
-                {
-                    "stage": r.stage,
-                    "exit_code": r.exit_code,
-                    **(
-                        {"duration_seconds": r.duration_seconds}
-                        if r.duration_seconds is not None
-                        else {}
-                    ),
-                }
-                for r in self.log
-            ],
-        }
 
 
 # ---------------------------------------------------------------------------
@@ -1240,14 +1131,14 @@ def _ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> 
     return status
 
 
-class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, PipelineState]):
+class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
     """Tool factory for Copilot SDK benchmark tools."""
 
     def create_tools(
         self,
         workspace: Path,
         on_output: Callable[[str], None] | None = None,
-    ) -> tuple[list[Any], PipelineState]:
+    ) -> tuple[list[Any], Pipeline]:
         return create_benchmark_tools(workspace, on_output=on_output, metrics=None)
 
 
@@ -1256,10 +1147,11 @@ def create_benchmark_tools(
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
-) -> tuple[list[Any], PipelineState]:
+    pipeline_mode: str = "rust_code",
+) -> tuple[list[Any], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-    state = PipelineState()
+    state = Pipeline.load(pipeline_mode, ws)
 
     async def _run_subagent_write_rust_tests(
         params: SubagentWriteRustTestsParams,
@@ -2009,6 +1901,7 @@ def create_benchmark_tools(
 
 __all__ = [
     "BenchmarkCopilotToolFactory",
+    "Pipeline",
     "PipelineStageRecord",
     "PipelineState",
     "_default_lake_dir",
