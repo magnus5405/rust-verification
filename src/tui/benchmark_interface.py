@@ -655,7 +655,6 @@ class BenchmarkApp(App):
                 pass
         self._busy = False
         self._manual_end_requested = False
-        self._session = None
         self._active_workspace = None
         self._benchmark_metrics_collector = None
         self._benchmark_pipeline_state = None
@@ -1163,12 +1162,12 @@ class BenchmarkApp(App):
             self._bench_log_file = None
             return
 
-        assert self._session is not None
-        self._session.on(self._on_stream_event)
+        assert self._modelManager.get_active_session() is not None
+        self._modelManager.add_session_callback(self._on_stream_event)
         self._bench_log(
             "[session] created session_id="
-            f"{getattr(self._session, 'session_id', None)!r} "
-            f"workspace_path={getattr(self._session, 'workspace_path', None)!r}"
+            f"{getattr(self._modelManager.get_active_session(), 'session_id', None)!r} "
+            f"workspace_path={getattr(self._modelManager.get_active_session(), 'workspace_path', None)!r}"
         )
 
         current_prompt = user_prompt
@@ -1225,7 +1224,7 @@ class BenchmarkApp(App):
         assert self._modelManager.get_active_session() is not None
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
-        self._persist_benchmark_result(workspace, pipeline_state)
+        await self._persist_benchmark_result(workspace, pipeline_state)
         self._modelManager.set_pipeline_state(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
