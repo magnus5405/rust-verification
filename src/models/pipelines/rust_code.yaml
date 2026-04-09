@@ -14,6 +14,7 @@ steps:
     skills: []
     allowed_paths:
       - src/
+    return_on_fail: build
   - stage_name: testing
     title: Generate and run tests
     prompts:
@@ -38,6 +39,7 @@ steps:
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
+    return_on_fail: testing
   - stage_name: hax_annotation
     title: Add hax annotations
     prompts:
@@ -58,6 +60,7 @@ steps:
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
+    return_on_fail: hax_annotation
   - stage_name: hax_translation
     title: Translate Rust plus hax to Lean
     prompts:
@@ -79,6 +82,7 @@ steps:
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
+    return_on_fail: hax_translation
   - stage_name: lean_verification
     title: Verify Lean proofs
     prompts:
@@ -86,11 +90,7 @@ steps:
     tools:
       - view
       - read_file
-      - list_files
       - report_intent
-      - write_file
-      - cargo_build
-      - cargo_hax_into_lean
       - lake_build
     skills: []
     allowed_paths:
@@ -99,6 +99,7 @@ steps:
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
+    return_on_fail: hax_translation
   - stage_name: completed
     title: Summarise result
     prompts:
@@ -110,3 +111,4 @@ steps:
     skills: []
     allowed_paths: []
     allowed_files: []
+    return_on_fail: completed

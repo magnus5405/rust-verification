@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -152,6 +151,11 @@ class Pipeline:
             allowed_paths = tuple(str(item) for item in (row.get("allowed_paths") or []))
             allowed_files = tuple(str(item) for item in (row.get("allowed_files") or []))
             stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
+
+            #name of the stage we should return to if the stage is failed
+            return_on_fail: str = str(row.get("return_on_fail") or "")
+            if return_on_fail == "":
+                raise ValueError(f"No return_on_fail specified for stage {stage_name} in {definition_path}")
             title = str(row.get("title") or stage_name.replace("_", " ").title())
             steps.append(
                 PipelineStep(
@@ -162,6 +166,7 @@ class Pipeline:
                     skills=skills,
                     allowed_paths=allowed_paths,
                     allowed_files=allowed_files,
+                    return_on_fail=return_on_fail
                 )
             )
 
