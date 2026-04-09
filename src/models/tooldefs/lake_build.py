@@ -9,8 +9,9 @@ import time
 from pydantic import BaseModel, Field
 
 
-from src.models.tools.helpers import *
-from src.models.tools.helpers import format_result
+from src.models.tooldefs.helpers import _LEAN_LAKE_ARTIFACT_CACHE_DIR, _LEAN_SHARED_BUILD_CACHE_ROOT, default_lake_dir, detect_hax_lake_target, ensure_lake_packages_from_warm_cache, ensure_lakefile_artifact_cache_enabled, lean_package_name, run_cmd, seed_root_build_from_shared_cache, shared_root_build_cache_key, store_root_build_in_shared_cache
+from src.models.tools import ToolRuntime
+from src.models.tooldefs.helpers import format_result
 
 class LakeBuildParams(BaseModel):
     """Parameters for lake build tool."""
@@ -20,14 +21,14 @@ class LakeBuildParams(BaseModel):
         description="Sub-directory (relative to workspace) containing the Lake project",
     )
 
-async def lake_build(params: LakeBuildParams) -> dict:
+async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
 
     lake_t0 = time.monotonic()
-    if metrics is not None:
-        metrics.lean_attempts += 1
-    lean_dir = default_lake_dir(ws, params.lean_dir)
-    log_path = ws / "results" / "lake-build.log"
-    debug_path = ws / "results" / "lake-build-debug.log"
+    if runtime.metrics is not None:
+        runtime.metrics.lean_attempts += 1
+    lean_dir = default_lake_dir(runtime.ws, params.lean_dir)
+    log_path = runtime.ws / "results" / "lake-build.log"
+    debug_path = runtime.ws / "results" / "lake-build-debug.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     def _debug(msg: str) -> None:
@@ -42,12 +43,12 @@ async def lake_build(params: LakeBuildParams) -> dict:
     _debug("lake_build: start")
     # Populate .lake/packages and lake-manifest from warm cache so Lake skips clone/build.
     # Use symlinks when possible (instant); fallback to copytree in thread (blocks event loop).
-    if on_output:
-        on_output("Preparing Lean cache (linking Hax/Qq)...")
+    if runtime.on_output:
+        runtime.on_output("Preparing Lean cache (linking Hax/Qq)...")
     await asyncio.sleep(0)  # Yield so TUI can refresh
     cache_t0 = time.monotonic()
     cache_status = await asyncio.to_thread(
-        ensure_lake_packages_from_warm_cache, lean_dir, lean_package_name(ws)
+        ensure_lake_packages_from_warm_cache, lean_dir, lean_package_name(runtime.ws)
     )
     cache_elapsed = time.monotonic() - cache_t0
     artifact_cache_config_state = await asyncio.to_thread(
@@ -69,15 +70,15 @@ async def lake_build(params: LakeBuildParams) -> dict:
     )
     _debug(f"lake_build: lean_toolchain={toolchain_text}")
     _debug(f"lake_build: artifact_cache_dir={cache_status['artifact_cache_dir']}")
-    if on_output:
-        on_output("Cache ready.\n\nRunning lake build...")
+    if runtime.on_output:
+        runtime.on_output("Cache ready.\n\nRunning lake build...")
     # CRITICAL: Redirect ALL lake output to file. Never pipe to Python/terminal.
     # Output can crash VS Code terminal (escape sequences, binary, etc). Using
     # output_to_file + exec redirect ensures nothing reaches our process.
     # If we can detect a concrete Hax-generated Lean target (e.g. `extraction.<crate>`),
     # pass it to `lake build <target>`. Otherwise, fall back to `lake build`
     # without an explicit target.
-    target = detect_hax_lake_target(ws, lean_dir)
+    target = detect_hax_lake_target(runtime.ws, lean_dir)
     shared_cache_key = shared_root_build_cache_key(lean_dir, target) if target else ""
     shared_cache_dir = _LEAN_SHARED_BUILD_CACHE_ROOT / shared_cache_key if target else None
     shared_cache_hit = False
@@ -86,11 +87,11 @@ async def lake_build(params: LakeBuildParams) -> dict:
             seed_root_build_from_shared_cache, shared_cache_dir, lean_dir, target
         )
         _debug(f"lake_build: shared_root_cache key={shared_cache_key} hit={shared_cache_hit}")
-        if shared_cache_hit and on_output:
-            on_output("Seeded root Lean artifacts from shared cache...")
+        if shared_cache_hit and runtime.on_output:
+            runtime.on_output("Seeded root Lean artifacts from shared cache...")
     build_args = " ".join(t for t in [target] if t)
     log_abs = str(log_path.resolve())
-    mappings_abs = str((ws / "results" / "lake-root-mappings.jsonl").resolve())
+    mappings_abs = str((runtime.ws / "results" / "lake-root-mappings.jsonl").resolve())
     lake_cmd = "exec lake build"
     if build_args:
         lake_cmd += f" {build_args}"
@@ -110,7 +111,7 @@ async def lake_build(params: LakeBuildParams) -> dict:
         cwd=lean_dir,
         timeout=600,
         output_to_file=log_path,
-        on_output=on_output,
+        on_output=runtime.on_output,
         env=lake_env,
     )
     build_elapsed = time.monotonic() - build_t0
@@ -129,7 +130,7 @@ async def lake_build(params: LakeBuildParams) -> dict:
                 cwd=lean_dir,
                 timeout=600,
                 output_to_file=log_path,
-                on_output=on_output,
+                on_output=runtime.on_output,
                 env=lake_env,
             )
     if target and shared_cache_dir is not None and raw["exit_code"] == 0:
@@ -142,9 +143,9 @@ async def lake_build(params: LakeBuildParams) -> dict:
     _debug(f"lake_build: done exit_code={raw['exit_code']}")
     # Output already streamed live via _run_cmd tail; no need to mirror again
     lake_dt = time.monotonic() - lake_t0
-    if metrics is not None:
-        metrics.add_lake_build_time(lake_dt)
-        metrics.note_lake_build_outcome(raw["exit_code"], ws)
+    if runtime.metrics is not None:
+        runtime.metrics.add_lake_build_time(lake_dt)
+        runtime.metrics.note_lake_build_outcome(raw["exit_code"], runtime.ws)
     '''state.record(
         "lake_build",
         raw["exit_code"],

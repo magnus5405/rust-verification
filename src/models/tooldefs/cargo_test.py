@@ -5,25 +5,26 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
-from src.models.tools.helpers import *
+from src.models.tools import ToolRuntime
+from src.models.tooldefs.helpers import format_result, run_cmd
 
 class CargoTestParams(BaseModel):
     """Parameters for cargo test tool - no user input needed."""    
 
-async def cargo_test(params: CargoTestParams) -> dict:
+async def cargo_test(runtime: ToolRuntime, params: CargoTestParams) -> dict:
     unit = await run_cmd(
         "cargo",
         "test",
         "--test",
         "test_unit",
         "--manifest-path",
-        str(ws / "Cargo.toml"),
-        on_output=on_output,
+        str(runtime.ws / "Cargo.toml"),
+        on_output=runtime.on_output,
     )
     ud = float(unit.get("duration_seconds", 0.0))
-    if metrics is not None:
-        metrics.note_cargo_test_unit(unit["stdout"])
-        metrics.add_test_time(ud)
+    if runtime.metrics is not None:
+        runtime.metrics.note_cargo_test_unit(unit["stdout"])
+        runtime.metrics.add_test_time(ud)
     #TODO: Refactor as part of pipeline refactor
     '''state.record(
         "cargo_test_unit",
@@ -42,13 +43,13 @@ async def cargo_test(params: CargoTestParams) -> dict:
         "--test",
         "test_prop",
         "--manifest-path",
-        str(ws / "Cargo.toml"),
-        on_output=on_output,
+        str(runtime.ws / "Cargo.toml"),
+        on_output=runtime.on_output,
     )
     pd = float(prop.get("duration_seconds", 0.0))
-    if metrics is not None:
-        metrics.note_cargo_test_prop(prop["stdout"])
-        metrics.add_test_time(pd)
+    if runtime.metrics is not None:
+        runtime.metrics.note_cargo_test_prop(prop["stdout"])
+        runtime.metrics.add_test_time(pd)
 
     #TODO: Refactor as part of pipeline refactor
     '''state.record(

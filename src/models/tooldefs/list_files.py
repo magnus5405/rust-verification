@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from src.models.tooldefs.helpers import safe_resolve
+from src.models.tools import ToolRuntime
 
-from src.models.tools.helpers import *
+
 
 
 class ListFilesParams(BaseModel):
@@ -17,13 +19,13 @@ class ListFilesParams(BaseModel):
     )
 
 
-async def list_files(params: ListFilesParams) -> dict:
-    target = safe_resolve(ws, params.path)
+async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict:
+    target = safe_resolve(runtime.ws, params.path)
     if not target.is_dir():
         return {"error": f"Not a directory: {params.path}"}
     entries = []
     for child in sorted(target.iterdir()):
         name = child.name + ("/" if child.is_dir() else "")
         entries.append(name)
-    return {"path": path, "entries": entries}
+    return {"path": params.path, "entries": entries}
 

@@ -41,10 +41,15 @@ class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
         return create_benchmark_tools(workspace, on_output=on_output, metrics=None)
 
 class ToolRuntime():
-    def __init__(self, workspace: Path, specialist_runner: SpecialistRunner | None, metrics: Any | None):
+    def __init__(self,
+                 workspace: Path,
+                 specialist_runner: SpecialistRunner | None,
+                 metrics: Any | None,
+                 on_output: Callable[[str], None] | None):
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
+        self.on_output = on_output
 
 def create_benchmark_tools(
     workspace: Path,

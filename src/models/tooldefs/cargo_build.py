@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tools import ToolRuntime
 
-from src.models.tools.helpers import *
 
 class CargoBuildParams(BaseModel):
     """Parameters for cargo build tool - no user input needed."""
 
-async def cargo_build(params: CargoBuildParams) -> dict:
-    lib_rs = ws / "src" / "lib.rs"
+async def cargo_build(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
+    lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         return {
             "exit_code": -1,
@@ -24,8 +25,8 @@ async def cargo_build(params: CargoBuildParams) -> dict:
         "cargo",
         "build",
         "--manifest-path",
-        str(ws / "Cargo.toml"),
-        on_output=on_output,
+        str(runtime.ws / "Cargo.toml"),
+        on_output=runtime.on_output,
     )
     float(raw.get("duration_seconds", 0.0))
     #if metrics is not None:
