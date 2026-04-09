@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -83,22 +83,7 @@ class Pipeline:
 
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
-        if self.name == "verina":
-            if self.lake_passed:
-                return "completed"
-            return "build"
-
-        if self.lake_passed:
-            return "completed"
-        if self.hax_passed:
-            return "lean_verification"
-        if self.tests_passed_once and self.hax_annotations_present_once:
-            return "hax_translation"
-        if self.tests_passed_once and not self.hax_annotations_present_once:
-            return "hax_annotation"
-        if self.build_passed:
-            return "testing"
-        return "build"
+        return ""
 
     def current_step(self) -> PipelineStep:
         """Return the configured step for the current active stage."""
