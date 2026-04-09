@@ -13,12 +13,17 @@ on:
       - "pyproject.toml"
       - ".github/workflows/build-container.yml"
       - ".github/workflows/build-container-base.yml"
+      - ".github/workflows/container-integration.yml"
       - "tests/container/**"
   pull_request:
-  workflow_run:
-    workflows: ["Build Container Image"]
-    types: [completed]
-    branches: [main]
+    paths-ignore:
+      - ".devcontainer/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - ".github/workflows/build-container.yml"
+      - ".github/workflows/build-container-base.yml"
+      - ".github/workflows/container-integration.yml"
+      - "tests/container/**"
   workflow_dispatch:
 
 concurrency:
@@ -30,9 +35,80 @@ permissions:
   packages: read
 
 jobs:
+  prepare:
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - rust-verification
+
+    outputs:
+      container_changed: ${{ steps.changes.outputs.container_changed }}
+
+    steps:
+      - name: Detect container-related changes
+        id: changes
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            function isContainerPath(path) {
+              return (
+                path.startsWith('.devcontainer/') ||
+                path === 'requirements.txt' ||
+                path === 'pyproject.toml' ||
+                path === '.github/workflows/build-container.yml' ||
+                path === '.github/workflows/build-container-base.yml' ||
+                path === '.github/workflows/container-integration.yml' ||
+                path.startsWith('tests/container/')
+              );
+            }
+
+            let files = [];
+
+            if (context.eventName === 'workflow_dispatch') {
+              core.setOutput('container_changed', 'false');
+              return;
+            }
+
+            if (context.eventName === 'pull_request') {
+              const prNumber = context.payload.pull_request.number;
+              const changed = await github.paginate(
+                github.rest.pulls.listFiles,
+                {
+                  owner,
+                  repo,
+                  pull_number: prNumber,
+                  per_page: 100,
+                }
+              );
+              files = changed.map(f => f.filename);
+            } else if (context.eventName === 'push') {
+              const base = context.payload.before;
+              const head = context.sha;
+
+              const { data } = await github.rest.repos.compareCommits({
+                owner,
+                repo,
+                base,
+                head,
+              });
+
+              files = (data.files || []).map(f => f.filename);
+            }
+
+            console.log(files.join('\n'));
+            core.setOutput(
+              'container_changed',
+              files.some(isContainerPath) ? 'true' : 'false'
+            );
+
   integration:
     name: Integration Tests
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: prepare
+    if: needs.prepare.outputs.container_changed != 'true'
     runs-on:
       - self-hosted
       - linux
@@ -48,8 +124,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -141,4 +215,4 @@ jobs:
           docker container prune -f || true
           docker volume prune -af || true
           docker builder prune -af || true
-          docker system df || true 
+          docker system df || true

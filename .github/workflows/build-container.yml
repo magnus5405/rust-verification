@@ -7,8 +7,13 @@ on:
         required: true
         type: string
       push_latest:
-        required: true
+        required: false
         type: boolean
+        default: false
+      run_integration:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +26,8 @@ jobs:
       - linux
       - x64
       - rust-verification
+
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -39,6 +46,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Workspace permissions
+        shell: bash
+        run: |
+          echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
+          echo "HOST_WORKDIR=$HOST_WORKDIR"
+
+          ls -la "$GITHUB_WORKSPACE"
+          chown -R 1000:1000 "$GITHUB_WORKSPACE"
+          chmod -R u+rwX "$GITHUB_WORKSPACE"
+          ls -ld "$GITHUB_WORKSPACE"
 
       - name: Build container image for verification
         uses: docker/build-push-action@v7
@@ -67,20 +85,68 @@ jobs:
             rust-verification-container:ci \
             bash -c 'python -u tests/container/run_container_tasks.py'
 
-      - name: Build and push container image to GHCR
+      - name: Lint
+        if: inputs.run_integration
+        shell: bash
+        run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-container:ci \
+            bash -c 'ruff check src'
+
+      - name: Type check
+        if: inputs.run_integration
+        shell: bash
+        run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-container:ci \
+            bash -c 'mypy src'
+
+      - name: Run tests
+        if: inputs.run_integration
+        shell: bash
+        run: |
+          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
+
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -w /workspaces/hax \
+            rust-verification-container:ci \
+            bash -c 'python -m pytest -v -p no:cacheprovider tests'
+
+      - name: Publish container image to GHCR
         if: inputs.push_latest
-        uses: docker/build-push-action@v7
-        with:
-          builder: rust-verification-container-builder
-          context: .
-          file: .devcontainer/Dockerfile
-          pull: true
-          push: true
-          build-args: |
-            BASE_IMAGE=${{ inputs.base_image_ref }}
-          tags: |
+        shell: bash
+        run: |
+          docker tag \
+            rust-verification-container:ci \
             ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
+
+          docker tag \
+            rust-verification-container:ci \
             ghcr.io/${{ github.repository_owner }}/rust-verification-container:sha-${{ github.sha }}
+
+          docker push ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
+          docker push ghcr.io/${{ github.repository_owner }}/rust-verification-container:sha-${{ github.sha }}
 
       - name: Docker stats
         if: always()

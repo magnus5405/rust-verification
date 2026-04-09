@@ -46,47 +46,88 @@ jobs:
       - rust-verification
 
     outputs:
-      base_changed: ${{ steps.detect.outputs.base_changed }}
+      base_changed: ${{ steps.changes.outputs.base_changed }}
       base_tag: ${{ steps.meta.outputs.base_tag }}
       base_ref: ${{ steps.meta.outputs.base_ref }}
+      publish_images: ${{ steps.meta.outputs.publish_images }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - name: Detect base-related changes
+        id: changes
+        uses: actions/github-script@v8
         with:
-          fetch-depth: 1
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
 
-      - name: Detect whether base changed
-        id: detect
+            function isBasePath(path) {
+              return (
+                path === '.devcontainer/Dockerfile.base' ||
+                path === '.devcontainer/base-image-tag.txt' ||
+                path === '.github/workflows/build-container-base.yml' ||
+                path === '.github/workflows/container-integration.yml'
+              );
+            }
+
+            let files = [];
+
+            if (context.eventName === 'workflow_dispatch') {
+              core.setOutput('base_changed', 'true');
+              return;
+            }
+
+            if (context.eventName === 'pull_request') {
+              const prNumber = context.payload.pull_request.number;
+              const changed = await github.paginate(
+                github.rest.pulls.listFiles,
+                {
+                  owner,
+                  repo,
+                  pull_number: prNumber,
+                  per_page: 100,
+                }
+              );
+              files = changed.map(f => f.filename);
+            } else if (context.eventName === 'push') {
+              const base = context.payload.before;
+              const head = context.sha;
+
+              const { data } = await github.rest.repos.compareCommits({
+                owner,
+                repo,
+                base,
+                head,
+              });
+
+              files = (data.files || []).map(f => f.filename);
+            }
+
+            console.log(files.join('\n'));
+            core.setOutput(
+              'base_changed',
+              files.some(isBasePath) ? 'true' : 'false'
+            );
+
+      - name: Read base image tag and resolve refs
+        id: meta
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "base_changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          BASE_TAG="$(cat .devcontainer/base-image-tag.txt)"
+          echo "base_tag=$BASE_TAG" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ steps.changes.outputs.base_changed }}" = "true" ]; then
+            echo "base_ref=rust-verification-container-base:ci" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_ref=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${BASE_TAG}" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-            HEAD="${{ github.event.pull_request.head.sha }}"
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "publish_images=true" >> "$GITHUB_OUTPUT"
           else
-            BASE="${{ github.event.before }}"
-            HEAD="${{ github.sha }}"
-          fi
-
-          git fetch --no-tags origin "$BASE" "$HEAD"
-
-          CHANGED="$(git diff --name-only "$BASE" "$HEAD")"
-          printf '%s\n' "$CHANGED"
-
-          if printf '%s\n' "$CHANGED" | grep -Eq '^(\.devcontainer/Dockerfile\.base|\.devcontainer/base-image-tag\.txt|\.github/workflows/build-container-base\.yml|\.github/workflows/container-ci\.yml)$'; then
-            echo "base_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "base_changed=false" >> "$GITHUB_OUTPUT"
+            echo "publish_images=false" >> "$GITHUB_OUTPUT"
           fi
 
   build-base:
@@ -94,8 +135,9 @@ jobs:
     if: needs.prepare.outputs.base_changed == 'true'
     uses: ./.github/workflows/build-container-base.yml
     with:
-      image_ref: ${{ needs.prepare.outputs.base_ref }}
-      alias_tag: ${{ github.ref == 'refs/heads/main' && needs.prepare.outputs.base_tag || '' }}
+      image_ref: rust-verification-container-base:ci
+      publish_image: ${{ needs.prepare.outputs.publish_images == 'true' }}
+      publish_tag: ${{ needs.prepare.outputs.base_tag }}
     secrets: inherit
 
   build-container:
@@ -106,5 +148,6 @@ jobs:
     uses: ./.github/workflows/build-container.yml
     with:
       base_image_ref: ${{ needs.prepare.outputs.base_ref }}
-      push_latest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      push_latest: ${{ needs.prepare.outputs.publish_images == 'true' }}
+      run_integration: true
     secrets: inherit
