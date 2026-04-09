@@ -1147,11 +1147,14 @@ def create_benchmark_tools(
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
-    pipeline_mode: str = "rust_code",
-) -> tuple[list[Any], Pipeline]:
+    pipeline_mode: str = "",
+) -> tuple[list[Callable[..., Awaitable[dict[str, Any]]]], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-    state = Pipeline.load(pipeline_mode, ws)
+
+    if pipeline_mode == "":
+        raise ValueError("Pipeline mode must be specified to create benchmark tools.")
+    pipeline: Pipeline = Pipeline.load(pipeline_mode, ws)
 
     async def _run_subagent_write_rust_tests(
         params: SubagentWriteRustTestsParams,
@@ -1203,11 +1206,12 @@ def create_benchmark_tools(
             tests_content = _generate_tests_subagent_content(ws, lib_source)
         tests_target.write_text(tests_content, encoding="utf-8")
 
-        state.tests_subagent_ran = True
-        state.unit_tests_subagent_ran = True
-        state.note_tests_present()
-        state.on_tests_written()
-        state.record("subagent_write_rust_tests", 0, tests_content, "")
+        #TODO: Refactor as part of pipeline refactor
+        #state.tests_subagent_ran = True
+        #state.unit_tests_subagent_ran = True
+        #state.note_tests_present()
+        #state.on_tests_written()
+        #state.record("subagent_write_rust_tests", 0, tests_content, "")
         return {
             "exit_code": 0,
             "status": "ok",
@@ -1269,11 +1273,12 @@ def create_benchmark_tools(
             tests_content = _generate_property_tests_subagent_content(ws, lib_source)
         tests_target.write_text(tests_content, encoding="utf-8")
 
-        state.tests_subagent_ran = True
-        state.prop_tests_subagent_ran = True
-        state.note_tests_present()
-        state.on_tests_written()
-        state.record("subagent_write_rust_property_tests", 0, tests_content, "")
+        #TODO: refactor this as part of pipeline refactor
+        #state.tests_subagent_ran = True
+        #state.prop_tests_subagent_ran = True
+        #state.note_tests_present()
+        #state.on_tests_written()
+        #state.record("subagent_write_rust_property_tests", 0, tests_content, "")
         return {
             "exit_code": 0,
             "status": "ok",
@@ -1346,18 +1351,19 @@ def create_benchmark_tools(
         if prop_result.get("exit_code") != 0:
             return prop_result
 
-        state.record(
-            "subagent_generate_rust_tests",
-            0,
-            json.dumps(
-                {
-                    "unit_path": unit_result.get("path"),
-                    "prop_path": prop_result.get("path"),
-                }
-            ),
-            "",
-            duration_seconds=gen_dt,
-        )
+        #TODO: Refactor as part of pipeline refactor
+        #state.record(
+        #    "subagent_generate_rust_tests",
+        #    0,
+        #    json.dumps(
+        #        {
+        #            "unit_path": unit_result.get("path"),
+        #            "prop_path": prop_result.get("path"),
+        #        }
+        #    ),
+        #    "",
+        #    duration_seconds=gen_dt,
+        #)
         return {
             "exit_code": 0,
             "status": "ok",
@@ -1419,7 +1425,7 @@ def create_benchmark_tools(
         if not annotated_source.strip():
             annotated_source, notes, inserted = _annotate_hax_subagent_content(lib_source)
         else:
-            inserted = annotated_source.count("hax_lib::requires")
+            annotated_source.count("hax_lib::requires")
         src_changed = annotated_source != lib_source
         if src_changed:
             lib_rs.write_text(annotated_source, encoding="utf-8")
@@ -1431,25 +1437,25 @@ def create_benchmark_tools(
         if notes_changed:
             spec_target.write_text(notes, encoding="utf-8")
 
-        if src_changed:
-            state.on_src_written()
-        state.hax_subagent_ran = True
-        if _source_has_hax_annotations(annotated_source):
-            state.note_hax_annotations_present()
+        #if src_changed:
+        #    state.on_src_written()
+        #state.hax_subagent_ran = True
+        #if _source_has_hax_annotations(annotated_source):
+        #    state.note_hax_annotations_present()
         hax_dt = time.monotonic() - hax_t0
         if metrics is not None:
             metrics.add_hax_annotation_time(hax_dt)
-        state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
-        return {
-            "exit_code": 0,
-            "status": "ok",
-            "subagent": "Hax Annotator",
-            "annotated_functions": inserted,
-            "src_changed": src_changed,
-            "spec_changed": notes_changed,
-            "src_path": "src/lib.rs",
-            "spec_path": str(spec_target.relative_to(ws)),
-        }
+        #state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
+        #return {
+        #    "exit_code": 0,
+        #    "status": "ok",
+        #    "subagent": "Hax Annotator",
+        #    "annotated_functions": inserted,
+        #    "src_changed": src_changed,
+        #    "spec_changed": notes_changed,
+        #    "src_path": "src/lib.rs",
+        #    "spec_path": str(spec_target.relative_to(ws)),
+        #}
 
     @define_tool(
         name="cargo_build",
@@ -1478,17 +1484,17 @@ def create_benchmark_tools(
             str(ws / "Cargo.toml"),
             on_output=on_output,
         )
-        bd = float(raw.get("duration_seconds", 0.0))
-        if metrics is not None:
-            metrics.add_cargo_build_time(bd, state.hax_annotations_present_once)
-        state.record(
-            "cargo_build",
-            raw["exit_code"],
-            raw["stdout"],
-            raw["stderr"],
-            duration_seconds=bd,
-        )
-        state.build_passed = raw["exit_code"] == 0
+        float(raw.get("duration_seconds", 0.0))
+        #if metrics is not None:
+        #    metrics.add_cargo_build_time(bd, state.hax_annotations_present_once)
+        #state.record(
+        #    "cargo_build",
+        #    raw["exit_code"],
+        #    raw["stdout"],
+        #    raw["stderr"],
+        #     duration_seconds=bd,
+        #)
+        #state.build_passed = raw["exit_code"] == 0
         return _format_result(raw)
 
     @define_tool(
@@ -1501,17 +1507,18 @@ def create_benchmark_tools(
         ),
     )
     async def cargo_test(params: CargoTestParams) -> dict:
-        if not state.build_passed:
+        '''if not state.build_passed:
             return {
                 "exit_code": -1,
                 "error": (
                     "BLOCKED (stage 2 required): cargo_build must succeed (exit_code 0) before "
                     "cargo_test. Complete stage 2 first; do NOT go back to stage 1."
                 ),
-            }
-        if not state.tests_present_once:
+            }'''
+        '''if not state.tests_present_once:
             if _workspace_has_required_test_suites(ws):
-                state.note_tests_present()
+                # state.note_tests_present()
+                pass
             else:
                 return {
                     "exit_code": -1,
@@ -1520,7 +1527,7 @@ def create_benchmark_tools(
                         "writing both test suites. Generate tests/test_unit.rs and tests/test_prop.rs, "
                         "then retry cargo_test."
                     ),
-                }
+                }'''
 
         unit = await _run_cmd(
             "cargo",
@@ -1535,7 +1542,7 @@ def create_benchmark_tools(
         if metrics is not None:
             metrics.note_cargo_test_unit(unit["stdout"])
             metrics.add_test_time(ud)
-        state.record(
+        '''state.record(
             "cargo_test_unit",
             unit["exit_code"],
             unit["stdout"],
@@ -1544,7 +1551,7 @@ def create_benchmark_tools(
         )
         if unit["exit_code"] != 0:
             state.tests_passed = False
-            return _format_result(unit)
+            return _format_result(unit)'''
 
         prop = await _run_cmd(
             "cargo",
@@ -1559,7 +1566,7 @@ def create_benchmark_tools(
         if metrics is not None:
             metrics.note_cargo_test_prop(prop["stdout"])
             metrics.add_test_time(pd)
-        state.record(
+        '''state.record(
             "cargo_test_prop",
             prop["exit_code"],
             prop["stdout"],
@@ -1568,9 +1575,9 @@ def create_benchmark_tools(
         )
         state.tests_passed = prop["exit_code"] == 0
         if prop["exit_code"] == 0:
-            state.note_tests_passed()
+            # state.note_tests_passed()
             if metrics is not None:
-                metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])
+                metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])'''
         return _format_result(prop)
 
     @define_tool(
@@ -1584,7 +1591,7 @@ def create_benchmark_tools(
         ),
     )
     async def cargo_hax_into_lean(params: CargoHaxIntoLeanParams) -> dict:
-        if not state.build_passed:
+        '''if not state.build_passed:
             return {
                 "exit_code": -1,
                 "error": (
@@ -1605,7 +1612,8 @@ def create_benchmark_tools(
             if lib_rs.exists():
                 src = lib_rs.read_text(encoding="utf-8", errors="replace")
                 if _source_has_hax_annotations(src):
-                    state.note_hax_annotations_present()
+                    # state.note_hax_annotations_present()
+                    pass
             if not state.hax_annotations_present_once:
                 return {
                     "exit_code": -1,
@@ -1613,7 +1621,7 @@ def create_benchmark_tools(
                         "BLOCKED (stage 4 prerequisite): the first cargo_hax_into_lean run must come "
                         "after adding hax annotations. Add annotations once, then retry."
                     ),
-                }
+                }'''
 
         raw = await _run_cmd(
             "cargo",
@@ -1627,7 +1635,7 @@ def create_benchmark_tools(
         hd = float(raw.get("duration_seconds", 0.0))
         if metrics is not None:
             metrics.add_hax_translation_time(hd)
-        state.record(
+        '''state.record(
             "cargo_hax_into_lean",
             raw["exit_code"],
             raw["stdout"],
@@ -1635,12 +1643,12 @@ def create_benchmark_tools(
             duration_seconds=hd,
         )
         result = _format_result(raw)
-        state.hax_passed = raw["exit_code"] == 0
+        state.hax_passed = raw["exit_code"] == 0'''
         if raw["exit_code"] == 0:
-            lean_dir = _default_lake_dir(ws, "proofs")
-            result["generated_lakefile"] = _ensure_hax_lakefile(ws, lean_dir)
-            result["lean_project_dir"] = str(lean_dir.relative_to(ws))
-        return result
+            _default_lake_dir(ws, "proofs")
+            #result["generated_lakefile"] = _ensure_hax_lakefile(ws, lean_dir)
+            #result["lean_project_dir"] = str(lean_dir.relative_to(ws))
+        return None
 
     @define_tool(
         name="lake_build",
@@ -1652,14 +1660,14 @@ def create_benchmark_tools(
         ),
     )
     async def lake_build(params: LakeBuildParams) -> dict:
-        if not state.hax_passed:
+        '''if not state.hax_passed:
             return {
                 "exit_code": -1,
                 "error": (
                     "BLOCKED (stage 5 required): cargo_hax_into_lean must succeed first. "
                     "Complete stages 4 and 5 before stage 6. Do NOT skip to lake_build."
                 ),
-            }
+            }'''
         lake_t0 = time.monotonic()
         if metrics is not None:
             metrics.lean_attempts += 1
@@ -1783,14 +1791,14 @@ def create_benchmark_tools(
         if metrics is not None:
             metrics.add_lake_build_time(lake_dt)
             metrics.note_lake_build_outcome(raw["exit_code"], ws)
-        state.record(
+        '''state.record(
             "lake_build",
             raw["exit_code"],
             raw["stdout"],
             raw["stderr"],
             duration_seconds=lake_dt,
         )
-        state.lake_passed = raw["exit_code"] == 0
+        state.lake_passed = raw["exit_code"] == 0'''
         return _format_result(raw)
 
     @define_tool(
@@ -1833,15 +1841,18 @@ def create_benchmark_tools(
         if params.path.replace("\\", "/").startswith("src/"):
             if changed:
                 if _workspace_has_tests(ws):
-                    state.note_tests_present()
+                    # state.note_tests_present()
+                    pass
                 if _source_has_hax_annotations(params.content):
-                    state.note_hax_annotations_present()
-                state.on_src_written()
+                    # state.note_hax_annotations_present()
+                    pass
+                # state.on_src_written()
         elif params.path.replace("\\", "/").startswith("tests/"):
             if changed:
                 if "#[test]" in params.content:
-                    state.note_tests_present()
-                state.on_tests_written()
+                    # state.note_tests_present()
+                    pass
+                # state.on_tests_written()
         return {"status": "ok", "path": str(target.relative_to(ws))}
 
     @define_tool(
@@ -1895,7 +1906,7 @@ def create_benchmark_tools(
             read_file,
             list_files,
         ],
-        state,
+        pipeline,
     )
 
 

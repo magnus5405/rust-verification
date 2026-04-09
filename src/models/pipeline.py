@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+PIPELINE_DIR: Path = "/workspaces/rust-verification/src/models/pipelines"
 
 def _normalize_relative_path(path: str) -> str:
     """Normalize a workspace-relative path for permission checks."""
@@ -135,7 +136,7 @@ class Pipeline:
         )
 
     @classmethod
-    def from_yaml(cls, definition_path: Path, workspace_root: Path) -> "Pipeline":
+    def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
         """Construct a pipeline from a YAML definition file."""
         raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
         steps_raw = raw.get("steps") or []
@@ -177,12 +178,10 @@ class Pipeline:
     def load(
         cls,
         name: str,
-        workspace_root: Path,
-        definitions_dir: Path | None = None,
+        workspace_root: Path
     ) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
-        base_dir = definitions_dir or Path(__file__).resolve().parent / "pipelines"
-        definition_path = base_dir / f"{name}.yaml"
+        definition_path = PIPELINE_DIR / f"{name}.yaml"
         if not definition_path.is_file():
             raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
         return cls.from_yaml(definition_path, workspace_root=workspace_root)
