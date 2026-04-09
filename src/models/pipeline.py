@@ -60,14 +60,18 @@ class PipelineStep:
 
 @dataclass
 class Pipeline:
-    """Runtime pipeline state plus the YAML-defined workflow description."""
+    """This object tracks the steps and state of a verification pipeline run."""
 
-    name: str = "rust_code"
+    name: str = ""
     workspace_root: Path = Path(".")
-    steps: tuple[PipelineStep, ...] = ()
+    steps: list[PipelineStep] = []
+    log: list[PipelineStageRecord] = []
 
-
-    log: list[PipelineStageRecord] = field(default_factory=list)
+    def __init__(self, name: str, workspace_root: Path, pipeline_steps: list[PipelineStep]) -> None:
+        self.name = name
+        self.workspace_root = workspace_root
+        self.steps = pipeline_steps
+        self.log = []
 
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
@@ -78,7 +82,7 @@ class Pipeline:
         return {step.stage_name: step for step in self.steps}
 
     def current_stage_name(self) -> str:
-        """Return the current active stage name inferred from runtime flags."""
+        """Return the current active stage name."""
         if self.name == "verina":
             if self.lake_passed:
                 return "completed"
