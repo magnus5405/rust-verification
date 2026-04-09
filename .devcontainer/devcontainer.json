@@ -2,7 +2,7 @@
 // README at: https://github.com/devcontainers/templates/tree/main/src/rust
 {
     "name": "Rust",
-    "image": "ghcr.io/magnus5405/rust-verification-devcontainer:latest",
+    "image": "ghcr.io/magnus5405/rust-verification-container:latest",
 
     "remoteUser": "vscode",
     "containerUser": "vscode",

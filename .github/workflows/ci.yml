@@ -11,11 +11,12 @@ on:
       - ".devcontainer/**"
       - "requirements.txt"
       - "pyproject.toml"
-      - ".github/workflows/build-devcontainer.yml"
+      - ".github/workflows/build-container.yml"
+      - ".github/workflows/build-container-base.yml"
       - "tests/container/**"
   pull_request:
   workflow_run:
-    workflows: ["Build Devcontainer Image"]
+    workflows: ["Build Container Image"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -30,7 +31,7 @@ permissions:
 
 jobs:
   integration:
-    name: Devcontainer integration tests
+    name: Integration Tests
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on:
       - self-hosted
@@ -57,25 +58,25 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Ensure devcontainer image is available
+      - name: Ensure container image is available
         run: |
-          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
 
-          if docker image inspect rust-verification-devcontainer:latest >/dev/null 2>&1; then
-            echo "Local devcontainer image already exists."
+          if docker image inspect rust-verification-container:latest >/dev/null 2>&1; then
+            echo "Local container image already exists."
           else
             echo "Local image missing, trying GHCR..."
             docker pull "$IMAGE"
-            docker tag "$IMAGE" rust-verification-devcontainer:latest
+            docker tag "$IMAGE" rust-verification-container:latest
             docker image rm "$IMAGE" || true
           fi
 
       - name: Refresh from GHCR if available
         run: |
-          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest"
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
 
           if docker pull "$IMAGE"; then
-            docker tag "$IMAGE" rust-verification-devcontainer:latest
+            docker tag "$IMAGE" rust-verification-container:latest
             docker image rm "$IMAGE" || true
             echo "Updated local image from GHCR."
           else
@@ -103,7 +104,7 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-devcontainer:latest \
+            rust-verification-container:latest \
             bash -c 'ruff check src'
 
       - name: Type check
@@ -117,7 +118,7 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-devcontainer:latest \
+            rust-verification-container:latest \
             bash -c 'mypy src'
 
       - name: Run tests
@@ -131,7 +132,7 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-devcontainer:latest \
+            rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
 
       - name: Final Docker cleanup

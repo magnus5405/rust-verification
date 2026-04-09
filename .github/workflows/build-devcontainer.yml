@@ -1,37 +1,34 @@
-name: Build Devcontainer Image
+name: Build Container Image
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - ".devcontainer/**"
-      - ".github/workflows/build-devcontainer.yml"
+      - ".devcontainer/Dockerfile"
+      - ".devcontainer/base-image-tag.txt"
+      - ".github/workflows/build-container.yml"
       - "requirements.txt"
       - "pyproject.toml"
       - "tests/container/**"
   pull_request:
     paths:
-      - ".devcontainer/**"
-      - ".github/workflows/build-devcontainer.yml"
+      - ".devcontainer/Dockerfile"
+      - ".devcontainer/base-image-tag.txt"
+      - ".github/workflows/build-container.yml"
       - "requirements.txt"
       - "pyproject.toml"
       - "tests/container/**"
   workflow_dispatch:
-
-concurrency:
-  group: rust-verification-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  build-devcontainer:
+  build-container:
     runs-on:
       - self-hosted
       - linux
@@ -42,35 +39,38 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      # Keep cleanup light. Do NOT nuke builder state on every run.
-      - name: Light Docker cleanup
+      - name: Read base image tag
+        id: meta
         run: |
-          docker container prune -f --filter "until=24h" || true
-          docker image prune -f --filter "until=24h" || true
-          docker system df || true
+          echo "tag=$(cat .devcontainer/base-image-tag.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
-          name: rust-verification-devcontainer-builder
+          name: rust-verification-container-builder
           cleanup: false
           keep-state: true
 
-      - name: Build devcontainer image for verification
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build container image for verification
         uses: docker/build-push-action@v7
         with:
-          builder: rust-verification-devcontainer-builder
+          builder: rust-verification-container-builder
           context: .
           file: .devcontainer/Dockerfile
+          pull: true
           load: true
-          tags: rust-verification-devcontainer:ci
+          tags: rust-verification-container:ci
+          build-args: |
+            BASE_IMAGE=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${{ steps.meta.outputs.tag }}
 
-      - name: Show built image
-        run: |
-          docker image inspect rust-verification-devcontainer:ci >/dev/null
-          docker images | grep rust-verification-devcontainer || true
-
-      - name: Verify Devcontainer
+      - name: Verify Container Image
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
 
@@ -81,29 +81,22 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 \
             -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-devcontainer:ci \
+            rust-verification-container:ci \
             bash -c 'python -u tests/container/run_container_tasks.py'
 
-      - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push devcontainer image to GHCR
+      - name: Build and push container image to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/build-push-action@v7
         with:
-          builder: rust-verification-devcontainer-builder
+          builder: rust-verification-container-builder
           context: .
           file: .devcontainer/Dockerfile
+          pull: true
           push: true
-          load: false
-          tags: ghcr.io/${{ github.repository_owner }}/rust-verification-devcontainer:latest
+          build-args: |
+            BASE_IMAGE=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${{ steps.meta.outputs.tag }}
+          tags: ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
 
-      - name: Final Docker stats
+      - name: Docker stats
         if: always()
-        run: |
-          docker system df || true
+        run: docker system df || true
