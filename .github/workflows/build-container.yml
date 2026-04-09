@@ -1,27 +1,14 @@
 name: Build Container Image
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".devcontainer/Dockerfile"
-      - ".devcontainer/base-image-tag.txt"
-      - ".github/workflows/build-container.yml"
-      - "requirements.txt"
-      - "pyproject.toml"
-      - "tests/container/**"
-  pull_request:
-    paths:
-      - ".devcontainer/Dockerfile"
-      - ".devcontainer/base-image-tag.txt"
-      - ".github/workflows/build-container.yml"
-      - "requirements.txt"
-      - "pyproject.toml"
-      - "tests/container/**"
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      base_image_ref:
+        required: true
+        type: string
+      push_latest:
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -38,11 +25,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Read base image tag
-        id: meta
-        run: |
-          echo "tag=$(cat .devcontainer/base-image-tag.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -68,9 +50,10 @@ jobs:
           load: true
           tags: rust-verification-container:ci
           build-args: |
-            BASE_IMAGE=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${{ steps.meta.outputs.tag }}
+            BASE_IMAGE=${{ inputs.base_image_ref }}
 
       - name: Verify Container Image
+        shell: bash
         run: |
           REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
 
@@ -85,7 +68,7 @@ jobs:
             bash -c 'python -u tests/container/run_container_tasks.py'
 
       - name: Build and push container image to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: inputs.push_latest
         uses: docker/build-push-action@v7
         with:
           builder: rust-verification-container-builder
@@ -94,8 +77,10 @@ jobs:
           pull: true
           push: true
           build-args: |
-            BASE_IMAGE=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${{ steps.meta.outputs.tag }}
-          tags: ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
+            BASE_IMAGE=${{ inputs.base_image_ref }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
+            ghcr.io/${{ github.repository_owner }}/rust-verification-container:sha-${{ github.sha }}
 
       - name: Docker stats
         if: always()
