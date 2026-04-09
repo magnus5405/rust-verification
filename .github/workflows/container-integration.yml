@@ -56,6 +56,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
       - name: Detect whether base changed
         id: detect
         shell: bash
@@ -73,7 +78,7 @@ jobs:
             HEAD="${{ github.sha }}"
           fi
 
-          echo "Comparing $BASE..$HEAD"
+          git fetch --no-tags origin "$BASE" "$HEAD"
 
           CHANGED="$(git diff --name-only "$BASE" "$HEAD")"
           printf '%s\n' "$CHANGED"
@@ -82,19 +87,6 @@ jobs:
             echo "base_changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "base_changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Compute base refs
-        id: meta
-        shell: bash
-        run: |
-          BASE_TAG="$(cat .devcontainer/base-image-tag.txt)"
-          echo "base_tag=$BASE_TAG" >> "$GITHUB_OUTPUT"
-
-          if [ "${{ steps.detect.outputs.base_changed }}" = "true" ]; then
-            echo "base_ref=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:sha-${{ github.sha }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "base_ref=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${BASE_TAG}" >> "$GITHUB_OUTPUT"
           fi
 
   build-base:
