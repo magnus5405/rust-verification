@@ -65,17 +65,8 @@ class Pipeline:
     name: str = "rust_code"
     workspace_root: Path = Path(".")
     steps: tuple[PipelineStep, ...] = ()
-    build_passed: bool = False
-    tests_passed: bool = False
-    hax_passed: bool = False
-    lake_passed: bool = False
-    tests_subagent_ran: bool = False
-    unit_tests_subagent_ran: bool = False
-    prop_tests_subagent_ran: bool = False
-    hax_subagent_ran: bool = False
-    tests_present_once: bool = False
-    tests_passed_once: bool = False
-    hax_annotations_present_once: bool = False
+
+
     log: list[PipelineStageRecord] = field(default_factory=list)
 
     def __post_init__(self) -> None:
