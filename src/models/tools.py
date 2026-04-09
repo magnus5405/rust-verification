@@ -170,7 +170,6 @@ async def _run_cmd(
         )
 
     if output_to_file is not None:
-
         async def _tail_log_and_wait() -> str:
             """Wait for proc, tailing log file to on_output so TUI shows progress."""
             waiter = asyncio.create_task(proc.wait())
