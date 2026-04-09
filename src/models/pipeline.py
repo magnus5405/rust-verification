@@ -40,11 +40,11 @@ class PipelineStep:
 
     stage_name: str
     title: str
-    prompts: tuple[str, ...] = ()
-    tools: tuple[str, ...] = ()
-    skills: tuple[str, ...] = ()
-    allowed_paths: tuple[str, ...] = ()
-    allowed_files: tuple[str, ...] = ()
+    prompts: tuple[str] = ()
+    tools: tuple[str] = ()
+    skills: tuple[str] = ()
+    allowed_paths: tuple[str] = ()
+    allowed_files: tuple[str] = ()
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is enabled for this step."""

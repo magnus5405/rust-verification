@@ -50,23 +50,10 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
     def detect_pipeline_state(self) -> str:
         """Detect the current benchmark pipeline stage from the bound pipeline."""
-        return ""
+        return self._pipeline.current_stage_name()
 
     def _allowed_tools_for_state(self, state_name: str) -> set[str]:
-        pipeline = self._pipeline
-        if pipeline is not None:
-            return set(pipeline.current_step().tools)
-
-        base_tools = {"read_file", "list_files", "write_file", "report_intent"}
-        by_stage = {
-            "build": {"cargo_build"},
-            "testing": {"cargo_build", "subagent_write_rust_tests", "cargo_test"},
-            "hax_annotation": {"cargo_build"},
-            "hax_translation": {"cargo_build", "cargo_hax_into_lean"},
-            "lean_verification": {"cargo_build", "cargo_hax_into_lean", "lake_build"},
-            "completed": {"lake_build"},
-        }
-        return base_tools | by_stage.get(state_name, set())
+        return set(self._pipeline.current_step().tools)
 
     def _parse_tool_args(self, request: ToolRequest) -> dict[str, Any]:
         args = request.get_arguments()
@@ -121,8 +108,6 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         return self._is_write_allowed_for_stage(state_name, path_in_workspace)
 
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-
-
         # Determine whether the requested tool is allowed in the current pipeline stage
         state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
