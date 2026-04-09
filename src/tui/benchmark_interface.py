@@ -1103,14 +1103,14 @@ class BenchmarkApp(App):
         self._run_output_tokens_total = 0
         metrics_collector = BenchmarkMetricsCollector()
         self._benchmark_metrics_collector = metrics_collector
-        tools, pipeline_state = create_benchmark_tools(
+        tools, benchmark_pipeline = create_benchmark_tools(
             workspace,
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
             metrics=metrics_collector,
             pipeline_mode=mode,
         )
-        self._modelManager.set_pipeline(pipeline_state)
+        self._modelManager.set_pipeline(benchmark_pipeline)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -1174,7 +1174,7 @@ class BenchmarkApp(App):
         current_prompt = user_prompt
         for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
             await self._run_session_turn(current_prompt, container)
-            await self._persist_benchmark_result(workspace, pipeline_state)
+            await self._persist_benchmark_result(workspace, benchmark_pipeline)
 
             if self._last_turn_session_error:
                 break
@@ -1225,7 +1225,7 @@ class BenchmarkApp(App):
         assert self._modelManager.get_active_session() is not None
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
+        await self._persist_benchmark_result(workspace, benchmark_pipeline)
         self._modelManager.set_pipeline(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
