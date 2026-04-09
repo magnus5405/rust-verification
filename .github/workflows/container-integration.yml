@@ -1,4 +1,4 @@
-name: Container CI
+name: Container Integration
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -71,16 +71,14 @@ jobs:
           else
             BASE="${{ github.event.before }}"
             HEAD="${{ github.sha }}"
-
-            if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-              BASE="$(git rev-parse "${HEAD}^" 2>/dev/null || true)"
-            fi
           fi
 
-          CHANGED="$(git diff --name-only "$BASE" "$HEAD" || true)"
+          echo "Comparing $BASE..$HEAD"
+
+          CHANGED="$(git diff --name-only "$BASE" "$HEAD")"
           printf '%s\n' "$CHANGED"
 
-          if printf '%s\n' "$CHANGED" | grep -Eq '^(\.devcontainer/Dockerfile\.base|\.devcontainer/base-image-tag\.txt|\.github/workflows/build-container-base\.yml|\.github/workflows/container-integration\.yml)$'; then
+          if printf '%s\n' "$CHANGED" | grep -Eq '^(\.devcontainer/Dockerfile\.base|\.devcontainer/base-image-tag\.txt|\.github/workflows/build-container-base\.yml|\.github/workflows/container-ci\.yml)$'; then
             echo "base_changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "base_changed=false" >> "$GITHUB_OUTPUT"
