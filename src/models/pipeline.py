@@ -117,32 +117,6 @@ class Pipeline:
             return False
         return self.current_step().allows_write_path(normalized)
 
-    def on_src_written(self) -> None:
-        """Source code changed - rebuild/retranslate required for this snapshot."""
-        self.build_passed = False
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def on_tests_written(self) -> None:
-        """Test files changed - retest required for the current snapshot."""
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def note_tests_present(self) -> None:
-        """Unlock the first cargo_test prerequisite for the rest of the run."""
-        self.tests_present_once = True
-
-    def note_tests_passed(self) -> None:
-        """Record that cargo_test has succeeded at least once in this run."""
-        self.tests_passed = True
-        self.tests_passed_once = True
-
-    def note_hax_annotations_present(self) -> None:
-        """Unlock the first cargo_hax_into_lean prerequisite for the rest of the run."""
-        self.hax_annotations_present_once = True
-
     def record(
         self,
         stage: str,
@@ -160,34 +134,6 @@ class Pipeline:
                 duration_seconds=duration_seconds,
             )
         )
-
-    def summary(self) -> dict[str, Any]:
-        """Return a JSON-safe summary of stage pass/fail status."""
-        return {
-            "build_passed": self.build_passed,
-            "tests_passed": self.tests_passed,
-            "hax_passed": self.hax_passed,
-            "lake_passed": self.lake_passed,
-            "tests_subagent_ran": self.tests_subagent_ran,
-            "unit_tests_subagent_ran": self.unit_tests_subagent_ran,
-            "prop_tests_subagent_ran": self.prop_tests_subagent_ran,
-            "hax_subagent_ran": self.hax_subagent_ran,
-            "tests_present_once": self.tests_present_once,
-            "tests_passed_once": self.tests_passed_once,
-            "hax_annotations_present_once": self.hax_annotations_present_once,
-            "stages": [
-                {
-                    "stage": record.stage,
-                    "exit_code": record.exit_code,
-                    **(
-                        {"duration_seconds": record.duration_seconds}
-                        if record.duration_seconds is not None
-                        else {}
-                    ),
-                }
-                for record in self.log
-            ],
-        }
 
     @classmethod
     def from_yaml(cls, definition_path: Path, workspace_root: Path) -> "Pipeline":
@@ -242,9 +188,6 @@ class Pipeline:
         return (*step.allowed_paths, *step.allowed_files)
 
 
-PipelineState = Pipeline
-
-
 def load_pipeline_prompt_steps(definitions_dir: Path | None = None) -> dict[str, list[str]]:
     """Load prompt text for each pipeline from the YAML definitions."""
     base_dir = definitions_dir or Path(__file__).resolve().parent / "pipelines"
@@ -271,8 +214,5 @@ def load_pipeline_prompt_steps(definitions_dir: Path | None = None) -> dict[str,
 
 __all__ = [
     "Pipeline",
-    "PipelineStageRecord",
-    "PipelineState",
     "PipelineStep",
-    "load_pipeline_prompt_steps",
 ]
