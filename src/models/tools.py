@@ -21,14 +21,9 @@ from typing import Any, Awaitable, Callable, Dict
 from copilot.tools import define_tool
 from pydantic import BaseModel, Field
 
-from src.models.pipeline import Pipeline, PipelineStageRecord, PipelineState
+from src.models.pipeline import Pipeline, PipelineStageRecord
 from src.models.model_interface import ToolFactoryInterface
 from src.models.instructions.skills import get_subagent_skill_instruction
-
-# ---------------------------------------------------------------------------
-# Pipeline state tracker
-# ---------------------------------------------------------------------------
-
 
 # ---------------------------------------------------------------------------
 # Pydantic parameter models
@@ -1445,16 +1440,16 @@ def create_benchmark_tools(
         if metrics is not None:
             metrics.add_hax_annotation_time(hax_dt)
         #state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
-        #return {
-        #    "exit_code": 0,
-        #    "status": "ok",
-        #    "subagent": "Hax Annotator",
-        #    "annotated_functions": inserted,
-        #    "src_changed": src_changed,
-        #    "spec_changed": notes_changed,
-        #    "src_path": "src/lib.rs",
-        #    "spec_path": str(spec_target.relative_to(ws)),
-        #}
+        return {
+            "exit_code": 0,
+            "status": "ok",
+            "subagent": "Hax Annotator",
+            "annotated_functions": inserted,
+            "src_changed": src_changed,
+            "spec_changed": notes_changed,
+            "src_path": "src/lib.rs",
+            "spec_path": str(spec_target.relative_to(ws)),
+        }
 
     @define_tool(
         name="cargo_build",

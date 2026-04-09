@@ -1226,7 +1226,6 @@ class BenchmarkApp(App):
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
         await self._persist_benchmark_result(workspace, benchmark_pipeline)
-        self._modelManager.set_pipeline(None)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
