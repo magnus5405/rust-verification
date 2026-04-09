@@ -5,13 +5,14 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 
 
 class CargoBuildParams(BaseModel):
     """Parameters for cargo build tool - no user input needed."""
 
-async def cargo_build(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
+async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         return {
@@ -40,3 +41,17 @@ async def cargo_build(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
     #)
     #state.build_passed = raw["exit_code"] == 0
     return format_result(raw)
+
+ 
+
+def cargo_build(runtime: ToolRuntime) -> ToolDef:
+    return ToolDef(
+        name="cargo_build",
+        description="Run the `cargo_build` custom tool on the Rust project in the benchmark workspace. "
+            "Returns exit_code and stdout on success. On failure returns "
+            "exit_code, stdout, and stderr. "
+            "PREREQUISITE: src/lib.rs must exist and contain code. "
+            "This must succeed (exit_code 0) before cargo_test can be run.",
+        runtime=runtime,
+        callable=action(runtime, CargoBuildParams()),
+    )
