@@ -7,7 +7,9 @@ import re
 
 from pydantic import BaseModel, Field
 
+from src.models.instructions.skills import get_subagent_skill_instruction
 from src.models.tooldefs.helpers import annotate_hax_subagent_content, safe_resolve
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 
 
@@ -94,3 +96,20 @@ async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAdd
         "src_path": "src/lib.rs",
         "spec_path": str(spec_target.relative_to(runtime.ws)),
     }
+
+
+def subagent_add_hax_annotations_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: SubagentAddHaxAnnotationsParams) -> dict:
+        return await subagent_add_hax_annotations(runtime, params)
+
+    return ToolDef(
+        name="subagent_add_hax_annotations",
+        description=(
+            "Run the specialist hax-annotation subagent. "
+            "It annotates src/lib.rs with hax_lib contracts and writes notes to specs/hax_annotations.txt. "
+            "Call this before cargo_hax_into_lean.\n\n"
+            + get_subagent_skill_instruction("subagent_add_hax_annotations")
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

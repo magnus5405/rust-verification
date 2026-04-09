@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 
 from src.models.tooldefs.helpers import extract_first_rust_code_block, generate_property_tests_subagent_content, generate_tests_subagent_content, is_smoke_like_test_content, rust_tests_bypass_library_coverage
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import safe_resolve, cargo_crate_name
 
@@ -40,16 +41,16 @@ class SubagentWriteRustPropertyTestsParams(BaseModel):
         description="Relative path where generated Rust property tests will be written",
     )
 
-    async def subagent_write_rust_property_tests(
-        runtime: ToolRuntime,
-        params: SubagentWriteRustPropertyTestsParams,
-    ) -> dict:
-        t0 = time.monotonic()
-        try:
-            return await _run_subagent_write_rust_property_tests(runtime, params)
-        finally:
-            if runtime.metrics is not None:
-                runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
+async def subagent_write_rust_property_tests(
+    runtime: ToolRuntime,
+    params: SubagentWriteRustPropertyTestsParams,
+) -> dict:
+    t0 = time.monotonic()
+    try:
+        return await _run_subagent_write_rust_property_tests(runtime, params)
+    finally:
+        if runtime.metrics is not None:
+            runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
 
 async def subagent_write_rust_tests(runtime: ToolRuntime, params: SubagentWriteRustTestsParams) -> dict:
     t0 = time.monotonic()
@@ -121,7 +122,7 @@ async def _run_subagent_write_rust_tests(
 async def _run_subagent_write_rust_property_tests(
     runtime: ToolRuntime,
     params: SubagentWriteRustPropertyTestsParams,
-) -> dict[str, Any]:
+    ) -> dict[str, Any]:
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         return {
@@ -220,3 +221,48 @@ async def subagent_generate_rust_tests(runtime: ToolRuntime, params: SubagentGen
             "unit": unit_result,
             "property": prop_result,
         }
+
+def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: SubagentWriteRustTestsParams) -> dict:
+        return await subagent_write_rust_tests(runtime, params)
+
+    return ToolDef(
+        name="subagent_write_rust_tests",
+        description=(
+            "Run the specialist Rust test-writing subagent. "
+            "It reads src/lib.rs and writes deterministic unit tests to tests/test_unit.rs. "
+            "Call this before cargo_test."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )
+
+def subagent_generate_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: SubagentGenerateRustTestsParams) -> dict:
+        return await subagent_generate_rust_tests(runtime, params)
+
+    return ToolDef(
+        name="subagent_generate_rust_tests_tool",
+        description=(
+            "Run unit-test and property-test specialist subagents in parallel. "
+            "It generates tests/test_unit.rs and tests/test_prop.rs concurrently."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )
+
+def subagent_write_rust_property_tests_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: SubagentWriteRustPropertyTestsParams) -> dict:
+        return await subagent_write_rust_property_tests(runtime, params)
+
+    return ToolDef(
+        name="subagent_write_rust_property_tests_tool",
+        description=(
+            "Run the specialist property-test subagent. "
+            "It reads src/lib.rs, writes property-based tests to tests/test_prop.rs, "
+            "and marks the tests prerequisite as complete for pipeline progression. "
+            "Call this before cargo_test.\n\n"
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

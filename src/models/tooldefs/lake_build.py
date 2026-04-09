@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 
 from src.models.tooldefs.helpers import _LEAN_LAKE_ARTIFACT_CACHE_DIR, _LEAN_SHARED_BUILD_CACHE_ROOT, default_lake_dir, detect_hax_lake_target, ensure_lake_packages_from_warm_cache, ensure_lakefile_artifact_cache_enabled, lean_package_name, run_cmd, seed_root_build_from_shared_cache, shared_root_build_cache_key, store_root_build_in_shared_cache
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import format_result
 
@@ -155,3 +156,20 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     )
     state.lake_passed = raw["exit_code"] == 0'''
     return format_result(raw)
+
+
+def lake_build_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: LakeBuildParams) -> dict:
+        return await lake_build(runtime, params)
+
+    return ToolDef(
+        name="lake_build",
+        description=(
+            "Run `lake build` in the Lean project directory to verify proofs. "
+            "PREREQUISITE: cargo_hax_into_lean must have succeeded (exit_code 0) "
+            "first. On failure returns exit_code, stdout, and stderr with Lean "
+            "type-checking or proof errors."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

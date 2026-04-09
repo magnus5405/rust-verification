@@ -6,29 +6,19 @@ reused by any model/SDK integration through a shared factory interface.
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
-import os
-import shlex
-import time
 from pathlib import Path
-import re
-import shutil
-import tomllib
-from typing import Any, Awaitable, Callable, Dict
+from typing import Any, Awaitable, Callable
 
 from copilot.tools import define_tool
-from pydantic import BaseModel, Field
 
-from src.models.pipeline import Pipeline, PipelineStageRecord
 from src.models.model_interface import ToolFactoryInterface
-from src.models.instructions.skills import get_subagent_skill_instruction
-from src.models.tools.helpers import SpecialistRunner
+from src.models.pipeline import Pipeline, PipelineStageRecord
+from src.models.tooldefs.helpers import (
+    SpecialistRunner,
+    default_lake_dir,
+    ensure_hax_lakefile,
+)
 
-# ---------------------------------------------------------------------------
-# Pydantic parameter models
-# ---------------------------------------------------------------------------
 
 class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
     """Tool factory for Copilot SDK benchmark tools."""
@@ -40,16 +30,27 @@ class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
     ) -> tuple[list[Any], Pipeline]:
         return create_benchmark_tools(workspace, on_output=on_output, metrics=None)
 
-class ToolRuntime():
-    def __init__(self,
-                 workspace: Path,
-                 specialist_runner: SpecialistRunner | None,
-                 metrics: Any | None,
-                 on_output: Callable[[str], None] | None):
+
+class ToolRuntime:
+    """Workspace-bound runtime dependencies shared by tool implementations."""
+
+    def __init__(
+        self,
+        workspace: Path,
+        specialist_runner: SpecialistRunner | None,
+        metrics: Any | None,
+        on_output: Callable[[str], None] | None,
+    ):
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
         self.on_output = on_output
+
+
+def _bind_tool(tool_def: Any) -> Callable[..., Awaitable[dict[str, Any]]]:
+    """Create an SDK tool function from a ToolDef instance."""
+    return define_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
+
 
 def create_benchmark_tools(
     workspace: Path,
@@ -61,127 +62,61 @@ def create_benchmark_tools(
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
 
-    runtime = ToolRuntime(workspace=ws, specialist_runner=specialist_runner, metrics=metrics)
+    runtime = ToolRuntime(
+        workspace=ws,
+        specialist_runner=specialist_runner,
+        metrics=metrics,
+        on_output=on_output,
+    )
 
     if pipeline_mode == "":
         raise ValueError("Pipeline mode must be specified to create benchmark tools.")
     pipeline: Pipeline = Pipeline.load(pipeline_mode, ws)
 
-
-    @define_tool(
-        name="subagent_write_rust_property_tests",
-        description=(
-            "Run the specialist property-test subagent. "
-            "It reads src/lib.rs, writes property-based tests to tests/test_prop.rs, "
-            "and marks the tests prerequisite as complete for pipeline progression. "
-            "Call this before cargo_test.\n\n"
-            + get_subagent_skill_instruction("subagent_write_rust_property_tests")
-        ),
+    # Imported lazily to avoid circular imports (tooldefs import ToolRuntime).
+    from src.models.tooldefs.cargo_build import cargo_build_tool
+    from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
+    from src.models.tooldefs.cargo_test import cargo_test_tool
+    from src.models.tooldefs.lake_build import lake_build_tool
+    from src.models.tooldefs.list_files import list_files_tool
+    from src.models.tooldefs.read_file import read_file_tool
+    from src.models.tooldefs.subagent_add_hax_annotations import (
+        subagent_add_hax_annotations_tool,
     )
-
-
-    @define_tool(
-        name="subagent_generate_rust_tests",
-        description=(
-            "Run unit-test and property-test specialist subagents in parallel. "
-            "It generates tests/test_unit.rs and tests/test_prop.rs concurrently."
-        ),
+    from src.models.tooldefs.subagent_write_rust_tests import (
+        subagent_write_rust_tests_tool,
+        subagent_generate_rust_tests_tool,
+        subagent_write_rust_property_tests_tool
     )
-    
+    from src.models.tooldefs.write_file import write_file_tool
 
-    @define_tool(
-        name="subagent_add_hax_annotations",
-        description=(
-            "Run the specialist hax-annotation subagent. "
-            "It annotates src/lib.rs with hax_lib contracts and writes notes to specs/hax_annotations.txt. "
-            "Call this before cargo_hax_into_lean.\n\n"
-            + get_subagent_skill_instruction("subagent_add_hax_annotations")
-        ),
-    )
-    
-    
-
-    @define_tool(
-        name="cargo_test",
-        description=(
-            "Run `cargo test` on the Rust project in the benchmark workspace. "
-            "PREREQUISITE: cargo_build must have succeeded (exit_code 0) first. "
-            "Returns exit_code and stdout on success. On failure returns "
-            "exit_code, stdout, and stderr."
-        ),
-    )
+    tool_defs = [
+        subagent_write_rust_tests_tool(runtime),
+        subagent_generate_rust_tests_tool(runtime),
+        subagent_write_rust_property_tests_tool(runtime),
+        subagent_add_hax_annotations_tool(runtime),
+        cargo_build_tool(runtime),
+        cargo_test_tool(runtime),
+        cargo_hax_into_lean_tool(runtime),
+        lake_build_tool(runtime),
+        write_file_tool(runtime),
+        read_file_tool(runtime),
+        list_files_tool(runtime),
+    ]
 
 
-    @define_tool(
-        name="cargo_hax_into_lean",
-        description=(
-            "Run `cargo hax into lean` to translate Rust code (with hax macros) "
-            "into Lean 4 proof files. Output lands in the proofs/ directory. "
-            "PREREQUISITES: cargo_build must succeed for the current code, and "
-            "cargo_test plus hax annotations must each have been completed at least once. "
-            "You should add hax annotations and rebuild before calling this."
-        ),
-    )
-    
 
-    @define_tool(
-        name="lake_build",
-        description=(
-            "Run `lake build` in the Lean project directory to verify proofs. "
-            "PREREQUISITE: cargo_hax_into_lean must have succeeded (exit_code 0) "
-            "first. On failure returns exit_code, stdout, and stderr with Lean "
-            "type-checking or proof errors."
-        ),
-    )
-    
 
-    @define_tool(
-        name="write_file",
-        description=(
-            "Write (create or overwrite) a file in the benchmark workspace. "
-            "Use relative paths like 'src/lib.rs', 'tests/test_unit.rs', 'tests/test_prop.rs', etc. "
-            "Writing to src/ resets the build - you must re-run cargo_build. "
-            "Writing to tests/ resets test status - you must re-run cargo_test."
-        ),
-    )
-    
 
-    @define_tool(
-        name="read_file",
-        description=(
-            "Read the contents of a file in the benchmark workspace. "
-            "Use relative paths like 'src/lib.rs'. Returns the full file text."
-        ),
-    )
-    
 
-    @define_tool(
-        name="list_files",
-        description=(
-            "List files and directories in the benchmark workspace. "
-            "Use relative paths like '.' or 'src'. "
-            "Returns a list of names (directories end with /)."
-        ),
-    )
+    tools = [_bind_tool(tool_def) for tool_def in tool_defs]
 
-    
+    return tools, pipeline
 
-    return (
-        [
-            subagent_generate_rust_tests,
-            subagent_write_rust_tests,
-            subagent_write_rust_property_tests,
-            subagent_add_hax_annotations,
-            cargo_build,
-            cargo_test,
-            cargo_hax_into_lean,
-            lake_build,
-            write_file,
-            read_file,
-            list_files,
-        ],
-        pipeline,
-    )
+
+# Compatibility aliases used by benchmark helpers.
+_default_lake_dir = default_lake_dir
+_ensure_hax_lakefile = ensure_hax_lakefile
 
 
 __all__ = [

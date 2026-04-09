@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from src.models.tooldefs.helpers import default_lake_dir, run_cmd
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 
 
@@ -42,3 +43,21 @@ async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanPara
         #result["generated_lakefile"] = _ensure_hax_lakefile(runtime.ws, lean_dir)
         #result["lean_project_dir"] = str(lean_dir.relative_to(runtime.ws))
     return None
+
+
+def cargo_hax_into_lean_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: CargoHaxIntoLeanParams) -> dict:
+        return await cargo_hax_into_lean(runtime, params)
+
+    return ToolDef(
+        name="cargo_hax_into_lean",
+        description=(
+            "Run `cargo hax into lean` to translate Rust code (with hax macros) "
+            "into Lean 4 proof files. Output lands in the proofs/ directory. "
+            "PREREQUISITES: cargo_build must succeed for the current code, and "
+            "cargo_test plus hax annotations must each have been completed at least once. "
+            "You should add hax annotations and rebuild before calling this."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

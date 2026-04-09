@@ -6,6 +6,7 @@ import time
 from pydantic import BaseModel, Field
 
 from src.models.tooldefs.helpers import safe_resolve
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 
 
@@ -25,3 +26,18 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict:
     if runtime.metrics is not None:
         runtime.metrics.add_read_time(time.monotonic() - read_t0)
     return {"content": content, "path": params.path}
+
+
+def read_file_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: ReadFileParams) -> dict:
+        return await read_file(runtime, params)
+
+    return ToolDef(
+        name="read_file",
+        description=(
+            "Read the contents of a file in the benchmark workspace. "
+            "Use relative paths like 'src/lib.rs'. Returns the full file text."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

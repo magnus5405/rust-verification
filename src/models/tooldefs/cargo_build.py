@@ -44,7 +44,10 @@ async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
 
  
 
-def cargo_build(runtime: ToolRuntime) -> ToolDef:
+def cargo_build_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: CargoBuildParams) -> dict:
+        return await action(runtime, params)
+
     return ToolDef(
         name="cargo_build",
         description="Run the `cargo_build` custom tool on the Rust project in the benchmark workspace. "
@@ -53,5 +56,5 @@ def cargo_build(runtime: ToolRuntime) -> ToolDef:
             "PREREQUISITE: src/lib.rs must exist and contain code. "
             "This must succeed (exit_code 0) before cargo_test can be run.",
         runtime=runtime,
-        callable=action(runtime, CargoBuildParams()),
+        callable=callable_fn,
     )

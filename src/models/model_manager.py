@@ -112,7 +112,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
         tool_is_allowed = self._pipeline.allows_tool(tool_name)
-        args = self._parse_tool_args(request)
+        #args = self._parse_tool_args(request)
         result = ToolRequestResult()
 
         if not tool_is_allowed:

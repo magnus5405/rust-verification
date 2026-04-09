@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 
 from src.models.tooldefs.helpers import is_generated_lean_path, safe_resolve, source_has_hax_annotations, workspace_has_tests
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 
 class WriteFileParams(BaseModel):
@@ -59,3 +60,20 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
                 pass
             # state.on_tests_written()
     return {"status": "ok", "path": str(target.relative_to(runtime.ws))}
+
+
+def write_file_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: WriteFileParams) -> dict:
+        return await write_file(runtime, params)
+
+    return ToolDef(
+        name="write_file",
+        description=(
+            "Write (create or overwrite) a file in the benchmark workspace. "
+            "Use relative paths like 'src/lib.rs', 'tests/test_unit.rs', 'tests/test_prop.rs', etc. "
+            "Writing to src/ resets the build - you must re-run cargo_build. "
+            "Writing to tests/ resets test status - you must re-run cargo_test."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+    )

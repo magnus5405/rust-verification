@@ -5,13 +5,14 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
+from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import format_result, run_cmd
 
 class CargoTestParams(BaseModel):
     """Parameters for cargo test tool - no user input needed."""    
 
-async def cargo_test(runtime: ToolRuntime, params: CargoTestParams) -> dict:
+async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
     unit = await run_cmd(
         "cargo",
         "test",
@@ -65,3 +66,17 @@ async def cargo_test(runtime: ToolRuntime, params: CargoTestParams) -> dict:
         if metrics is not None:
             metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])'''
     return format_result(prop)
+
+def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: CargoTestParams) -> dict:
+        return await action(runtime, params)
+
+    return ToolDef(
+        name="cargo_test",
+        description="Run `cargo test` on the Rust project in the benchmark workspace. "
+            "PREREQUISITE: cargo_build must have succeeded (exit_code 0) first. "
+            "Returns exit_code and stdout on success. On failure returns "
+            "exit_code, stdout, and stderr.",
+        runtime=runtime,
+        callable=callable_fn,
+    )
