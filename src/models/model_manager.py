@@ -18,25 +18,27 @@ from src.models.model_interface import (
 )
 from src.models.pipeline import Pipeline
 
-class StateAwareToolRequestHandler(ToolRequestHandler):
-    def __init__(self, logger: Callable[[str], None]) -> None:
-        self._logger = logger
-        self._pipeline: Pipeline | None = None
-        self._legacy_pipeline_state: Any | None = None
-        self._workspace_root: Path | None = None
 
-    def bind_pipeline(self, pipeline: Pipeline | None) -> None:
+
+class StateAwareToolRequestHandler(ToolRequestHandler):
+    def __init__(self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path) -> None:
+        self._logger = logger
+        self._pipeline = pipeline
+        self._workspace_root = workspace_root
+
+    def _path_is_in_workspace(workspace: Path, relative: str) -> bool:
+        """Check whether a path is inside the workspace"""
+        resolved = (workspace / relative).resolve(strict=False)
+        ws_resolved = workspace.resolve(strict=True)
+        try:
+            resolved.relative_to(ws_resolved)
+        except ValueError:
+            return False
+        return True
+
+    def bind_pipeline(self, pipeline: Pipeline) -> None:
         """Bind the current pipeline manager used for permission decisions."""
         self._pipeline = pipeline
-        self._legacy_pipeline_state = None
-
-    def bind_pipeline_state(self, pipeline_state: Any | None) -> None:
-        """Backward-compatible alias for binding a pipeline object or legacy state."""
-        if isinstance(pipeline_state, Pipeline):
-            self.bind_pipeline(pipeline_state)
-            return
-        self._pipeline = None
-        self._legacy_pipeline_state = pipeline_state
 
     def bind_workspace(self, workspace: Path | None) -> None:
         """Bind the current benchmark workspace root to permission decisions."""
@@ -44,39 +46,11 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
     def _current_workspace_root(self) -> Path | None:
         """Return the workspace root from the pipeline or legacy binding."""
-        if self._pipeline is not None:
-            return self._pipeline.workspace_root
         return self._workspace_root
 
     def detect_pipeline_state(self) -> str:
         """Detect the current benchmark pipeline stage from the bound pipeline."""
-        pipeline = self._pipeline
-        if pipeline is not None:
-            return pipeline.current_stage_name()
-
-        state = self._legacy_pipeline_state
-        if state is None:
-            return "build"
-
-        build_passed = bool(getattr(state, "build_passed", False))
-        tests_passed_once = bool(getattr(state, "tests_passed_once", False))
-        hax_annotations_present_once = bool(
-            getattr(state, "hax_annotations_present_once", False)
-        )
-        hax_passed = bool(getattr(state, "hax_passed", False))
-        lake_passed = bool(getattr(state, "lake_passed", False))
-
-        if lake_passed:
-            return "completed"
-        if hax_passed:
-            return "lean_verification"
-        if tests_passed_once and hax_annotations_present_once:
-            return "hax_translation"
-        if tests_passed_once and not hax_annotations_present_once:
-            return "hax_annotation"
-        if build_passed:
-            return "testing"
-        return "build"
+        return ""
 
     def _allowed_tools_for_state(self, state_name: str) -> set[str]:
         pipeline = self._pipeline
@@ -131,39 +105,6 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             return None
         return resolved
 
-    def _paths_from_request(self, tool_name: str, args: dict[str, Any]) -> tuple[str, ...]:
-        key_by_tool = {
-            "read_file": ("path",),
-            "write_file": ("path",),
-            "list_files": ("path",),
-            "subagent_write_rust_tests": ("tests_path",),
-            "subagent_write_rust_property_tests": ("tests_path",),
-            "subagent_generate_rust_tests": ("unit_tests_path", "prop_tests_path"),
-            "subagent_add_hax_annotations": ("spec_path", "src/lib.rs"),
-        }
-        keys = key_by_tool.get(tool_name, ())
-        paths: list[str] = []
-        for key in keys:
-            value = args.get(key)
-            if isinstance(value, str):
-                paths.append(value)
-        return tuple(paths)
-
-    def _allowed_write_prefixes_for_state(self, state_name: str) -> tuple[str, ...]:
-        pipeline = self._pipeline
-        if pipeline is not None:
-            return pipeline.write_targets()
-
-        by_stage: dict[str, tuple[str, ...]] = {
-            "build": (),
-            "testing": ("tests/",),
-            "hax_annotation": ("src/lib.rs",),
-            "hax_translation": ("src/lib.rs",),
-            "lean_verification": ("src/lib.rs",),
-            "completed": (),
-        }
-        return by_stage.get(state_name, ())
-
     def _is_write_allowed_for_stage(self, state_name: str, path_in_workspace: str) -> bool:
         normalized = path_in_workspace.strip().lstrip("./").replace("\\", "/")
         allowed_prefixes = self._allowed_write_prefixes_for_state(state_name)
@@ -180,13 +121,16 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         return self._is_write_allowed_for_stage(state_name, path_in_workspace)
 
     def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-        state_name = self.detect_pipeline_state()
-        allowed = self._allowed_tools_for_state(state_name)
+
+
+        # Determine whether the requested tool is allowed in the current pipeline stage
+        state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
+        tool_is_allowed = self._pipeline.allows_tool(tool_name)
         args = self._parse_tool_args(request)
         result = ToolRequestResult()
 
-        if tool_name not in allowed:
+        if not tool_is_allowed:
             result.kind = ToolRequestResultKind.REJECTED_REQUEST
             result.rules = [
                 "Only tools relevant to the current verification pipeline stage are allowed.",
@@ -237,7 +181,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     result.path = "/"
                     return result
 
-        if tool_name in allowed:
+        if tool_is_allowed:
             result.kind = ToolRequestResultKind.ALLOWED_REQUEST
             result.rules = [f"Allowed for current pipeline stage: {state_name}"]
             result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
@@ -252,8 +196,7 @@ class ModelManager():
     def __init__(self, logger: Callable[[str], None]):
         self._logger = logger
 
-        self.permission_handler = StateAwareToolRequestHandler(logger)
-        self._permission_handler = self.permission_handler
+        self._permission_handler = StateAwareToolRequestHandler(logger)
 
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
@@ -285,19 +228,15 @@ class ModelManager():
     def getActiveWorkspace(self):
         return self._active_workspace if hasattr(self, "_active_workspace") else None
 
-    def set_pipeline(self, pipeline: Pipeline | None) -> None:
+    def set_pipeline(self, pipeline: Pipeline) -> None:
         """Update the permission handler with the current pipeline object."""
         self.permission_handler.bind_pipeline(pipeline)
 
-    def set_pipeline_state(self, pipeline_state: Any | None) -> None:
-        """Backward-compatible alias for binding a pipeline object or legacy state."""
-        self.permission_handler.bind_pipeline_state(pipeline_state)
-
-    def detect_pipeline_state(self) -> str:
+    def get_current_pipeline_state(self) -> str:
         """Return the currently detected verification pipeline stage."""
-        return self.permission_handler.detect_pipeline_state()
+        return self._pipeline.current_step()
 
-    def get_active_session(self) -> Any | None:
+    def get_active_session(self) -> Any:
         """Return the currently active model session, if one exists."""
         return self._session
 
