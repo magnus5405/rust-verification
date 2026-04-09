@@ -1,0 +1,66 @@
+
+from __future__ import annotations
+
+
+from pydantic import BaseModel
+
+
+from src.models.tools.helpers import *
+
+class CargoTestParams(BaseModel):
+    """Parameters for cargo test tool - no user input needed."""    
+
+async def cargo_test(params: CargoTestParams) -> dict:
+    unit = await run_cmd(
+        "cargo",
+        "test",
+        "--test",
+        "test_unit",
+        "--manifest-path",
+        str(ws / "Cargo.toml"),
+        on_output=on_output,
+    )
+    ud = float(unit.get("duration_seconds", 0.0))
+    if metrics is not None:
+        metrics.note_cargo_test_unit(unit["stdout"])
+        metrics.add_test_time(ud)
+    #TODO: Refactor as part of pipeline refactor
+    '''state.record(
+        "cargo_test_unit",
+        unit["exit_code"],
+        unit["stdout"],
+        unit["stderr"],
+        duration_seconds=ud,
+    )
+    if unit["exit_code"] != 0:
+        state.tests_passed = False
+        return _format_result(unit)'''
+
+    prop = await run_cmd(
+        "cargo",
+        "test",
+        "--test",
+        "test_prop",
+        "--manifest-path",
+        str(ws / "Cargo.toml"),
+        on_output=on_output,
+    )
+    pd = float(prop.get("duration_seconds", 0.0))
+    if metrics is not None:
+        metrics.note_cargo_test_prop(prop["stdout"])
+        metrics.add_test_time(pd)
+
+    #TODO: Refactor as part of pipeline refactor
+    '''state.record(
+        "cargo_test_prop",
+        prop["exit_code"],
+        prop["stdout"],
+        prop["stderr"],
+        duration_seconds=pd,
+    )
+    state.tests_passed = prop["exit_code"] == 0
+    if prop["exit_code"] == 0:
+        # state.note_tests_passed()
+        if metrics is not None:
+            metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])'''
+    return format_result(prop)

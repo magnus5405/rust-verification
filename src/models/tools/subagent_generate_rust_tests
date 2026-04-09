@@ -1,0 +1,76 @@
+from pathlib import Path
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import shlex
+import time
+from pathlib import Path
+import re
+import shutil
+import tomllib
+from typing import Any, Awaitable, Callable, Dict
+
+from copilot.tools import define_tool
+from pydantic import BaseModel, Field
+
+from src.models.pipeline import Pipeline, PipelineStageRecord
+from src.models.model_interface import ToolFactoryInterface
+from src.models.instructions.skills import get_subagent_skill_instruction
+
+from src.models.tools.helpers import *
+
+class SubagentGenerateRustTestsParams(BaseModel):
+    """Parameters for parallel generation of unit and property test suites."""
+
+    unit_tests_path: str = Field(
+        default="tests/test_unit.rs",
+        description="Relative path where generated Rust unit tests will be written",
+    )
+    prop_tests_path: str = Field(
+        default="tests/test_prop.rs",
+        description="Relative path where generated Rust property tests will be written",
+    )
+
+async def subagent_generate_rust_tests(params: SubagentGenerateRustTestsParams) -> dict:
+        gen_t0 = time.monotonic()
+        unit_result, prop_result = await asyncio.gather(
+            run_subagent_write_rust_tests(
+                SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
+            ),
+            run_subagent_write_rust_property_tests(
+                SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
+            ),
+        )
+        gen_dt = time.monotonic() - gen_t0
+        if metrics is not None:
+            metrics.add_generate_tests_time(gen_dt)
+
+        if unit_result.get("exit_code") != 0:
+            return unit_result
+        if prop_result.get("exit_code") != 0:
+            return prop_result
+
+        #TODO: Refactor as part of pipeline refactor
+        #state.record(
+        #    "subagent_generate_rust_tests",
+        #    0,
+        #    json.dumps(
+        #        {
+        #            "unit_path": unit_result.get("path"),
+        #            "prop_path": prop_result.get("path"),
+        #        }
+        #    ),
+        #    "",
+        #    duration_seconds=gen_dt,
+        #)
+        return {
+            "exit_code": 0,
+            "status": "ok",
+            "subagent": "Rust Test Generators",
+            "unit": unit_result,
+            "property": prop_result,
+        }
