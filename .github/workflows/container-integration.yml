@@ -1,0 +1,120 @@
+name: Container CI
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".devcontainer/Dockerfile"
+      - ".devcontainer/Dockerfile.base"
+      - ".devcontainer/base-image-tag.txt"
+      - ".github/workflows/container-integration.yml"
+      - ".github/workflows/build-container.yml"
+      - ".github/workflows/build-container-base.yml"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - "tests/container/**"
+  pull_request:
+    paths:
+      - ".devcontainer/Dockerfile"
+      - ".devcontainer/Dockerfile.base"
+      - ".devcontainer/base-image-tag.txt"
+      - ".github/workflows/container-integration.yml"
+      - ".github/workflows/build-container.yml"
+      - ".github/workflows/build-container-base.yml"
+      - "requirements.txt"
+      - "pyproject.toml"
+      - "tests/container/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: rust-verification-container-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - rust-verification
+
+    outputs:
+      base_changed: ${{ steps.detect.outputs.base_changed }}
+      base_tag: ${{ steps.meta.outputs.base_tag }}
+      base_ref: ${{ steps.meta.outputs.base_ref }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect whether base changed
+        id: detect
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "base_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+
+            if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+              BASE="$(git rev-parse "${HEAD}^" 2>/dev/null || true)"
+            fi
+          fi
+
+          CHANGED="$(git diff --name-only "$BASE" "$HEAD" || true)"
+          printf '%s\n' "$CHANGED"
+
+          if printf '%s\n' "$CHANGED" | grep -Eq '^(\.devcontainer/Dockerfile\.base|\.devcontainer/base-image-tag\.txt|\.github/workflows/build-container-base\.yml|\.github/workflows/container-integration\.yml)$'; then
+            echo "base_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compute base refs
+        id: meta
+        shell: bash
+        run: |
+          BASE_TAG="$(cat .devcontainer/base-image-tag.txt)"
+          echo "base_tag=$BASE_TAG" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ steps.detect.outputs.base_changed }}" = "true" ]; then
+            echo "base_ref=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:sha-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_ref=ghcr.io/${{ github.repository_owner }}/rust-verification-container-base:${BASE_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-base:
+    needs: prepare
+    if: needs.prepare.outputs.base_changed == 'true'
+    uses: ./.github/workflows/build-container-base.yml
+    with:
+      image_ref: ${{ needs.prepare.outputs.base_ref }}
+      alias_tag: ${{ github.ref == 'refs/heads/main' && needs.prepare.outputs.base_tag || '' }}
+    secrets: inherit
+
+  build-container:
+    needs:
+      - prepare
+      - build-base
+    if: always() && needs.prepare.result == 'success' && (needs.build-base.result == 'success' || needs.build-base.result == 'skipped')
+    uses: ./.github/workflows/build-container.yml
+    with:
+      base_image_ref: ${{ needs.prepare.outputs.base_ref }}
+      push_latest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    secrets: inherit
