@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         jq=1.7.1-6+deb13u1 \
         yq=3.4.3-2 \
-        nodejs=20.19.2+dfsg-1+deb13u1 \
+        nodejs=20.19.2+dfsg-1+deb13u2 \
         npm=9.2.0~ds1-3 \
         opam=2.3.0-1 \
         ocaml=5.3.0-3 \
