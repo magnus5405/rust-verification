@@ -10,13 +10,10 @@ steps:
       - read_file
       - list_files
       - report_intent
-      - write_file
       - cargo_build
     skills: []
     allowed_paths:
       - src/
-    allowed_files:
-      - src/lib.rs
   - stage_name: testing
     title: Generate and run tests
     prompts:
@@ -28,7 +25,6 @@ steps:
       - list_files
       - report_intent
       - write_file
-      - cargo_build
       - cargo_test
       - subagent_generate_rust_tests
       - subagent_write_rust_tests
@@ -40,7 +36,6 @@ steps:
       - src/
       - tests/
     allowed_files:
-      - src/lib.rs
       - tests/test_unit.rs
       - tests/test_prop.rs
   - stage_name: hax_annotation
