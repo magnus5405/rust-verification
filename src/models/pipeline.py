@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-PIPELINE_DIR: Path = "/workspaces/rust-verification/src/models/pipelines"
+PIPELINE_DIR: Path = Path("/workspaces/rust-verification/src/models/pipelines")
 
 def _normalize_relative_path(path: str) -> str:
     """Normalize a workspace-relative path for permission checks."""
@@ -38,13 +38,24 @@ class PipelineStageRecord:
 class PipelineStep:
     """Declarative step metadata loaded from a pipeline YAML file."""
 
-    stage_name: str
-    title: str
-    prompts: tuple[str] = ()
-    tools: tuple[str] = ()
-    skills: tuple[str] = ()
-    allowed_paths: tuple[str] = ()
-    allowed_files: tuple[str] = ()
+    stage_name: str = ""
+    title: str = ""
+    prompts: tuple[str] = ("",)
+    tools: tuple[str] = ("",)
+    skills: tuple[str] = ("",)
+    allowed_paths: tuple[str] = ("",)
+    allowed_files: tuple[str] = ("",)
+    return_on_fail: str = ""
+
+    def __init__(self, stage_name: str, title: str, prompts: tuple[str] | list[str], tools: tuple[str] | list[str], skills: tuple[str] | list[str], allowed_paths: tuple[str] | list[str], allowed_files: tuple[str] | list[str], return_on_fail: str) -> None:
+        object.__setattr__(self, "stage_name", stage_name)
+        object.__setattr__(self, "title", title)
+        object.__setattr__(self, "prompts", tuple(prompts))
+        object.__setattr__(self, "tools", tuple(tools))
+        object.__setattr__(self, "skills", tuple(skills))
+        object.__setattr__(self, "allowed_paths", tuple(allowed_paths))
+        object.__setattr__(self, "allowed_files", tuple(allowed_files))
+        object.__setattr__(self, "return_on_fail", return_on_fail)
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is enabled for this step."""

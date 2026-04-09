@@ -186,9 +186,11 @@ async def subagent_generate_rust_tests(runtime: ToolRuntime, params: SubagentGen
         gen_t0 = time.monotonic()
         unit_result, prop_result = await asyncio.gather(
             _run_subagent_write_rust_tests(
+                runtime,
                 SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
             ),
             _run_subagent_write_rust_property_tests(
+                runtime,
                 SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
             ),
         )

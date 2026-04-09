@@ -199,7 +199,7 @@ class ModelManager():
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
         """Update the permission handler with the current pipeline object."""
-        self.permission_handler.bind_pipeline(pipeline)
+        self._permission_handler.bind_pipeline(pipeline)
 
     def get_current_pipeline_state(self) -> str:
         """Return the currently detected verification pipeline stage."""
