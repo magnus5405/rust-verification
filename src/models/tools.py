@@ -18,6 +18,7 @@ from src.models.tooldefs.helpers import (
     default_lake_dir,
     ensure_hax_lakefile,
 )
+from src.models.tooldefs.types import ToolDef
 
 
 class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
@@ -47,9 +48,9 @@ class ToolRuntime:
         self.on_output = on_output
 
 
-def _bind_tool(tool_def: Any) -> Callable[..., Awaitable[dict[str, Any]]]:
-    """Create an SDK tool function from a ToolDef instance."""
-    return define_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
+#def _bind_tool(tool_def: Any) -> Callable[..., Awaitable[dict[str, Any]]]:
+#    """Create a decorated Copilot tool function from a ToolDef instance."""
+#    return define_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
 
 
 def create_benchmark_tools(
@@ -58,7 +59,7 @@ def create_benchmark_tools(
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
     pipeline_mode: str = "",
-) -> tuple[list[Callable[..., Awaitable[dict[str, Any]]]], Pipeline]:
+) -> tuple[list[ToolDef], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
 
@@ -80,9 +81,7 @@ def create_benchmark_tools(
     from src.models.tooldefs.lake_build import lake_build_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
-    from src.models.tooldefs.subagent_add_hax_annotations import (
-        subagent_add_hax_annotations_tool,
-    )
+    from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
     from src.models.tooldefs.subagent_write_rust_tests import (
         subagent_write_rust_tests_tool,
         subagent_generate_rust_tests_tool,
@@ -109,9 +108,9 @@ def create_benchmark_tools(
 
 
 
-    tools = [_bind_tool(tool_def) for tool_def in tool_defs]
+    #tools = [_bind_tool(tool_def) for tool_def in tool_defs]
 
-    return tools, pipeline
+    return tool_defs, pipeline
 
 
 # Compatibility aliases used by benchmark helpers.

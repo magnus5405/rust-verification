@@ -1,7 +1,9 @@
-from typing import Any, Callable, Dict, Optional, Literal, TYPE_CHECKING
+from typing import Any, Callable, Dict, Optional, Literal
 
 from pathlib import Path
-from copilot import PermissionRequest, PermissionRequestResult
+from copilot import PermissionRequest as CopilotPermissionRequest
+from copilot import PermissionRequestResult as CopilotPermissionRequestResult
+from copilot.types import SessionEvent as CopilotSessionEvent
 
 from src.models.model_interface import (
     SDKSession,
@@ -19,9 +21,6 @@ from src.agent.sdk.opencode import OpencodeClientImpl
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
-if TYPE_CHECKING:
-    from copilot.types import SessionEvent
-
 # Copilot model config written by the config TUI.
 COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
 
@@ -29,10 +28,10 @@ COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config
 def _copilot_event_token_to_sdk_value() -> dict[str, str]:
     """Underscore Copilot tokens (``assistant_message_delta``) -> dotted enum values."""
     m: dict[str, str] = {}
-    for et in SDKSessionEventType:
-        if et is SDKSessionEventType.UNKNOWN:
+    for event_type in SDKSessionEventType:
+        if event_type is SDKSessionEventType.UNKNOWN:
             continue
-        m[et.value.replace(".", "_")] = et.value
+        m[event_type.value.replace(".", "_")] = event_type.value
     return m
 
 
@@ -54,7 +53,7 @@ def _normalize_copilot_event_type_token(raw: Any) -> str:
     return token
 
 
-def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
+def _adapt_copilot_session_event(event: CopilotSessionEvent) -> SDKSessionEvent | None:
     """Convert a Copilot SessionEvent into an SDKSessionEvent.
 
     Returns None for unknown/unsupported event types.
@@ -68,12 +67,12 @@ def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
 
     return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
-def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[str], None]) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
+def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[str], None]) -> Callable[[CopilotPermissionRequest, dict[str, str]], CopilotPermissionRequestResult]:
     """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
     def _handler(
-        copilot_request: PermissionRequest,
+        copilot_request: CopilotPermissionRequest,
         context: dict[str, str],
-    ) -> PermissionRequestResult:
+    ) -> CopilotPermissionRequestResult:
         if copilot_request.tool_name is None:
             tool_name = ""
         else:
@@ -117,7 +116,7 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
             case _:
                 copilot_kind = "denied-by-rules"
         
-        copilot_result = PermissionRequestResult(
+        copilot_result = CopilotPermissionRequestResult(
             kind=copilot_kind,
             rules=result.get_rules(),
             feedback=result.get_feedback(),
@@ -269,7 +268,7 @@ class _CopilotSessionAdapterImpl(SDKSession):
     def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
         """Register a callback for streaming events from the Copilot session."""
 
-        def _on_copilot_event(event: "SessionEvent") -> None:
+        def _on_copilot_event(event: CopilotSessionEvent) -> None:
             adapted = _adapt_copilot_session_event(event)
             if adapted is not None:
                 handler(adapted)
