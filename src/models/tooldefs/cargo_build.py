@@ -29,17 +29,16 @@ async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
         str(runtime.ws / "Cargo.toml"),
         on_output=runtime.on_output,
     )
-    float(raw.get("duration_seconds", 0.0))
-    #if metrics is not None:
-    #    metrics.add_cargo_build_time(bd, state.hax_annotations_present_once)
-    #state.record(
-    #    "cargo_build",
-    #    raw["exit_code"],
-    #    raw["stdout"],
-    #    raw["stderr"],
-    #     duration_seconds=bd,
-    #)
-    #state.build_passed = raw["exit_code"] == 0
+    bd = float(raw.get("duration_seconds", 0.0))
+    if runtime.metrics is not None:
+        runtime.metrics.add_cargo_build_time(bd, True)
+    runtime.record(
+        "cargo_build",
+        raw["exit_code"],
+        raw["stdout"],
+        raw["stderr"],
+        duration_seconds=bd,
+    )
     return format_result(raw)
 
  

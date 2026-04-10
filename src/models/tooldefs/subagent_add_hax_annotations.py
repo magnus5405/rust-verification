@@ -27,6 +27,13 @@ async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAdd
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         if runtime.metrics is not None:
             runtime.metrics.add_hax_annotation_time(time.monotonic() - hax_t0)
+
+        runtime.record(
+            tool_name="subagent_add_hax_annotations",
+            exit_code=-1,
+            stdout="",
+            stderr="src/lib.rs is missing or empty. Cannot add hax annotations.",
+        )
         return {
             "exit_code": -1,
             "error": (
@@ -77,15 +84,18 @@ async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAdd
     if notes_changed:
         spec_target.write_text(notes, encoding="utf-8")
 
-    #if src_changed:
-    #    state.on_src_written()
-    #state.hax_subagent_ran = True
-    #if _source_has_hax_annotations(annotated_source):
-    #    state.note_hax_annotations_present()
+ 
     hax_dt = time.monotonic() - hax_t0
     if runtime.metrics is not None:
         runtime.metrics.add_hax_annotation_time(hax_dt)
     #state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
+    runtime.record(
+        tool_name="subagent_add_hax_annotations",
+        exit_code=0,
+        stdout=notes,
+        stderr="",
+        duration_seconds=hax_dt,
+    )
     return {
         "exit_code": 0,
         "status": "ok",

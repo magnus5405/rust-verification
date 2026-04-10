@@ -28,6 +28,7 @@ class PipelineStageRecord:
     """A single recorded stage execution."""
 
     stage: str
+    tool_name: str
     exit_code: int
     stdout: str
     stderr: str
@@ -129,7 +130,7 @@ class Pipeline:
 
     def record(
         self,
-        stage: str,
+        tool_name: str,
         exit_code: int,
         stdout: str,
         stderr: str,
@@ -137,12 +138,18 @@ class Pipeline:
     ) -> None:
         self.log.append(
             PipelineStageRecord(
-                stage=stage,
+                stage=self.current_stage_name(),
+                tool_name=tool_name,
                 exit_code=exit_code,
                 stdout=stdout,
                 stderr=stderr,
                 duration_seconds=duration_seconds,
             )
+
+        #TODO: check whether the called tool completes the current stage,
+        # and if so, advance to the next stage
+        #Also, check if the tool fails and if so, whether we should return to a previous stage
+        # based on the current stage's configuration
         )
 
     @classmethod

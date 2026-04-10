@@ -211,7 +211,7 @@ class BenchmarkWorkspace:
             stages_data.append(row)
 
         data = {
-            "summary": state.summary(),
+            #"summary": state.summary(),
             "stages": stages_data,
         }
         with open(log_path, "w", encoding="utf-8") as fh:

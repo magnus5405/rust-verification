@@ -27,11 +27,15 @@ class ToolRuntime:
         specialist_runner: SpecialistRunner | None,
         metrics: Any | None,
         on_output: Callable[[str], None] | None,
+        pipeline: Pipeline,
     ):
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
         self.on_output = on_output
+        self.pipeline = pipeline
+        self.record = self.pipeline.record
+    
 
 def create_benchmark_tools(
     workspace: Path,
@@ -82,7 +86,6 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
-    #tools = [_bind_tool(tool_def) for tool_def in tool_defs]
 
     return tool_defs, pipeline
 

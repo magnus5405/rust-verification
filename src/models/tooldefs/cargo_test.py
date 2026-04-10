@@ -52,19 +52,18 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
         runtime.metrics.note_cargo_test_prop(prop["stdout"])
         runtime.metrics.add_test_time(pd)
 
-    #TODO: Refactor as part of pipeline refactor
-    '''state.record(
+    
+    runtime.record(
         "cargo_test_prop",
         prop["exit_code"],
         prop["stdout"],
         prop["stderr"],
         duration_seconds=pd,
     )
-    state.tests_passed = prop["exit_code"] == 0
+
     if prop["exit_code"] == 0:
-        # state.note_tests_passed()
-        if metrics is not None:
-            metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])'''
+        if runtime.metrics is not None:
+            runtime.metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])
     return format_result(prop)
 
 def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:

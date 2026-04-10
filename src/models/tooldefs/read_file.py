@@ -21,10 +21,22 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict:
     if not target.exists():
         if runtime.metrics is not None:
             runtime.metrics.add_read_time(time.monotonic() - read_t0)
+        runtime.record(
+            tool_name="read_file",
+            exit_code=1,
+            stdout="",
+            stderr=f"File not found: {params.path}",
+        )
         return {"error": f"File not found: {params.path}"}
     content = target.read_text(encoding="utf-8", errors="replace")
     if runtime.metrics is not None:
         runtime.metrics.add_read_time(time.monotonic() - read_t0)
+    runtime.record(
+        tool_name="read_file",
+        exit_code=0,
+        stdout=content,
+        stderr="",
+    )
     return {"content": content, "path": params.path}
 
 

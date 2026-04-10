@@ -5,7 +5,7 @@ import asyncio
 import time
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, json
 
 
 from src.models.tooldefs.helpers import extract_first_rust_code_block, generate_property_tests_subagent_content, generate_tests_subagent_content, is_smoke_like_test_content, rust_tests_bypass_library_coverage
@@ -199,23 +199,32 @@ async def subagent_generate_rust_tests(runtime: ToolRuntime, params: SubagentGen
             runtime.metrics.add_generate_tests_time(gen_dt)
 
         if unit_result.get("exit_code") != 0:
-            return unit_result
-        if prop_result.get("exit_code") != 0:
-            return prop_result
+            err = unit_result
+        elif prop_result.get("exit_code") != 0:
+            err = prop_result
 
-        #TODO: Refactor as part of pipeline refactor
-        #state.record(
-        #    "subagent_generate_rust_tests",
-        #    0,
-        #    json.dumps(
-        #        {
-        #            "unit_path": unit_result.get("path"),
-        #            "prop_path": prop_result.get("path"),
-        #        }
-        #    ),
-        #    "",
-        #    duration_seconds=gen_dt,
-        #)
+        if err is not None:
+            runtime.record(
+                tool_name="subagent_generate_rust_tests",
+                exit_code=err.get("exit_code", -1),
+                stdout="",
+                stderr=err.get("error", "Unknown error during test generation"),
+                duration_seconds=gen_dt,
+            )
+            return err
+
+        runtime.record(
+            tool_name="subagent_generate_rust_tests",
+            exit_code=0,
+            stdout=json.dumps(
+                {
+                    "unit_path": unit_result.get("path"),
+                    "prop_path": prop_result.get("path"),
+                }            ),
+            stderr="",
+            duration_seconds=gen_dt,
+        )
+        
         return {
             "exit_code": 0,
             "status": "ok",
