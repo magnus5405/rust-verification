@@ -76,6 +76,7 @@ class Pipeline:
     name: str = ""
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
+    active_step: int = 0
     log: list[PipelineStageRecord] = []
 
     def __init__(self, name: str, workspace_root: Path, pipeline_steps: list[PipelineStep]) -> None:
@@ -94,17 +95,15 @@ class Pipeline:
 
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
+        if 0 <= self.active_step < len(self.steps):
+            return self.steps[self.active_step].stage_name
         return ""
 
     def current_step(self) -> PipelineStep:
         """Return the configured step for the current active stage."""
-        stage_name = self.current_stage_name()
-        step = self.step_map.get(stage_name)
-        if step is not None:
-            return step
-        if self.steps:
-            return self.steps[0]
-        return PipelineStep(stage_name=stage_name, title=stage_name.replace("_", " ").title())
+        if 0 <= self.active_step < len(self.steps):
+            return self.steps[self.active_step]
+        raise IndexError(f"Active step index {self.active_step} is out of range for pipeline '{self.name}'")
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is permitted in the current stage."""
@@ -152,16 +151,21 @@ class Pipeline:
         raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
         steps_raw = raw.get("steps") or []
         steps: list[PipelineStep] = []
+
+        def __safe_read_row(row: dict[str, str], key: str) -> list[str]:
+            value: str | list[str] = row.get(key) or []
+            if isinstance(value, str):
+                return [value]
+            return list(value)
+        
         for index, row in enumerate(steps_raw, start=1):
             if not isinstance(row, dict):
                 raise ValueError(f"Invalid step #{index} in {definition_path}: expected mapping")
-            prompts = row.get("prompts") or []
-            if isinstance(prompts, str):
-                prompts = [prompts]
-            tools = tuple(str(item) for item in (row.get("tools") or []))
-            skills = tuple(str(item) for item in (row.get("skills") or []))
-            allowed_paths = tuple(str(item) for item in (row.get("allowed_paths") or []))
-            allowed_files = tuple(str(item) for item in (row.get("allowed_files") or []))
+            prompts = __safe_read_row(row, "prompts")
+            tools = __safe_read_row(row, "tools")
+            skills = __safe_read_row(row, "skills")
+            allowed_paths = __safe_read_row(row, "allowed_paths")
+            allowed_files = __safe_read_row(row, "allowed_files")
             stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
 
             #name of the stage we should return to if the stage is failed
@@ -173,7 +177,7 @@ class Pipeline:
                 PipelineStep(
                     stage_name=stage_name,
                     title=title,
-                    prompts=tuple(str(item) for item in prompts),
+                    prompts=prompts,
                     tools=tools,
                     skills=skills,
                     allowed_paths=allowed_paths,
@@ -183,7 +187,7 @@ class Pipeline:
             )
 
         name = str(raw.get("name") or definition_path.stem)
-        return cls(name=name, workspace_root=workspace_root, steps=tuple(steps))
+        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps)
 
     @classmethod
     def load(
