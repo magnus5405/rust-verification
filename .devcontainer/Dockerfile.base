@@ -68,6 +68,9 @@ RUN git clone https://github.com/cryspen/hax.git \
     && git checkout "$HAX_REF" \
     && chown -R vscode:vscode /mnt/hax
 
+RUN mkdir -p /home/vscode/.cargo \
+    && chown -R vscode:vscode /home/vscode/.cargo
+
 USER vscode
 WORKDIR /mnt/hax/
 
