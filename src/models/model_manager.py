@@ -203,7 +203,7 @@ class ModelManager():
 
     def get_current_pipeline_state(self) -> str:
         """Return the currently detected verification pipeline stage."""
-        return self._pipeline.current_step()
+        return self._pipeline.current_stage_name()
 
     def get_active_session(self) -> Any:
         """Return the currently active model session, if one exists."""
