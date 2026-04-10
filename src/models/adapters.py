@@ -1,4 +1,4 @@
-from typing import Any, Awaitable, Callable, Dict, Optional, Literal
+from typing import Any, Callable, Dict, Optional, Literal
 
 from pathlib import Path
 from copilot import PermissionRequest as CopilotPermissionRequest
@@ -178,13 +178,13 @@ class ClientLoader():
 
 def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
     """Tool factory for Copilot SDK benchmark tools."""
-    def bind_tool(tool_def: ToolDef) -> Callable[..., Awaitable[dict[str, Any]]]:
+    def bind_tool(tool_def: ToolDef) -> CopilotTool:
         """Create a decorated Copilot tool function from a ToolDef instance."""
         return define_copilot_tool(
             name=tool_def.name,
             description=tool_def.description,
             params_type=tool_def.paramtypes,
-            callable=tool_def.callable)
+            handler=tool_def.callable)
     
     adapted_copilot_tools = [bind_tool(tool) for tool in tools]
 
