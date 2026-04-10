@@ -60,4 +60,5 @@ def cargo_hax_into_lean_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=CargoHaxIntoLeanParams,
     )

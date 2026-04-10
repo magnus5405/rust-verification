@@ -6,6 +6,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
 
+from src.models.tooldefs.types import ToolDef
+
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
 
@@ -284,7 +286,7 @@ class SessionConfiguration():
     streaming: bool = False
     system_prompt: str = ""
     user_prompt: str = ""
-    tools: list = []
+    tools: list[ToolDef] = []
     permission_handler: ToolRequestHandler | None = None
     reasoning_effort: str = ""
     skill_directories: list[Path] = []
@@ -307,7 +309,7 @@ class SessionConfiguration():
         """Return an optional system prompt to guide the model's behavior."""
         return self.system_prompt
     
-    def get_tools(self) -> list[Any]:
+    def get_tools(self) -> list[ToolDef]:
         """Return an optional list of tools to provide to the model."""
         return self.tools
     

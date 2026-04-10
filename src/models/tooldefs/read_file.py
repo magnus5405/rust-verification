@@ -40,4 +40,5 @@ def read_file_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=ReadFileParams,
     )

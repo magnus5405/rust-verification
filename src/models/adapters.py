@@ -1,9 +1,12 @@
-from typing import Any, Callable, Dict, Optional, Literal
+from typing import Any, Awaitable, Callable, Dict, Optional, Literal
 
 from pathlib import Path
 from copilot import PermissionRequest as CopilotPermissionRequest
+from copilot import define_tool as define_copilot_tool
 from copilot import PermissionRequestResult as CopilotPermissionRequestResult
 from copilot.types import SessionEvent as CopilotSessionEvent
+from copilot.types import SessionConfig as CopilotSessionConfig
+from copilot.types import Tool as CopilotTool
 
 from src.models.model_interface import (
     SDKSession,
@@ -18,6 +21,7 @@ from src.models.model_interface import (
 )
 from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
+from src.models.tooldefs.types import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
@@ -172,6 +176,14 @@ class ClientLoader():
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
         return _CopilotClientAdapterImpl(client, logger)
 
+def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
+    """Tool factory for Copilot SDK benchmark tools."""
+    def _bind_tool(tool_def: ToolDef) -> Callable[..., Awaitable[dict[str, Any]]]:
+        """Create a decorated Copilot tool function from a ToolDef instance."""
+        return define_copilot_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
+
+
+    
 
 class _CopilotClientAdapterImpl(SDKClient):
     """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
@@ -205,7 +217,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             session_cfg: Configuration for the new session
         """
         #TODO: adapt tools to Copilot format
-        #copilot_tools = CopilotToolAdapter.adapt_tools(session_cfg.tools)
+        copilot_tools = adapt_copilot_tools(session_cfg.tools)
 
         permission_handler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
@@ -224,14 +236,14 @@ class _CopilotClientAdapterImpl(SDKClient):
                 "prompt": subagent_cfg.user_prompt,
             })
 
-        copilot_config_dict: dict[str, Any] = {
-            "tools": getattr(session_cfg, "tools", None) or [],
+        copilot_config_dict: CopilotSessionConfig = {
+            "tools": copilot_tools,
             "reasoning_effort": getattr(session_cfg, "reasoning_effort", None) or "",
             "system_prompt": getattr(session_cfg, "system_prompt", None) or "",
             "user_prompt": getattr(session_cfg, "user_prompt", None) or "",
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
-            "skill_directiories": getattr(session_cfg, "skill_directories", None) or [],
+            "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "custom_agents": copilot_subagent_configurations,
             "permission_handler": permission_handler,
         }

@@ -237,6 +237,7 @@ def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=SubagentWriteRustTestsParams,
     )
 
 def subagent_generate_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
@@ -251,6 +252,7 @@ def subagent_generate_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=SubagentGenerateRustTestsParams,
     )
 
 def subagent_write_rust_property_tests_tool(runtime: ToolRuntime) -> ToolDef:
@@ -267,4 +269,5 @@ def subagent_write_rust_property_tests_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=SubagentWriteRustPropertyTestsParams,
     )

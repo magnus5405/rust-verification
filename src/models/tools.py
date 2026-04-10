@@ -20,18 +20,6 @@ from src.models.tooldefs.helpers import (
 )
 from src.models.tooldefs.types import ToolDef
 
-
-class BenchmarkCopilotToolFactory(ToolFactoryInterface[Any, Pipeline]):
-    """Tool factory for Copilot SDK benchmark tools."""
-
-    def create_tools(
-        self,
-        workspace: Path,
-        on_output: Callable[[str], None] | None = None,
-    ) -> tuple[list[Any], Pipeline]:
-        return create_benchmark_tools(workspace, on_output=on_output, metrics=None)
-
-
 class ToolRuntime:
     """Workspace-bound runtime dependencies shared by tool implementations."""
 
@@ -46,12 +34,6 @@ class ToolRuntime:
         self.specialist_runner = specialist_runner
         self.metrics = metrics
         self.on_output = on_output
-
-
-#def _bind_tool(tool_def: Any) -> Callable[..., Awaitable[dict[str, Any]]]:
-#    """Create a decorated Copilot tool function from a ToolDef instance."""
-#    return define_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
-
 
 def create_benchmark_tools(
     workspace: Path,
@@ -102,12 +84,6 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
-
-
-
-
-
-
     #tools = [_bind_tool(tool_def) for tool_def in tool_defs]
 
     return tool_defs, pipeline

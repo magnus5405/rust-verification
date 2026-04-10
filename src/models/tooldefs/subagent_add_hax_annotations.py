@@ -112,4 +112,5 @@ def subagent_add_hax_annotations_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=SubagentAddHaxAnnotationsParams,
     )

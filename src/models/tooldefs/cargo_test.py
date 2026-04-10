@@ -79,4 +79,5 @@ def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
             "exit_code, stdout, and stderr.",
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=CargoTestParams,
     )

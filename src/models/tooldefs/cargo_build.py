@@ -57,4 +57,5 @@ def cargo_build_tool(runtime: ToolRuntime) -> ToolDef:
             "This must succeed (exit_code 0) before cargo_test can be run.",
         runtime=runtime,
         callable=callable_fn,
+        paramtypes=CargoBuildParams,
     )
