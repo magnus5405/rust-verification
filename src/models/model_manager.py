@@ -196,7 +196,7 @@ class ModelManager():
         return [client.get_available_models()] if hasattr(client, "get_available_models") else []
 
     def getActiveWorkspace(self):
-        return self._active_workspace if hasattr(self, "_active_workspace") else None
+        return self._workspace_mgr.base_dir
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
         self._permission_handler.bind_pipeline(pipeline)

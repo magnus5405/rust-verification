@@ -940,11 +940,11 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         # Create workspace
-        try:
-            ws = self._modelManager.getActiveWorkspace()
-        except Exception as exc:
+        ws = self._modelManager.getActiveWorkspace()
+        
+        if ws is None:
             await container.mount(
-                Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
+                Static(f"[red]Workspace error: {escape("No active workspace")}[/red]", classes="user-msg")
             )
             return
 
