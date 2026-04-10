@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, Optional, Literal
+from typing import Any, Callable, Dict, List, Optional, Literal
 
 from pathlib import Path
 from copilot import PermissionRequest as CopilotPermissionRequest
@@ -7,6 +7,7 @@ from copilot import PermissionRequestResult as CopilotPermissionRequestResult
 from copilot.types import SessionEvent as CopilotSessionEvent
 from copilot.types import SessionConfig as CopilotSessionConfig
 from copilot.types import Tool as CopilotTool
+from copilot.types import CustomAgentConfig as CopilotCustomAgentConfig
 
 from src.models.model_interface import (
     SDKSession,
@@ -234,15 +235,16 @@ class _CopilotClientAdapterImpl(SDKClient):
             raise RuntimeError("Attempt to create a session without a permission handler")
 
         #Convert SubagentConfiguration to the format used by Copilot SDK
-        copilot_subagent_configurations = []
+        copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
         for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
-            copilot_subagent_configurations.append({
-                "name": subagent_cfg.client,
-                "display_name": subagent_cfg.client,
-                "description": "",
-                "tools": subagent_cfg.tools,
-                "prompt": subagent_cfg.user_prompt,
-            })
+            copilot_subagent_configurations.append(
+                    CopilotCustomAgentConfig({
+                    "name": subagent_cfg.client,
+                    "display_name": subagent_cfg.client,
+                    "description": "",
+                    "tools": subagent_cfg.tools,
+                    "prompt": subagent_cfg.user_prompt,})
+            )
 
         reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
         reasoning_effort: Literal["low", "medium", "high", "xhigh"]
