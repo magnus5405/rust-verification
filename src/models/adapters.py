@@ -245,6 +245,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             })
 
         reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
+        reasoning_effort: Literal["low", "medium", "high", "xhigh"]
         match reasoning_effort_raw:
             case "low":
                 reasoning_effort = "low"

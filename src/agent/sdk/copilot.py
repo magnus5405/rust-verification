@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from copilot import CopilotClient, CopilotSession
+from copilot.types import SessionConfig as CopilotSessionConfig
 
 from src.agent.config import load_config
 from src.agent.log import log_to_file as _log_to_file
@@ -143,7 +144,7 @@ class CopilotClientImpl():
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: Dict[str, Any]) -> CopilotSession:
+    async def create_session(self, config: CopilotSessionConfig) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
