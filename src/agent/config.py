@@ -93,7 +93,7 @@ def load_config() -> dict[str, Any]:
                 }:
                     normalized["verification_method"] = legacy_verification_method
                 else:
-                    normalized["verification_method"] = "hax"
+                    normalized["verification_method"] = "aeneas"
             return normalized
     return {}
 
