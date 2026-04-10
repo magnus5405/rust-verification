@@ -245,24 +245,22 @@ class _CopilotClientAdapterImpl(SDKClient):
             })
 
         reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
-        if reasoning_effort_raw is not None:
-            match reasoning_effort_raw:
-                case "low":
-                    reasoning_effort = "low"
-                case "medium":
-                    reasoning_effort = "medium"
-                case "high":
-                    reasoning_effort = "high"
-                case "xhigh":
-                    reasoning_effort = "xhigh"
-                case _:
-                    raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
+        match reasoning_effort_raw:
+            case "low":
+                reasoning_effort = "low"
+            case "medium":
+                reasoning_effort = "medium"
+            case "high":
+                reasoning_effort = "high"
+            case "xhigh":
+                reasoning_effort = "xhigh"
+            case _:
+                raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
 
         #TODO: add working directory to copilot session config
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "reasoning_effort": reasoning_effort,
-            "system_message": getattr(session_cfg, "system_prompt", None) or "",
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
@@ -275,8 +273,14 @@ class _CopilotClientAdapterImpl(SDKClient):
                 permission_handler, log
             )
 
+        system_prompt = getattr(session_cfg, "system_prompt", None) or ""
+        user_prompt = getattr(session_cfg, "user_prompt", None) or ""
+
+        full_prompt = system_prompt + "\n" + user_prompt
+
         copilot_session = await self._impl.create_session(copilot_config_dict)
-        await copilot_session.send({"prompt": getattr(session_cfg, "user_prompt", None)})
+        await copilot_session.send({"prompt": full_prompt})
+        
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
     def stop_session(self) -> None:
