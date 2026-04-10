@@ -5,7 +5,7 @@ FROM mcr.microsoft.com/devcontainers/rust:2-1-trixie
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ELAN_HOME="/home/vscode/.elan"
 ENV VIRTUAL_ENV="/opt/venv"
-ENV PATH="/home/vscode/.cargo/bin:${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
+ENV PATH="/aeneas_workspace/aeneas/bin:/aeneas_workspace/aeneas/charon/bin:/home/vscode/.cargo/bin:${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
 ENV ELAN_FILENAME="elan-x86_64-unknown-linux-gnu.tar.gz"
 ENV CARGO_HOME="/home/vscode/.cargo"
 

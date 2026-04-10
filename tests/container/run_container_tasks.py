@@ -155,10 +155,10 @@ def task_hax_chacha20_lean() -> TaskResult:
     )
 
 
-def _tool_version_task(task_name: str, tool_name: str) -> TaskResult:
-    """Run `<tool> --version` and report whether the tool is callable."""
+def _tool_version_task(task_name: str, tool_name: str, tool_command: str) -> TaskResult:
+    """Run `<tool>` and report whether the tool is callable."""
     try:
-        result = _run_command([tool_name, "--version"], cwd=PROJECT_ROOT)
+        result = _run_command([tool_name, tool_command], cwd=PROJECT_ROOT)
     except FileNotFoundError as exc:
         return TaskResult(
             name=task_name,
@@ -174,7 +174,7 @@ def _tool_version_task(task_name: str, tool_name: str) -> TaskResult:
             success=False,
             stdout=result.stdout,
             stderr=result.stderr,
-            details=f"{tool_name} --version failed with exit code {result.returncode}",
+            details=f"{tool_name} failed with exit code {result.returncode}",
         )
 
     return TaskResult(
@@ -182,28 +182,36 @@ def _tool_version_task(task_name: str, tool_name: str) -> TaskResult:
         success=True,
         stdout=result.stdout,
         stderr=result.stderr,
-        details=f"{tool_name} --version succeeded",
+        details=f"{tool_name} succeeded",
     )
 
 
 def task_lean_command() -> TaskResult:
     """Verify Lean exists and runs via `lean --version`."""
-    return _tool_version_task("Task 3: lean --version", "lean")
+    return _tool_version_task("Task 3: lean --version", "lean", "--version")
 
 
 def task_lake_command() -> TaskResult:
     """Verify Lake exists and runs via `lake --version`."""
-    return _tool_version_task("Task 4: lake --version", "lake")
+    return _tool_version_task("Task 4: lake --version", "lake", "--version")
 
 
 def task_fstar_command() -> TaskResult:
     """Verify F* exists and runs via `fstar --version`."""
-    return _tool_version_task("Task 5: fstar --version", "fstar")
+    return _tool_version_task("Task 5: fstar --version", "fstar", "--version")
+
+def test_charon_command() -> TaskResult:
+    """Verify Charon exists and runs via `charon version`."""
+    return _tool_version_task("Task 6: charon version", "charon", "version")
+
+def test_aeneas_command() -> TaskResult:
+    """Verify Aeneas exists and runs via `aeneas -version`."""
+    return _tool_version_task("Task 7: aeneas -version", "aeneas", "-version")
 
 
 def task_import_requirements() -> TaskResult:
     """Create and run a Python script containing all imports in requirements.txt."""
-    task_name = "Task 6: import all requirements and run"
+    task_name = "Task 8: import all requirements and run"
 
     if not REQUIREMENTS_FILE.exists():
         return TaskResult(
@@ -281,7 +289,7 @@ def _probe_directory_write(path: Path) -> tuple[bool, str]:
 
 def task_vscode_runtime_permissions() -> TaskResult:
     """Verify that the vscode user has expected writable locations inside the container."""
-    task_name = "Task 7: vscode runtime permissions"
+    task_name = "Task 9: vscode runtime permissions"
 
     home_dir = Path.home()
     home_env = os.environ.get("HOME", "")
@@ -364,6 +372,8 @@ def main() -> int:
         task_lean_command,
         task_lake_command,
         task_fstar_command,
+        test_charon_command,
+        test_aeneas_command,
         task_import_requirements,
         task_vscode_runtime_permissions,
     ]
