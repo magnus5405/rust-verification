@@ -132,8 +132,8 @@ RUN elan --version
 RUN lake --version
 
 # Install cargo-llvm-cov for code coverage
-RUN --mount=type=cache,target=/home/vscode/.cargo/registry \
-    --mount=type=cache,target=/home/vscode/.cargo/git \
+RUN --mount=type=cache,target=/home/vscode/.cargo/registry,uid=1000,gid=1000,mode=0775 \
+    --mount=type=cache,target=/home/vscode/.cargo/git,uid=1000,gid=1000,mode=0775 \
     cargo install cargo-llvm-cov --locked
 
 CMD ["bash"]
