@@ -62,7 +62,7 @@ RUN --mount=type=cache,target=/home/vscode/.opam/download-cache,uid=1000,gid=100
         odoc.3.1.0 \
         menhir.20260209 \
         ocamlformat.0.29.0 \
-        unionFind.20260226 \
+        unionFind.20250818 \
         progress.0.5.0 \
         domainslib.0.5.2
 
