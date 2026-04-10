@@ -21,10 +21,8 @@ from src.models.pipeline import Pipeline
 
 
 class StateAwareToolRequestHandler(ToolRequestHandler):
-    def __init__(self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path) -> None:
+    def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
-        self._pipeline = pipeline
-        self._workspace_root = workspace_root
 
     def _path_is_in_workspace(self, workspace: Path, relative: str) -> bool:
         """Check whether a path is inside the workspace"""
@@ -40,6 +38,10 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         """Bind the current pipeline manager used for permission decisions."""
         self._pipeline = pipeline
 
+    def bind_workspace(self, workspace: Path) -> None:
+        """Bind the current workspace root used for path resolution."""
+        self._workspace_root = workspace.resolve()
+
     def _current_workspace_root(self) -> Path | None:
         """Return the workspace root from the pipeline or legacy binding."""
         return self._workspace_root
@@ -48,7 +50,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         """Detect the current benchmark pipeline stage from the bound pipeline."""
         return self._pipeline.current_stage_name()
 
-    def _allowed_tools_for_state(self, state_name: str) -> set[str]:
+    def _allowed_tools_for_state(self) -> set[str]:
         return set(self._pipeline.current_step().tools)
 
     def _parse_tool_args(self, request: ToolRequest) -> dict[str, Any]:
@@ -171,10 +173,9 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         return result
 
 class ModelManager():
-    def __init__(self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path) -> None:
+    def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
-        self._pipeline = pipeline
-        self._permission_handler = StateAwareToolRequestHandler(logger, pipeline, workspace_root)
+        self._permission_handler = StateAwareToolRequestHandler(logger)
 
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
@@ -198,10 +199,16 @@ class ModelManager():
         return self._active_workspace if hasattr(self, "_active_workspace") else None
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
-        """Update the permission handler with the current pipeline object."""
         self._permission_handler.bind_pipeline(pipeline)
+        self._pipeline = pipeline
+        
+    def set_workspace(self, workspace: Path) -> None:
+        self._permission_handler.bind_workspace(workspace)
+        self._active_workspace = workspace
 
     def get_current_pipeline_state(self) -> str:
+        if self._pipeline is None:
+            raise RuntimeError("Pipeline is not set in ModelManager.")
         """Return the currently detected verification pipeline stage."""
         return self._pipeline.current_stage_name()
 

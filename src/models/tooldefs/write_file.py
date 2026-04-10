@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
-from src.models.tooldefs.helpers import is_generated_lean_path, safe_resolve, source_has_hax_annotations, workspace_has_tests
+from src.models.tooldefs.helpers import safe_resolve
 from src.models.tooldefs.types import ToolDef
 from src.models.tools import ToolRuntime
 

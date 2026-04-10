@@ -941,7 +941,7 @@ class BenchmarkApp(App):
     ) -> None:
         # Create workspace
         try:
-            ws = self._modelManager.createWorkspace(name, input_type=mode, overwrite=True)
+            ws = self._modelManager.getActiveWorkspace()
         except Exception as exc:
             await container.mount(
                 Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
@@ -990,7 +990,7 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._modelManager.createWorkspace(name, input_type="verina", overwrite=True)
+            ws = self._modelManager.getActiveWorkspace()
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
