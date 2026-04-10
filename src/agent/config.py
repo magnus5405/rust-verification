@@ -62,6 +62,9 @@ def load_config() -> dict[str, Any]:
             opencode_model = data.get("opencode_model")
             if isinstance(opencode_model, str) and opencode_model:
                 normalized["opencode_model"] = opencode_model
+            verfication_method = data.get("verification_method")
+            if isinstance(verfication_method, str) and verfication_method:
+                normalized["verification_method"] = verfication_method
 
             # Legacy schema fallback
             legacy_sdk = data.get("sdk")
