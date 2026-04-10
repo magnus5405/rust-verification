@@ -74,7 +74,6 @@ WORKDIR /mnt/hax/
 # Cache Cargo downloads/build artifacts used by Hax setup.sh
 RUN --mount=type=cache,target=/home/vscode/.cargo/registry,uid=1000,gid=1000,mode=0775 \
     --mount=type=cache,target=/home/vscode/.cargo/git,uid=1000,gid=1000,mode=0775 \
-    --mount=type=cache,target=/mnt/hax/target,uid=1000,gid=1000,mode=0775 \
     ./setup.sh
 
 USER root
