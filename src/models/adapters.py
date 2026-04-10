@@ -183,8 +183,8 @@ def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
         return define_copilot_tool(
             name=tool_def.name,
             description=tool_def.description,
-            params_type=tool_def.paramtypes
-        )(tool_def.callable)
+            params_type=tool_def.paramtypes,
+            callable=tool_def.callable)
     
     adapted_copilot_tools = [bind_tool(tool) for tool in tools]
 

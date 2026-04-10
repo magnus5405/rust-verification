@@ -47,16 +47,17 @@ def create_benchmark_tools(
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
 
+    if pipeline_mode == "":
+        raise ValueError("Pipeline mode must be specified to create benchmark tools.")
+    pipeline: Pipeline = Pipeline.load(pipeline_mode, ws)
+
     runtime = ToolRuntime(
         workspace=ws,
         specialist_runner=specialist_runner,
         metrics=metrics,
         on_output=on_output,
+        pipeline=pipeline,
     )
-
-    if pipeline_mode == "":
-        raise ValueError("Pipeline mode must be specified to create benchmark tools.")
-    pipeline: Pipeline = Pipeline.load(pipeline_mode, ws)
 
     # Imported lazily to avoid circular imports (tooldefs import ToolRuntime).
     from src.models.tooldefs.cargo_build import cargo_build_tool
