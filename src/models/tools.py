@@ -7,11 +7,9 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable
 
-from copilot.tools import define_tool
 
-from src.models.model_interface import ToolFactoryInterface
 from src.models.pipeline import Pipeline, PipelineStageRecord
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
@@ -95,7 +93,6 @@ _ensure_hax_lakefile = ensure_hax_lakefile
 
 
 __all__ = [
-    "BenchmarkCopilotToolFactory",
     "Pipeline",
     "PipelineStageRecord",
     "_default_lake_dir",
