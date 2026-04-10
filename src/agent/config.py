@@ -70,6 +70,7 @@ def load_config() -> dict[str, Any]:
             legacy_sdk = data.get("sdk")
             legacy_model = data.get("model")
             legacy_reasoning = data.get("reasoning_effort")
+            legacy_verification_method = data.get("verification_method")
             if "selected_sdk" not in normalized and isinstance(legacy_sdk, str) and legacy_sdk:
                 normalized["selected_sdk"] = legacy_sdk
             if (
@@ -85,7 +86,14 @@ def load_config() -> dict[str, Any]:
                 and legacy_reasoning
             ):
                 normalized["copilot_reasoning_effort"] = legacy_reasoning
-
+            if "verification_method" not in normalized:
+                if isinstance(legacy_verification_method, str) and legacy_verification_method in {
+                    "hax",
+                    "aeneas",
+                }:
+                    normalized["verification_method"] = legacy_verification_method
+                else:
+                    normalized["verification_method"] = "hax"
             return normalized
     return {}
 
@@ -123,8 +131,10 @@ def save_config(
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
     """Registry exposing available SDK-backed config providers."""
 
-    _SDK_OPTIONS = [SdkSelectionOption(id="copilot", name="GitHub Copilot SDK"),
-                    SdkSelectionOption(id="opencode", name="OpenCode SDK")]
+    _SDK_OPTIONS = [
+        SdkSelectionOption(id="copilot", name="GitHub Copilot SDK"),
+        SdkSelectionOption(id="opencode", name="OpenCode SDK"),
+    ]
 
     def list_sdks(self) -> list[SdkSelectionOption]:
         """Return available SDK options for the configuration TUI."""
