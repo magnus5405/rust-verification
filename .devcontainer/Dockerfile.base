@@ -79,25 +79,35 @@ RUN --mount=type=cache,target=/home/vscode/.cargo/registry,uid=1000,gid=1000,mod
     --mount=type=cache,target=/home/vscode/.cargo/git,uid=1000,gid=1000,mode=0775 \
     ./setup.sh
 
+# Set up the Aeneas verification workspace
 USER root
+ARG AENEAS_REF=main
 WORKDIR /aeneas_workspace/
-
-# Install Aeneas
 RUN git clone https://github.com/AeneasVerif/aeneas.git \
+    && cd aeneas \
+    && git checkout "$AENEAS_REF" \
     && chown -R vscode:vscode /aeneas_workspace/aeneas
 
 USER vscode
 WORKDIR /aeneas_workspace/aeneas
 
-USER vscode
-WORKDIR /aeneas_workspace/aeneas
+# Clone the exact Charon revision required by this Aeneas checkout
+RUN CHARON_REF="$(grep -E '^[0-9a-f]{40}$' charon-pin | tail -n1)" \
+    && echo "Using charon commit: $CHARON_REF" \
+    && git clone https://github.com/AeneasVerif/charon.git charon \
+    && cd charon \
+    && git checkout "$CHARON_REF"
+
+# Build/test Charon explicitly instead of relying on `make setup-charon`
 RUN --mount=type=cache,target=/home/vscode/.cargo/registry,uid=1000,gid=1000,mode=0775 \
     --mount=type=cache,target=/home/vscode/.cargo/git,uid=1000,gid=1000,mode=0775 \
     --mount=type=cache,target=/aeneas_workspace/aeneas/charon/target,uid=1000,gid=1000,mode=0775 \
-    eval "$(opam env)" && make setup-charon
+    eval "$(opam env)" && cd charon && make test
+
 RUN --mount=type=cache,target=/aeneas_workspace/aeneas/src/_build,uid=1000,gid=1000,mode=0775 \
     --mount=type=cache,target=/aeneas_workspace/aeneas/tests/test_runner/_build,uid=1000,gid=1000,mode=0775 \
     eval "$(opam env)" && make
+
 RUN eval "$(opam env)" && make test
 #RUN eval "$(opam env)" && make verify Uses Fsat, but we only care for the lean backend and benchmarks, so we skip this step. 
 
