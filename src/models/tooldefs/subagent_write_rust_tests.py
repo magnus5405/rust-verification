@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, json
 
 
 from src.models.tooldefs.helpers import extract_first_rust_code_block, generate_property_tests_subagent_content, generate_tests_subagent_content, is_smoke_like_test_content, rust_tests_bypass_library_coverage
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import safe_resolve, cargo_crate_name
 

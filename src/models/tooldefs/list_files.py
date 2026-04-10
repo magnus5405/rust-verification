@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from src.models.tooldefs.helpers import safe_resolve
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 

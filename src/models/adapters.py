@@ -22,7 +22,7 @@ from src.models.model_interface import (
 )
 from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 

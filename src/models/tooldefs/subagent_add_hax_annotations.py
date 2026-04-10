@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from src.models.instructions.skills import get_subagent_skill_instruction
 from src.models.tooldefs.helpers import annotate_hax_subagent_content, safe_resolve
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 

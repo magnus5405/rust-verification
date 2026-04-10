@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import format_result, run_cmd
 

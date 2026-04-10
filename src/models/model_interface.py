@@ -6,7 +6,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
 
-from src.models.tooldefs.types import ToolDef
+from src.models.tools import ToolDef
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")

@@ -70,7 +70,6 @@ class PipelineStep:
         )
 
 
-@dataclass
 class Pipeline:
     """This object tracks the steps and state of a verification pipeline run."""
 

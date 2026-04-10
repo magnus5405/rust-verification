@@ -7,7 +7,9 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
+
+from pydantic import BaseModel
 
 
 from src.models.pipeline import Pipeline, PipelineStageRecord
@@ -16,7 +18,20 @@ from src.models.tooldefs.helpers import (
     default_lake_dir,
     ensure_hax_lakefile,
 )
-from src.models.tooldefs.types import ToolDef
+
+class ToolDef():
+    def __init__(self,
+            name: str,
+            description: str,
+            runtime: ToolRuntime,
+            callable: Callable[..., Awaitable[dict[str, Any]]],
+            paramtypes: type[BaseModel]) -> None:
+        self.name = name
+        self.description = description
+        self.runtime = runtime
+        self.callable = callable
+        #Pydantic BaseModel type for the tool's parameters
+        self.paramtypes = paramtypes
 
 class ToolRuntime:
     """Workspace-bound runtime dependencies shared by tool implementations."""
