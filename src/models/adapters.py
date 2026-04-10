@@ -178,9 +178,17 @@ class ClientLoader():
 
 def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
     """Tool factory for Copilot SDK benchmark tools."""
-    def _bind_tool(tool_def: ToolDef) -> Callable[..., Awaitable[dict[str, Any]]]:
+    def bind_tool(tool_def: ToolDef) -> Callable[..., Awaitable[dict[str, Any]]]:
         """Create a decorated Copilot tool function from a ToolDef instance."""
-        return define_copilot_tool(name=tool_def.name, description=tool_def.description)(tool_def.callable)
+        return define_copilot_tool(
+            name=tool_def.name,
+            description=tool_def.description,
+            params_type=tool_def.paramtypes
+        )(tool_def.callable)
+    
+    adapted_copilot_tools = [bind_tool(tool) for tool in tools]
+
+    return adapted_copilot_tools
 
 
     
@@ -216,7 +224,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         Args:
             session_cfg: Configuration for the new session
         """
-        #TODO: adapt tools to Copilot format
+        
         copilot_tools = adapt_copilot_tools(session_cfg.tools)
 
         permission_handler = (
