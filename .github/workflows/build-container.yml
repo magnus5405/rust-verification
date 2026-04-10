@@ -58,7 +58,19 @@ jobs:
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
 
-      - name: Build container image for verification
+      - name: Build container image for verification (local base image)
+        if: ${{ !startsWith(inputs.base_image_ref, 'ghcr.io/') }}
+        shell: bash
+        run: |
+          docker build \
+            --pull \
+            --build-arg BASE_IMAGE=${{ inputs.base_image_ref }} \
+            -f .devcontainer/Dockerfile \
+            -t rust-verification-container:ci \
+            .
+
+      - name: Build container image for verification (registry base image)
+        if: ${{ startsWith(inputs.base_image_ref, 'ghcr.io/') }}
         uses: docker/build-push-action@v7
         with:
           builder: rust-verification-container-builder
