@@ -330,6 +330,7 @@ class SDKConfiguration(App):
                 self._selected_model.id,
                 self._selected_reasoning,
                 sdk_id=self._selected_sdk,
+                verification_method=self._selected_verification_method,
             )
             self.notify("Saved configuration")
             _log(

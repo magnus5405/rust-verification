@@ -102,6 +102,7 @@ def save_config(
     model_id: str,
     reasoning_effort: str | None = None,
     sdk_id: str = "copilot",
+    verification_method: str = "aeneas",
 ) -> None:
     """Persist selected SDK and per-SDK model settings to YAML."""
     existing = load_config()
@@ -110,6 +111,14 @@ def save_config(
         "copilot_model": str(existing.get("copilot_model", "")),
         "opencode_model": str(existing.get("opencode_model", "")),
     }
+    
+    if(
+        isinstance(verification_method, str)
+        and verification_method in {"hax", "aeneas"}
+    ):
+        cfg["verification_method"] = verification_method
+    elif isinstance(existing.get("verification_method"), str):
+        cfg["verification_method"] = existing["verification_method"]
 
     if sdk_id == "copilot":
         cfg["copilot_model"] = model_id
@@ -123,6 +132,7 @@ def save_config(
             cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
     elif "copilot_reasoning_effort" in existing:
         cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
+    
 
     with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
         yaml.safe_dump(cfg, handle, default_flow_style=False)
