@@ -33,6 +33,7 @@ class PredefinedTask:
     tags: List[str] = field(default_factory=list)
     difficulty: Optional[str] = None
     backends: Optional[List[str]] = None
+    verification_method: str = "aeneas"
 
 
 def pipeline_mode_for_predefined(task: PredefinedTask) -> str:
@@ -113,6 +114,16 @@ class PredefinedTaskLoader:
         difficulty = raw.get("difficulty")
         if difficulty is not None:
             difficulty = str(difficulty)
+        verification_method = raw.get("verification_method")
+        if verification_method is not None and verification_method not in {"hax", "aeneas"}:
+            raise ValueError(
+                f"Invalid verification_method {verification_method!r} in {path}; "
+                f"expected 'hax' or 'aeneas'"
+            )
+
+        if verification_method is not None:
+            verification_method = str(verification_method)
+
         return PredefinedTask(
             task_id=task_id.strip(),
             name=name.strip(),
@@ -126,6 +137,7 @@ class PredefinedTaskLoader:
             tags=tags,
             difficulty=difficulty,
             backends=backends,
+            verification_method=verification_method,
         )
 
     @staticmethod

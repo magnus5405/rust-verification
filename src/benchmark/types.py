@@ -53,6 +53,7 @@ class BenchmarkConfig:
     lean_timeout: int = 600
     save_logs: bool = True
     save_metrics: bool = True
+    verification_method: str = "aeneas"
     metrics_file: str = "results/metrics.json"
     log_file: str = "results/pipeline.log"
 

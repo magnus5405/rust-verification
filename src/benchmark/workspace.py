@@ -162,6 +162,7 @@ class BenchmarkWorkspace:
             generate_tests=gen.get("generate_tests", True),
             generate_specs=gen.get("generate_specs", True),
             generate_proofs=gen.get("generate_proofs", True),
+            verification_method=raw.get("verification_method", "aeneas"),
             max_retries_per_step=gen.get("max_retries_per_step", 3),
             backends=ver.get("backends", ["lean"]),
             hax_timeout=ver.get("hax_timeout_seconds", 120),
