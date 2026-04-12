@@ -24,7 +24,7 @@ This project builds on the excellent work of the following languages, tools, and
 - **hax** – https://hax.cryspen.com  
   A verification toolchain translating Rust programs to multiple proof backends.
 
-- **Aeneas** – https://github.com/AeneasVerif/aeneas~~ <br>
+- **Aeneas** – https://github.com/AeneasVerif/aeneas <br>
   A Rust verification tool that extracts a verification-friendly intermediate representation.
 
 - ~~**F\*** – https://fstar-lang.org~~ <br>
