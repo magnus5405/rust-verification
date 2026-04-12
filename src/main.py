@@ -303,6 +303,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help="Optional log file path",
     )
+    
+    parser.add_argument(
+        "--method",
+        choices=["hax", "aeneas"],
+        default="aeneas",
+        help="Verification method (default: aeneas)",
+    )
 
     sub = parser.add_subparsers(dest="command")
     bench = sub.add_parser("benchmark", help="Predefined task benchmarks (CLI)")

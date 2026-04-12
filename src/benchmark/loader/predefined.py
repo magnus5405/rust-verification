@@ -148,6 +148,10 @@ class PredefinedTaskLoader:
         cfg.task_id = task.task_id
         cfg.task_source_path = str(rel_source).replace("\\", "/")
         cfg.input_type = task.input_type
+        
+        if task.verification_method:
+            cfg.verification_method = task.verification_method
+        
         if task.backends:
             cfg.backends = list(task.backends)
 

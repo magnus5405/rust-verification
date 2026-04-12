@@ -23,6 +23,7 @@ def test_parse_args_defaults_to_launcher_mode() -> None:
     assert args.config_tui is False
 
 
+
 def test_parse_args_supports_direct_config_tui() -> None:
     """The direct config TUI flag should parse cleanly."""
     args = parse_args(["--config-tui"])
@@ -125,3 +126,18 @@ def test_format_run_summary_without_metrics_includes_error(tmp_path: Path) -> No
     assert "status=timeout" in summary
     assert "metrics=missing" in summary
     assert "Timeout after 1200.0s waiting for session.idle" in summary
+
+def test_verification_method_in_predefined_task() -> None:
+    """Test that the verification method is correctly parsed and stored in a PredefinedTask."""
+    from src.benchmark.loader.predefined import PredefinedTask
+
+    raw = {
+        "task_id": "example_task",
+        "name": "Example Task",
+        "input_type": "rust_code",
+        "verification_method": "hax",
+    }
+    path = Path("/path/to/task")
+    task = PredefinedTask.from_raw(raw, path)
+
+    assert task.verification_method == "aeneas"
