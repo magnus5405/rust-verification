@@ -44,11 +44,13 @@ class PipelineStep:
     prompts: tuple[str] = ("",)
     tools: tuple[str] = ("",)
     skills: tuple[str] = ("",)
-    #Allowed relative paths for the current pipeline stage
+    # Allowed relative paths for the current pipeline stage.
     allowed_paths: tuple[str] = ("",)
+    allowed_files: tuple[str] = ("",)
+    goal: str = ""
     return_on_fail: str = ""
 
-    def __init__(self, stage_name: str, title: str, prompts: tuple[str] | list[str], tools: tuple[str] | list[str], skills: tuple[str] | list[str], allowed_paths: tuple[str] | list[str], allowed_files: tuple[str] | list[str], return_on_fail: str) -> None:
+    def __init__(self, stage_name: str, title: str, prompts: tuple[str] | list[str], tools: tuple[str] | list[str], skills: tuple[str] | list[str], allowed_paths: tuple[str] | list[str], allowed_files: tuple[str] | list[str], goal: str, return_on_fail: str) -> None:
         object.__setattr__(self, "stage_name", stage_name)
         object.__setattr__(self, "title", title)
         object.__setattr__(self, "prompts", tuple(prompts))
@@ -56,6 +58,7 @@ class PipelineStep:
         object.__setattr__(self, "skills", tuple(skills))
         object.__setattr__(self, "allowed_paths", tuple(allowed_paths))
         object.__setattr__(self, "allowed_files", tuple(allowed_files))
+        object.__setattr__(self, "goal", goal)
         object.__setattr__(self, "return_on_fail", return_on_fail)
 
     def allows_tool(self, tool_name: str) -> bool:
@@ -104,6 +107,10 @@ class Pipeline:
         if 0 <= self.active_step < len(self.steps):
             return self.steps[self.active_step]
         raise IndexError(f"Active step index {self.active_step} is out of range for pipeline '{self.name}'")
+    
+    def current_allowed_tools(self) -> list[str]:
+        """Return the list of tools allowed in the current stage."""
+        return list(self.current_step().tools)
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is permitted in the current stage."""
@@ -135,21 +142,27 @@ class Pipeline:
         stderr: str,
         duration_seconds: float | None = None,
     ) -> None:
+        current_stage = self.current_stage_name()
         self.log.append(
             PipelineStageRecord(
-                stage=self.current_stage_name(),
+                stage=current_stage,
                 tool_name=tool_name,
                 exit_code=exit_code,
                 stdout=stdout,
                 stderr=stderr,
                 duration_seconds=duration_seconds,
             )
-
-        #TODO: check whether the called tool completes the current stage,
-        # and if so, advance to the next stage
-        #Also, check if the tool fails and if so, whether we should return to a previous stage
-        # based on the current stage's configuration
         )
+
+        if exit_code != 0:
+            return
+
+        if not (0 <= self.active_step < len(self.steps)):
+            return
+
+        goal_tool = self.current_step().goal
+        if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
+            self.active_step += 1
 
     @classmethod
     def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
@@ -173,8 +186,9 @@ class Pipeline:
             allowed_paths = __safe_read_row(row, "allowed_paths")
             allowed_files = __safe_read_row(row, "allowed_files")
             stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
+            goal = str(row.get("goal") or "")
 
-            #name of the stage we should return to if the stage is failed
+            # Name of the stage we should return to if the stage fails.
             return_on_fail: str = str(row.get("return_on_fail") or "")
             if return_on_fail == "":
                 raise ValueError(f"No return_on_fail specified for stage {stage_name} in {definition_path}")
@@ -188,6 +202,7 @@ class Pipeline:
                     skills=skills,
                     allowed_paths=allowed_paths,
                     allowed_files=allowed_files,
+                    goal=goal,
                     return_on_fail=return_on_fail
                 )
             )
