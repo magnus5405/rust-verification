@@ -78,27 +78,37 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
         copilot_request: CopilotPermissionRequest,
         context: dict[str, str],
     ) -> CopilotPermissionRequestResult:
-        if copilot_request.tool_name is None:
-            tool_name = ""
-        else:
-            tool_name = copilot_request.tool_name
+        
+        copilot_request_dict: dict[str, str] = copilot_request.to_dict()
 
-        if copilot_request.tool_call_id is None:
-            tool_call_id = ""
-        else:
-            tool_call_id = copilot_request.tool_call_id
+        tool_name = copilot_request_dict.get("toolName", "")
+
+        tool_call_id = copilot_request_dict.get("toolCallId", "")
+
+        args = copilot_request_dict.get("args", {})
+
+        description = copilot_request_dict.get("toolDescription", "")
+
+        #Log every key, value in the dict
+        logger("Received permission request with context:")
+        for key, value in context.items():
+            logger(f"Context key: {key}, value: {value}")
+        logger("Received permission request for tool:")
+        for key, value in copilot_request_dict.items():
+            logger(f"Request key: {key}, value: {value}")
 
         tool_request = ToolRequest(
             name=tool_name,
             tool_call_id=tool_call_id,
-            arguments=copilot_request.args,
-            intention_summary=copilot_request.tool_description,
+            arguments=args,
+            intention_summary=description,
             tool_title="",
         )
-        logger("b}")
+
+        logger("Calling the permission handler for tool request:")
         #Call the provided request handler and convert the result back to Copilot format
         result: ToolRequestResult = requestHandler.handle_request(tool_request, logger)
-        logger("b")
+
         #log the type of the result object returned by the request handler
         logger(f"Result from request handler: {result}")
         #log all attributes of the ToolRequestResult object returned by the request handler
