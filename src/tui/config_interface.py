@@ -133,7 +133,6 @@ class SDKConfiguration(App):
         self._selected_model: ModelSelectionOption | None = None
         self._selected_reasoning: str | None = None
         self._streaming_widget: Static | None = None
-        self._selected_verification_method: str | None = None
         self._response_buf: list[str] = []
         self._busy = False
         self._dot_timer: Timer | None = None
@@ -148,7 +147,6 @@ class SDKConfiguration(App):
         with Horizontal(id="config-row"):
             yield Select([], prompt="Select SDK", id="sdk-select", disabled=True)
             yield Select([], prompt="Select model", id="model-select", disabled=True)
-            yield Select([], prompt="Select Verification method", id="verification-method-select", disabled=True)
             yield Select([], prompt="N/A", id="reasoning-select", disabled=True)
             yield Button("Save Config", id="save-btn", variant="primary", disabled=True)
         with VerticalScroll(id="chat-container"):
@@ -186,18 +184,6 @@ class SDKConfiguration(App):
         status = self.query_one("#status-bar", Static)
         try:
             cfg = load_config()
-            
-            verification_select = self.query_one("#verification-method-select", Select)
-            verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
-            verification_select.set_options(verification_options)
-            verification_select.disabled = False
-
-            saved_verification = cfg.get("verification_method")
-            valid_verification = {value for _, value in verification_options}
-            self._selected_verification_method = (
-                saved_verification if isinstance(saved_verification, str) and saved_verification in valid_verification else "hax"
-            )
-            verification_select.value = self._selected_verification_method
             
             sdk_select = self.query_one("#sdk-select", Select)
             sdk_options = self._provider_registry.list_sdks()
@@ -289,17 +275,7 @@ class SDKConfiguration(App):
                 {"event": "reasoning_changed", "reasoning_effort": self._selected_reasoning},
                 source="config",
             )
-        elif event.select.id == "verification-method-select":
-            v = event.value
-            self._selected_verification_method = v if isinstance(v, str) else None
-            _log(
-                {
-                    "event": "verification_method_changed",
-                    "verification_method": self._selected_verification_method,
-                },
-                source="config",
-            )
-         
+
 
     def _update_reasoning(self) -> None:
         rs = self.query_one("#reasoning-select", Select)
@@ -319,18 +295,18 @@ class SDKConfiguration(App):
             rs.set_options([])
             rs.disabled = True
             self._selected_reasoning = None
-            self._selected_verification_method = None
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "save-btn":
             if not self._selected_model:
                 self.notify("Select a model first.", severity="warning")
                 return
+            existing_cfg = load_config()
             save_config(
                 self._selected_model.id,
                 self._selected_reasoning,
                 sdk_id=self._selected_sdk,
-                verification_method=self._selected_verification_method,
+                verification_method=existing_cfg.get("verification_method", "aeneas"),
             )
             self.notify("Saved configuration")
             _log(

@@ -52,7 +52,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from src.agent.log import log_to_file as _log
-from src.agent.config import load_config
+from src.agent.config import load_config, save_config
 
 from src.models.model_interface import SDKSession, SDKSessionEventType, SDKClientKind, SessionConfiguration
 
@@ -87,7 +87,11 @@ from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
     NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
+    NATURAL_LANGUAGE_PROMPT_AENEAS,
+    NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
+    RUST_CODE_PROMPT_AENEAS,
+    RUST_CODE_PROMPT_HAX,
 )
 
 # ---------------------------------------------------------------------------
@@ -329,6 +333,7 @@ class BenchmarkApp(App):
         self._bench_log_file: io.TextIOWrapper | None = None
         self._running_started_at: float | None = None
         self._running_timer: Timer | None = None
+        self._selected_verification_method: str | None = None
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self._benchmark_active = False
@@ -368,6 +373,8 @@ class BenchmarkApp(App):
                     id="predefined-select",
                     disabled=True,
                 )
+                yield Select([], prompt="Select Verification method", id="verification-method-select", disabled=True)
+
             with Horizontal(id="running-panel"):
                 with Horizontal(id="title-wrap"):
                     yield Static("", id="running-title")
@@ -475,6 +482,20 @@ class BenchmarkApp(App):
                 f"[b]model={escape(model_label)}[/b]"
             )
 
+
+            # Verification method
+            verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
+            vsel = self.query_one("#verification-method-select", Select)
+            vsel.set_options(verification_options)
+            vsel.disabled = False
+            saved_verification = cfg.get("verification_method")
+            valid_verification = {v for _, v in verification_options}
+            self._selected_verification_method = (
+                saved_verification
+                if isinstance(saved_verification, str) and saved_verification in valid_verification
+                else "hax"
+            )
+            vsel.value = self._selected_verification_method
 
             # Predefined tasks
             psel = self.query_one("#predefined-select", Select)
@@ -670,15 +691,28 @@ class BenchmarkApp(App):
     # Event handlers
     # ------------------------------------------------------------------
 
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "verification-method-select":
+            v = event.value
+            if isinstance(v, str):
+                self._selected_verification_method = v
+                cfg = load_config()
+                save_config(
+                    cfg.get("copilot_model", "") or "",
+                    cfg.get("copilot_reasoning_effort"),
+                    sdk_id=cfg.get("selected_sdk", "copilot"),
+                    verification_method=v,
+                )
+
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         btn_id = event.pressed.id
         psel = self.query_one("#predefined-select", Select)
         ta = self.query_one("#input-area", TextArea)
 
         def _hide_preset_selects() -> None:
-            sel.remove_class("show")
-            sel.display = False
-            sel.disabled = True
+            self.remove_class("show")
+            self.display = False
+            self.disabled = True
             psel.remove_class("show")
             psel.display = False
             psel.disabled = True
@@ -770,7 +804,7 @@ class BenchmarkApp(App):
         predefined_task_id: str | None = None
         text = ""
 
-        elif mode == "predefined_task":
+        if mode == "predefined_task":
             psel = self.query_one("#predefined-select", Select)
             picked = psel.value
             if not isinstance(picked, str):
@@ -797,7 +831,7 @@ class BenchmarkApp(App):
                 assert predefined_task_id is not None
                 await self._do_benchmark_predefined(name, predefined_task_id, container)
             else:
-                await self._do_benchmark(name, text, mode, container)
+                await self._do_benchmark(name, text, mode, self._selected_verification_method or "hax", container)
         except (WorkerCancelled, asyncio.CancelledError):
             if self._manual_end_requested:
                 self._mount_output(
@@ -888,20 +922,20 @@ class BenchmarkApp(App):
         if mode == "rust_code" and verification_method == "hax":
             (ws / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
+            system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         elif mode == "natural_language" and verification_method == "hax":
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
+            system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             user_prompt = f"Problem description:\n\n{input_text}"
         elif mode == "rust_code" and verification_method == "aeneas":
             (ws / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+            system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         elif mode == "natural_language" and verification_method == "aeneas":
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+            system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
             user_prompt = f"Problem description:\n\n{input_text}"
         else:
             self._bench_log(f"Invalid mode/verification combination: {mode}/{verification_method}")
