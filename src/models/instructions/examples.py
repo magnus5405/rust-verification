@@ -131,7 +131,8 @@ theorem divisor_while_loop_loop_spec (x y : U64) (h : y.val > 1) :
   simp [*] at *
   grind
   grind
-
+  
+@[step]
 theorem divisor_while_loop_spec (x y : U64) (h : y.val >  1) :
   divisor_while_loop x y ⦃ c => c.val < y.val ⦄ := by
   unfold divisor_while_loop
