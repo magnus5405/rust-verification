@@ -144,11 +144,34 @@ _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
     example_snippets=(HAX_ANNOTATIONS_ARRAY, HAX_ANNOTATIONS_SQUARE, HAX_ANNOTATIONS_INVARIANT),
 )
 
+_AENEAS_PROOF_GENERATOR_SKILL = SubagentSkill(
+    tool_name="subagent_aeneas_proof_generator",
+    title="Aeneas Proof Generator",
+    objective="Generate Aeneas Lean proofs before lake_build.",
+    required_actions=(
+        "Read generated Lean files under proofs/Code to understand function semantics.",
+        "Write Aeneas Lean proofs to proofs/Properties (or requested proof_path) following the pattern of existing proofs.",
+        "Ensure proofs are complete and correctly reference the Aneas documentation.",
+    ),
+    quality_gates=(
+        "Generated Lean proofs compile and verify with lake_build.",
+        "Proofs correctly reference the intended Rust functions.",
+    ),
+    forbidden_actions=(
+        "Do not edit src/lib.rs; focus on Lean proof generation.",
+        "Do not generate incomplete or placeholder proofs that fail verification.",
+    ),
+    expected_outputs=(
+        "Complete Aeneas Lean proof files under proofs/Properties for Rust functions.",
+        "Proofs prerequisite marked complete for pipeline progression.",
+    ),
+)
 
 SUBAGENT_SKILLS: dict[str, SubagentSkill] = {
     _WRITE_RUST_TESTS_SKILL.tool_name: _WRITE_RUST_TESTS_SKILL,
     _WRITE_RUST_PROPERTY_TESTS_SKILL.tool_name: _WRITE_RUST_PROPERTY_TESTS_SKILL,
     _ADD_HAX_ANNOTATIONS_SKILL.tool_name: _ADD_HAX_ANNOTATIONS_SKILL,
+    _AENEAS_PROOF_GENERATOR_SKILL.tool_name: _AENEAS_PROOF_GENERATOR_SKILL,
 }
 
 
@@ -167,13 +190,16 @@ SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT = get_subagent_skill_instruction(
 SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
     "subagent_add_hax_annotations"
 )
-
+SUBAGENT_AENEAS_PROOF_GENERATOR_SKILL_TEXT = get_subagent_skill_instruction(
+    "subagent_aeneas_proof_generator"
+)
 
 __all__ = [
-    "SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT",
     "SUBAGENT_SKILLS",
     "SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
     "SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
+    "SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT",
+    "SUBAGENT_AENEAS_PROOF_GENERATOR_SKILL_TEXT",
     "SubagentSkill",
     "get_subagent_skill_instruction",
 ]

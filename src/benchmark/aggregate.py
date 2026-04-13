@@ -10,9 +10,6 @@ from typing import Any, Dict, List, Optional
 
 def _pipeline_success_for_aggregate(input_type: str, pipeline: Dict[str, Any]) -> bool:
     """Full-benchmark success for aggregation (documented in aggregate.json)."""
-    it = (input_type or "").strip()
-    if it == "verina":
-        return bool(pipeline.get("lake_passed"))
     # rust_code, natural_language, cargo_crate, and unknown full pipelines
     return bool(
         pipeline.get("build_passed")
@@ -69,8 +66,7 @@ def aggregate_batch(
 
     success_semantics = {
         "run_success": (
-            "verina: pipeline.lake_passed; "
-            "otherwise: build_passed && tests_passed_once && hax_passed && lake_passed"
+            "build_passed && tests_passed_once && hax_passed && lake_passed"
         ),
         "lean_valid_rate": "fraction of runs with lean.lean_valid true in metrics",
         "flaky_rate": "min(successes, failures) / runs_total on run_success",

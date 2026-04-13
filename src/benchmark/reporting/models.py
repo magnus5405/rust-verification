@@ -99,17 +99,14 @@ class TaskModelCell:
                 out.append(False)
                 continue
             pipeline = m.get("pipeline") or {}
-            if it == "verina":
-                out.append(bool(pipeline.get("lake_passed")))
-            else:
-                out.append(
-                    bool(
-                        pipeline.get("build_passed")
-                        and pipeline.get("tests_passed_once")
-                        and pipeline.get("hax_passed")
-                        and pipeline.get("lake_passed")
-                    )
+            out.append(
+                bool(
+                    pipeline.get("build_passed")
+                    and pipeline.get("tests_passed_once")
+                    and pipeline.get("hax_passed")
+                    and pipeline.get("lake_passed")
                 )
+            )
         return out if self.runs else None
 
     def _lean_from_metrics(self) -> Optional[List[bool]]:

@@ -21,11 +21,11 @@ rust-verification/
 ├── .devcontainer/        # Canonical dev environment definition
 ├── .github/              # GitHub configuration and Copilot instructions
 ├── benchmarks/           # Generated benchmark workspaces and results
-├── examples/             # Predefined tasks (examples/tasks), Verina dataset, samples
+├── examples/             # Predefined tasks (examples/tasks) and samples
 ├── src/
 │   ├── __main__.py       # `python -m src`
 │   ├── main.py           # Unified launcher, direct TUI selection, CLI benchmark mode
-│   ├── benchmark/        # Sessions, workspace, loaders, reporting, Verina, benchmark TUI
+│   ├── benchmark/        # Sessions, workspace, loaders, reporting, benchmark TUI
 │   ├── agent/            # Copilot client adapter
 │   ├── copilot/          # Config TUI, config persistence
 │   ├── models/           # Shared model interface contract

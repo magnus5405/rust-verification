@@ -48,11 +48,12 @@ from src.benchmark.loader.predefined import (
     PredefinedTaskLoader,
     pipeline_mode_for_predefined,
 )
-from src.benchmark.loader.verina import VerinaLoader
 from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
 from src.models.instructions.prompt import (
-    NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
-    RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
+    NATURAL_LANGUAGE_PROMPT_HAX as _NATURAL_LANGUAGE_PROMPT_HAX,
+    RUST_CODE_PROMPT_HAX as _RUST_CODE_PROMPT_HAX,
+    NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
+    RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS
 )
 from src.tui.benchmark_interface import BenchmarkApp
 from src.tui.report_interface import ReportApp
@@ -338,7 +339,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     bench_sub.add_parser("list-tasks", help="List predefined task IDs")
-    bench_sub.add_parser("list-verina", help="List verina benchmark IDs")
 
     report_p = bench_sub.add_parser(
         "report", help="Generate model/task comparison plots from saved results"
@@ -413,17 +413,6 @@ def _run_benchmark_report(args: argparse.Namespace) -> int:
     return 0 if res.ok else 1
 
 
-def _list_verina() -> int:
-    """Print Verina benchmark IDs grouped by difficulty."""
-    loader = VerinaLoader()
-    for diff in ("basic", "advanced"):
-        ids = loader.list_ids(difficulty=diff)
-        print(f"\n{diff.upper()} ({len(ids)}):")
-        for benchmark_id in ids:
-            print(f"  {benchmark_id}")
-    return 0
-
-
 def _list_tasks() -> int:
     loader = PredefinedTaskLoader()
     for t in loader.list_tasks():
@@ -433,10 +422,23 @@ def _list_tasks() -> int:
 
 def _user_prompt_for_task(workspace: Path, task) -> tuple[str, str]:
     if task.input_type in ("rust_code", "cargo_crate"):
-        system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
+        if task.method == "hax":
+            system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
+        elif task.method == "aeneas":
+            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+        else:  
+            logger.warning("Unknown task method '%s', defaulting to Aeneas prompts", task.method)
+            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
         user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         return system_prompt, user_prompt
-    system_prompt = _NATURAL_LANGUAGE_PROMPT.format(max_retries=3)
+    if task.input_type == "natural_language":
+        if task.method == "hax":
+            system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
+        elif task.method == "aeneas":
+            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+        else:
+            logger.warning("Unknown task method '%s', defaulting to Aeneas prompts", task.method)
+            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
     body = (workspace / "input.rs").read_text(encoding="utf-8")
     user_prompt = f"Problem description:\n\n{body}"
     return system_prompt, user_prompt
@@ -599,7 +601,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     user_prompt=user_prompt,
                     model_id=model,
                     reasoning=reasoning,
-                    verina_id=None,
                     task_definition_id=task.task_id,
                     specialist_runner=specialist,
                     on_tool_output=_tool_line,
@@ -719,8 +720,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "benchmark":
         if args.bench_command == "list-tasks":
             return _list_tasks()
-        if args.bench_command == "list-verina":
-            return _list_verina()
         if args.bench_command == "run":
             return asyncio.run(_benchmark_run_async(args))
         if args.bench_command == "report":

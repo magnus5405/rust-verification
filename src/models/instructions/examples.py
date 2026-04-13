@@ -49,6 +49,7 @@ pub fn square(x: u8) -> u8 {
     x * x
 }
 """
+
 HAX_ANNOTATIONS_INVARIANT = """\
 #[hax_lib::requires(y != 0)]
 #[hax_lib::ensures(|res| res <= x)]
@@ -63,6 +64,16 @@ pub fn division_for_loop(x: u64, y: u64) -> u64 {
 
     x
 }
+"""
+
+AENEAS_PROOF_ARRAY = """\
+TODO
+"""
+AENEAS_PROOF_SQUARE = """\
+TODO
+"""
+AENEAS_PROOF_INVARIANT = """\
+TODO
 """
 
 TESTS_ARRAY = """\
@@ -141,9 +152,6 @@ mod tests{
     }
 }
 """
-
-# Backward-compatible alias.
-PROP_TESTS_INVARIANT = PROP_TEST_INVARIANT
 
 TESTS_SQUARE = """\
 use square_1::*;
@@ -253,7 +261,7 @@ mod comprehensive_tests {
 }
 """
 
-RUST_CODE_EXAMPLE_ARRAY = f"""\
+RUST_CODE_EXAMPLE_ARRAY_HAX = f"""\
 Rust Code Example:
 ```rs
 {double_curly_braces(CODE_ARRAY)}
@@ -270,7 +278,7 @@ Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
 
-RUST_CODE_EXAMPLE_SQUARE = f"""\
+RUST_CODE_EXAMPLE_SQUARE_HAX = f"""\
 Rust Code Example:
 ```rs
 {double_curly_braces(CODE_SQUARE)}
@@ -287,7 +295,7 @@ Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
 
-NATURAL_LANGUAGE_EXAMPLE_ARRAY = f"""\
+NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX = f"""\
 Natural Language Example:
 "Generate a function that takes an array of u8 and an index, and returns the element at that index."
 Generate Rust Code:
@@ -306,7 +314,7 @@ Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
 
-NATURAL_LANGUAGE_EXAMPLE_SQUARE = f"""\
+NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX = f"""\
 Natural Language Example:
 "Generate a function that takes a u8 and returns its square."
 Generate Rust Code:
@@ -325,6 +333,74 @@ Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
 
+RUST_CODE_EXAMPLE_ARRAY_AENEAS = f"""\
+Rust Code Example:
+```rs
+{double_curly_braces(CODE_ARRAY)}
+```
+Add unit tests that cover normal cases, edge cases, and failure modes:
+```rs
+{double_curly_braces(TESTS_ARRAY)}
+```
+Add Aeneas Lean proof to ensure this function is safe and does not panic:
+```rs
+{double_curly_braces(AENEAS_PROOF_ARRAY)}
+```
+Then run `lake_build` to verify the proof.
+"""
+
+RUST_CODE_EXAMPLE_SQUARE_AENEAS = f"""\
+Rust Code Example:
+```rs
+{double_curly_braces(CODE_SQUARE)}
+```
+Add unit tests that cover normal cases, edge cases, and failure modes:
+```rs
+{double_curly_braces(TESTS_SQUARE)}
+```
+Add Aeneas Lean proof to ensure this function is safe and does not panic:
+```rs
+{double_curly_braces(AENEAS_PROOF_SQUARE)}
+```
+Then run `lake_build` to verify the proof.
+"""
+
+NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS = f"""\
+Natural Language Example:
+"Generate a function that takes an array of u8 and an index, and returns the element at that index."
+Generate Rust Code:
+```rs
+{double_curly_braces(CODE_ARRAY)}
+```
+Add unit tests that cover normal cases, edge cases, and failure modes:
+```rs
+{double_curly_braces(TESTS_ARRAY)}
+```
+Add Aeneas Lean proof to ensure this function is safe and does not panic:
+```rs
+{double_curly_braces(AENEAS_PROOF_ARRAY)}
+```
+Then run `lake_build` to verify the proof.
+"""
+
+NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS = f"""\
+Natural Language Example:
+"Generate a function that takes a u8 and returns its square."
+Generate Rust Code:
+```
+{double_curly_braces(CODE_SQUARE)}
+```
+Add unit tests that cover normal cases, edge cases, and failure modes:
+```
+{double_curly_braces(TESTS_SQUARE)}
+```
+Add Aeneas Lean proof to ensure this function is safe and does not panic:
+```
+{double_curly_braces(AENEAS_PROOF_SQUARE)}
+```
+Then run `lake_build` to verify the proof.
+"""
+
 __all__ = [
     "double_curly_braces",
     "CODE_ARRAY",
@@ -333,10 +409,17 @@ __all__ = [
     "HAX_ANNOTATIONS_ARRAY",
     "HAX_ANNOTATIONS_SQUARE",
     "HAX_ANNOTATIONS_INVARIANT",
-    "NATURAL_LANGUAGE_EXAMPLE_ARRAY",
-    "NATURAL_LANGUAGE_EXAMPLE_SQUARE",
-    "RUST_CODE_EXAMPLE_ARRAY",
-    "RUST_CODE_EXAMPLE_SQUARE",
+    "AENEAS_PROOF_ARRAY",
+    "AENEAS_PROOF_SQUARE",
+    "AENEAS_PROOF_INVARIANT",
+    "NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX",
+    "NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX",
+    "RUST_CODE_EXAMPLE_ARRAY_HAX",
+    "RUST_CODE_EXAMPLE_SQUARE_HAX",
+    "NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS",
+    "NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS",
+    "RUST_CODE_EXAMPLE_ARRAY_AENEAS",
+    "RUST_CODE_EXAMPLE_SQUARE_AENEAS",
     "TESTS_ARRAY",
     "TESTS_SQUARE",
     "PROP_TEST_INVARIANT",

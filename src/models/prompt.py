@@ -8,7 +8,6 @@ from src.models.instructions.prompt import (
     BENCHMARK_PROMPT_BRIEFS,
     NATURAL_LANGUAGE_PROMPT,
     RUST_CODE_PROMPT,
-    VERINA_PROMPT,
 )
 
 __all__ = [
@@ -16,5 +15,4 @@ __all__ = [
     "BENCHMARK_PROMPT_BRIEFS",
     "NATURAL_LANGUAGE_PROMPT",
     "RUST_CODE_PROMPT",
-    "VERINA_PROMPT",
 ]

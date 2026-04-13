@@ -112,8 +112,6 @@ class BenchmarkWorkspace:
             inp["task_id"] = cfg.task_id
         if cfg.task_source_path:
             inp["task_source_path"] = cfg.task_source_path
-        if cfg.verina_id:
-            inp["verina_id"] = cfg.verina_id
 
         data: Dict[str, Any] = {
             "name": cfg.name,
@@ -159,7 +157,6 @@ class BenchmarkWorkspace:
             input_file=inp.get("file", "input.rs"),
             task_id=inp.get("task_id"),
             task_source_path=inp.get("task_source_path"),
-            verina_id=inp.get("verina_id"),
             generate_tests=gen.get("generate_tests", True),
             generate_specs=gen.get("generate_specs", True),
             generate_proofs=gen.get("generate_proofs", True),
