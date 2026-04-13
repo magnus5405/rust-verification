@@ -121,7 +121,7 @@ theorem divisor_while_loop_loop_spec (x y : U64) (h : y.val > 1) :
   step
   split_conj
   simp [*] at *
-  have h1 : x1.val / y.val ≤  x1.val := by exact Nat.div_le_self _ _
+  have h1 : x1.val / y.val ≤  x1.val := by exact Nat.div_le_self x1.val y.val
   grind
   simp [*] at *
   have h3 : 0 < x1.val := by scalar_tac
