@@ -97,16 +97,17 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         state_name = self.detect_pipeline_state()
         return self._is_write_allowed_for_stage(state_name, relative_path)
 
+    def _is_write_tool(self, name: str) -> bool:
+        return name in {"write_file"}
+
     def _paths_from_request(self, request: ToolRequest) -> list[str]:
-        """Extract relevant file paths from the tool request arguments based on tool type."""
-        # This is a heuristic and can be extended with more tools and argument patterns as needed
-        tool_name = request.get_tool_name()
+        """Extract relevant file paths from the tool request arguments."""
         paths = []
-        if tool_name in {"write_file"}:
-            args = self._parse_tool_args(request)
-            path = args.get("path")
-            if isinstance(path, str):
-                paths.append(path)
+        
+        args = self._parse_tool_args(request)
+        path = args.get("path")
+        if isinstance(path, str):
+            paths.append(path)
         return paths
 
     def _log_request_result(
@@ -160,10 +161,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         else:
             self._logger(f"No request file paths to validate for tool={tool_name}")
 
-        workspace_root = self._current_workspace_root()
         for tool_path in tool_paths:
-            resolved = self._resolve_workspace_path(tool_path)
-            if resolved is None:
+            if not self._path_is_in_workspace(tool_path):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -178,22 +177,13 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     detail=f"path_outside_workspace path={tool_path!r}",
                 )
                 return result
-
-            if workspace_root is None:
-                rel = str(resolved)
-            else:
-                rel = str(resolved.relative_to(workspace_root))
-
-            self._logger(
-                f"Resolved request path tool_path={tool_path!r} relative_path={rel!r}"
-            )
-            if not self._is_write_allowed(rel):
+            elif is_write_tool(tool_name) and not self._pipeline.allows_write_path(tool_path):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     f"Writes are restricted by pipeline stage: {state_name}",
                 ]
                 result.feedback = (
-                    f"Denied write to '{rel}' during stage '{state_name}'."
+                    f"Denied write to '{tool_path}' during stage '{state_name}'."
                 )
                 result.message = "Requested write target is not allowed in the current stage."
                 result.path = "/"
@@ -201,7 +191,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     state_name=state_name,
                     tool_name=tool_name,
                     result=result,
-                    detail=f"write_path_not_allowed path={rel!r}",
+                    detail=f"write_path_not_allowed path={tool_path!r}",
                 )
                 return result
 

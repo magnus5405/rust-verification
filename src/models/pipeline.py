@@ -44,8 +44,8 @@ class PipelineStep:
     prompts: tuple[str] = ("",)
     tools: tuple[str] = ("",)
     skills: tuple[str] = ("",)
+    #Allowed relative paths for the current pipeline stage
     allowed_paths: tuple[str] = ("",)
-    allowed_files: tuple[str] = ("",)
     return_on_fail: str = ""
 
     def __init__(self, stage_name: str, title: str, prompts: tuple[str] | list[str], tools: tuple[str] | list[str], skills: tuple[str] | list[str], allowed_paths: tuple[str] | list[str], allowed_files: tuple[str] | list[str], return_on_fail: str) -> None:
@@ -109,7 +109,7 @@ class Pipeline:
         """Return whether *tool_name* is permitted in the current stage."""
         return self.current_step().allows_tool(tool_name)
 
-    def resolve_workspace_path(self, relative_path: str) -> Path:
+    def _resolve_workspace_path(self, relative_path: str) -> Path:
         """Resolve a workspace-relative path and reject traversal outside the workspace."""
         candidate = Path(relative_path)
         resolved = (candidate if candidate.is_absolute() else self.workspace_root / candidate).resolve(
@@ -122,7 +122,7 @@ class Pipeline:
         """Return whether the current stage permits writing to *relative_path*."""
         normalized = _normalize_relative_path(relative_path)
         try:
-            self.resolve_workspace_path(normalized)
+            self._resolve_workspace_path(normalized)
         except (ValueError, RuntimeError):
             return False
         return self.current_step().allows_write_path(normalized)
