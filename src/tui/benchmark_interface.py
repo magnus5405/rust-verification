@@ -1135,10 +1135,10 @@ class BenchmarkApp(App):
         session_cfg.tools = tools
 
 
-        skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
-        if skill_root.is_dir():
+        skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
+        if Path(skill_root).is_dir():
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
-            session_cfg.skill_directories = [str(skill_root)]
+            session_cfg.skill_directories = [skill_root]
 
         #custom_agents_config = custom_agents_config()
 

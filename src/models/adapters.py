@@ -79,23 +79,47 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
         context: dict[str, str],
     ) -> CopilotPermissionRequestResult:
         
-        copilot_request_dict: dict[str, str] = copilot_request.to_dict()
+        copilot_request_dict: dict[str, str | dict[str, str]] = copilot_request.to_dict()
 
-        tool_name = copilot_request_dict.get("toolName", "")
+        tool_name_raw = copilot_request_dict.get("toolName")
+        if not isinstance(tool_name_raw, str):
+            tool_name = ""
+        else:
+            tool_name = tool_name_raw
+        
+        tool_call_id_raw = copilot_request_dict.get("toolCallId")
+        if not isinstance(tool_call_id_raw, str):
+            tool_call_id = ""
+        else:
+            tool_call_id = tool_call_id_raw
 
-        tool_call_id = copilot_request_dict.get("toolCallId", "")
+        args_raw = copilot_request_dict.get("args", {})
+        if not isinstance(args_raw, dict):
+            args = {}
+        else:
+            args = args_raw
 
-        args = copilot_request_dict.get("args", {})
-
-        description = copilot_request_dict.get("toolDescription", "")
+        descriptionRaw = copilot_request_dict.get("toolDescription", "")
+        if not isinstance(descriptionRaw, str):
+            description = ""
+        else:
+            description = descriptionRaw
 
         #Log every key, value in the dict
         logger("Received permission request with context:")
-        for key, value in context.items():
-            logger(f"Context key: {key}, value: {value}")
+        for key, v in context.items():
+            logger(f"Context key: {key}, value: {v}")
         logger("Received permission request for tool:")
-        for key, value in copilot_request_dict.items():
-            logger(f"Request key: {key}, value: {value}")
+        for key in copilot_request_dict.keys():
+            value: str | dict[str, str] = copilot_request_dict[key]
+            if isinstance(value, dict):
+                value_string = "{"
+                for k, v in value.items():
+                    value_string += f"{k}: {v}, "
+                value_string += "}"
+            else:
+                value_string = str(value)
+            logger(f"Request key: {key}, value: {value_string}")
 
         tool_request = ToolRequest(
             name=tool_name,

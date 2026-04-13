@@ -167,7 +167,7 @@ class ToolRequest():
 
     tool_call_id: str
 
-    arguments: List[str] = []
+    arguments: dict[str, str] = {}
 
     intention_summary: str | None = None
 
@@ -177,7 +177,7 @@ class ToolRequest():
         self,
         name: str,
         tool_call_id: str,
-        arguments: List[str] = [],
+        arguments: dict[str, str] = {},
         intention_summary: str | None = None,
         tool_title: str | None = None,
     ):
@@ -195,7 +195,7 @@ class ToolRequest():
         """Unique identifier for the tool call"""
         return self.tool_call_id
             
-    def get_arguments(self) -> List[str]:
+    def get_arguments(self) -> dict[str, str]:
         """Arguments to pass to the tool, format depends on the tool used"""
         return self.arguments
     
@@ -289,7 +289,7 @@ class SessionConfiguration():
     tools: list[ToolDef] = []
     permission_handler: ToolRequestHandler | None = None
     reasoning_effort: str = ""
-    skill_directories: list[Path] = []
+    skill_directories: list[str] = []
     subagent_configurations: list[SubagentConfiguration] = []
 
 
