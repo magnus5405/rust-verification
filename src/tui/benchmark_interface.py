@@ -940,7 +940,7 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         # Create workspace
-        ws = self._modelManager.getActiveWorkspace()
+        ws = self._modelManager._workspace_mgr.create(name, input_type=mode, overwrite=True)
         
         if ws is None:
             await container.mount(
@@ -990,7 +990,7 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._modelManager.getActiveWorkspace()
+            ws = self._modelManager._workspace_mgr.create(name, input_type="verina", overwrite=True)
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
@@ -1138,7 +1138,7 @@ class BenchmarkApp(App):
         skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
         if skill_root.is_dir():
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
-            session_cfg.skill_directories = [skill_root]
+            session_cfg.skill_directories = [str(skill_root)]
 
         #custom_agents_config = custom_agents_config()
 
