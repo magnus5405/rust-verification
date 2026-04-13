@@ -940,7 +940,7 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         # Create workspace
-        ws = self._modelManager._workspace_mgr.create(name, input_type=mode, overwrite=True)
+        ws = self._modelManager.create_workspace(name, input_type=mode, overwrite=True)
         
         if ws is None:
             await container.mount(
@@ -990,7 +990,7 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._modelManager._workspace_mgr.create(name, input_type="verina", overwrite=True)
+            ws = self._modelManager.create_workspace(name, input_type="verina", overwrite=True)
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
@@ -1045,7 +1045,7 @@ class BenchmarkApp(App):
             return
 
         try:
-            ws = self._modelManager._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
+            ws = self._modelManager.create_workspace(name, input_type=task.input_type, overwrite=True)
             PredefinedTaskLoader.materialize(ws, task)
         except Exception as exc:
             await container.mount(

@@ -111,13 +111,15 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
 
-        self._logger("AutoAllowToolRequestHandler: Handling permission request from client.")
+        self._logger("StateAwareToolRequestHandler: Handling permission request from client.")
         # Determine whether the requested tool is allowed in the current pipeline stage
         state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
         tool_is_allowed = self._pipeline.allows_tool(tool_name)
         #args = self._parse_tool_args(request)
         result = ToolRequestResult()
+
+        self._logger("1")
 
         if not tool_is_allowed:
             result.kind = ToolRequestResultKind.REJECTED_REQUEST
@@ -133,11 +135,18 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             )
             return result
 
+        self._logger("2")
+
         tool_paths = self._paths_from_request(request)
+        self._logger("7")
         workspace_root = self._current_workspace_root()
+        self._logger("2")
         for tool_path in tool_paths:
+            self._logger("2")
             resolved = self._resolve_workspace_path(tool_path)
+            self._logger("2")
             if resolved is None:
+                self._logger("2")
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -145,8 +154,9 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 result.feedback = f"Denied '{tool_name}' path outside workspace: {tool_path}"
                 result.message = "File access outside the benchmark workspace is not allowed."
                 result.path = "/"
+                self._logger("2")
                 return result
-            
+            self._logger(f"3: {resolved}")
             if workspace_root is None:
                 rel = str(resolved)
             else:
@@ -163,15 +173,16 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 result.path = "/"
                 return result
 
+        self._logger("4")
+
         if tool_is_allowed:
             result.kind = ToolRequestResultKind.ALLOWED_REQUEST
             result.rules = [f"Allowed for current pipeline stage: {state_name}"]
             result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
             result.message = ""
         result.path = "/"
-        self._logger(
-            f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
-        )
+        self._logger(f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}")
+        self._logger("5")
         return result
 
 class ModelManager():
@@ -204,9 +215,10 @@ class ModelManager():
         self._permission_handler.bind_pipeline(pipeline)
         self._pipeline = pipeline
         
-    def set_workspace(self, workspace: Path) -> None:
-        self._permission_handler.bind_workspace(workspace)
-        self._active_workspace = workspace
+    def create_workspace(self, name: str, input_type: str = "rust_code",overwrite: bool = False) -> Path:
+        ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+        self._permission_handler.bind_workspace(ws)
+        return ws
 
     def get_current_pipeline_state(self) -> str:
         if self._pipeline is None:

@@ -87,6 +87,13 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
             tool_name = ""
         else:
             tool_name = tool_name_raw
+
+        if tool_name == "":
+            tool_name_raw = copilot_request_dict.get("kind")
+            if not isinstance(tool_name_raw, str):
+                tool_name = ""
+            else:
+                tool_name = tool_name_raw
         
         tool_call_id_raw = copilot_request_dict.get("toolCallId")
         if not isinstance(tool_call_id_raw, str):
