@@ -109,17 +109,31 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 paths.append(path)
         return paths
 
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+    def _log_request_result(
+        self,
+        *,
+        state_name: str,
+        tool_name: str,
+        result: ToolRequestResult,
+        detail: str,
+    ) -> None:
+        self._logger(
+            "Tool permission decision "
+            f"stage={state_name} tool={tool_name} kind={result.kind.value} "
+            f"detail={detail} feedback={result.feedback!r} message={result.message!r}"
+        )
 
-        self._logger("StateAwareToolRequestHandler: Handling permission request from client.")
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         # Determine whether the requested tool is allowed in the current pipeline stage
         state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
         tool_is_allowed = self._pipeline.allows_tool(tool_name)
-        #args = self._parse_tool_args(request)
         result = ToolRequestResult()
 
-        self._logger("1")
+        self._logger(
+            f"Handling tool permission request stage={state_name} tool={tool_name}"
+        )
+
 
         if not tool_is_allowed:
             result.kind = ToolRequestResultKind.REJECTED_REQUEST
@@ -130,23 +144,26 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'."
             result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
             result.path = "/"
-            self._logger(
-                f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
+            self._log_request_result(
+                state_name=state_name,
+                tool_name=tool_name,
+                result=result,
+                detail="tool_not_allowed_for_stage",
             )
             return result
 
-        self._logger("2")
-
         tool_paths = self._paths_from_request(request)
-        self._logger("7")
+        if tool_paths:
+            self._logger(
+                f"Validating {len(tool_paths)} request path(s) for tool={tool_name}"
+            )
+        else:
+            self._logger(f"No request file paths to validate for tool={tool_name}")
+
         workspace_root = self._current_workspace_root()
-        self._logger("2")
         for tool_path in tool_paths:
-            self._logger("2")
             resolved = self._resolve_workspace_path(tool_path)
-            self._logger("2")
             if resolved is None:
-                self._logger("2")
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -154,13 +171,22 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 result.feedback = f"Denied '{tool_name}' path outside workspace: {tool_path}"
                 result.message = "File access outside the benchmark workspace is not allowed."
                 result.path = "/"
-                self._logger("2")
+                self._log_request_result(
+                    state_name=state_name,
+                    tool_name=tool_name,
+                    result=result,
+                    detail=f"path_outside_workspace path={tool_path!r}",
+                )
                 return result
-            self._logger(f"3: {resolved}")
+
             if workspace_root is None:
                 rel = str(resolved)
             else:
                 rel = str(resolved.relative_to(workspace_root))
+
+            self._logger(
+                f"Resolved request path tool_path={tool_path!r} relative_path={rel!r}"
+            )
             if not self._is_write_allowed(rel):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
@@ -171,18 +197,25 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 )
                 result.message = "Requested write target is not allowed in the current stage."
                 result.path = "/"
+                self._log_request_result(
+                    state_name=state_name,
+                    tool_name=tool_name,
+                    result=result,
+                    detail=f"write_path_not_allowed path={rel!r}",
+                )
                 return result
 
-        self._logger("4")
-
-        if tool_is_allowed:
-            result.kind = ToolRequestResultKind.ALLOWED_REQUEST
-            result.rules = [f"Allowed for current pipeline stage: {state_name}"]
-            result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
-            result.message = ""
+        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
+        result.rules = [f"Allowed for current pipeline stage: {state_name}"]
+        result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
+        result.message = ""
         result.path = "/"
-        self._logger(f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}")
-        self._logger("5")
+        self._log_request_result(
+            state_name=state_name,
+            tool_name=tool_name,
+            result=result,
+            detail="allowed",
+        )
         return result
 
 class ModelManager():
