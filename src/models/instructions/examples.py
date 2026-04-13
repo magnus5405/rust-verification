@@ -488,5 +488,4 @@ __all__ = [
     "TESTS_ARRAY",
     "TESTS_SQUARE",
     "PROP_TEST_INVARIANT",
-    "PROP_TESTS_INVARIANT",
 ]

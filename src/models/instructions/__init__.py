@@ -18,7 +18,6 @@ from src.models.instructions.examples import (
     TESTS_ARRAY,
     TESTS_SQUARE,
     PROP_TEST_INVARIANT,
-    PROP_TESTS_INVARIANT,
     double_curly_braces,
 )
 from src.models.instructions.prompt import (
@@ -50,7 +49,7 @@ __all__ = [
     "HAX_ANNOTATIONS_SQUARE",
     "NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX",
     "NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX",
-    "NATURAL_LANGUAGE_PROMPT_HAX,"
+    "NATURAL_LANGUAGE_PROMPT_HAX",
     "RUST_CODE_EXAMPLE_ARRAY_HAX",
     "RUST_CODE_EXAMPLE_SQUARE_HAX",
     "RUST_CODE_PROMPT_HAX",
@@ -64,10 +63,10 @@ __all__ = [
     "SUBAGENT_SKILLS",
     "SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
     "SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
+    "SUBAGENT_AENEAS_PROOF_GENERATOR_SKILL_TEXT",
     "TESTS_ARRAY",
     "TESTS_SQUARE",
     "PROP_TEST_INVARIANT",
-    "PROP_TESTS_INVARIANT",
     "SubagentSkill",
     "double_curly_braces",
     "get_subagent_skill_instruction",

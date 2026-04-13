@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -20,10 +20,12 @@ from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
+    SessionConfiguration,
     ToolFactoryInterface,
     ToolRequest,
     ToolRequestHandler,
     ToolRequestResult,
+    ToolRequestResultKind,
 )
 
 
@@ -96,10 +98,10 @@ class DummyClient(SDKClient):
 class DummyRequestHandler(ToolRequestHandler):
     """Request handler test double for adapter-level tests."""
 
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-        del request
+    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
+        del request, logger
         result = ToolRequestResult()
-        result.kind = "approved"
+        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = []
         result.feedback = "ok"
         result.message = ""
@@ -156,7 +158,7 @@ def test_sdkclient_abstract_contract_enforced() -> None:
         pass
 
     with pytest.raises(TypeError):
-        IncompleteClient("model")
+        IncompleteClient("model")  # type: ignore[abstract]
 
 
 @pytest.mark.asyncio
@@ -183,7 +185,7 @@ def test_sdksession_abstract_contract_enforced() -> None:
         pass
 
     with pytest.raises(TypeError):
-        IncompleteSession()
+        IncompleteSession()  # type: ignore[abstract]
 
 
 @pytest.mark.asyncio
@@ -289,14 +291,18 @@ async def test_copilot_session_adapter_send_and_wait_variants() -> None:
 async def test_copilot_client_adapter_session_lifecycle() -> None:
     """Client adapter should create/store/clear wrapped sessions consistently."""
     fake_impl = FakeCopilotImpl()
-    adapter = _CopilotClientAdapterImpl(fake_impl, permission_handler="allow-all")
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
 
     assert adapter.get_session() is None
-    assert adapter.get_tool_factory() is None
+    tool_factory = adapter.get_tool_factory()
+    assert tool_factory is None
     assert adapter.get_token_usage() == {"input_tokens": 3, "output_tokens": 2}
 
     cfg = SimpleNamespace(system_prompt="sys", user_prompt="user", agent_name="agent")
-    await adapter.create_session(cfg)
+    await adapter.create_session(cast(SessionConfiguration, cfg))
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)

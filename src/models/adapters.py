@@ -8,6 +8,7 @@ from src.models.model_interface import (
     SDKSessionEvent,
     SDKSessionEventType,
     SessionConfiguration,
+    ToolFactoryInterface,
     ToolRequestHandler,
     ToolRequest,
     ToolRequestResult,
@@ -255,7 +256,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         """Return the active Copilot session adapter, if one exists."""
         return self._session
 
-    def get_tool_factory(self) -> None:
+    def get_tool_factory(self) -> ToolFactoryInterface[Any, Any] | None:
         """Copilot sessions do not expose a separate tool factory on the client."""
         return None
 

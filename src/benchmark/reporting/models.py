@@ -92,7 +92,6 @@ class TaskModelCell:
         return self._lean_from_metrics()
 
     def _success_from_metrics(self) -> Optional[List[bool]]:
-        it = self.input_type or ""
         out: List[bool] = []
         for _, m in self.runs:
             if not m:

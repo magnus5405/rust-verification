@@ -123,6 +123,8 @@ class PredefinedTaskLoader:
 
         if verification_method is not None:
             verification_method = str(verification_method)
+        else:
+            verification_method = "aeneas"
 
         return PredefinedTask(
             task_id=task_id.strip(),

@@ -86,10 +86,8 @@ from src.benchmark.lean_retry import (
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
-    NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_HAX,
-    RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
     RUST_CODE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_HAX,
 )
@@ -939,6 +937,13 @@ class BenchmarkApp(App):
             user_prompt = f"Problem description:\n\n{input_text}"
         else:
             self._bench_log(f"Invalid mode/verification combination: {mode}/{verification_method}")
+            await container.mount(
+                Static(
+                    f"[red]Invalid mode/verification: {escape(mode)}/{escape(verification_method)}[/red]",
+                    classes="user-msg",
+                )
+            )
+            return
 
         await container.mount(
             Static(
@@ -949,7 +954,7 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
-        await self._run_session(ws, system_prompt, user_prompt, mode, container)
+        await self._run_session(ws, system_prompt, user_prompt, mode, verification_method, container)
 
     async def _do_benchmark_predefined(
         self,
@@ -974,11 +979,18 @@ class BenchmarkApp(App):
         self._active_workspace = ws
 
         pipeline_mode = pipeline_mode_for_predefined(task)
+        vm = task.verification_method
         if task.input_type in ("rust_code", "cargo_crate"):
-            system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
+            if vm == "aeneas":
+                system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         else:
-            system_prompt = _NATURAL_LANGUAGE_PROMPT.format(max_retries=3)
+            if vm == "aeneas":
+                system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             body = (ws / "input.rs").read_text(encoding="utf-8")
             user_prompt = f"Problem description:\n\n{body}"
 
@@ -991,7 +1003,7 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
-        await self._run_session(ws, system_prompt, user_prompt, pipeline_mode, container)
+        await self._run_session(ws, system_prompt, user_prompt, pipeline_mode, vm, container)
 
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
@@ -1014,7 +1026,7 @@ class BenchmarkApp(App):
         self._bench_log(f"Workspace: {workspace}")
         self._bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
         self._bench_log(f"SDK: {self._sdk_id}")
-        self._bench_log(f"Verification method: {self._verification_method}")
+        self._bench_log(f"Verification method: {verification_method}")
         self._bench_log(f"Model: {self._model_id}")
         self._bench_log(f"Reasoning effort: {self._reasoning}")
         self._bench_log(f"System prompt:\n```md\n{system_prompt}\n```")
