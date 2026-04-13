@@ -33,6 +33,18 @@ pub fn division_for_loop(x: u64, y: u64) -> u64 {
 }
 """
 
+CODE_INVARIANT_aneas = """\
+fn divisor_while_loop(x: u64, y: u64) -> u64 {
+    let mut x1 = x;
+
+    while x1 >= y {
+        x1 = x1 / y;
+    }
+
+    x1
+}
+"""
+
 HAX_ANNOTATIONS_ARRAY = """\
 #[hax_lib::requires(i < N)]
 #[hax_lib::lean::proof_method::grind]
@@ -92,7 +104,40 @@ theorem my_square_spec (x : I8) (h2 :x.val * x.val ≤ 127) :
   grind
 """
 AENEAS_PROOF_INVARIANT = """\
-TODO
+@[step]
+theorem divisor_while_loop_loop_spec (x y : U64) (h : y.val > 1) :
+  divisor_while_loop_loop y x ⦃ c => c.val < y.val ⦄ := by
+  unfold divisor_while_loop_loop
+  refine loop.spec_decr_nat
+      (measure := fun x1 : U64 => x1.val) -- termincation measure
+      (inv := fun x1 : U64 => x.val >= x1.val) -- loop invariant
+      (post := fun r : U64 => r.val < y.val) -- postcondition
+      (body := fun x1 => divisor_while_loop_loop.body y x1)
+      (x := x) ?hBody ?hInv
+  intro x1 hx
+  unfold divisor_while_loop_loop.body
+  simp_ifs
+  split
+  step
+  split_conj
+  simp [*] at *
+  have h1 : x1.val / y.val ≤  x1.val := by exact Nat.div_le_self _ _
+  grind
+  simp [*] at *
+  have h3 : 0 < x1.val := by scalar_tac
+  rename_i h4
+  have h2 : x1.val / y.val < x1.val := by exact Nat.div_lt_self h3 h
+  grind
+  simp [*] at *
+  grind
+  grind
+
+theorem divisor_while_loop_spec (x y : U64) (h : y.val >  1) :
+  divisor_while_loop x y ⦃ c => c.val < y.val ⦄ := by
+  unfold divisor_while_loop
+  step
+  grind
+
 """
 
 TESTS_ARRAY = """\
