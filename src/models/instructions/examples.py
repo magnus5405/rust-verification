@@ -67,10 +67,29 @@ pub fn division_for_loop(x: u64, y: u64) -> u64 {
 """
 
 AENEAS_PROOF_ARRAY = """\
-TODO
+@[step]
+theorem swap_spec (arr : Array Std.U8 N) (i j : Usize) (h1 : i.val < N ∧ j.val < N) :
+  swap arr i j ⦃ c => c[i]!.val = arr[j]!.val
+                ∧ c[j]!.val = arr[i]!.val
+                ∧ ∀ k, k < N → k ≠ i.val → k ≠ j.val → c[k]!.val = arr[k]!.val ⦄ := by
+  unfold swap
+  step*
+  split_conj
+  grind
+  split_conj
+  grind
+  intros k hk hk1 hk2
+  grind
 """
 AENEAS_PROOF_SQUARE = """\
-TODO
+@[step]
+theorem my_square_spec (x : I8) (h2 :x.val * x.val ≤ 127) :
+  my_square x ⦃ c => c.val = x.val * x.val ⦄ := by
+  unfold my_square
+  step
+  have h1 : x.val * x.val ≥ 0 := mul_self_nonneg x.val
+  grind
+  grind
 """
 AENEAS_PROOF_INVARIANT = """\
 TODO
