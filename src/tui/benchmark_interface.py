@@ -944,7 +944,7 @@ class BenchmarkApp(App):
         
         if ws is None:
             await container.mount(
-                Static(f"[red]Workspace error: {escape("No active workspace")}[/red]", classes="user-msg")
+                Static(f"[red]Workspace error: {escape('No active workspace')}[/red]", classes="user-msg")
             )
             return
 
