@@ -247,7 +247,7 @@ class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
     @abstractmethod
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """
         Handle a model request.
 

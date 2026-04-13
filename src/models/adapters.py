@@ -78,7 +78,8 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
         copilot_request: CopilotPermissionRequest,
         context: dict[str, str],
     ) -> CopilotPermissionRequestResult:
-        
+    
+
         copilot_request_dict: dict[str, str | dict[str, str]] = copilot_request.to_dict()
 
         tool_name_raw = copilot_request_dict.get("toolName")
@@ -131,7 +132,7 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
 
         logger("Calling the permission handler for tool request:")
         #Call the provided request handler and convert the result back to Copilot format
-        result: ToolRequestResult = requestHandler.handle_request(tool_request, logger)
+        result: ToolRequestResult = requestHandler.handle_request(tool_request)
 
         #log the type of the result object returned by the request handler
         logger(f"Result from request handler: {result}")
@@ -262,11 +263,13 @@ class _CopilotClientAdapterImpl(SDKClient):
         
         copilot_tools = adapt_copilot_tools(session_cfg.tools)
 
-        permission_handler = (
+        permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
         )
         if permission_handler is None:
             raise RuntimeError("Attempt to create a session without a permission handler")
+
+        copilot_permission_handler = CopilotRequestHandler(permission_handler, self.logger)
 
         #Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
@@ -302,13 +305,10 @@ class _CopilotClientAdapterImpl(SDKClient):
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "custom_agents": copilot_subagent_configurations,
-            "on_permission_request": permission_handler,
+            "on_permission_request": copilot_permission_handler,
         }
         if isinstance(permission_handler, ToolRequestHandler):
-            log = self.logger if callable(self.logger) else (lambda _m: None)
-            copilot_config_dict["on_permission_request"] = CopilotRequestHandler(
-                permission_handler, log
-            )
+            copilot_config_dict["on_permission_request"] = copilot_permission_handler
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         user_prompt = getattr(session_cfg, "user_prompt", None) or ""

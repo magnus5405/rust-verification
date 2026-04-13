@@ -109,7 +109,9 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 paths.append(path)
         return paths
 
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+
+        self._logger("AutoAllowToolRequestHandler: Handling permission request from client.")
         # Determine whether the requested tool is allowed in the current pipeline stage
         state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
@@ -126,7 +128,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'."
             result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
             result.path = "/"
-            logger(
+            self._logger(
                 f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
             )
             return result
@@ -167,7 +169,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
             result.message = ""
         result.path = "/"
-        logger(
+        self._logger(
             f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
         )
         return result
