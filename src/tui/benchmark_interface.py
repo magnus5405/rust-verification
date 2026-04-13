@@ -1110,6 +1110,9 @@ class BenchmarkApp(App):
             metrics=metrics_collector,
             pipeline_mode=mode,
         )
+
+        benchmark_pipeline.set_logger(self._bench_log)
+
         self._modelManager.set_pipeline(benchmark_pipeline)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])

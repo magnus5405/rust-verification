@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import yaml
 
@@ -87,9 +88,14 @@ class Pipeline:
         self.workspace_root = workspace_root
         self.steps = pipeline_steps
         self.log = []
+        self.logger = lambda message: None
 
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
+
+    def set_logger(self, logger: Callable[[str], None]) -> None:
+        """Set a logger function to receive pipeline log messages."""
+        self.logger = logger
 
     @property
     def step_map(self) -> dict[str, PipelineStep]:
@@ -115,6 +121,10 @@ class Pipeline:
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is permitted in the current stage."""
         return self.current_step().allows_tool(tool_name)
+
+    def _current_goal(self) -> str:
+        """Return the current stage's goal string, if configured."""
+        return self.current_step().goal
 
     def _resolve_workspace_path(self, relative_path: str) -> Path:
         """Resolve a workspace-relative path and reject traversal outside the workspace."""
@@ -143,6 +153,9 @@ class Pipeline:
         duration_seconds: float | None = None,
     ) -> None:
         current_stage = self.current_stage_name()
+        goal_tool = ""
+        advanced = False
+        reason = ""
         self.log.append(
             PipelineStageRecord(
                 stage=current_stage,
@@ -155,14 +168,28 @@ class Pipeline:
         )
 
         if exit_code != 0:
-            return
+            reason = "nonzero_exit"
+        elif not (0 <= self.active_step < len(self.steps)):
+            reason = "invalid_active_step"
+        else:
+            goal_tool = self._current_goal()
+            if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
+                self.active_step += 1
+                advanced = True
+                reason = "goal_completed_advanced"
+            elif goal_tool and tool_name == goal_tool:
+                reason = "goal_completed_terminal"
+            elif goal_tool:
+                reason = "goal_not_matched"
+            else:
+                reason = "no_goal_configured"
 
-        if not (0 <= self.active_step < len(self.steps)):
-            return
-
-        goal_tool = self.current_step().goal
-        if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
-            self.active_step += 1
+        self.logger(
+            "Pipeline record "
+            f"stage={current_stage} tool={tool_name} exit_code={exit_code} "
+            f"goal={goal_tool or '<none>'} advanced={advanced} "
+            f"next_stage={self.current_stage_name() or '<none>'} reason={reason}"
+        )
 
     @classmethod
     def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:

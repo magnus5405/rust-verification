@@ -15,6 +15,7 @@ steps:
     allowed_paths:
       - src/
     return_on_fail: build
+    goal: cargo_build
   - stage_name: testing
     title: Generate and run tests
     prompts:
@@ -27,9 +28,7 @@ steps:
       - report_intent
       - write_file
       - cargo_test
-      - subagent_generate_rust_tests
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
+      - subagent_generate_rust_tests_tool
     skills:
       - subagent_write_rust_tests
       - subagent_write_rust_property_tests
@@ -40,6 +39,7 @@ steps:
       - tests/test_unit.rs
       - tests/test_prop.rs
     return_on_fail: testing
+    goal: cargo_test
   - stage_name: hax_annotation
     title: Add hax annotations
     prompts:
@@ -50,8 +50,10 @@ steps:
       - list_files
       - report_intent
       - write_file
+      - cargo_hax_into_lean
       - cargo_build
       - subagent_add_hax_annotations
+      - lake_build
     skills:
       - subagent_add_hax_annotations
     allowed_paths:
@@ -61,49 +63,11 @@ steps:
       - src/lib.rs
       - specs/hax_annotations.txt
     return_on_fail: hax_annotation
-  - stage_name: hax_translation
-    title: Translate Rust plus hax to Lean
-    prompts:
-      - Translate Rust+hax to Lean.
-    tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
-      - cargo_build
-      - cargo_hax_into_lean
-      - subagent_add_hax_annotations
-    skills:
-      - subagent_add_hax_annotations
-    allowed_paths:
-      - src/
-      - specs/
-    allowed_files:
-      - src/lib.rs
-      - specs/hax_annotations.txt
-    return_on_fail: hax_translation
-  - stage_name: lean_verification
-    title: Verify Lean proofs
-    prompts:
-      - Verify Lean proofs with lake.
-    tools:
-      - view
-      - read_file
-      - report_intent
-      - lake_build
-    skills: []
-    allowed_paths:
-      - src/
-      - specs/
-    allowed_files:
-      - src/lib.rs
-      - specs/hax_annotations.txt
-    return_on_fail: hax_translation
+    goal: lake_build
   - stage_name: completed
     title: Summarise result
     prompts:
-      - Summarise pass/fail status.
+      - Summarise pass/fail status and end the session.
     tools:
       - read_file
       - list_files
