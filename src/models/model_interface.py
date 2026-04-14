@@ -6,6 +6,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
 
+from src.models.tools import ToolDef
+
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
 
@@ -165,7 +167,7 @@ class ToolRequest():
 
     tool_call_id: str
 
-    arguments: List[str] = []
+    arguments: dict[str, str] = {}
 
     intention_summary: str | None = None
 
@@ -175,7 +177,7 @@ class ToolRequest():
         self,
         name: str,
         tool_call_id: str,
-        arguments: List[str] = [],
+        arguments: dict[str, str] = {},
         intention_summary: str | None = None,
         tool_title: str | None = None,
     ):
@@ -193,7 +195,7 @@ class ToolRequest():
         """Unique identifier for the tool call"""
         return self.tool_call_id
             
-    def get_arguments(self) -> List[str]:
+    def get_arguments(self) -> dict[str, str]:
         """Arguments to pass to the tool, format depends on the tool used"""
         return self.arguments
     
@@ -245,7 +247,7 @@ class ToolRequestHandler(ABC):
     """Abstract interface for handling model requests and responses."""
 
     @abstractmethod
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         """
         Handle a model request.
 
@@ -284,10 +286,10 @@ class SessionConfiguration():
     streaming: bool = False
     system_prompt: str = ""
     user_prompt: str = ""
-    tools: list = []
+    tools: list[ToolDef] = []
     permission_handler: ToolRequestHandler | None = None
     reasoning_effort: str = ""
-    skill_directories: list[Path] = []
+    skill_directories: list[str] = []
     subagent_configurations: list[SubagentConfiguration] = []
 
 
@@ -307,7 +309,7 @@ class SessionConfiguration():
         """Return an optional system prompt to guide the model's behavior."""
         return self.system_prompt
     
-    def get_tools(self) -> list[Any]:
+    def get_tools(self) -> list[ToolDef]:
         """Return an optional list of tools to provide to the model."""
         return self.tools
     

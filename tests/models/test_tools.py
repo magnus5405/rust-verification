@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
+from src.models.pipeline import Pipeline, load_pipeline_prompt_steps
 from src.models.tools import (
     PipelineState,
     _annotate_hax_subagent_content,
@@ -45,6 +46,25 @@ def test_default_lake_dir_rejects_symlink_escape(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Path escapes workspace"):
         _default_lake_dir(tmp_path, "proofs")
+
+
+def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
+    """Pipeline prompts should be loaded from the YAML definitions."""
+    prompts = load_pipeline_prompt_steps()
+
+    assert prompts["rust_code"][0] == "Read the provided Rust source."
+    assert prompts["natural_language"][0] == "Generate Rust code from description."
+
+
+def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
+    """A loaded Pipeline should carry workspace-root metadata and step permissions."""
+    pipeline = Pipeline.load("rust_code", tmp_path)
+
+    assert pipeline.workspace_root == tmp_path.resolve()
+    assert pipeline.current_stage_name() == "build"
+    assert pipeline.allows_tool("cargo_build") is True
+    assert pipeline.allows_write_path("src/lib.rs") is True
+    assert pipeline.allows_write_path("tests/test_unit.rs") is False
 
 
 def test_safe_resolve_rejects_path_traversal(tmp_path: Path) -> None:

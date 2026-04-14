@@ -69,7 +69,6 @@ from src.benchmark.benchmark_session import (
     format_tool_start,
     make_specialist_runner,
     parse_tool_args,
-    step_from_tool_event,
     write_benchmark_session_trace,
 )
 from src.models.tools import create_benchmark_tools
@@ -769,9 +768,10 @@ class BenchmarkApp(App):
             elapsed_text = f"{minutes:02d}:{seconds:02d}"
         self.query_one("#run-meta", Static).update(elapsed_text)
 
-    def _set_progress_completed_steps(self, completed_steps: int) -> None:
+    def _set_progress_completed_steps(self) -> None:
         """Update the determinate progress bar based on completed pipeline steps."""
-        total = self._progress_total_steps
+        total = self._pipeline.get_total_steps()
+        completed_steps = self._pipeline.get_current_step_index()
         if total <= 0:
             return
         clamped = max(0, min(completed_steps, total))
@@ -908,11 +908,11 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         # Create workspace
-        try:
-            ws = self._modelManager.createWorkspace(name, input_type=mode, overwrite=True)
-        except Exception as exc:
+        ws = self._modelManager.create_workspace(name, input_type=mode, overwrite=True)
+        
+        if ws is None:
             await container.mount(
-                Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
+                Static(f"[red]Workspace error: {escape('No active workspace')}[/red]", classes="user-msg")
             )
             return
 
@@ -926,17 +926,41 @@ class BenchmarkApp(App):
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
             system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             user_prompt = f"Problem description:\n\n{input_text}"
-        elif mode == "rust_code" and verification_method == "aeneas":
-            (ws / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
-            (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-            user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        elif mode == "natural_language" and verification_method == "aeneas":
-            (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
-            user_prompt = f"Problem description:\n\n{input_text}"
-        else:
-            self._bench_log(f"Invalid mode/verification combination: {mode}/{verification_method}")
+
+        await container.mount(
+            Static(
+                f"[bold cyan]Benchmark:[/bold cyan] {escape(name)} ({mode})",
+                classes="user-msg",
+            )
+        )
+        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
+        container.scroll_end(animate=False)
+
+        self._benchmark_verina_id = None
+        await self._run_session(ws, system_prompt, user_prompt, mode, container)
+
+    # ------------------------------------------------------------------
+    # Verina benchmark
+    # ------------------------------------------------------------------
+
+    async def _do_benchmark_verina(
+        self,
+        name: str,
+        verina_id: str,
+        container: VerticalScroll,
+    ) -> None:
+        # Load verina entry
+        try:
+            entry = self._verina_loader.load(verina_id)
+        except FileNotFoundError as exc:
+            await container.mount(Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg"))
+            return
+
+        # Create workspace and populate from verina
+        try:
+            ws = self._modelManager.create_workspace(name, input_type="verina", overwrite=True)
+            self._verina_loader.to_workspace(entry, ws)
+        except Exception as exc:
             await container.mount(
                 Static(
                     f"[red]Invalid mode/verification: {escape(mode)}/{escape(verification_method)}[/red]",
@@ -969,7 +993,7 @@ class BenchmarkApp(App):
             return
 
         try:
-            ws = self._modelManager._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
+            ws = self._modelManager.create_workspace(name, input_type=task.input_type, overwrite=True)
             PredefinedTaskLoader.materialize(ws, task)
         except Exception as exc:
             await container.mount(
@@ -1036,13 +1060,19 @@ class BenchmarkApp(App):
         self._run_output_tokens_total = 0
         metrics_collector = BenchmarkMetricsCollector()
         self._benchmark_metrics_collector = metrics_collector
-        tools, pipeline_state = create_benchmark_tools(
+        tools, benchmark_pipeline = create_benchmark_tools(
             workspace,
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
             metrics=metrics_collector,
+            pipeline_mode=mode,
         )
-        self._modelManager.set_pipeline_state(pipeline_state)
+
+        self._pipeline = benchmark_pipeline
+
+        benchmark_pipeline.set_logger(self._bench_log)
+
+        self._modelManager.set_pipeline(benchmark_pipeline)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -1051,7 +1081,7 @@ class BenchmarkApp(App):
         self._step_mode = mode
         self._step_index = 1
         self._progress_total_steps = len(steps)
-        self._set_progress_completed_steps(0)
+        self._set_progress_completed_steps()
         await container.mount(
             Static(
                 f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
@@ -1067,8 +1097,8 @@ class BenchmarkApp(App):
         session_cfg.tools = tools
 
 
-        skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
-        if skill_root.is_dir():
+        skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
+        if Path(skill_root).is_dir():
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
             session_cfg.skill_directories = [skill_root]
 
@@ -1106,7 +1136,7 @@ class BenchmarkApp(App):
         current_prompt = user_prompt
         for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
             await self._run_session_turn(current_prompt, container)
-            await self._persist_benchmark_result(workspace, pipeline_state)
+            await self._persist_benchmark_result(workspace, benchmark_pipeline)
 
             if self._last_turn_session_error:
                 break
@@ -1157,8 +1187,7 @@ class BenchmarkApp(App):
         assert self._modelManager.get_active_session() is not None
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
-        self._modelManager.set_pipeline_state(None)
+        await self._persist_benchmark_result(workspace, benchmark_pipeline)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
@@ -1235,8 +1264,7 @@ class BenchmarkApp(App):
             self._reasoning_buf = []
             self._step_mode = None
             self._step_index = 0
-            self._set_progress_completed_steps(self._progress_total_steps)
-            self._progress_total_steps = 0
+            self._set_progress_completed_steps()
             self._container = None
             self._tool_names = {}
             self._pending_writes = {}
@@ -1300,72 +1328,6 @@ class BenchmarkApp(App):
         self._modelManager._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
         self._bench_log("[session] Metrics and pipeline log write completed.")
 
-    def _set_step(self, step_index: int) -> None:
-        if not self._container or not self._step_mode:
-            return
-        steps = _PIPELINE_STEPS.get(self._step_mode, [])
-        if not steps:
-            return
-        if step_index <= self._step_index or step_index > len(steps):
-            return
-        self._set_progress_completed_steps(step_index - 1)
-        self._step_index = step_index
-        step_widget = Static(
-            f"\n[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
-            classes="meta-msg",
-        )
-        self._mount_widget(step_widget)
-
-    def _step_from_tool_event(self, event: Any) -> int | None:
-        if not self._step_mode:
-            return None
-
-        raw_type = getattr(event, "type", None)
-        try:
-            event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
-        except ValueError:
-            return None
-
-        if event_type not in (
-            SDKSessionEventType.TOOL_EXECUTION_START,
-            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
-        ):
-            return None
-
-        data = getattr(event, "data", None)
-        tool_name = str(getattr(data, "tool_name", "") or "")
-        if not tool_name:
-            call_id = getattr(data, "tool_call_id", None)
-            if call_id:
-                tool_name = self._tool_names.get(call_id, "")
-        if not tool_name:
-            return None
-
-        if tool_name == "cargo_build":
-            return 2
-        if tool_name == "subagent_generate_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_property_tests":
-            return 3
-        if tool_name == "cargo_test":
-            return 3
-        if tool_name == "subagent_add_hax_annotations":
-            return 4
-        if tool_name == "cargo_hax_into_lean":
-            return 5
-        if tool_name == "lake_build":
-            return 6
-        if tool_name == "read_file":
-            return 1
-        if tool_name == "write_file":
-            if self._step_mode == "natural_language":
-                return 1
-            if self._step_mode == "rust_code":
-                return 4 if self._step_index >= 3 else 2
-
-        return None
 
     # ------------------------------------------------------------------
     # Streaming helpers
@@ -1459,10 +1421,7 @@ class BenchmarkApp(App):
         # --- Session / agent state (benchmark.log; mirrors CLI) ---
         write_benchmark_session_trace(self._bench_log, event)
 
-        # --- Step tracking (existing heuristic) ---
-        step = step_from_tool_event(self._step_mode, event, self._step_index)
-        if step:
-            self._set_step(step)
+        
 
         # --- Turn boundaries (reset state, no UI noise) ---
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
@@ -1559,6 +1518,8 @@ class BenchmarkApp(App):
 
         # --- Tool execution complete ---
         if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
+            self._set_progress_completed_steps()
+
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:

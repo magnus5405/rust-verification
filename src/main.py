@@ -488,6 +488,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         copilot_logger.setLevel(logging.WARNING)
 
     exit_code = 0
+    
     model_manager = ModelManager(lambda msg: logger.debug("%s", msg))
     copilot_adapter = model_manager._clients.get("copilot")
     if copilot_adapter is None:

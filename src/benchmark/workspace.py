@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
-from src.models.tools import PipelineState
+from src.models.pipeline import Pipeline
 from src.benchmark.types import BenchmarkConfig
 
 # Location of the benchmarks root (repo-level, not inside src/).
@@ -191,7 +191,7 @@ class BenchmarkWorkspace:
             fh.write(json.dumps({"_ts": ts, **result}, default=str) + "\n")
 
     @staticmethod
-    def save_pipeline_log(ws: Path, state: PipelineState) -> None:
+    def save_pipeline_log(ws: Path, state: Pipeline) -> None:
         """Write the full pipeline execution log to ``results/pipeline_stages.json``."""
         results_dir = ws / "results"
         results_dir.mkdir(parents=True, exist_ok=True)
@@ -210,7 +210,7 @@ class BenchmarkWorkspace:
             stages_data.append(row)
 
         data = {
-            "summary": state.summary(),
+            #"summary": state.summary(),
             "stages": stages_data,
         }
         with open(log_path, "w", encoding="utf-8") as fh:
