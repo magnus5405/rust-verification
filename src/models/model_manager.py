@@ -277,7 +277,6 @@ class ModelManager():
         await client.create_session(session_cfg)
         self._session = client.get_session()
 
-        #TODO: implement creating and handling sessions in SDKClient adapter
         return
 
     def add_session_callback(
