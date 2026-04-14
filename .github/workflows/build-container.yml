@@ -96,7 +96,6 @@ jobs:
       - name: Verify Container Image
         shell: bash
         run: |
-        
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
@@ -110,14 +109,11 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'ruff check src'
@@ -126,14 +122,11 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'mypy src'
@@ -142,14 +135,11 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
