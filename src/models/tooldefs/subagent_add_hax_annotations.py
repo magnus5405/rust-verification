@@ -88,7 +88,6 @@ async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAdd
     hax_dt = time.monotonic() - hax_t0
     if runtime.metrics is not None:
         runtime.metrics.add_hax_annotation_time(hax_dt)
-    #state.record("subagent_add_hax_annotations", 0, notes, "", duration_seconds=hax_dt)
     runtime.record(
         tool_name="subagent_add_hax_annotations",
         exit_code=0,
