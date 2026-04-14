@@ -304,7 +304,6 @@ class _CopilotClientAdapterImpl(SDKClient):
             case _:
                 raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
 
-        #TODO: add working directory to copilot session config
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "reasoning_effort": reasoning_effort,
