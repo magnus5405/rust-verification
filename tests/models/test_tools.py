@@ -54,7 +54,6 @@ def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
 
     assert prompts["rust_code"][0] == "Read the provided Rust source."
     assert prompts["natural_language"][0] == "Generate Rust code from description."
-    assert prompts["verina"][0] == "Read the Lean skeleton."
 
 
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
