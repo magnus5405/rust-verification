@@ -26,17 +26,6 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
     if runtime.metrics is not None:
         runtime.metrics.note_cargo_test_unit(unit["stdout"])
         runtime.metrics.add_test_time(ud)
-    #TODO: Refactor as part of pipeline refactor
-    '''state.record(
-        "cargo_test_unit",
-        unit["exit_code"],
-        unit["stdout"],
-        unit["stderr"],
-        duration_seconds=ud,
-    )
-    if unit["exit_code"] != 0:
-        state.tests_passed = False
-        return _format_result(unit)'''
 
     prop = await run_cmd(
         "cargo",
