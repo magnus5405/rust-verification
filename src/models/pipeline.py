@@ -114,6 +114,14 @@ class Pipeline:
             return self.steps[self.active_step]
         raise IndexError(f"Active step index {self.active_step} is out of range for pipeline '{self.name}'")
     
+    def get_current_step_index(self) -> int:
+        """Return the current active step index."""
+        return self.active_step
+    
+    def get_total_steps(self) -> int:
+        """Return the total number of steps in this pipeline."""
+        return len(self.steps)
+    
     def current_allowed_tools(self) -> list[str]:
         """Return the list of tools allowed in the current stage."""
         return list(self.current_step().tools)

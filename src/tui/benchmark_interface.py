@@ -70,7 +70,6 @@ from src.benchmark.benchmark_session import (
     format_tool_start,
     make_specialist_runner,
     parse_tool_args,
-    step_from_tool_event,
     write_benchmark_session_trace,
 )
 from src.models.tools import create_benchmark_tools
@@ -790,9 +789,10 @@ class BenchmarkApp(App):
             elapsed_text = f"{minutes:02d}:{seconds:02d}"
         self.query_one("#run-meta", Static).update(elapsed_text)
 
-    def _set_progress_completed_steps(self, completed_steps: int) -> None:
+    def _set_progress_completed_steps(self) -> None:
         """Update the determinate progress bar based on completed pipeline steps."""
-        total = self._progress_total_steps
+        total = self._pipeline.get_total_steps()
+        completed_steps = self._pipeline.get_current_step_index()
         if total <= 0:
             return
         clamped = max(0, min(completed_steps, total))
@@ -1111,6 +1111,8 @@ class BenchmarkApp(App):
             pipeline_mode=mode,
         )
 
+        self._pipeline = benchmark_pipeline
+
         benchmark_pipeline.set_logger(self._bench_log)
 
         self._modelManager.set_pipeline(benchmark_pipeline)
@@ -1122,7 +1124,7 @@ class BenchmarkApp(App):
         self._step_mode = mode
         self._step_index = 1
         self._progress_total_steps = len(steps)
-        self._set_progress_completed_steps(0)
+        self._set_progress_completed_steps()
         await container.mount(
             Static(
                 f"[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
@@ -1305,8 +1307,7 @@ class BenchmarkApp(App):
             self._reasoning_buf = []
             self._step_mode = None
             self._step_index = 0
-            self._set_progress_completed_steps(self._progress_total_steps)
-            self._progress_total_steps = 0
+            self._set_progress_completed_steps()
             self._container = None
             self._tool_names = {}
             self._pending_writes = {}
@@ -1371,74 +1372,6 @@ class BenchmarkApp(App):
         self._modelManager._workspace_mgr.save_pipeline_log(workspace, pipeline_state)
         self._bench_log("[session] Metrics and pipeline log write completed.")
 
-    def _set_step(self, step_index: int) -> None:
-        if not self._container or not self._step_mode:
-            return
-        steps = _PIPELINE_STEPS.get(self._step_mode, [])
-        if not steps:
-            return
-        if step_index <= self._step_index or step_index > len(steps):
-            return
-        self._set_progress_completed_steps(step_index - 1)
-        self._step_index = step_index
-        step_widget = Static(
-            f"\n[bold yellow]Step {self._step_index}/{len(steps)}:[/bold yellow] {escape(steps[self._step_index - 1])}",
-            classes="meta-msg",
-        )
-        self._mount_widget(step_widget)
-
-    def _step_from_tool_event(self, event: Any) -> int | None:
-        if not self._step_mode:
-            return None
-
-        raw_type = getattr(event, "type", None)
-        try:
-            event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
-        except ValueError:
-            return None
-
-        if event_type not in (
-            SDKSessionEventType.TOOL_EXECUTION_START,
-            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
-        ):
-            return None
-
-        data = getattr(event, "data", None)
-        tool_name = str(getattr(data, "tool_name", "") or "")
-        if not tool_name:
-            call_id = getattr(data, "tool_call_id", None)
-            if call_id:
-                tool_name = self._tool_names.get(call_id, "")
-        if not tool_name:
-            return None
-
-        if tool_name == "cargo_build":
-            return 2
-        if tool_name == "subagent_generate_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_tests":
-            return 3
-        if tool_name == "subagent_write_rust_property_tests":
-            return 3
-        if tool_name == "cargo_test":
-            return 3
-        if tool_name == "subagent_add_hax_annotations":
-            return 4
-        if tool_name == "cargo_hax_into_lean":
-            return 5
-        if tool_name == "lake_build":
-            return 4 if self._step_mode == "verina" else 6
-        if tool_name == "read_file":
-            return 1
-        if tool_name == "write_file":
-            if self._step_mode == "natural_language":
-                return 1
-            if self._step_mode == "verina":
-                return 3
-            if self._step_mode == "rust_code":
-                return 4 if self._step_index >= 3 else 2
-
-        return None
 
     # ------------------------------------------------------------------
     # Streaming helpers
@@ -1532,10 +1465,7 @@ class BenchmarkApp(App):
         # --- Session / agent state (benchmark.log; mirrors CLI) ---
         write_benchmark_session_trace(self._bench_log, event)
 
-        # --- Step tracking (existing heuristic) ---
-        step = step_from_tool_event(self._step_mode, event, self._step_index)
-        if step:
-            self._set_step(step)
+        
 
         # --- Turn boundaries (reset state, no UI noise) ---
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
@@ -1632,6 +1562,8 @@ class BenchmarkApp(App):
 
         # --- Tool execution complete ---
         if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
+            self._set_progress_completed_steps()
+
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:
