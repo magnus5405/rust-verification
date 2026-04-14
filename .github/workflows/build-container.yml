@@ -114,6 +114,7 @@ jobs:
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
+            -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'ruff check src'
@@ -127,6 +128,7 @@ jobs:
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
+            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'mypy src'
