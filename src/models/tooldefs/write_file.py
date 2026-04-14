@@ -19,14 +19,21 @@ class WriteFileParams(BaseModel):
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    exit_code = target.write_text(params.content, encoding="utf-8")
-    
+    target.write_text(params.content, encoding="utf-8")
+
+    normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
+    if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
+        runtime.pipeline.on_src_written()
+    elif normalized_path.startswith("tests/") and hasattr(runtime.pipeline, "on_tests_written"):
+        runtime.pipeline.on_tests_written()
+
     runtime.record(
         tool_name="write_file",
-        exit_code=exit_code,
-        stdout="",
-        stderr="",    )
-    return {"status": "ok", "path": str(target.relative_to(runtime.ws))}
+        exit_code=0,
+        stdout=normalized_path,
+        stderr="",
+    )
+    return {"status": "ok", "path": normalized_path}
 
 def write_file_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: WriteFileParams) -> dict:

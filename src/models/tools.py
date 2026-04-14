@@ -11,26 +11,37 @@ from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel
 
-
 from src.models.pipeline import Pipeline, PipelineStageRecord
+from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
+    annotate_hax_subagent_content,
     default_lake_dir,
     ensure_hax_lakefile,
+    ensure_lake_packages_from_warm_cache,
+    ensure_lakefile_artifact_cache_enabled,
+    generate_tests_subagent_content,
+    is_generated_lean_path,
+    run_cmd,
+    rust_tests_bypass_library_coverage,
+    safe_resolve,
 )
 
-class ToolDef():
-    def __init__(self,
-            name: str,
-            description: str,
-            runtime: ToolRuntime,
-            callable: Callable[..., Awaitable[dict[str, Any]]],
-            paramtypes: type[BaseModel]) -> None:
+
+class ToolDef:
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        runtime: "ToolRuntime",
+        callable: Callable[..., Awaitable[dict[str, Any]]],
+        paramtypes: type[BaseModel],
+    ) -> None:
         self.name = name
         self.description = description
         self.runtime = runtime
         self.callable = callable
-        #Pydantic BaseModel type for the tool's parameters
+        # Pydantic BaseModel type for the tool's parameters.
         self.paramtypes = paramtypes
 
 class ToolRuntime:
@@ -50,21 +61,18 @@ class ToolRuntime:
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
-    
+
 
 def create_benchmark_tools(
     workspace: Path,
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
-    pipeline_mode: str = "",
+    pipeline_mode: str = "rust_code",
 ) -> tuple[list[ToolDef], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-
-    if pipeline_mode == "":
-        raise ValueError("Pipeline mode must be specified to create benchmark tools.")
-    pipeline: Pipeline = Pipeline.load(pipeline_mode, ws)
+    pipeline = Pipeline.load(pipeline_mode or "rust_code", ws)
 
     runtime = ToolRuntime(
         workspace=ws,
@@ -107,14 +115,39 @@ def create_benchmark_tools(
 
 
 # Compatibility aliases used by benchmark helpers.
+PipelineState = Pipeline
 _default_lake_dir = default_lake_dir
 _ensure_hax_lakefile = ensure_hax_lakefile
+_LEAN_HAX_WARMUP_ROOT = tool_helpers._LEAN_HAX_WARMUP_ROOT
+_LEAN_HAX_WARMUP_PACKAGES = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
+_ensure_lakefile_artifact_cache_enabled = ensure_lakefile_artifact_cache_enabled
+_generate_tests_subagent_content = generate_tests_subagent_content
+_annotate_hax_subagent_content = annotate_hax_subagent_content
+_is_generated_lean_path = is_generated_lean_path
+_run_cmd = run_cmd
+_rust_tests_bypass_library_coverage = rust_tests_bypass_library_coverage
+_safe_resolve = safe_resolve
+
+
+def _ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> dict[str, Any]:
+    tool_helpers._LEAN_HAX_WARMUP_ROOT = _LEAN_HAX_WARMUP_ROOT
+    tool_helpers._LEAN_HAX_WARMUP_PACKAGES = _LEAN_HAX_WARMUP_PACKAGES
+    return ensure_lake_packages_from_warm_cache(lean_dir, package_name)
 
 
 __all__ = [
     "Pipeline",
+    "PipelineState",
     "PipelineStageRecord",
+    "_annotate_hax_subagent_content",
     "_default_lake_dir",
     "_ensure_hax_lakefile",
+    "_ensure_lake_packages_from_warm_cache",
+    "_ensure_lakefile_artifact_cache_enabled",
+    "_generate_tests_subagent_content",
+    "_is_generated_lean_path",
+    "_run_cmd",
+    "_rust_tests_bypass_library_coverage",
+    "_safe_resolve",
     "create_benchmark_tools",
 ]

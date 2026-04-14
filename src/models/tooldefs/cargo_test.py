@@ -41,19 +41,38 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
         runtime.metrics.note_cargo_test_prop(prop["stdout"])
         runtime.metrics.add_test_time(pd)
 
-    
-    runtime.record(
-        "cargo_test_prop",
-        prop["exit_code"],
-        prop["stdout"],
-        prop["stderr"],
-        duration_seconds=pd,
+    combined_exit_code = 0
+    if unit["exit_code"] != 0:
+        combined_exit_code = unit["exit_code"]
+    elif prop["exit_code"] != 0:
+        combined_exit_code = prop["exit_code"]
+
+    combined_stdout = "\n".join(
+        part for part in (unit.get("stdout", ""), prop.get("stdout", "")) if part
+    )
+    combined_stderr = "\n".join(
+        part for part in (unit.get("stderr", ""), prop.get("stderr", "")) if part
     )
 
-    if prop["exit_code"] == 0:
+    runtime.record(
+        "cargo_test",
+        combined_exit_code,
+        combined_stdout,
+        combined_stderr,
+        duration_seconds=ud + pd,
+    )
+
+    if combined_exit_code == 0:
         if runtime.metrics is not None:
             runtime.metrics.note_full_tests_passed(unit["stdout"], prop["stdout"])
-    return format_result(prop)
+    return format_result(
+        {
+            "exit_code": combined_exit_code,
+            "stdout": combined_stdout,
+            "stderr": combined_stderr,
+            "duration_seconds": ud + pd,
+        }
+    )
 
 def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: CargoTestParams) -> dict:

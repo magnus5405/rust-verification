@@ -770,6 +770,9 @@ class BenchmarkApp(App):
 
     def _set_progress_completed_steps(self) -> None:
         """Update the determinate progress bar based on completed pipeline steps."""
+        if not hasattr(self, "_pipeline"):
+            self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
+            return
         total = self._pipeline.get_total_steps()
         completed_steps = self._pipeline.get_current_step_index()
         if total <= 0:
@@ -909,7 +912,7 @@ class BenchmarkApp(App):
     ) -> None:
         # Create workspace
         ws = self._modelManager.create_workspace(name, input_type=mode, overwrite=True)
-        
+
         if ws is None:
             await container.mount(
                 Static(f"[red]Workspace error: {escape('No active workspace')}[/red]", classes="user-msg")
@@ -917,53 +920,25 @@ class BenchmarkApp(App):
             return
 
         # Write input
-        if mode == "rust_code" and verification_method == "hax":
+        if mode == "rust_code":
             (ws / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
+            if verification_method == "aeneas":
+                system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        elif mode == "natural_language" and verification_method == "hax":
+        elif mode == "natural_language":
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
+            if verification_method == "aeneas":
+                system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             user_prompt = f"Problem description:\n\n{input_text}"
-
-        await container.mount(
-            Static(
-                f"[bold cyan]Benchmark:[/bold cyan] {escape(name)} ({mode})",
-                classes="user-msg",
-            )
-        )
-        await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
-        container.scroll_end(animate=False)
-
-        self._benchmark_verina_id = None
-        await self._run_session(ws, system_prompt, user_prompt, mode, container)
-
-    # ------------------------------------------------------------------
-    # Verina benchmark
-    # ------------------------------------------------------------------
-
-    async def _do_benchmark_verina(
-        self,
-        name: str,
-        verina_id: str,
-        container: VerticalScroll,
-    ) -> None:
-        # Load verina entry
-        try:
-            entry = self._verina_loader.load(verina_id)
-        except FileNotFoundError as exc:
-            await container.mount(Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg"))
-            return
-
-        # Create workspace and populate from verina
-        try:
-            ws = self._modelManager.create_workspace(name, input_type="verina", overwrite=True)
-            self._verina_loader.to_workspace(entry, ws)
-        except Exception as exc:
+        else:
             await container.mount(
                 Static(
-                    f"[red]Invalid mode/verification: {escape(mode)}/{escape(verification_method)}[/red]",
+                    f"[red]Unsupported benchmark mode: {escape(mode)}[/red]",
                     classes="user-msg",
                 )
             )
@@ -978,7 +953,15 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
-        await self._run_session(ws, system_prompt, user_prompt, mode, verification_method, container)
+        self._active_workspace = ws
+        await self._run_session(
+            ws,
+            system_prompt,
+            user_prompt,
+            mode,
+            verification_method,
+            container,
+        )
 
     async def _do_benchmark_predefined(
         self,
