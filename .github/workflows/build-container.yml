@@ -96,14 +96,12 @@ jobs:
       - name: Verify Container Image
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
+        
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'python -u tests/container/run_container_tasks.py'
