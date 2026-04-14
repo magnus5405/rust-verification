@@ -1,0 +1,62 @@
+
+from __future__ import annotations
+
+
+from pydantic import BaseModel, Field
+
+from src.models.tooldefs.helpers import safe_resolve
+from src.models.tools import ToolDef
+from src.models.tools import ToolRuntime
+
+
+
+
+class ListFilesParams(BaseModel):
+    """Parameters for listing files in the workspace."""
+
+    path: str = Field(
+        default=".",
+        description="Relative directory path within the workspace to list",
+    )
+
+
+async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict:
+    target = safe_resolve(runtime.ws, params.path)
+    if not target.is_dir():
+        runtime.record(
+            tool_name="list_files",
+            exit_code=1,
+            stdout="",
+            stderr=f"Not a directory: {params.path}",)
+        return {"error": f"Not a directory: {params.path}"}
+    
+    entries = []
+    for child in sorted(target.iterdir()):
+        name = child.name + ("/" if child.is_dir() else "")
+        entries.append(name)
+
+    runtime.record(
+        tool_name="list_files",
+        exit_code=0,
+        stdout="\n".join(entries),
+        stderr="",
+    )
+    return {"path": params.path, "entries": entries}
+
+
+def list_files_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: ListFilesParams) -> dict:
+        return await list_files(runtime, params)
+
+    return ToolDef(
+        name="list_files",
+        description=(
+            "List files and directories in the benchmark workspace. "
+            "Use relative paths like '.' or 'src'. "
+            "Returns a list of names (directories end with /)."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+        paramtypes=ListFilesParams,
+    )
+

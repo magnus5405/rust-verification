@@ -1,7 +1,13 @@
-from typing import Any, Callable, Dict, Optional, Literal, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Optional, Literal
 
 from pathlib import Path
-from copilot import PermissionRequest, PermissionRequestResult
+from copilot import PermissionRequest as CopilotPermissionRequest
+from copilot import define_tool as define_copilot_tool
+from copilot import PermissionRequestResult as CopilotPermissionRequestResult
+from copilot.types import SessionEvent as CopilotSessionEvent
+from copilot.types import SessionConfig as CopilotSessionConfig
+from copilot.types import Tool as CopilotTool
+from copilot.types import CustomAgentConfig as CopilotCustomAgentConfig
 
 from src.models.model_interface import (
     SDKSession,
@@ -16,11 +22,9 @@ from src.models.model_interface import (
 )
 from src.agent.sdk.copilot import CopilotClientImpl
 from src.agent.sdk.opencode import OpencodeClientImpl
+from src.models.tools import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
-
-if TYPE_CHECKING:
-    from copilot.types import SessionEvent
 
 # Copilot model config written by the config TUI.
 COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
@@ -29,10 +33,10 @@ COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config
 def _copilot_event_token_to_sdk_value() -> dict[str, str]:
     """Underscore Copilot tokens (``assistant_message_delta``) -> dotted enum values."""
     m: dict[str, str] = {}
-    for et in SDKSessionEventType:
-        if et is SDKSessionEventType.UNKNOWN:
+    for event_type in SDKSessionEventType:
+        if event_type is SDKSessionEventType.UNKNOWN:
             continue
-        m[et.value.replace(".", "_")] = et.value
+        m[event_type.value.replace(".", "_")] = event_type.value
     return m
 
 
@@ -54,7 +58,7 @@ def _normalize_copilot_event_type_token(raw: Any) -> str:
     return token
 
 
-def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
+def _adapt_copilot_session_event(event: CopilotSessionEvent) -> SDKSessionEvent | None:
     """Convert a Copilot SessionEvent into an SDKSessionEvent.
 
     Returns None for unknown/unsupported event types.
@@ -68,33 +72,75 @@ def _adapt_copilot_session_event(event: Any) -> SDKSessionEvent | None:
 
     return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
-def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[str], None]) -> Callable[[PermissionRequest, dict[str, str]], PermissionRequestResult]:
+def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[str], None]) -> Callable[[CopilotPermissionRequest, dict[str, str]], CopilotPermissionRequestResult]:
     """Adapter to convert a generic ToolRequestHandler into a Copilot permission request handler."""
     def _handler(
-        copilot_request: PermissionRequest,
+        copilot_request: CopilotPermissionRequest,
         context: dict[str, str],
-    ) -> PermissionRequestResult:
-        if copilot_request.tool_name is None:
+    ) -> CopilotPermissionRequestResult:
+    
+
+        copilot_request_dict: dict[str, str | dict[str, str]] = copilot_request.to_dict()
+
+        tool_name_raw = copilot_request_dict.get("toolName")
+        if not isinstance(tool_name_raw, str):
             tool_name = ""
         else:
-            tool_name = copilot_request.tool_name
+            tool_name = tool_name_raw
 
-        if copilot_request.tool_call_id is None:
+        if tool_name == "":
+            tool_name_raw = copilot_request_dict.get("kind")
+            if not isinstance(tool_name_raw, str):
+                tool_name = ""
+            else:
+                tool_name = tool_name_raw
+        
+        tool_call_id_raw = copilot_request_dict.get("toolCallId")
+        if not isinstance(tool_call_id_raw, str):
             tool_call_id = ""
         else:
-            tool_call_id = copilot_request.tool_call_id
+            tool_call_id = tool_call_id_raw
+
+        args_raw = copilot_request_dict.get("args", {})
+        if not isinstance(args_raw, dict):
+            args = {}
+        else:
+            args = args_raw
+
+        descriptionRaw = copilot_request_dict.get("toolDescription", "")
+        if not isinstance(descriptionRaw, str):
+            description = ""
+        else:
+            description = descriptionRaw
+
+        #Log every key, value in the dict
+        logger("Received permission request with context:")
+        for key, v in context.items():
+            logger(f"Context key: {key}, value: {v}")
+        logger("Received permission request for tool:")
+        for key in copilot_request_dict.keys():
+            value: str | dict[str, str] = copilot_request_dict[key]
+            if isinstance(value, dict):
+                value_string = "{"
+                for k, v in value.items():
+                    value_string += f"{k}: {v}, "
+                value_string += "}"
+            else:
+                value_string = str(value)
+            logger(f"Request key: {key}, value: {value_string}")
 
         tool_request = ToolRequest(
             name=tool_name,
             tool_call_id=tool_call_id,
-            arguments=copilot_request.args,
-            intention_summary=copilot_request.tool_description,
+            arguments=args,
+            intention_summary=description,
             tool_title="",
         )
-        logger("b}")
+
+        logger("Calling the permission handler for tool request:")
         #Call the provided request handler and convert the result back to Copilot format
-        result: ToolRequestResult = requestHandler.handle_request(tool_request, logger)
-        logger("b")
+        result: ToolRequestResult = requestHandler.handle_request(tool_request)
+
         #log the type of the result object returned by the request handler
         logger(f"Result from request handler: {result}")
         #log all attributes of the ToolRequestResult object returned by the request handler
@@ -117,7 +163,7 @@ def CopilotRequestHandler(requestHandler: ToolRequestHandler, logger: Callable[[
             case _:
                 copilot_kind = "denied-by-rules"
         
-        copilot_result = PermissionRequestResult(
+        copilot_result = CopilotPermissionRequestResult(
             kind=copilot_kind,
             rules=result.get_rules(),
             feedback=result.get_feedback(),
@@ -173,6 +219,22 @@ class ClientLoader():
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
         return _CopilotClientAdapterImpl(client, logger)
 
+def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
+    """Tool factory for Copilot SDK benchmark tools."""
+    def bind_tool(tool_def: ToolDef) -> CopilotTool:
+        """Create a decorated Copilot tool function from a ToolDef instance."""
+        return define_copilot_tool(
+            name=tool_def.name,
+            description=tool_def.description,
+            params_type=tool_def.paramtypes,
+            handler=tool_def.callable)
+    
+    adapted_copilot_tools = [bind_tool(tool) for tool in tools]
+
+    return adapted_copilot_tools
+
+
+    
 
 class _CopilotClientAdapterImpl(SDKClient):
     """Adapter wrapping CopilotClientImpl to expose SDKClient interface."""
@@ -205,44 +267,63 @@ class _CopilotClientAdapterImpl(SDKClient):
         Args:
             session_cfg: Configuration for the new session
         """
-        #TODO: adapt tools to Copilot format
-        #copilot_tools = CopilotToolAdapter.adapt_tools(session_cfg.tools)
+        
+        copilot_tools = adapt_copilot_tools(session_cfg.tools)
 
-        permission_handler = (
+        permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
         )
         if permission_handler is None:
             raise RuntimeError("Attempt to create a session without a permission handler")
 
-        #Convert SubagentConfiguration to the format used by Copilot SDK
-        copilot_subagent_configurations = []
-        for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
-            copilot_subagent_configurations.append({
-                "name": subagent_cfg.client,
-                "display_name": subagent_cfg.client,
-                "description": "",
-                "tools": subagent_cfg.tools,
-                "prompt": subagent_cfg.user_prompt,
-            })
+        copilot_permission_handler = CopilotRequestHandler(permission_handler, self.logger)
 
-        copilot_config_dict: dict[str, Any] = {
-            "tools": getattr(session_cfg, "tools", None) or [],
-            "reasoning_effort": getattr(session_cfg, "reasoning_effort", None) or "",
-            "system_prompt": getattr(session_cfg, "system_prompt", None) or "",
-            "user_prompt": getattr(session_cfg, "user_prompt", None) or "",
-            "model": getattr(session_cfg, "model", None) or "",
-            "streaming": bool(getattr(session_cfg, "streaming", False)),
-            "skill_directiories": getattr(session_cfg, "skill_directories", None) or [],
-            "custom_agents": copilot_subagent_configurations,
-            "permission_handler": permission_handler,
-        }
-        if isinstance(permission_handler, ToolRequestHandler):
-            log = self.logger if callable(self.logger) else (lambda _m: None)
-            copilot_config_dict["on_permission_request"] = CopilotRequestHandler(
-                permission_handler, log
+        #Convert SubagentConfiguration to the format used by Copilot SDK
+        copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
+        for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
+            copilot_subagent_configurations.append(
+                    CopilotCustomAgentConfig({
+                    "name": subagent_cfg.client,
+                    "display_name": subagent_cfg.client,
+                    "description": "",
+                    "tools": subagent_cfg.tools,
+                    "prompt": subagent_cfg.user_prompt,})
             )
 
+        reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
+        reasoning_effort: Literal["low", "medium", "high", "xhigh"]
+        match reasoning_effort_raw:
+            case "low":
+                reasoning_effort = "low"
+            case "medium":
+                reasoning_effort = "medium"
+            case "high":
+                reasoning_effort = "high"
+            case "xhigh":
+                reasoning_effort = "xhigh"
+            case _:
+                raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
+
+        copilot_config_dict: CopilotSessionConfig = {
+            "tools": copilot_tools,
+            "reasoning_effort": reasoning_effort,
+            "model": getattr(session_cfg, "model", None) or "",
+            "streaming": bool(getattr(session_cfg, "streaming", False)),
+            "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
+            "custom_agents": copilot_subagent_configurations,
+            "on_permission_request": copilot_permission_handler,
+        }
+        if isinstance(permission_handler, ToolRequestHandler):
+            copilot_config_dict["on_permission_request"] = copilot_permission_handler
+
+        system_prompt = getattr(session_cfg, "system_prompt", None) or ""
+        user_prompt = getattr(session_cfg, "user_prompt", None) or ""
+
+        full_prompt = system_prompt + "\n" + user_prompt
+
         copilot_session = await self._impl.create_session(copilot_config_dict)
+        await copilot_session.send({"prompt": full_prompt})
+        
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
     def stop_session(self) -> None:
@@ -269,7 +350,7 @@ class _CopilotSessionAdapterImpl(SDKSession):
     def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
         """Register a callback for streaming events from the Copilot session."""
 
-        def _on_copilot_event(event: "SessionEvent") -> None:
+        def _on_copilot_event(event: CopilotSessionEvent) -> None:
             adapted = _adapt_copilot_session_event(event)
             if adapted is not None:
                 handler(adapted)

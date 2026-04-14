@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.models.model_interface import ToolRequest, ToolRequestResultKind
+from src.models.pipeline import Pipeline
 from src.models.model_manager import ModelManager, StateAwareToolRequestHandler
 
 
@@ -100,16 +101,11 @@ def test_state_aware_handler_blocks_file_access_outside_workspace() -> None:
 def test_state_aware_handler_allows_stage_writes_only() -> None:
     """Writable files should be constrained by pipeline stage."""
     handler = StateAwareToolRequestHandler(logger=lambda _msg: None)
-    handler.bind_workspace(Path("/workspaces/rust-verification/benchmarks/ws-b"))
-    handler.bind_pipeline_state(
-        SimpleNamespace(
-            build_passed=True,
-            tests_passed_once=False,
-            hax_annotations_present_once=False,
-            hax_passed=False,
-            lake_passed=False,
-        )
+    pipeline = Pipeline.load(
+        "rust_code", Path("/workspaces/rust-verification/benchmarks/ws-b")
     )
+    pipeline.build_passed = True
+    handler.bind_pipeline(pipeline)
 
     tests_write = handler.handle_request(
         _request_with_args(
@@ -122,9 +118,14 @@ def test_state_aware_handler_allows_stage_writes_only() -> None:
         _request_with_args("write_file", ['{"path":"src/lib.rs","content":"pub fn f(){}"}']),
         logger=lambda _msg: None,
     )
+    other_write = handler.handle_request(
+        _request_with_args("write_file", ['{"path":"README.md","content":"x"}']),
+        logger=lambda _msg: None,
+    )
 
     assert tests_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert src_write.kind == ToolRequestResultKind.REJECTED_REQUEST
+    assert src_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert other_write.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
 def test_state_aware_handler_allows_lib_rs_writes_for_later_stages() -> None:
@@ -195,3 +196,22 @@ def test_model_manager_tracks_pipeline_state(monkeypatch: pytest.MonkeyPatch) ->
         )
     )
     assert manager.detect_pipeline_state() == "testing"
+
+
+def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ModelManager should bind the YAML-backed Pipeline object directly."""
+
+    class _FakeClientLoader:
+        def __init__(self, logger):
+            del logger
+
+        def get_clients(self):
+            return {}
+
+    monkeypatch.setattr("src.models.model_manager.ClientLoader", _FakeClientLoader)
+
+    manager = ModelManager(logger=lambda _msg: None)
+    pipeline = Pipeline.load("rust_code", Path("/workspaces/rust-verification/benchmarks/ws-d"))
+
+    manager.set_pipeline(pipeline)
+    assert manager.detect_pipeline_state() == "build"

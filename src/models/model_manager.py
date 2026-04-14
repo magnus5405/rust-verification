@@ -1,6 +1,5 @@
 """Helper class to load and manage available models across SDKs."""
 
-# Load environment
 import json
 from pathlib import Path
 from typing import Any, Callable
@@ -10,65 +9,51 @@ from src.models.adapters import ClientLoader
 from src.models.model_interface import (
     SDKClient,
     SDKSession,
-    SessionConfiguration,
     SDKSessionEvent,
+    SessionConfiguration,
     ToolRequest,
     ToolRequestHandler,
     ToolRequestResult,
     ToolRequestResultKind,
 )
+from src.models.pipeline import Pipeline
+
+
 
 class StateAwareToolRequestHandler(ToolRequestHandler):
     def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
-        self._pipeline_state: Any | None = None
-        self._workspace_root: Path | None = None
 
-    def bind_pipeline_state(self, pipeline_state: Any | None) -> None:
-        """Bind the current benchmark pipeline state to permission decisions."""
-        self._pipeline_state = pipeline_state
+    def _path_is_in_workspace(self, relative: str) -> bool:
+        """Check whether a path is inside the workspace"""
+        if self._workspace_root is None:
+            raise ValueError("Workspace root is not set for path resolution.")
+        resolved = (self._workspace_root / relative).resolve(strict=False)
+        ws_resolved = self._workspace_root.resolve(strict=True)
+        try:
+            resolved.relative_to(ws_resolved)
+        except ValueError:
+            return False
+        return True
 
-    def bind_workspace(self, workspace: Path | None) -> None:
-        """Bind the current benchmark workspace root to permission decisions."""
-        self._workspace_root = workspace.resolve() if workspace is not None else None
+    def bind_pipeline(self, pipeline: Pipeline) -> None:
+        """Bind the current pipeline manager used for permission decisions."""
+        self._pipeline = pipeline
+
+    def bind_workspace(self, workspace: Path) -> None:
+        """Bind the current workspace root used for path resolution."""
+        self._workspace_root = workspace.resolve()
+
+    def _current_workspace_root(self) -> Path | None:
+        """Return the workspace root from the pipeline or legacy binding."""
+        return self._workspace_root
 
     def detect_pipeline_state(self) -> str:
-        """Detect the current benchmark pipeline stage from pipeline flags."""
-        state = self._pipeline_state
-        if state is None:
-            return "build"
+        """Detect the current benchmark pipeline stage from the bound pipeline."""
+        return self._pipeline.current_stage_name()
 
-        build_passed = bool(getattr(state, "build_passed", False))
-        tests_passed_once = bool(getattr(state, "tests_passed_once", False))
-        hax_annotations_present_once = bool(
-            getattr(state, "hax_annotations_present_once", False)
-        )
-        hax_passed = bool(getattr(state, "hax_passed", False))
-        lake_passed = bool(getattr(state, "lake_passed", False))
-
-        if lake_passed:
-            return "completed"
-        if hax_passed:
-            return "lean_verification"
-        if tests_passed_once and hax_annotations_present_once:
-            return "hax_translation"
-        if tests_passed_once and not hax_annotations_present_once:
-            return "hax_annotation"
-        if build_passed:
-            return "testing"
-        return "build"
-
-    def _allowed_tools_for_state(self, state_name: str) -> set[str]:
-        base_tools = {"read_file", "list_files", "write_file", "report_intent"}
-        by_stage = {
-            "build": {"cargo_build"},
-            "testing": {"cargo_build", "subagent_write_rust_tests", "cargo_test"},
-            "hax_annotation": {"cargo_build"},
-            "hax_translation": {"cargo_build", "cargo_hax_into_lean"},
-            "lean_verification": {"cargo_build", "cargo_hax_into_lean", "lake_build"},
-            "completed": {"lake_build"},
-        }
-        return base_tools | by_stage.get(state_name, set())
+    def _allowed_tools_for_state(self) -> set[str]:
+        return set(self._pipeline.current_step().tools)
 
     def _parse_tool_args(self, request: ToolRequest) -> dict[str, Any]:
         args = request.get_arguments()
@@ -92,74 +77,98 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         return {}
 
     def _resolve_workspace_path(self, rel_or_abs_path: str) -> Path | None:
-        if self._workspace_root is None:
+        workspace_root = self._current_workspace_root()
+        if workspace_root is None:
             return None
         candidate = Path(rel_or_abs_path)
-        resolved = candidate.resolve() if candidate.is_absolute() else (self._workspace_root / candidate).resolve()
+        resolved = (
+            candidate.resolve()
+            if candidate.is_absolute()
+            else (workspace_root / candidate).resolve()
+        )
         try:
-            resolved.relative_to(self._workspace_root)
+            resolved.relative_to(workspace_root)
         except ValueError:
             return None
         return resolved
 
-    def _path_from_request(self, tool_name: str, args: dict[str, Any]) -> str | None:
-        key_by_tool = {
-            "read_file": "path",
-            "write_file": "path",
-            "list_files": "path",
-            "subagent_write_rust_tests": "tests_path",
-            "subagent_add_hax_annotations": "spec_path",
-        }
-        key = key_by_tool.get(tool_name)
-        if key is None:
-            return None
-        value = args.get(key)
-        return value if isinstance(value, str) else None
+    def _is_write_allowed(self, relative_path: str) -> bool:
+        pipeline = self._pipeline
+        if pipeline is not None:
+            return pipeline.allows_write_path(relative_path)
+        state_name = self.detect_pipeline_state()
+        return self._is_write_allowed_for_stage(state_name, relative_path)
 
-    def _allowed_write_prefixes_for_state(self, state_name: str) -> tuple[str, ...]:
-        by_stage: dict[str, tuple[str, ...]] = {
-            "build": (),
-            "testing": ("tests/",),
-            "hax_annotation": ("src/lib.rs",),
-            "hax_translation": ("src/lib.rs",),
-            "lean_verification": ("src/lib.rs",),
-            "completed": (),
-        }
-        return by_stage.get(state_name, ())
+    def _is_write_tool(self, name: str) -> bool:
+        return name in {"write_file"}
 
-    def _is_write_allowed_for_stage(self, state_name: str, path_in_workspace: str) -> bool:
-        normalized = path_in_workspace.strip().lstrip("./").replace("\\", "/")
-        allowed_prefixes = self._allowed_write_prefixes_for_state(state_name)
-        return any(
-            normalized == prefix or normalized.startswith(prefix)
-            for prefix in allowed_prefixes
+    def _paths_from_request(self, request: ToolRequest) -> list[str]:
+        """Extract relevant file paths from the tool request arguments."""
+        paths = []
+        
+        args = self._parse_tool_args(request)
+        path = args.get("path")
+        if isinstance(path, str):
+            paths.append(path)
+        return paths
+
+    def _log_request_result(
+        self,
+        *,
+        state_name: str,
+        tool_name: str,
+        result: ToolRequestResult,
+        detail: str,
+    ) -> None:
+        self._logger(
+            "Tool permission decision "
+            f"stage={state_name} tool={tool_name} kind={result.kind.value} "
+            f"detail={detail} feedback={result.feedback!r} message={result.message!r}"
         )
 
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-        state_name = self.detect_pipeline_state()
-        allowed = self._allowed_tools_for_state(state_name)
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        # Determine whether the requested tool is allowed in the current pipeline stage
+        state_name = self._pipeline.current_stage_name()
         tool_name = request.get_tool_name()
-        args = self._parse_tool_args(request)
+        tool_is_allowed = self._pipeline.allows_tool(tool_name)
         result = ToolRequestResult()
 
-        if tool_name not in allowed:
+        self._logger(
+            f"Handling tool permission request stage={state_name} tool={tool_name}"
+        )
+
+
+        if not tool_is_allowed:
             result.kind = ToolRequestResultKind.REJECTED_REQUEST
             result.rules = [
                 "Only tools relevant to the current verification pipeline stage are allowed.",
                 f"Current stage: {state_name}",
             ]
-            result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'."
+        
+            allowed_tools_for_stage = self._pipeline.current_allowed_tools()
+            allowed_tools_string = f"Allowed tools for stage '{state_name}': {', '.join(allowed_tools_for_stage)}."
+
+            result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"
             result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
             result.path = "/"
-            logger(
-                f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
+            self._log_request_result(
+                state_name=state_name,
+                tool_name=tool_name,
+                result=result,
+                detail="tool_not_allowed_for_stage",
             )
             return result
 
-        tool_path = self._path_from_request(tool_name, args)
-        if tool_path is not None:
-            resolved = self._resolve_workspace_path(tool_path)
-            if resolved is None:
+        tool_paths = self._paths_from_request(request)
+        if tool_paths:
+            self._logger(
+                f"Validating {len(tool_paths)} request path(s) for tool={tool_name}"
+            )
+        else:
+            self._logger(f"No request file paths to validate for tool={tool_name}")
+
+        for tool_path in tool_paths:
+            if not self._path_is_in_workspace(relative=tool_path):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -167,45 +176,53 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 result.feedback = f"Denied '{tool_name}' path outside workspace: {tool_path}"
                 result.message = "File access outside the benchmark workspace is not allowed."
                 result.path = "/"
+                self._log_request_result(
+                    state_name=state_name,
+                    tool_name=tool_name,
+                    result=result,
+                    detail=f"path_outside_workspace path={tool_path!r}",
+                )
+                return result
+            elif self._is_write_tool(tool_name) and not self._pipeline.allows_write_path(tool_path):
+                result.kind = ToolRequestResultKind.REJECTED_REQUEST
+                result.rules = [
+                    f"Writes are restricted by pipeline stage: {state_name}",
+                ]
+                result.feedback = (
+                    f"Denied write to '{tool_path}' during stage '{state_name}'."
+                )
+                result.message = "Requested write target is not allowed in the current stage."
+                result.path = "/"
+                self._log_request_result(
+                    state_name=state_name,
+                    tool_name=tool_name,
+                    result=result,
+                    detail=f"write_path_not_allowed path={tool_path!r}",
+                )
                 return result
 
-            if tool_name in {"write_file", "subagent_write_rust_tests", "subagent_add_hax_annotations"}:
-                rel = str(resolved.relative_to(self._workspace_root or resolved))
-                if not self._is_write_allowed_for_stage(state_name, rel):
-                    result.kind = ToolRequestResultKind.REJECTED_REQUEST
-                    result.rules = [
-                        f"Writes are restricted by pipeline stage: {state_name}",
-                    ]
-                    result.feedback = (
-                        f"Denied write to '{rel}' during stage '{state_name}'."
-                    )
-                    result.message = "Requested write target is not allowed in the current stage."
-                    result.path = "/"
-                    return result
-
-        if tool_name in allowed:
-            result.kind = ToolRequestResultKind.ALLOWED_REQUEST
-            result.rules = [f"Allowed for current pipeline stage: {state_name}"]
-            result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
-            result.message = ""
+        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
+        result.rules = [f"Allowed for current pipeline stage: {state_name}"]
+        result.feedback = f"Approved '{tool_name}' for stage '{state_name}'."
+        result.message = ""
         result.path = "/"
-        logger(
-            f"Tool permission decision stage={state_name} tool={tool_name} kind={result.kind.value}"
+        self._log_request_result(
+            state_name=state_name,
+            tool_name=tool_name,
+            result=result,
+            detail="allowed",
         )
         return result
 
 class ModelManager():
-    def __init__(self, logger: Callable[[str], None]):
+    def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
-
-        self.permission_handler = StateAwareToolRequestHandler(logger)
-        self._permission_handler = self.permission_handler
+        self._permission_handler = StateAwareToolRequestHandler(logger)
 
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
         self._session: SDKSession | None = None
         self._active_workspace: Path | None = None
-
         self._workspace_mgr = BenchmarkWorkspace()
 
     def get_available_clients(self) -> list[str]:
@@ -220,26 +237,25 @@ class ModelManager():
 
         return [client.get_available_models()] if hasattr(client, "get_available_models") else []
 
-    def createWorkspace(self, name: str, input_type: str, overwrite: bool):
-        #self._modelManager._active_workspace = ws
-        ws: Path = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
-        self._active_workspace = ws
-        self.permission_handler.bind_workspace(ws)
-        self.set_pipeline_state(None)
+    def getActiveWorkspace(self):
+        return self._workspace_mgr.base_dir
+
+    def set_pipeline(self, pipeline: Pipeline) -> None:
+        self._permission_handler.bind_pipeline(pipeline)
+        self._pipeline = pipeline
+        
+    def create_workspace(self, name: str, input_type: str = "rust_code",overwrite: bool = False) -> Path:
+        ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+        self._permission_handler.bind_workspace(ws)
         return ws
 
-    def getActiveWorkspace(self):
-        return self._active_workspace if hasattr(self, "_active_workspace") else None
-
-    def set_pipeline_state(self, pipeline_state: Any | None) -> None:
-        """Update the permission handler with the current pipeline state object."""
-        self.permission_handler.bind_pipeline_state(pipeline_state)
-
-    def detect_pipeline_state(self) -> str:
+    def get_current_pipeline_state(self) -> str:
+        if self._pipeline is None:
+            raise RuntimeError("Pipeline is not set in ModelManager.")
         """Return the currently detected verification pipeline stage."""
-        return self.permission_handler.detect_pipeline_state()
+        return self._pipeline.current_stage_name()
 
-    def get_active_session(self) -> Any | None:
+    def get_active_session(self) -> Any:
         """Return the currently active model session, if one exists."""
         return self._session
 
@@ -261,7 +277,6 @@ class ModelManager():
         await client.create_session(session_cfg)
         self._session = client.get_session()
 
-        #TODO: implement creating and handling sessions in SDKClient adapter
         return
 
     def add_session_callback(

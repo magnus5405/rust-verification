@@ -1078,6 +1078,7 @@ async def run_copilot_benchmark_session(
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
         metrics=metrics_collector,
+        pipeline_mode=pipeline_mode,
     )
 
     session_cfg = SessionConfiguration()
@@ -1088,8 +1089,8 @@ async def run_copilot_benchmark_session(
     session_cfg.streaming = True
     session_cfg.system_prompt = system_prompt
 
-    skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
-    if skill_root.is_dir():
+    skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
+    if Path(skill_root).is_dir():
         session_cfg.skill_directories = [skill_root]
 
     session_cfg.subagent_configurations = custom_agents_config()
@@ -1301,8 +1302,8 @@ def make_specialist_runner(
         session_cfg.streaming=True
         session_cfg.subagent_configurations=custom_agents_config()
 
-        skill_root = Path(__file__).resolve().parents[2] / ".github" / "skills"
-        if skill_root.is_dir():
+        skill_root = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
+        if Path(skill_root).is_dir():
             session_cfg.skill_directories = [skill_root]
         if reasoning:
             session_cfg.reasoning_effort = reasoning

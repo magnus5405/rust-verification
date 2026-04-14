@@ -940,11 +940,11 @@ class BenchmarkApp(App):
         container: VerticalScroll,
     ) -> None:
         # Create workspace
-        try:
-            ws = self._modelManager.createWorkspace(name, input_type=mode, overwrite=True)
-        except Exception as exc:
+        ws = self._modelManager.create_workspace(name, input_type=mode, overwrite=True)
+        
+        if ws is None:
             await container.mount(
-                Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
+                Static(f"[red]Workspace error: {escape('No active workspace')}[/red]", classes="user-msg")
             )
             return
 
@@ -990,7 +990,7 @@ class BenchmarkApp(App):
 
         # Create workspace and populate from verina
         try:
-            ws = self._modelManager.createWorkspace(name, input_type="verina", overwrite=True)
+            ws = self._modelManager.create_workspace(name, input_type="verina", overwrite=True)
             self._verina_loader.to_workspace(entry, ws)
         except Exception as exc:
             await container.mount(
@@ -1045,7 +1045,7 @@ class BenchmarkApp(App):
             return
 
         try:
-            ws = self._modelManager._workspace_mgr.create(name, input_type=task.input_type, overwrite=True)
+            ws = self._modelManager.create_workspace(name, input_type=task.input_type, overwrite=True)
             PredefinedTaskLoader.materialize(ws, task)
         except Exception as exc:
             await container.mount(
@@ -1103,13 +1103,17 @@ class BenchmarkApp(App):
         self._run_output_tokens_total = 0
         metrics_collector = BenchmarkMetricsCollector()
         self._benchmark_metrics_collector = metrics_collector
-        tools, pipeline_state = create_benchmark_tools(
+        tools, benchmark_pipeline = create_benchmark_tools(
             workspace,
             on_output=self._on_tool_output,
             specialist_runner=self._make_specialist_runner(workspace),
             metrics=metrics_collector,
+            pipeline_mode=mode,
         )
-        self._modelManager.set_pipeline_state(pipeline_state)
+
+        benchmark_pipeline.set_logger(self._bench_log)
+
+        self._modelManager.set_pipeline(benchmark_pipeline)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         prompt_preview = " ".join(user_prompt.strip().split())
@@ -1134,8 +1138,8 @@ class BenchmarkApp(App):
         session_cfg.tools = tools
 
 
-        skill_root: Path = Path(__file__).resolve().parents[2] / ".github" / "skills"
-        if skill_root.is_dir():
+        skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
+        if Path(skill_root).is_dir():
             # SDK skill directories expect parent dirs containing <skill-name>/SKILL.md.
             session_cfg.skill_directories = [skill_root]
 
@@ -1173,7 +1177,7 @@ class BenchmarkApp(App):
         current_prompt = user_prompt
         for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
             await self._run_session_turn(current_prompt, container)
-            await self._persist_benchmark_result(workspace, pipeline_state)
+            await self._persist_benchmark_result(workspace, benchmark_pipeline)
 
             if self._last_turn_session_error:
                 break
@@ -1224,8 +1228,7 @@ class BenchmarkApp(App):
         assert self._modelManager.get_active_session() is not None
         self._modelManager.add_session_callback(self._on_stream_event)
         await self._run_session_turn(user_prompt, container)
-        await self._persist_benchmark_result(workspace, pipeline_state)
-        self._modelManager.set_pipeline_state(None)
+        await self._persist_benchmark_result(workspace, benchmark_pipeline)
         if self._bench_log_file and not self._bench_log_file.closed:
             self._bench_log_file.close()
         self._bench_log_file = None
