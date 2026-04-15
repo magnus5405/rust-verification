@@ -209,11 +209,3 @@ jobs:
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
-
-      - name: Final Docker cleanup
-        if: always()
-        run: |
-          docker container prune -f || true
-          docker volume prune -af || true
-          docker builder prune -af || true
-          docker system df || true
