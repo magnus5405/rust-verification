@@ -3,10 +3,12 @@
 from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, cast
+from typing import Any, cast
 
 import pytest
 
 from src.models.model_interface import ToolRequest, ToolRequestResultKind
+from src.benchmark.pipeline import Pipeline
 from src.benchmark.pipeline import Pipeline
 from src.models.model_manager import ModelManager, StateAwareToolRequestHandler
 
