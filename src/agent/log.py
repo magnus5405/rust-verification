@@ -19,5 +19,9 @@ def log_to_file(record: dict, *, source: str = "") -> None:
     record["_ts"] = datetime.now(timezone.utc).isoformat()
     if source:
         record["_source"] = source
-    with open(_LOG_PATH, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, default=str) + "\n")
+    try:
+        with open(_LOG_PATH, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, default=str) + "\n")
+    except OSError:
+        # Logging must never break benchmark/test execution in restricted containers.
+        return

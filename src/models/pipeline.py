@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import yaml
 
-PIPELINE_DIR: Path = Path("/workspaces/rust-verification/src/models/pipelines")
+PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
     "build_passed",
     "tests_passed",

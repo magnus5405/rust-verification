@@ -49,7 +49,6 @@ class BenchmarkWorkspace:
 
     def __init__(self, base_dir: Optional[Path] = None) -> None:
         self.base_dir = (base_dir or BENCHMARKS_ROOT).resolve()
-        self.base_dir.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------
     # Create
@@ -66,6 +65,7 @@ class BenchmarkWorkspace:
 
         Returns the workspace ``Path``.
         """
+        self.base_dir.mkdir(parents=True, exist_ok=True)
         ws = self.base_dir / name
         if ws.exists():
             if not overwrite:
