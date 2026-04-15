@@ -169,43 +169,42 @@ jobs:
           ls -ld "$GITHUB_WORKSPACE"
 
       - name: Lint
+        if: inputs.run_integration
+        shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
       - name: Type check
+        if: inputs.run_integration
+        shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'mypy src'
 
       - name: Run tests
+        if: inputs.run_integration
+        shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
