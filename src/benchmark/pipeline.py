@@ -128,16 +128,16 @@ class Pipeline:
         """Set a logger function to receive pipeline log messages."""
         self.logger = logger
 
-    @property
-    def step_map(self) -> dict[str, PipelineStep]:
-        """Return the configured steps keyed by stage name."""
-        return {step.stage_name: step for step in self.steps}
 
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
         if 0 <= self.active_step < len(self.steps):
             return self.steps[self.active_step].stage_name
         return ""
+    
+    def get_workspace(self) -> Path:
+        """Return the pipeline's workspace root directory."""
+        return self.workspace_root
 
     def current_step(self) -> PipelineStep:
         """Return the configured step for the current active stage."""

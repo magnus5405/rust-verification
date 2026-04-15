@@ -6,21 +6,25 @@ steps:
       - Read the input file.
     tools:
       - view
+      - write_file
     skills: []
     allowed_paths:
       - src/
     allowed_files:
       - Cargo.toml
     return_on_fail: prepare
+    goal: view
   - stage_name: verify
     title: Verify output
     prompts:
       - Generate a result summary.
     tools:
       - write_file
+      - cargo_build
     skills:
       - subagent_write_rust_tests
     allowed_paths:
       - tests/
     allowed_files: []
     return_on_fail: prepare
+    goal: write_file

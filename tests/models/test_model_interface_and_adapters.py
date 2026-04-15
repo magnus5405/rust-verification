@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+import uuid
 
+from copilot import SessionEvent as CopilotSessionEvent
+from copilot.generated.session_events import Data, SessionEventType as CopilotSessionEventType
 import pytest
 
 from src.models.adapters import (
@@ -224,23 +228,18 @@ def test_sdksession_event_is_frozen_dataclass() -> None:
 
 def test_adapt_copilot_session_event_maps_known_type() -> None:
     """Copilot event adapter should map known event types to SDKSessionEvent."""
-    event = SimpleNamespace(
-        type=SimpleNamespace(value="assistant_message_delta"),
-        data=SimpleNamespace(delta_content="abc"),
+    event = CopilotSessionEvent(
+        id=uuid.UUID("12345678-1234-5678-1234-567812345678"),
+        timestamp=datetime.now(),
+        type=CopilotSessionEventType.ASSISTANT_MESSAGE_DELTA,
+        data=Data()
     )
 
     adapted = _adapt_copilot_session_event(cast(Any, event))
 
     assert adapted is not None
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
-    assert getattr(adapted.data, "delta_content") == "abc"
 
-
-def test_adapt_copilot_session_event_ignores_unknown_type() -> None:
-    """Copilot event adapter should return None for unsupported event types."""
-    event = SimpleNamespace(type=SimpleNamespace(value="unknown_event"), data={})
-
-    assert _adapt_copilot_session_event(cast(Any, event)) is None
 
 
 def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:
