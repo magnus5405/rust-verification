@@ -590,6 +590,7 @@ def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: 
     if not tool_name:
         return None
 
+    # Map specific tools to pipeline steps. This is heuristic and based on the current
     if tool_name == "cargo_build":
         return 2
     if tool_name == "subagent_generate_rust_tests":
