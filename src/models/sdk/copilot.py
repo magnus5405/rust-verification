@@ -1,22 +1,16 @@
-"""GitHub Copilot SDK client wrapper.
-
-Loads model configuration from config.yaml, authenticates via GITHUB_TOKEN,
-and exposes task-specific generation methods through a shared model interface.
-"""
+"""GitHub Copilot SDK client wrapper backed by shared TUI settings resolution."""
 
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from copilot import CopilotClient, CopilotSession
 from copilot.types import SessionConfig as CopilotSessionConfig
 
-from src.agent.config import load_config
-from src.agent.log import log_to_file as _log_to_file
+from src.models.config import _get_github_token as _shared_get_github_token, load_config
+from src.models.config.log import log_to_file as _log_to_file
 from src.models.model_interface import ModelSelectionOption
 
 logger = logging.getLogger(__name__)
@@ -33,18 +27,11 @@ def _load_copilot_config() -> Dict[str, Any]:
         return {}
     return cfg
 
-def _get_github_token() -> str:
-    """Resolve GITHUB_TOKEN from .env / environment."""
-    try:
-        from dotenv import load_dotenv
 
-        load_dotenv(str(Path(__file__).resolve().parents[3] / ".env"))
-    except ImportError:
-        pass
-    token = os.environ.get("GITHUB_TOKEN", "")
-    if not token:
-        raise EnvironmentError("GITHUB_TOKEN not set. Add it to .env in the project root.")
-    return token
+def _get_github_token() -> str:
+    """Resolve the Copilot token from shared persisted settings or env fallback."""
+    return _shared_get_github_token()
+
 
 @dataclass
 class InteractionRecord:
@@ -61,7 +48,7 @@ class InteractionRecord:
     reasoning_effort: Optional[str] = None
     error: Optional[str] = None
 
-class CopilotClientImpl():
+class CopilotClientImpl:
     """Implementation of the Copilot SDK Client"""
 
     def __init__(
@@ -70,12 +57,7 @@ class CopilotClientImpl():
         config: Optional[Dict[str, Any]] = None,
     ):
         cfg = _load_copilot_config()
-        resolved_model = (
-            model_name
-            or cfg.get("copilot_model")
-            or cfg.get("model")
-            or "gpt-4"
-        )
+        resolved_model = model_name or cfg.get("copilot_model") or cfg.get("model") or "gpt-4"
         self.model_name = resolved_model
         self.config = config or {}
 
@@ -179,10 +161,14 @@ class CopilotClientImpl():
         system_prompt: str,
         user_prompt: str,
     ) -> str:
-        raise NotImplementedError("Use create_session and manage interactions manually for CopilotClient.")
+        raise NotImplementedError(
+            "Use create_session and manage interactions manually for CopilotClient."
+        )
 
     async def generate(self, prompt: str) -> str:
-        raise NotImplementedError("Use create_session and manage interactions manually for CopilotClient.")
+        raise NotImplementedError(
+            "Use create_session and manage interactions manually for CopilotClient."
+        )
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """Cumulative token usage across all interactions."""
