@@ -16,14 +16,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from textual.app import App, ComposeResult
-from textual.binding import Binding
-from textual.containers import Vertical
-from textual.widgets import Button, Footer, Header, Static
-
-from src.agent import CopilotClientImpl
+from src.models.config import load_config
 from src.models.model_interface import SDKClientKind
 from src.models.model_manager import ModelManager
+from src.models.sdk.copilot import CopilotClientImpl
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -55,10 +51,11 @@ from src.models.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS
 )
-from src.tui.benchmark_interface import BenchmarkApp
-from src.tui.report_interface import ReportApp
+from src.tui.app import RootTuiApp
+from src.tui.benchmark.screen import BenchmarkApp
+from src.tui.report.screen import ReportApp
 from src.utils.logging import get_logger, setup_logging
-from src.tui.config_interface import SDKConfiguration
+from src.tui.config.screen import SDKConfiguration
 
 logger = get_logger(__name__)
 
@@ -73,16 +70,10 @@ _retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
 
 
 def _load_copilot_reasoning() -> str | None:
-    cfg_path = Path(__file__).resolve().parent / "copilot" / "config.yaml"
-    if not cfg_path.is_file():
-        return None
     try:
-        import yaml
-
-        with open(cfg_path, encoding="utf-8") as fh:
-            data = yaml.safe_load(fh) or {}
-        r = data.get("reasoning_effort")
-        return str(r) if r else None
+        data = load_config()
+        reasoning = data.get("copilot_reasoning_effort") or data.get("reasoning_effort")
+        return str(reasoning) if reasoning else None
     except Exception:
         return None
 
@@ -201,76 +192,7 @@ def _format_run_summary(
     return summary
 
 
-class LauncherApp(App[str | None]):
-    """Simple home TUI that routes into the maintained applications."""
-
-    TITLE = "Rust Verification"
-    BINDINGS = [
-        Binding("q", "quit", "Quit"),
-        Binding("b", "open_benchmark", "Benchmark"),
-        Binding("r", "open_report", "Reports"),
-        Binding("c", "open_config", "Config"),
-    ]
-
-    CSS = """
-    Screen {
-        align: center middle;
-    }
-    #home {
-        width: 72;
-        max-width: 100%;
-        height: auto;
-        padding: 1 2;
-        border: round $primary;
-        background: $panel;
-    }
-    #title {
-        margin-bottom: 1;
-    }
-    #subtitle {
-        color: $text-muted;
-        margin-bottom: 1;
-    }
-    .home-button {
-        width: 1fr;
-        margin-top: 1;
-    }
-    """
-
-    def compose(self) -> ComposeResult:
-        yield Header()
-        with Vertical(id="home"):
-            yield Static("[b]Rust Verification Benchmark Framework[/b]", id="title")
-            yield Static(
-                "Generating, translating, and validating Rust code using AI agents to generate formal verifications, specifications, and proofs.",
-                id="subtitle",
-            )
-            yield Button("Start Benchmarking", id="open-benchmark", classes="home-button")
-            yield Button("Reports / Graphs", id="open-report", classes="home-button")
-            yield Button("Configuration", id="open-config", classes="home-button")
-            yield Button("Exit", id="exit-app", classes="home-button")
-        yield Footer()
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "open-benchmark":
-            self.exit("benchmark")
-            return
-        if event.button.id == "open-report":
-            self.exit("report")
-            return
-        if event.button.id == "open-config":
-            self.exit("config")
-            return
-        self.exit(None)
-
-    def action_open_benchmark(self) -> None:
-        self.exit("benchmark")
-
-    def action_open_config(self) -> None:
-        self.exit("config")
-
-    def action_open_report(self) -> None:
-        self.exit("report")
+LauncherApp = RootTuiApp
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -379,7 +301,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def _run_launcher() -> int:
     while True:
-        selection = LauncherApp().run()
+        selection = RootTuiApp().run()
         if selection == "benchmark":
             BenchmarkApp().run()
             continue
@@ -481,7 +403,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     configured_reasoning = _load_copilot_reasoning()
     pipeline_mode = pipeline_mode_for_predefined(task)
 
-    copilot_logger = logging.getLogger("src.agent.sdk.copilot")
+    copilot_logger = logging.getLogger("src.models.sdk.copilot")
     prev_copilot_level: int | None = None
     if pretty_mode:
         prev_copilot_level = copilot_logger.level

@@ -1,0 +1,65 @@
+"""Metrics persistence for benchmark TUI runs."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from src.benchmark.benchmark import BenchmarkMetricsCollector, build_metrics_payload, collect_llvm_cov_metrics
+from src.benchmark.workspace import BenchmarkWorkspace
+
+
+async def persist_benchmark_result(
+    *,
+    workspace: Path,
+    pipeline_state: Any,
+    workspace_manager,
+    bench_log: Callable[[str], None],
+    model_id: str,
+    running_started_at: float | None,
+    metrics_collector: BenchmarkMetricsCollector | None,
+    last_turn_elapsed_seconds: float,
+    input_tokens_run: int,
+    output_tokens_run: int,
+    response_length: int,
+) -> None:
+    """Persist metrics and pipeline state for a benchmark workspace."""
+
+    bench_log("[session] Persisting metrics (llvm-cov may run) and pipeline_stages.json …")
+    config = BenchmarkWorkspace.load_config(workspace)
+    collector = metrics_collector or BenchmarkMetricsCollector()
+    coverage_started = time.monotonic()
+    bench_log("[session] collect_llvm_cov_metrics starting …")
+
+    def _coverage_line(message: str) -> None:
+        bench_log(message.rstrip("\n"))
+
+    coverage_info = await collect_llvm_cov_metrics(workspace, log_line=_coverage_line)
+    bench_log("[session] collect_llvm_cov_metrics finished …")
+    collector.add_coverage_time(time.monotonic() - coverage_started)
+
+    elapsed_total: float | None = None
+    if running_started_at is not None:
+        elapsed_total = time.monotonic() - running_started_at
+
+    payload = build_metrics_payload(
+        workspace=workspace,
+        benchmark_name=config.name,
+        input_type=config.input_type,
+        model=model_id or "gpt-4.1",
+        task_definition_id=config.task_id,
+        pipeline_summary=pipeline_state.summary(),
+        collector=collector,
+        elapsed_seconds_total=elapsed_total,
+        elapsed_seconds_llm_turn=float(last_turn_elapsed_seconds),
+        input_tokens_run=input_tokens_run,
+        output_tokens_run=output_tokens_run,
+        response_length=response_length,
+        coverage_info=coverage_info,
+    )
+    if config.save_metrics:
+        workspace_manager.save_result(workspace, payload)
+    workspace_manager.save_pipeline_log(workspace, pipeline_state)
+    bench_log("[session] Metrics and pipeline log write completed.")
+

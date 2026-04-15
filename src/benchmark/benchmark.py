@@ -1,7 +1,7 @@
 """Single-run benchmark metrics: schema, scoring, coverage, and Lean scans.
 
 ``BenchmarkApp`` is available via lazy import to avoid circular imports with
-``src.tui.benchmark_interface`` (``from src.benchmark.benchmark import BenchmarkApp``).
+``src.tui.benchmark.screen`` (``from src.benchmark.benchmark import BenchmarkApp``).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple
 
 def __getattr__(name: str):
     if name == "BenchmarkApp":
-        from src.tui.benchmark_interface import BenchmarkApp
+        from src.tui.benchmark.screen import BenchmarkApp
 
         return BenchmarkApp
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -29,7 +29,7 @@ def __getattr__(name: str):
 # to exist at module scope. This import is not executed at runtime, so it
 # avoids circular import issues.
 if TYPE_CHECKING:  # pragma: no cover
-    from src.tui.benchmark_interface import BenchmarkApp
+    from src.tui.benchmark.screen import BenchmarkApp
 
 
 # ---------------------------------------------------------------------------
