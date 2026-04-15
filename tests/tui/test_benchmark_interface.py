@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.benchmark.benchmark import BenchmarkApp
+from src.tui.benchmark.screen import BenchmarkApp
 
 
 class TestBenchmarkAppTui:
@@ -20,8 +20,9 @@ class TestBenchmarkAppTui:
         fake_cfg = {
             "selected_sdk": "copilot",
             "copilot_model": "gpt-4o-mini",
+            "verification_method": "hax",
         }
-        with patch("src.tui.benchmark_interface.load_config", return_value=fake_cfg):
+        with patch("src.tui.benchmark.screen.load_flat_runtime_config", return_value=fake_cfg):
             yield
 
     @pytest.mark.asyncio
@@ -43,6 +44,22 @@ class TestBenchmarkAppTui:
                 await pilot.pause(0.2)
 
                 assert not run_button.disabled
+
+    @pytest.mark.asyncio
+    async def test_mode_row_does_not_expand_to_terminal_height(self):
+        """Mode selector row should keep natural height and sit directly above config controls."""
+        from textual.containers import Horizontal
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test(size=(120, 40)) as pilot:
+                await pilot.pause(0.2)
+                mode_row = app.query_one("#mode-row", Horizontal)
+                config_row = app.query_one("#config-row", Horizontal)
+
+                assert mode_row.region.height <= 6
+                assert config_row.region.y == mode_row.region.y + mode_row.region.height
 
     @pytest.mark.asyncio
     async def test_keyboard_run_with_empty_name_shows_warning(self):
@@ -182,3 +199,20 @@ class TestBenchmarkAppTui:
 
                 assert followup_row.display
                 assert not followup_input.disabled
+
+    @pytest.mark.asyncio
+    async def test_live_tool_output_is_rendered_in_main_output_log(self):
+        """Live subprocess lines should appear in the main output transcript."""
+        tool_line = "cargo test -- --nocapture"
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._container = app.query_one("#output-container")
+                app.session_controller.on_tool_output(tool_line)
+                await pilot.pause(0.2)
+                output_container = app.query_one("#output-container")
+                rendered = "\n".join(str(child.render()) for child in output_container.children)
+                assert tool_line in rendered

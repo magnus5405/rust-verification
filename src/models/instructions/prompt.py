@@ -10,7 +10,7 @@ from src.models.instructions.examples import (
     RUST_CODE_EXAMPLE_ARRAY_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
-from src.models.pipeline import load_pipeline_prompt_steps
+from src.benchmark.pipeline import load_pipeline_prompt_steps
 
 
 def _with_stage_number(template: str, stage_number: int) -> str:

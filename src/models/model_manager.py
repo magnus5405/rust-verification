@@ -17,7 +17,7 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.models.pipeline import Pipeline
+from src.benchmark.pipeline import Pipeline
 
 _GLOBAL_ALLOWED_TOOLS: set[str] = {"write_file", "read", "write", "sql"}
 _WRITE_TOOL_NAMES: set[str] = {"write_file", "write"}

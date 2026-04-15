@@ -235,7 +235,7 @@ def test_adapt_copilot_session_event_maps_known_type() -> None:
         data=Data()
     )
 
-    adapted = _adapt_copilot_session_event(event)
+    adapted = _adapt_copilot_session_event(cast(Any, event))
 
     assert adapted is not None
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
