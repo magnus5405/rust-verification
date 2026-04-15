@@ -98,8 +98,8 @@ class DummyClient(SDKClient):
 class DummyRequestHandler(ToolRequestHandler):
     """Request handler test double for adapter-level tests."""
 
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-        del request, logger
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        del request
         result = ToolRequestResult()
         result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = []
