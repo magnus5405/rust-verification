@@ -104,8 +104,6 @@ class DummyRequestHandler(ToolRequestHandler):
 
     def handle_request(self, request: ToolRequest) -> ToolRequestResult:
         del request
-    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
-        del request
         result = ToolRequestResult()
         result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = []

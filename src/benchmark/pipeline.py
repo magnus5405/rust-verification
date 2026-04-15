@@ -113,6 +113,11 @@ class Pipeline:
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
 
+    def __getattr__(self, name: str) -> Any:
+        if name in _SUMMARY_FLAG_NAMES:
+            return self._summary_state[name]
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
     def __setattr__(self, name: str, value: Any) -> None:
         if name in _SUMMARY_FLAG_NAMES and "_summary_state" in self.__dict__:
             self._summary_state[name] = bool(value)

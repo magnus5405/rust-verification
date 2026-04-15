@@ -190,7 +190,6 @@ jobs:
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'mypy src'
