@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 
 import yaml
 
-from src.models.pipeline import Pipeline
+from src.benchmark.pipeline import Pipeline
 from src.benchmark.types import BenchmarkConfig
 
 # Location of the benchmarks root (repo-level, not inside src/).

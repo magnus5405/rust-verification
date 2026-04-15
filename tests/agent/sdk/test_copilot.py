@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.agent.sdk.copilot import CopilotClientImpl
-from src.agent.config import _fetch_github_user
+from src.models.config import _fetch_github_user
+from src.models.sdk.copilot import CopilotClientImpl
 
 
 # Helpers
@@ -63,7 +63,7 @@ def make_sdk_mock(response_text: str = "fn answer() -> i32 { 42 }") -> AsyncMock
 def patch_client(response_text: str = "fn answer() -> i32 { 42 }"):
     """Return (env_patch, sdk_patch) that let CopilotClient run without a real token."""
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-    sdk_patch = patch("src.agent.sdk.copilot.SdkClient", return_value=make_sdk_mock(response_text))
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=make_sdk_mock(response_text))
     return env_patch, sdk_patch
 
 
@@ -83,7 +83,7 @@ class TestCopilotClientInitialisation:
 
     def test_model_falls_back_to_config_yaml_when_omitted(self, tmp_path, monkeypatch):
         """Without an explicit model_name, the client reads the saved config.yaml."""
-        monkeypatch.setattr("src.agent.sdk.copilot.load_config", lambda: {"model": "saved-model"})
+        monkeypatch.setattr("src.models.sdk.copilot.load_config", lambda: {"model": "saved-model"})
 
         client = CopilotClientImpl()
         assert client.model_name == "saved-model"
@@ -91,7 +91,7 @@ class TestCopilotClientInitialisation:
     def test_reasoning_effort_falls_back_to_config_yaml(self, tmp_path, monkeypatch):
         """saved reasoning_effort in config.yaml is picked up when nothing is passed."""
         monkeypatch.setattr(
-            "src.agent.sdk.copilot.load_config",
+            "src.models.sdk.copilot.load_config",
             lambda: {"model": "gpt-4", "reasoning_effort": "low"},
         )
 
@@ -157,7 +157,7 @@ class TestCopilotClientErrors:
     async def test_start_raises_environment_error_when_token_is_missing(self):
         """EnvironmentError should be raised (not swallowed) when the token is absent."""
         with patch(
-            "src.agent.sdk.copilot._get_github_token",
+            "src.models.sdk.copilot._get_github_token",
             side_effect=EnvironmentError("GITHUB_TOKEN not set. Add it to .env"),
         ):
             client = CopilotClientImpl(model_name="gpt-4")
@@ -171,7 +171,7 @@ class TestCopilotClientErrors:
         unauthenticated_sdk.get_auth_status.return_value = MagicMock(isAuthenticated=False)
 
         env_p = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_bad_token"})
-        sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=unauthenticated_sdk)
+        sdk_p = patch("src.models.sdk.copilot.SdkClient", return_value=unauthenticated_sdk)
 
         with env_p, sdk_p:
             client = CopilotClientImpl(model_name="gpt-4")
@@ -183,7 +183,7 @@ class TestCopilotClientErrors:
         """start() is idempotent — the SDK should only be initialised once."""
         sdk_mock = make_sdk_mock()
         env_p = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-        sdk_p = patch("src.agent.sdk.copilot.SdkClient", return_value=sdk_mock)
+        sdk_p = patch("src.models.sdk.copilot.SdkClient", return_value=sdk_mock)
 
         with env_p, sdk_p:
             client = CopilotClientImpl(model_name="gpt-4")

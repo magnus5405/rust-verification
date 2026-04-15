@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.models.pipeline import Pipeline
+from src.benchmark.pipeline import Pipeline
 
 
 def test_from_yaml_loads_mock_pipeline_definition(tmp_path: Path) -> None:
     """from_yaml should construct a Pipeline from the mock YAML definition."""
     definition_path = (
-        Path(__file__).resolve().parents[2] / "src" / "models" / "pipelines" / "mock_pipeline.yaml"
+        Path(__file__).resolve().parents[2] / "src" / "benchmark" / "pipelines" / "mock_pipeline.yaml"
     )
 
     pipeline = Pipeline.from_yaml(definition_path, workspace_root=tmp_path)

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.models.pipeline import Pipeline, load_pipeline_prompt_steps
+from src.benchmark.pipeline import Pipeline, load_pipeline_prompt_steps
 from src.models.tools import (
     PipelineState,
     _annotate_hax_subagent_content,
