@@ -222,4 +222,5 @@ reports/
 .devcontainer/.elan/bin/
 
 # Copilot configuration file, which may contain sensitive information such as API keys or user preferences.
-src/agent/config.yaml
+src/models/config/config.yaml
+.project-config/
