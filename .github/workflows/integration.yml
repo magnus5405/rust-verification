@@ -169,7 +169,6 @@ jobs:
           ls -ld "$GITHUB_WORKSPACE"
 
       - name: Lint
-        if: inputs.run_integration
         shell: bash
         run: |
           docker run --rm \
@@ -183,7 +182,6 @@ jobs:
             bash -c 'ruff check src'
 
       - name: Type check
-        if: inputs.run_integration
         shell: bash
         run: |
           docker run --rm \
@@ -197,7 +195,6 @@ jobs:
             bash -c 'mypy src'
 
       - name: Run tests
-        if: inputs.run_integration
         shell: bash
         run: |
           docker run --rm \
