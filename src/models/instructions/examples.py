@@ -108,12 +108,7 @@ AENEAS_PROOF_INVARIANT = """\
 theorem divisor_while_loop_loop_spec (x y : U64) (h : y.val > 1) :
   divisor_while_loop_loop y x ⦃ c => c.val < y.val ⦄ := by
   unfold divisor_while_loop_loop
-  refine loop.spec_decr_nat
-      (measure := fun x1 : U64 => x1.val) -- termincation measure
-      (inv := fun x1 : U64 => x.val >= x1.val) -- loop invariant
-      (post := fun r : U64 => r.val < y.val) -- postcondition
-      (body := fun x1 => divisor_while_loop_loop.body y x1)
-      (x := x) ?hBody ?hInv
+  apply loop.spec_decr_nat (measure := fun x1 : U64 => x1.val)  (inv := fun x1 : U64 => x.val >= x1.val)
   intro x1 hx
   unfold divisor_while_loop_loop.body
   simp_ifs
