@@ -23,8 +23,23 @@ from src.models.model_interface import (
     SdkSelectionOption,
 )
 
+def _default_config_path() -> Path:
+    """Return the per-user config location for persisted SDK settings."""
+    explicit = os.environ.get("RUST_VERIFICATION_CONFIG")
+    if explicit:
+        return Path(explicit).expanduser()
+
+    xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
+    if xdg_config_home:
+        return Path(xdg_config_home).expanduser() / "rust-verification" / "config.yaml"
+
+    return Path.home() / ".config" / "rust-verification" / "config.yaml"
+
+
 # Path for local configuration file.
-CONFIG_PATH = Path(__file__).parent / "config.yaml"
+DEFAULT_CONFIG_PATH = _default_config_path()
+CONFIG_PATH = DEFAULT_CONFIG_PATH
+LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
 
 
 # Load environment variables from .env file to get GITHUB_TOKEN.
@@ -38,63 +53,71 @@ except ImportError:
 
 def load_config() -> dict[str, Any]:
     """Load SDK/model configuration from YAML with legacy-key migration."""
-    if CONFIG_PATH.exists():
-        with open(CONFIG_PATH, encoding="utf-8") as handle:
-            data = yaml.safe_load(handle) or {}
-            if not isinstance(data, dict):
-                return {}
+    source_paths = [CONFIG_PATH]
+    if CONFIG_PATH == DEFAULT_CONFIG_PATH and CONFIG_PATH != LEGACY_CONFIG_PATH:
+        source_paths.append(LEGACY_CONFIG_PATH)
 
-            normalized: dict[str, Any] = {}
+    source_path = next((path for path in source_paths if path.exists()), None)
+    if source_path is not None:
+        try:
+            with open(source_path, encoding="utf-8") as handle:
+                data = yaml.safe_load(handle) or {}
+        except (OSError, yaml.YAMLError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
 
-            # New schema
-            selected_sdk = data.get("selected_sdk")
-            if isinstance(selected_sdk, str) and selected_sdk:
-                normalized["selected_sdk"] = selected_sdk
+        normalized: dict[str, Any] = {}
 
-            copilot_model = data.get("copilot_model")
-            if isinstance(copilot_model, str) and copilot_model:
-                normalized["copilot_model"] = copilot_model
+        # New schema
+        selected_sdk = data.get("selected_sdk")
+        if isinstance(selected_sdk, str) and selected_sdk:
+            normalized["selected_sdk"] = selected_sdk
 
-            copilot_reasoning_effort = data.get("copilot_reasoning_effort")
-            if isinstance(copilot_reasoning_effort, str) and copilot_reasoning_effort:
-                normalized["copilot_reasoning_effort"] = copilot_reasoning_effort
+        copilot_model = data.get("copilot_model")
+        if isinstance(copilot_model, str) and copilot_model:
+            normalized["copilot_model"] = copilot_model
 
-            opencode_model = data.get("opencode_model")
-            if isinstance(opencode_model, str) and opencode_model:
-                normalized["opencode_model"] = opencode_model
-            verfication_method = data.get("verification_method")
-            if isinstance(verfication_method, str) and verfication_method:
-                normalized["verification_method"] = verfication_method
+        copilot_reasoning_effort = data.get("copilot_reasoning_effort")
+        if isinstance(copilot_reasoning_effort, str) and copilot_reasoning_effort:
+            normalized["copilot_reasoning_effort"] = copilot_reasoning_effort
 
-            # Legacy schema fallback
-            legacy_sdk = data.get("sdk")
-            legacy_model = data.get("model")
-            legacy_reasoning = data.get("reasoning_effort")
-            legacy_verification_method = data.get("verification_method")
-            if "selected_sdk" not in normalized and isinstance(legacy_sdk, str) and legacy_sdk:
-                normalized["selected_sdk"] = legacy_sdk
-            if (
-                "copilot_model" not in normalized
-                and normalized.get("selected_sdk") == "copilot"
-                and isinstance(legacy_model, str)
-                and legacy_model
-            ):
-                normalized["copilot_model"] = legacy_model
-            if (
-                "copilot_reasoning_effort" not in normalized
-                and isinstance(legacy_reasoning, str)
-                and legacy_reasoning
-            ):
-                normalized["copilot_reasoning_effort"] = legacy_reasoning
-            if "verification_method" not in normalized:
-                if isinstance(legacy_verification_method, str) and legacy_verification_method in {
-                    "hax",
-                    "aeneas",
-                }:
-                    normalized["verification_method"] = legacy_verification_method
-                else:
-                    normalized["verification_method"] = "aeneas"
-            return normalized
+        opencode_model = data.get("opencode_model")
+        if isinstance(opencode_model, str) and opencode_model:
+            normalized["opencode_model"] = opencode_model
+        verfication_method = data.get("verification_method")
+        if isinstance(verfication_method, str) and verfication_method:
+            normalized["verification_method"] = verfication_method
+
+        # Legacy schema fallback
+        legacy_sdk = data.get("sdk")
+        legacy_model = data.get("model")
+        legacy_reasoning = data.get("reasoning_effort")
+        legacy_verification_method = data.get("verification_method")
+        if "selected_sdk" not in normalized and isinstance(legacy_sdk, str) and legacy_sdk:
+            normalized["selected_sdk"] = legacy_sdk
+        if (
+            "copilot_model" not in normalized
+            and normalized.get("selected_sdk") == "copilot"
+            and isinstance(legacy_model, str)
+            and legacy_model
+        ):
+            normalized["copilot_model"] = legacy_model
+        if (
+            "copilot_reasoning_effort" not in normalized
+            and isinstance(legacy_reasoning, str)
+            and legacy_reasoning
+        ):
+            normalized["copilot_reasoning_effort"] = legacy_reasoning
+        if "verification_method" not in normalized:
+            if isinstance(legacy_verification_method, str) and legacy_verification_method in {
+                "hax",
+                "aeneas",
+            }:
+                normalized["verification_method"] = legacy_verification_method
+            else:
+                normalized["verification_method"] = "aeneas"
+        return normalized
     return {}
 
 
@@ -134,8 +157,13 @@ def save_config(
         cfg["copilot_reasoning_effort"] = existing["copilot_reasoning_effort"]
     
 
-    with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
-        yaml.safe_dump(cfg, handle, default_flow_style=False)
+    try:
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+            yaml.safe_dump(cfg, handle, default_flow_style=False)
+    except OSError:
+        # Persisted user preferences should not crash the app in read-only containers.
+        return
 
 
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
