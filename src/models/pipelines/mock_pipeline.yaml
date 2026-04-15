@@ -6,6 +6,7 @@ steps:
       - Read the input file.
     tools:
       - view
+      - write_file
     skills: []
     allowed_paths:
       - src/

@@ -113,11 +113,6 @@ class Pipeline:
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
 
-    def __getattr__(self, name: str) -> Any:
-        if name in _SUMMARY_FLAG_NAMES:
-            return self._summary_state[name]
-        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
-
     def __setattr__(self, name: str, value: Any) -> None:
         if name in _SUMMARY_FLAG_NAMES and "_summary_state" in self.__dict__:
             self._summary_state[name] = bool(value)
@@ -128,16 +123,16 @@ class Pipeline:
         """Set a logger function to receive pipeline log messages."""
         self.logger = logger
 
-    @property
-    def step_map(self) -> dict[str, PipelineStep]:
-        """Return the configured steps keyed by stage name."""
-        return {step.stage_name: step for step in self.steps}
 
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
         if 0 <= self.active_step < len(self.steps):
             return self.steps[self.active_step].stage_name
         return ""
+    
+    def get_workspace(self) -> Path:
+        """Return the pipeline's workspace root directory."""
+        return self.workspace_root
 
     def current_step(self) -> PipelineStep:
         """Return the configured step for the current active stage."""

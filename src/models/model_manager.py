@@ -248,8 +248,7 @@ class ModelManager():
         self._permission_handler.bind_workspace(ws)
         return ws
 
-    @property
-    def permission_handler(self) -> StateAwareToolRequestHandler:
+    def get_permission_handler(self) -> StateAwareToolRequestHandler:
         return self._permission_handler
 
     def get_active_session(self) -> Any:
