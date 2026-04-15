@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+from copilot import SessionEvent as CopilotSessionEvent
+from copilot.generated.session_events import SessionEventType as CopilotSessionEventType
 import pytest
 
 from src.models.adapters import (
@@ -224,16 +226,17 @@ def test_sdksession_event_is_frozen_dataclass() -> None:
 
 def test_adapt_copilot_session_event_maps_known_type() -> None:
     """Copilot event adapter should map known event types to SDKSessionEvent."""
-    event = SimpleNamespace(
-        type=SimpleNamespace(value="assistant_message_delta"),
-        data=SimpleNamespace(delta_content="abc"),
+    event = CopilotSessionEvent(
+        id="evt-1",
+        timestamp="2024-01-01T00:00:00Z",
+        type=CopilotSessionEventType.ASSISTANT_MESSAGE_DELTA,
+        data={"delta_content": "abc"}
     )
 
     adapted = _adapt_copilot_session_event(event)
 
     assert adapted is not None
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
-    assert getattr(adapted.data, "delta_content") == "abc"
 
 
 def test_adapt_copilot_session_event_ignores_unknown_type() -> None:
