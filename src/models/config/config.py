@@ -1,0 +1,78 @@
+"""Backward-compatible configuration helpers backed by the new TUI settings layer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from src.tui.config.services.auth import _fetch_github_user
+from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
+from src.tui.config.services.settings_persistence import save_sdk_preferences
+from src.tui.settings import (
+    LEGACY_CONFIG_PATH as DEFAULT_CONFIG_PATH,
+    flatten_settings,
+    load_settings,
+    resolve_runtime_settings,
+)
+
+
+# Backward-compatible names used by older tests and call sites.
+CONFIG_PATH = DEFAULT_CONFIG_PATH
+LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
+
+
+def load_config() -> dict[str, Any]:
+    """Return compatibility keys resolved from persisted settings and env fallback."""
+
+    legacy_path = CONFIG_PATH if CONFIG_PATH != DEFAULT_CONFIG_PATH else None
+    settings = load_settings(legacy_path=legacy_path)
+    return flatten_settings(resolve_runtime_settings(settings, legacy_path=legacy_path))
+
+
+def save_config(
+    model_id: str,
+    reasoning_effort: str | None = None,
+    sdk_id: str = "copilot",
+    verification_method: str = "aeneas",
+) -> None:
+    """Persist selected SDK and per-SDK model settings to the JSON settings store."""
+
+    legacy_path = CONFIG_PATH if CONFIG_PATH != DEFAULT_CONFIG_PATH else None
+    current = load_settings(legacy_path=legacy_path)
+    selected_sdk_settings = current.get_sdk(sdk_id)
+    model_to_save = model_id or selected_sdk_settings.model
+    resolved = resolve_runtime_settings(current, legacy_path=legacy_path)
+    resolved_sdk = resolved.sdks.get(sdk_id)
+    api_key_to_keep = selected_sdk_settings.api_key or (resolved_sdk.api_key if resolved_sdk else "")
+    save_sdk_preferences(
+        sdk_id,
+        model_id=model_to_save,
+        reasoning_effort=reasoning_effort,
+        api_key=api_key_to_keep,
+        verification_method=verification_method,
+        selected_sdk=sdk_id,
+        settings=current,
+    )
+
+
+def _get_github_token() -> str:
+    """Resolve the configured GitHub token through the shared settings layer."""
+
+    token = resolve_runtime_settings().sdks.get("copilot")
+    if token and token.api_key:
+        return token.api_key
+    raise EnvironmentError(
+        "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+    )
+
+
+__all__ = [
+    "AgentConfigProviderRegistry",
+    "CONFIG_PATH",
+    "DEFAULT_CONFIG_PATH",
+    "LEGACY_CONFIG_PATH",
+    "_fetch_github_user",
+    "_get_github_token",
+    "load_config",
+    "save_config",
+]

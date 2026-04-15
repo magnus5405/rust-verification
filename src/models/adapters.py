@@ -21,14 +21,14 @@ from src.models.model_interface import (
     ToolRequestResultKind,
     SDKClient,
 )
-from src.agent.sdk.copilot import CopilotClientImpl
-from src.agent.sdk.opencode import OpencodeClientImpl
+from src.models.sdk.copilot import CopilotClientImpl
+from src.models.sdk.opencode import OpencodeClientImpl
 from src.models.tools import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
 # Copilot model config written by the config TUI.
-COPILOT_CFG_PATH = (Path(__file__).resolve().parent.parent / "copilot" / "config.yaml").resolve()
+COPILOT_CFG_PATH = (Path(__file__).resolve().parent / "config" / "config.yaml").resolve()
 
 
 def _copilot_event_token_to_sdk_value() -> dict[str, str]:

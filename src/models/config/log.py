@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-_LOG_PATH = Path(__file__).parent / "copilot.log"
+_LOG_PATH = Path(__file__).resolve().parent / "copilot.log"
 
 
 def log_to_file(record: dict, *, source: str = "") -> None:
