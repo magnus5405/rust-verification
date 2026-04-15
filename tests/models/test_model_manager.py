@@ -2,11 +2,12 @@
 
 from types import SimpleNamespace
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
 from src.models.model_interface import ToolRequest, ToolRequestResultKind
-from src.models.pipeline import Pipeline
+from src.benchmark.pipeline import Pipeline
 from src.models.model_manager import ModelManager, StateAwareToolRequestHandler
 
 
@@ -15,7 +16,11 @@ def _request(tool_name: str) -> ToolRequest:
 
 
 def _request_with_args(tool_name: str, args: list[str]) -> ToolRequest:
-    return ToolRequest(name=tool_name, tool_call_id="call-1", arguments=args)
+    return ToolRequest(
+        name=tool_name,
+        tool_call_id="call-1",
+        arguments=cast(dict[str, str], cast(Any, args)),
+    )
 
 
 def test_state_aware_handler_defaults_to_build_stage() -> None:

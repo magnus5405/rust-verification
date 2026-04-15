@@ -1,0 +1,26 @@
+name: mock_pipeline
+steps:
+  - stage_name: prepare
+    title: Prepare workspace
+    prompts:
+      - Read the input file.
+    tools:
+      - view
+    skills: []
+    allowed_paths:
+      - src/
+    allowed_files:
+      - Cargo.toml
+    return_on_fail: prepare
+  - stage_name: verify
+    title: Verify output
+    prompts:
+      - Generate a result summary.
+    tools:
+      - write_file
+    skills:
+      - subagent_write_rust_tests
+    allowed_paths:
+      - tests/
+    allowed_files: []
+    return_on_fail: prepare

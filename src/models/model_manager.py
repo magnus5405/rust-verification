@@ -16,7 +16,7 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.models.pipeline import Pipeline
+from src.benchmark.pipeline import Pipeline
 
 
 

@@ -98,8 +98,8 @@ class DummyClient(SDKClient):
 class DummyRequestHandler(ToolRequestHandler):
     """Request handler test double for adapter-level tests."""
 
-    def handle_request(self, request: ToolRequest, logger: Any) -> ToolRequestResult:
-        del request, logger
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        del request
         result = ToolRequestResult()
         result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = []
@@ -229,7 +229,7 @@ def test_adapt_copilot_session_event_maps_known_type() -> None:
         data=SimpleNamespace(delta_content="abc"),
     )
 
-    adapted = _adapt_copilot_session_event(event)
+    adapted = _adapt_copilot_session_event(cast(Any, event))
 
     assert adapted is not None
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
@@ -240,7 +240,7 @@ def test_adapt_copilot_session_event_ignores_unknown_type() -> None:
     """Copilot event adapter should return None for unsupported event types."""
     event = SimpleNamespace(type=SimpleNamespace(value="unknown_event"), data={})
 
-    assert _adapt_copilot_session_event(event) is None
+    assert _adapt_copilot_session_event(cast(Any, event)) is None
 
 
 def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:

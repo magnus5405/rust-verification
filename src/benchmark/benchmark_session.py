@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from rich.markup import escape
 from textual.widgets import Static
 
-from src.agent.log import log_to_file as _log
+from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
     build_metrics_payload,

@@ -2,12 +2,13 @@
 Tests for the configuration functionality of the benchmark TUI.
 """
 
-import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.tui.config_interface import SDKConfiguration
+from src.models.model_interface import ModelSelectionOption
+from src.tui.config.screen import SDKConfiguration
+from src.tui.models import ResolvedAppConfig, ResolvedSdkConfig, SdkSettings, TuiSettings
 
 
 class TestSDKConfigurationTui:
@@ -18,8 +19,15 @@ class TestSDKConfigurationTui:
         """When GITHUB_TOKEN is absent the status bar must tell the user."""
         from textual.widgets import Static
 
-        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
-        with patch.dict("os.environ", env_without_token, clear=True):
+        mock_provider = AsyncMock()
+        mock_provider.start.side_effect = EnvironmentError(
+            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+        )
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.create_provider.return_value = mock_provider
+
+        with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
             app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
@@ -31,8 +39,15 @@ class TestSDKConfigurationTui:
         """Without a successfully loaded model the chat input should stay locked."""
         from textual.widgets import Input
 
-        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
-        with patch.dict("os.environ", env_without_token, clear=True):
+        mock_provider = AsyncMock()
+        mock_provider.start.side_effect = EnvironmentError(
+            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+        )
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.create_provider.return_value = mock_provider
+
+        with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
             app = SDKConfiguration()
             async with app.run_test() as pilot:
                 await pilot.pause(0.5)
@@ -55,7 +70,7 @@ class TestSDKConfigurationTui:
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
             patch(
-                "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
+                "src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry
             ),
         ):
             app = SDKConfiguration()
@@ -80,7 +95,7 @@ class TestSDKConfigurationTui:
         with (
             patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"}),
             patch(
-                "src.tui.config_interface.AgentConfigProviderRegistry", return_value=mock_registry
+                "src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry
             ),
         ):
             app = SDKConfiguration()
@@ -88,3 +103,71 @@ class TestSDKConfigurationTui:
                 await pilot.pause(0.5)
                 chat_input = app.query_one("#chat-input", Input)
                 assert not chat_input.disabled
+
+    @pytest.mark.asyncio
+    async def test_saved_copilot_token_populates_credentials_field(self):
+        """The credential form should show the resolved Copilot token when available."""
+        from textual.widgets import Input
+
+        persisted = TuiSettings(sdks={"copilot": SdkSettings(api_key="ghp_saved")})
+        resolved = ResolvedAppConfig(
+            selected_sdk="copilot",
+            verification_method="aeneas",
+            sdks={"copilot": ResolvedSdkConfig(sdk_id="copilot", api_key="ghp_saved")},
+        )
+        mock_provider = AsyncMock()
+        mock_provider.start.return_value = None
+        mock_provider.get_authenticated_user.return_value = "octocat"
+        mock_provider.list_models.return_value = []
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.create_provider.return_value = mock_provider
+
+        with (
+            patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry),
+            patch("src.tui.config.screen.load_screen_settings", return_value=(persisted, resolved)),
+        ):
+            app = SDKConfiguration()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                token_input = app.query_one("#sdk-api-key", Input)
+                assert token_input.value == "ghp_saved"
+
+    @pytest.mark.asyncio
+    async def test_save_clears_reasoning_for_models_without_reasoning_support(self):
+        """Saving an unsupported model should explicitly clear stale reasoning effort."""
+        mock_provider = AsyncMock()
+        mock_provider.start.return_value = None
+        mock_provider.get_authenticated_user.return_value = "octocat"
+        mock_provider.list_models.return_value = [
+            ModelSelectionOption(id="gpt-4.1", name="GPT 4.1"),
+        ]
+        mock_registry = MagicMock()
+        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.create_provider.return_value = mock_provider
+
+        persisted = TuiSettings(sdks={"copilot": SdkSettings(reasoning_effort="high")})
+        resolved = ResolvedAppConfig(
+            selected_sdk="copilot",
+            verification_method="aeneas",
+            sdks={"copilot": ResolvedSdkConfig(sdk_id="copilot", reasoning_effort="high")},
+        )
+
+        with (
+            patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry),
+            patch("src.tui.config.screen.load_screen_settings", return_value=(persisted, resolved)),
+            patch(
+                "src.tui.config.screen.load_flat_runtime_config",
+                return_value={"verification_method": "aeneas"},
+            ),
+            patch("src.tui.config.screen.save_sdk_preferences", return_value=persisted) as save_mock,
+        ):
+            app = SDKConfiguration()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.3)
+                app.on_button_pressed(MagicMock(button=MagicMock(id="save-btn")))
+                await pilot.pause(0.2)
+
+        assert save_mock.call_args is not None
+        assert save_mock.call_args.kwargs["reasoning_effort"] is None
+        assert save_mock.call_args.kwargs["clear_reasoning_effort"] is True

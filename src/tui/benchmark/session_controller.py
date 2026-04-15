@@ -1,0 +1,538 @@
+"""Session controller for the benchmark TUI."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+from rich.markup import escape
+from textual.widgets import ProgressBar, Static
+from textual.worker import WorkerCancelled
+
+from src.models.config.log import log_to_file as _log
+from src.benchmark.benchmark import BenchmarkMetricsCollector
+from src.benchmark.benchmark_session import (
+    LIVE_OUTPUT_TOOLS,
+    format_tool_result,
+    format_tool_start,
+    make_specialist_runner,
+    parse_tool_args,
+    write_benchmark_session_trace,
+)
+from src.benchmark.lean_retry import MAX_LEAN_AGENT_TURNS, lean_build_success, load_run_metrics, retry_prompt_after_failed_lean
+from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
+from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
+from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
+from src.models.tools import create_benchmark_tools
+from src.tui.benchmark.services.metrics_service import persist_benchmark_result
+from src.tui.benchmark.services.stream_event_adapter import StreamEventState
+from src.tui.benchmark.widgets.session_messages import session_message
+
+
+class BenchmarkSessionController:
+    """Owns benchmark session lifecycle, streaming adaptation, and persistence."""
+
+    def __init__(self, app: "BenchmarkApp") -> None:
+        self.app = app
+        self._stream_state = StreamEventState()
+
+    @staticmethod
+    def strip_markup(text: str) -> str:
+        return re.sub(r"(?<!#)\[/?[A-Za-z0-9_# -]+\]", "", text)
+
+    def bench_log(self, text: str) -> None:
+        handle = self.app.state.bench_log_file
+        if handle is None or handle.closed:
+            return
+        try:
+            handle.write(self.strip_markup(text) + "\n")
+            handle.flush()
+        except Exception:
+            return
+
+    def mount_output(self, content: str, css_class: str = "tool-msg") -> None:
+        self.bench_log(content)
+        self.mount_widget(session_message(content, css_class))
+
+    def mount_widget(self, widget: Static) -> None:
+        container = getattr(self.app, "_container", None)
+        if not container:
+            return
+
+        async def _do_mount() -> None:
+            await container.mount(widget)
+            container.scroll_end(animate=False)
+
+        self.app.call_later(_do_mount)
+
+    def scroll_output(self) -> None:
+        try:
+            self.app.query_one("#output-container").scroll_end(animate=False)
+        except Exception:
+            return
+
+    def on_tool_output(self, line: str) -> None:
+        self.bench_log(line)
+        if should_hide_benchmark_log_line_from_display(line):
+            return
+
+        self.app.state.live_output_lines.append(line)
+        display_lines = self.app.state.live_output_lines[-50:]
+        prefix = ""
+        if len(self.app.state.live_output_lines) > 50:
+            prefix = f"... ({len(self.app.state.live_output_lines) - 50} lines above)\n"
+        text = prefix + "\n".join(display_lines)
+        markup = f"[dim]{escape(text)}[/dim]"
+
+        if self.app.state.live_output_widget is not None:
+            widget = self.app.state.live_output_widget
+            self.app.call_later(lambda: widget.update(markup))
+            return
+
+        self.app.state.live_output_widget = Static(markup, classes="tool-result-msg")
+        self.mount_widget(self.app.state.live_output_widget)
+
+    def _set_progress_completed_steps(self) -> None:
+        pipeline = self.app._pipeline
+        if pipeline is None:
+            self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
+            return
+        total = pipeline.get_total_steps()
+        completed_steps = pipeline.get_current_step_index()
+        if total <= 0:
+            return
+        clamped = max(0, min(completed_steps, total))
+        self.app.state.progress_completed_steps = clamped
+        percent = (clamped / total) * 100
+        self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
+
+    def make_specialist_runner(self, workspace: Path) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
+        return make_specialist_runner(
+            model_manager=self.app._modelManager,
+            client=self.app.state.saved_sdk_option,
+            model_id=self.app.state.model_id,
+            reasoning=self.app.state.reasoning,
+            bench_log=self.bench_log,
+        )
+
+    async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
+        await persist_benchmark_result(
+            workspace=workspace,
+            pipeline_state=pipeline_state,
+            workspace_manager=self.app._modelManager._workspace_mgr,
+            bench_log=self.bench_log,
+            model_id=self.app.state.model_id,
+            running_started_at=self.app.state.running_started_at,
+            metrics_collector=self.app.state.benchmark_metrics_collector,
+            last_turn_elapsed_seconds=self.app.state.last_llm_turn_elapsed_seconds,
+            input_tokens_run=self.app.state.run_input_tokens_total,
+            output_tokens_run=self.app.state.run_output_tokens_total,
+            response_length=len(self.app.state.response_buffer),
+        )
+
+    async def run_session(
+        self,
+        *,
+        workspace: Path,
+        system_prompt: str,
+        user_prompt: str,
+        mode: str,
+        verification_method: str,
+        container,
+    ) -> None:
+        log_path = workspace / "benchmark.log"
+        self.app.state.bench_log_file = open(log_path, "w", encoding="utf-8")
+        self.bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
+        self.bench_log(f"Workspace: {workspace}")
+        self.bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        self.bench_log(f"SDK: {self.app.state.sdk_id}")
+        self.bench_log(f"Verification method: {verification_method}")
+        self.bench_log(f"Model: {self.app.state.model_id}")
+        self.bench_log(f"Reasoning effort: {self.app.state.reasoning}")
+        self.bench_log(f"System prompt:\n```md\n{system_prompt}\n```")
+        self.bench_log("")
+
+        self.app.state.run_input_tokens_total = 0
+        self.app.state.run_output_tokens_total = 0
+        metrics_collector = BenchmarkMetricsCollector()
+        self.app.state.benchmark_metrics_collector = metrics_collector
+        tools, benchmark_pipeline = create_benchmark_tools(
+            workspace,
+            on_output=self.on_tool_output,
+            specialist_runner=self.make_specialist_runner(workspace),
+            metrics=metrics_collector,
+            pipeline_mode=mode,
+        )
+        self.app._pipeline = benchmark_pipeline
+        benchmark_pipeline.set_logger(self.bench_log)
+        self.app._modelManager.set_pipeline(benchmark_pipeline)
+
+        steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
+        self.app.state.step_mode = mode
+        self.app.state.step_index = 1
+        self.app.state.progress_total_steps = len(steps)
+        self._set_progress_completed_steps()
+        await container.mount(
+            Static(
+                f"[bold yellow]Step 1/{len(steps)}:[/bold yellow] {escape(steps[0])}",
+                classes="meta-msg",
+            )
+        )
+
+        session_cfg = SessionConfiguration()
+        session_cfg.client = self.app.state.sdk_id
+        session_cfg.model = self.app.state.model_id
+        session_cfg.streaming = True
+        session_cfg.system_prompt = system_prompt
+        session_cfg.tools = tools
+        skill_root = str(Path(__file__).resolve().parents[3] / ".github" / "skills")
+        if Path(skill_root).is_dir():
+            session_cfg.skill_directories = [skill_root]
+        session_cfg.reasoning_effort = self.app.state.reasoning or ""
+
+        try:
+            await self.app._modelManager.create_session(session_cfg)
+            self.bench_log("Successfully created agent session")
+        except Exception as exc:
+            self.bench_log(str(exc))
+            await container.mount(
+                Static(f"[red]Session error: {escape(str(exc))}[/red]", classes="assistant-msg")
+            )
+            if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
+                self.app.state.bench_log_file.close()
+            self.app.state.bench_log_file = None
+            return
+
+        self.app._modelManager.add_session_callback(self.on_stream_event)
+        self.bench_log(
+            "[session] created session_id="
+            f"{getattr(self.app._modelManager.get_active_session(), 'session_id', None)!r} "
+            f"workspace_path={getattr(self.app._modelManager.get_active_session(), 'workspace_path', None)!r}"
+        )
+
+        current_prompt = user_prompt
+        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
+            await self.run_session_turn(current_prompt, container)
+            await self.persist_benchmark_result(workspace, benchmark_pipeline)
+            if self.app.state.last_turn_session_error:
+                break
+
+            metrics = load_run_metrics(workspace)
+            if metrics is not None:
+                lake_ok = lean_build_success(metrics)
+            elif self.app.state.benchmark_metrics_collector is not None:
+                lake_ok = self.app.state.benchmark_metrics_collector.lean_build_last_success
+            else:
+                lake_ok = False
+
+            if lake_ok or attempt == MAX_LEAN_AGENT_TURNS:
+                break
+
+            _log(
+                {
+                    "event": "benchmark_lean_retry",
+                    "workspace": str(workspace),
+                    "attempt": attempt,
+                    "max_attempts": MAX_LEAN_AGENT_TURNS,
+                },
+                source="benchmark",
+            )
+            self.bench_log(
+                f"[lean retry] lake_build_success=false after turn {attempt}/{MAX_LEAN_AGENT_TURNS}; "
+                f"starting retry turn {attempt + 1}/{MAX_LEAN_AGENT_TURNS}"
+            )
+            if container.is_attached:
+                await container.mount(
+                    Static(
+                        f"[bold yellow]Retry {attempt + 1}/{MAX_LEAN_AGENT_TURNS}:[/bold yellow] "
+                        "lake build did not succeed; sending recovery prompt.",
+                        classes="meta-msg",
+                    )
+                )
+                container.scroll_end(animate=False)
+            current_prompt = retry_prompt_after_failed_lean(
+                workspace,
+                attempt=attempt + 1,
+                max_attempts=MAX_LEAN_AGENT_TURNS,
+            )
+
+        if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
+            self.app.state.bench_log_file.close()
+        self.app.state.bench_log_file = None
+
+    async def run_session_turn(self, prompt: str, container) -> None:
+        session: SDKSession | None = self.app._modelManager.get_active_session()
+        if session is None:
+            session = getattr(self.app, "_session", None)
+        if session is None:
+            raise RuntimeError("No active agent session.")
+
+        self.app.state.last_turn_session_error = None
+        self.app._container = container
+        self.app.state.streaming_widget = None
+        self.app.state.reasoning_widget = None
+        self.app.state.reasoning_buffer = []
+        self.app.state.response_buffer = []
+        self.app.state.got_first_token = False
+        self.app._t0 = time.monotonic()
+        self.app.state.input_tokens = 0
+        self.app.state.output_tokens = 0
+        self.app.state.live_output_widget = None
+        self.app.state.live_output_lines = []
+        self._stream_state.reset()
+
+        try:
+            await session.send_and_wait({"prompt": prompt}, timeout=1200)
+        except (WorkerCancelled, asyncio.CancelledError):
+            raise
+        except Exception as exc:
+            self.app.state.last_turn_session_error = str(exc)
+            await container.mount(
+                Static(
+                    f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
+                    classes="assistant-msg",
+                )
+            )
+            self.bench_log(f"ERROR: {exc}")
+            _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
+        finally:
+            elapsed = time.monotonic() - self.app._t0
+            self.app.state.last_llm_turn_elapsed_seconds = float(elapsed)
+            self.app.state.run_input_tokens_total += self.app.state.input_tokens
+            self.app.state.run_output_tokens_total += self.app.state.output_tokens
+            workspace_string = (
+                str(self.app._modelManager.getActiveWorkspace())
+                if self.app._modelManager.getActiveWorkspace()
+                else ""
+            )
+            _log(
+                {
+                    "event": "benchmark_session_done",
+                    "workspace": workspace_string,
+                    "model": self.app.state.model_id,
+                    "response_length": len("".join(self.app.state.response_buffer)),
+                    "input_tokens": self.app.state.input_tokens,
+                    "output_tokens": self.app.state.output_tokens,
+                    "elapsed_seconds": round(elapsed, 3),
+                },
+                source="benchmark",
+            )
+
+            self.app.state.streaming_widget = None
+            self.app.state.reasoning_widget = None
+            self.app.state.reasoning_buffer = []
+            self.app.state.step_mode = None
+            self.app.state.step_index = 0
+            self.app.state.live_output_widget = None
+            self.app.state.live_output_lines = []
+            self._set_progress_completed_steps()
+            self.app._container = None
+
+            self.bench_log(f"\n=== Agent turn finished: {elapsed:.1f}s ===")
+            meta_parts = [f"{elapsed:.1f}s"]
+            if self.app.state.input_tokens or self.app.state.output_tokens:
+                meta_parts.append(
+                    f"{self.app.state.input_tokens:d} -> {self.app.state.output_tokens:d} tokens"
+                )
+            if container.is_attached:
+                await container.mount(
+                    Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
+                )
+                container.scroll_end(animate=False)
+
+    def on_stream_event(self, event: Any) -> None:  # noqa: C901
+        raw_type = getattr(event, "type", None)
+        try:
+            event_type = SDKSessionEventType(getattr(raw_type, "value", raw_type))
+        except ValueError:
+            return
+        data = event.data
+
+        if event_type == SDKSessionEventType.ASSISTANT_USAGE:
+            self.app.state.input_tokens += int(getattr(data, "input_tokens", 0))
+            self.app.state.output_tokens += int(getattr(data, "output_tokens", 0))
+            write_benchmark_session_trace(self.bench_log, event)
+            return
+
+        write_benchmark_session_trace(self.bench_log, event)
+
+        if event_type == SDKSessionEventType.ASSISTANT_TURN_START:
+            self.app.state.streaming_widget = None
+            self.app.state.response_buffer = []
+            self.app.state.got_first_token = False
+            self.app.state.reasoning_widget = None
+            self.app.state.reasoning_buffer = []
+            return
+
+        if event_type == SDKSessionEventType.ASSISTANT_TURN_END:
+            if self.app.state.reasoning_buffer:
+                self.bench_log(f"Thinking: {''.join(self.app.state.reasoning_buffer)}")
+            if self.app.state.response_buffer:
+                self.bench_log(f"Agent: {''.join(self.app.state.response_buffer)}")
+            return
+
+        if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text:
+                self.app.state.reasoning_buffer.append(text)
+                full = "".join(self.app.state.reasoning_buffer)
+                if self.app.state.reasoning_widget:
+                    self.app.state.reasoning_widget.update(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
+                    )
+                else:
+                    self.app.state.reasoning_widget = Static(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
+                        classes="reasoning-msg",
+                    )
+                    self.mount_widget(self.app.state.reasoning_widget)
+                self.scroll_output()
+            return
+
+        if event_type == SDKSessionEventType.ASSISTANT_REASONING:
+            text = getattr(data, "reasoning_text", "") or ""
+            if text and not self.app.state.reasoning_buffer:
+                self.mount_output(
+                    f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                    "reasoning-msg",
+                )
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_START:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            call_id = getattr(data, "tool_call_id", None)
+            if call_id:
+                self._stream_state.tool_names[call_id] = tool_name
+            arguments = getattr(data, "arguments", None)
+            if tool_name == "report_intent":
+                args_dict = parse_tool_args(arguments)
+                intent = args_dict.get("intent", "")
+                if intent:
+                    self.mount_output(f"\n[bold]{escape(intent)}[/bold]", "meta-msg")
+                return
+            if tool_name == "write_file":
+                args_dict = parse_tool_args(arguments)
+                content = args_dict.get("content", "")
+                if call_id and content:
+                    self._stream_state.pending_writes[call_id] = content
+            if tool_name == "edit":
+                args_dict = parse_tool_args(arguments)
+                if call_id:
+                    self._stream_state.pending_edits[call_id] = {
+                        "old_str": args_dict.get("old_str", ""),
+                        "new_str": args_dict.get("new_str", ""),
+                    }
+            if tool_name in LIVE_OUTPUT_TOOLS:
+                self.app.state.live_output_lines = []
+                self.app.state.live_output_widget = None
+            self.mount_output(format_tool_start(tool_name, arguments), "tool-msg")
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
+            self._set_progress_completed_steps()
+            call_id = getattr(data, "tool_call_id", None)
+            tool_name = getattr(data, "tool_name", None) or self._stream_state.tool_names.get(call_id or "", "tool")
+            if tool_name in ("report_intent", "sql", "read_file"):
+                return
+            if tool_name in LIVE_OUTPUT_TOOLS:
+                self.app.state.live_output_widget = None
+
+            result = getattr(data, "result", None)
+            result_text = str(getattr(result, "content", None) or "")
+            written_content = self._stream_state.pending_writes.pop(call_id or "", "")
+            edit_info = self._stream_state.pending_edits.pop(call_id or "", {})
+            self.mount_output(
+                format_tool_result(
+                    tool_name,
+                    result_text,
+                    written_content=written_content,
+                    edit_info=edit_info,
+                ),
+                "tool-result-msg",
+            )
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
+            tool_name = getattr(data, "tool_name", "?") or "?"
+            progress = getattr(data, "progress_message", "") or ""
+            if progress:
+                self.mount_output(f"[dim]tool {escape(tool_name)}: {escape(progress)}[/dim]", "tool-msg")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_ERROR:
+            message = getattr(data, "message", "") or "Unknown error"
+            err_type = getattr(data, "error_type", "") or ""
+            label = f"[bold red]Error:[/bold red] {escape(message)}"
+            if err_type:
+                label += f" [dim]({escape(err_type)})[/dim]"
+            self.mount_output(label, "error-msg")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_WARNING:
+            message = getattr(data, "message", "") or str(data)
+            self.mount_output(f"[bold yellow]Warning:[/bold yellow] {escape(message)}", "session-msg")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_INFO:
+            message = getattr(data, "message", "") or str(data)
+            self.mount_output(f"[dim]Info: {escape(message)}[/dim]", "session-msg")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_COMPACTION_START:
+            self.mount_output("[dim]Context compaction starting...[/dim]", "meta-msg")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_COMPACTION_COMPLETE:
+            pre = getattr(data, "pre_compaction_tokens", "?")
+            post = getattr(data, "post_compaction_tokens", "?")
+            self.mount_output(f"[dim]Context compacted: {pre} -> {post} tokens[/dim]", "meta-msg")
+            return
+
+        if event_type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
+            delta = getattr(data, "delta_content", "") or ""
+            if not delta:
+                return
+            if not self.app.state.got_first_token:
+                self.app.state.got_first_token = True
+                self.app.state.streaming_widget = Static(
+                    f"\n[bold green]Agent:[/bold green] {escape(delta)}",
+                    classes="assistant-msg",
+                )
+                self.app.state.response_buffer = [delta]
+                container = self.app._container
+                widget = self.app.state.streaming_widget
+                if container and widget:
+                    async def _do_mount_msg() -> None:
+                        await container.mount(widget)
+                        container.scroll_end(animate=False)
+                    self.app.call_later(_do_mount_msg)
+                return
+            self.app.state.response_buffer.append(delta)
+            full = "".join(self.app.state.response_buffer)
+            if self.app.state.streaming_widget:
+                self.app.state.streaming_widget.update(f"\n[bold green]Agent:[/bold green] {escape(full)}")
+            self.scroll_output()
+            return
+
+        if event_type == SDKSessionEventType.SUBAGENT_STARTED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self.mount_output(f"[bold blue]Subagent started:[/bold blue] {escape(str(name))}", "session-msg")
+            return
+
+        if event_type == SDKSessionEventType.SUBAGENT_COMPLETED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self.mount_output(f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg")
+            return
+
+        if event_type == SDKSessionEventType.SUBAGENT_FAILED:
+            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            self.mount_output(f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg")
+
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover
+    from src.tui.benchmark.screen import BenchmarkApp
