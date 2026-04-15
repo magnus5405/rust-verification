@@ -44,7 +44,7 @@ This project builds on the excellent work of the following languages, tools, and
 The maintained runtime has these main parts:
 
 - `src/main.py`: unified entry point. With no subcommand, it opens a home TUI where you can launch the benchmark TUI, the reporting TUI, or the Copilot config TUI.
-- `src/benchmark/`: predefined tasks, workspaces, Verina support, Copilot-driven benchmark sessions, per-run metrics, batch aggregation, and the benchmark TUI.
+- `src/benchmark/`: predefined tasks, workspaces, Copilot-driven benchmark sessions, per-run metrics, batch aggregation, and the benchmark TUI.
 - `src/benchmark/reporting/`: discovery of saved runs, comparison plots, and `benchmark report` / reporting TUI output.
 - `src/copilot/`: Copilot SDK integration, config persistence, and the config TUI.
 
@@ -63,7 +63,7 @@ src/
 └── utils/            # Shared utilities and logging helpers
 
 benchmarks/           # Generated benchmark workspaces and results (e.g. per task/model/run)
-examples/             # Predefined tasks under examples/tasks/, Verina dataset, sample inputs
+examples/             # Predefined tasks under examples/tasks/, with sample inputs
 reports/              # Default output root for `benchmark report` (created as needed)
 tests/                # Split by area: benchmark/, agent/, devcontainer/
 ```
@@ -141,8 +141,6 @@ All benchmark CLI actions are under `python -m src benchmark …` (or `rust-veri
 # List predefined task IDs (tab-separated: id, category/slug, name)
 python -m src benchmark list-tasks
 
-# List Verina benchmark IDs by difficulty
-python -m src benchmark list-verina
 
 # Run a predefined task one or more times (requires GITHUB_TOKEN)
 python -m src benchmark run \
@@ -212,7 +210,7 @@ For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/b
 ## Notes
 
 - `benchmarks/` holds generated workspaces and metrics, not framework source.
-- `examples/` holds predefined tasks and the Verina dataset; it is not only loose JSON task files.
+- `examples/` holds predefined tasks; it is not only loose JSON task files.
 - `src/models/model_interface.py` remains the shared contract between the benchmark runner and Copilot-backed tooling where applicable.
 
 ## Development

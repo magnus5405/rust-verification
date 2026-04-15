@@ -92,24 +92,20 @@ class TaskModelCell:
         return self._lean_from_metrics()
 
     def _success_from_metrics(self) -> Optional[List[bool]]:
-        it = self.input_type or ""
         out: List[bool] = []
         for _, m in self.runs:
             if not m:
                 out.append(False)
                 continue
             pipeline = m.get("pipeline") or {}
-            if it == "verina":
-                out.append(bool(pipeline.get("lake_passed")))
-            else:
-                out.append(
-                    bool(
-                        pipeline.get("build_passed")
-                        and pipeline.get("tests_passed_once")
-                        and pipeline.get("hax_passed")
-                        and pipeline.get("lake_passed")
-                    )
+            out.append(
+                bool(
+                    pipeline.get("build_passed")
+                    and pipeline.get("tests_passed_once")
+                    and pipeline.get("hax_passed")
+                    and pipeline.get("lake_passed")
                 )
+            )
         return out if self.runs else None
 
     def _lean_from_metrics(self) -> Optional[List[bool]]:

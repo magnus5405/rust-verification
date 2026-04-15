@@ -4,11 +4,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import yaml
 
-PIPELINE_DIR: Path = Path("/workspaces/rust-verification/src/models/pipelines")
+PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
+_SUMMARY_FLAG_NAMES = (
+    "build_passed",
+    "tests_passed",
+    "hax_passed",
+    "lake_passed",
+    "tests_subagent_ran",
+    "unit_tests_subagent_ran",
+    "prop_tests_subagent_ran",
+    "hax_subagent_ran",
+    "tests_present_once",
+    "tests_passed_once",
+    "hax_annotations_present_once",
+)
 
 def _normalize_relative_path(path: str) -> str:
     """Normalize a workspace-relative path for permission checks."""
@@ -83,15 +96,33 @@ class Pipeline:
     active_step: int = 0
     log: list[PipelineStageRecord] = []
 
-    def __init__(self, name: str, workspace_root: Path, pipeline_steps: list[PipelineStep]) -> None:
+    def __init__(
+        self,
+        name: str = "rust_code",
+        workspace_root: Path = Path("."),
+        pipeline_steps: list[PipelineStep] | None = None,
+    ) -> None:
         self.name = name
-        self.workspace_root = workspace_root
-        self.steps = pipeline_steps
+        self.workspace_root = workspace_root.resolve()
+        self.steps = list(pipeline_steps or [])
+        self.active_step = 0
         self.log = []
         self.logger = lambda message: None
+        self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
 
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
+
+    def __getattr__(self, name: str) -> Any:
+        if name in _SUMMARY_FLAG_NAMES:
+            return self._summary_state[name]
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in _SUMMARY_FLAG_NAMES and "_summary_state" in self.__dict__:
+            self._summary_state[name] = bool(value)
+            return
+        super().__setattr__(name, value)
 
     def set_logger(self, logger: Callable[[str], None]) -> None:
         """Set a logger function to receive pipeline log messages."""
@@ -160,7 +191,7 @@ class Pipeline:
         stderr: str,
         duration_seconds: float | None = None,
     ) -> None:
-        current_stage = self.current_stage_name()
+        current_stage = self.current_stage_name() or tool_name
         goal_tool = ""
         advanced = False
         reason = ""
@@ -198,6 +229,80 @@ class Pipeline:
             f"goal={goal_tool or '<none>'} advanced={advanced} "
             f"next_stage={self.current_stage_name() or '<none>'} reason={reason}"
         )
+
+        success = exit_code == 0
+        if tool_name == "cargo_build":
+            self.build_passed = success
+        elif tool_name == "cargo_test":
+            self.tests_passed = success
+            self.tests_present_once = True
+            if success:
+                self.tests_passed_once = True
+        elif tool_name == "cargo_hax_into_lean":
+            self.hax_passed = success
+        elif tool_name == "lake_build":
+            self.lake_passed = success
+        elif tool_name == "subagent_generate_rust_tests":
+            self.on_tests_written()
+            self.tests_subagent_ran = True
+            self.unit_tests_subagent_ran = True
+            self.prop_tests_subagent_ran = True
+            self.tests_present_once = True
+        elif tool_name == "subagent_write_rust_tests":
+            self.on_tests_written()
+            self.tests_subagent_ran = True
+            self.unit_tests_subagent_ran = True
+            self.tests_present_once = True
+        elif tool_name == "subagent_write_rust_property_tests":
+            self.on_tests_written()
+            self.tests_subagent_ran = True
+            self.prop_tests_subagent_ran = True
+            self.tests_present_once = True
+        elif tool_name == "subagent_add_hax_annotations":
+            self.on_src_written()
+            self.hax_subagent_ran = True
+            if success:
+                self.hax_annotations_present_once = True
+
+    def on_src_written(self) -> None:
+        """Reset build/test/verification state after source edits."""
+        self.build_passed = False
+        self.tests_passed = False
+        self.hax_passed = False
+        self.lake_passed = False
+
+    def on_tests_written(self) -> None:
+        """Reset test-dependent verification state after test edits."""
+        self.tests_passed = False
+        self.hax_passed = False
+        self.lake_passed = False
+
+    def summary(self) -> dict[str, Any]:
+        """Return the pipeline state in the legacy metrics/test shape."""
+        return {
+            "build_passed": self.build_passed,
+            "tests_passed": self.tests_passed,
+            "hax_passed": self.hax_passed,
+            "lake_passed": self.lake_passed,
+            "tests_subagent_ran": self.tests_subagent_ran,
+            "unit_tests_subagent_ran": self.unit_tests_subagent_ran,
+            "prop_tests_subagent_ran": self.prop_tests_subagent_ran,
+            "hax_subagent_ran": self.hax_subagent_ran,
+            "tests_present_once": self.tests_present_once,
+            "tests_passed_once": self.tests_passed_once,
+            "hax_annotations_present_once": self.hax_annotations_present_once,
+            "stages": [
+                {
+                    "stage": record.stage,
+                    "tool_name": record.tool_name,
+                    "exit_code": record.exit_code,
+                    "stdout": record.stdout,
+                    "stderr": record.stderr,
+                    "duration_seconds": record.duration_seconds,
+                }
+                for record in self.log
+            ],
+        }
 
     @classmethod
     def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:

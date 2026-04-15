@@ -49,7 +49,6 @@ class BenchmarkWorkspace:
 
     def __init__(self, base_dir: Optional[Path] = None) -> None:
         self.base_dir = (base_dir or BENCHMARKS_ROOT).resolve()
-        self.base_dir.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------
     # Create
@@ -66,6 +65,7 @@ class BenchmarkWorkspace:
 
         Returns the workspace ``Path``.
         """
+        self.base_dir.mkdir(parents=True, exist_ok=True)
         ws = self.base_dir / name
         if ws.exists():
             if not overwrite:
@@ -112,8 +112,6 @@ class BenchmarkWorkspace:
             inp["task_id"] = cfg.task_id
         if cfg.task_source_path:
             inp["task_source_path"] = cfg.task_source_path
-        if cfg.verina_id:
-            inp["verina_id"] = cfg.verina_id
 
         data: Dict[str, Any] = {
             "name": cfg.name,
@@ -126,6 +124,7 @@ class BenchmarkWorkspace:
             },
             "verifier": {
                 "backends": cfg.backends,
+                "verification_method": cfg.verification_method,
                 "hax_timeout_seconds": cfg.hax_timeout,
                 "lean_timeout_seconds": cfg.lean_timeout,
             },
@@ -158,10 +157,10 @@ class BenchmarkWorkspace:
             input_file=inp.get("file", "input.rs"),
             task_id=inp.get("task_id"),
             task_source_path=inp.get("task_source_path"),
-            verina_id=inp.get("verina_id"),
             generate_tests=gen.get("generate_tests", True),
             generate_specs=gen.get("generate_specs", True),
             generate_proofs=gen.get("generate_proofs", True),
+            verification_method=ver.get("verification_method"),
             max_retries_per_step=gen.get("max_retries_per_step", 3),
             backends=ver.get("backends", ["lean"]),
             hax_timeout=ver.get("hax_timeout_seconds", 120),

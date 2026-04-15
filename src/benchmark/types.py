@@ -43,7 +43,6 @@ class BenchmarkConfig:
     input_file: str = "input.rs"
     task_id: Optional[str] = None
     task_source_path: Optional[str] = None
-    verina_id: Optional[str] = None
     generate_tests: bool = True
     generate_specs: bool = True
     generate_proofs: bool = True
@@ -53,19 +52,6 @@ class BenchmarkConfig:
     lean_timeout: int = 600
     save_logs: bool = True
     save_metrics: bool = True
+    verification_method: str = "aeneas"
     metrics_file: str = "results/metrics.json"
     log_file: str = "results/pipeline.log"
-
-
-@dataclass
-class VerinaEntry:
-    """A single entry from the ``examples/verina/`` dataset."""
-
-    id: str
-    difficulty: str
-    description: str
-    signature: Dict[str, Any]
-    lean_code_skeleton: str
-    tests: Any
-    reject_inputs: Any
-    metadata: Dict[str, Any]

@@ -69,30 +69,3 @@ def test_aggregate_batch_success_rates(tmp_path) -> None:
     assert agg["mean_tokens_total"] == 100.0
     assert agg["mean_quality_lean"] == 0.0
     assert "mean_efficiency_denominator" in agg
-
-
-def test_aggregate_verina_success(tmp_path) -> None:
-    rd = tmp_path / "run_001"
-    (rd / "results").mkdir(parents=True)
-    (rd / "results" / "metrics.json").write_text(
-        json.dumps(
-            {
-                "lean": {"lean_valid": True},
-                "pipeline": {"lake_passed": True},
-                "scoring": {"quality": 0.2, "score": 0.1},
-                "coverage": {"coverage": None},
-                "tokens": {"tokens_total": 50},
-                "timing": {"elapsed_seconds_total": 5.0},
-            }
-        ),
-        encoding="utf-8",
-    )
-    agg = aggregate_batch(
-        task_id="v",
-        model="m",
-        input_type="verina",
-        batch_dir=tmp_path,
-        run_dirs=[rd],
-    )
-    assert agg["success_rate"] == 1.0
-    assert agg["runs_total"] == 1

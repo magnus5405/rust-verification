@@ -18,6 +18,7 @@ on:
 permissions:
   contents: read
   packages: write
+  pull-requests: read
 
 jobs:
   build-container:
@@ -58,12 +59,22 @@ jobs:
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
 
+      - name: Verify local base image exists
+        if: ${{ !startsWith(inputs.base_image_ref, 'ghcr.io/') }}
+        shell: bash
+        run: |
+          docker image inspect "${{ inputs.base_image_ref }}" >/dev/null 2>&1 || {
+            echo "Local base image '${{ inputs.base_image_ref }}' was not found."
+            echo "Available local images:"
+            docker images
+            exit 1
+          }
+
       - name: Build container image for verification (local base image)
         if: ${{ !startsWith(inputs.base_image_ref, 'ghcr.io/') }}
         shell: bash
         run: |
           docker build \
-            --pull \
             --build-arg BASE_IMAGE=${{ inputs.base_image_ref }} \
             -f .devcontainer/Dockerfile \
             -t rust-verification-container:ci \
@@ -85,14 +96,11 @@ jobs:
       - name: Verify Container Image
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'python -u tests/container/run_container_tasks.py'
@@ -101,14 +109,12 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'ruff check src'
@@ -117,14 +123,12 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
+            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'mypy src'
@@ -133,14 +137,11 @@ jobs:
         if: inputs.run_integration
         shell: bash
         run: |
-          REPO_HOST_PATH="${GITHUB_WORKSPACE/\/actions-runner\/_work/$HOST_WORKDIR}"
-
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$REPO_HOST_PATH:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:ci \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'

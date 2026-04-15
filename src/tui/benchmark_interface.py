@@ -3,7 +3,7 @@
 Supports four input modes:
   1. **Rust Code** — user pastes Rust code, AI builds/tests/verifies it.
   2. **Natural Language** — user describes the problem, AI generates + verifies.
-  3. **Verina Benchmark** — user picks a pre-existing Lean 4 benchmark.
+  3  **Cargo crate** - TODO
   4. **Predefined Task** — user picks a task from the repo ``tasks/`` tree (single run).
 
 The AI drives the pipeline via custom Copilot SDK tools (cargo build, cargo
@@ -42,7 +42,6 @@ from textual.widgets import (
     TextArea,
 )
 from textual import work
-import yaml
 
 from src.models.model_manager import ModelManager
 
@@ -53,7 +52,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from src.agent.log import log_to_file as _log
-from src.agent.config import load_config
+from src.agent.config import load_config, save_config
 
 from src.models.model_interface import SDKSession, SDKSessionEventType, SDKClientKind, SessionConfiguration
 
@@ -77,7 +76,6 @@ from src.benchmark.loader.predefined import (
     PredefinedTaskLoader,
     pipeline_mode_for_predefined,
 )
-from src.benchmark.loader.verina import VerinaLoader
 from src.benchmark.lean_retry import (
     MAX_LEAN_AGENT_TURNS,
     lean_build_success,
@@ -87,20 +85,11 @@ from src.benchmark.lean_retry import (
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import (
     BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS,
-    NATURAL_LANGUAGE_PROMPT as _NATURAL_LANGUAGE_PROMPT,
-    RUST_CODE_PROMPT as _RUST_CODE_PROMPT,
-    VERINA_PROMPT as _VERINA_PROMPT,
+    NATURAL_LANGUAGE_PROMPT_AENEAS,
+    NATURAL_LANGUAGE_PROMPT_HAX,
+    RUST_CODE_PROMPT_AENEAS,
+    RUST_CODE_PROMPT_HAX,
 )
-
-# Copilot model config written by the config TUI.
-_COPILOT_CFG_PATH = Path(__file__).resolve().parent.parent / "copilot" / "config.yaml"
-
-
-def _load_copilot_config() -> dict:
-    if _COPILOT_CFG_PATH.exists():
-        with open(_COPILOT_CFG_PATH) as f:
-            return yaml.safe_load(f) or {}
-    return {}
 
 # ---------------------------------------------------------------------------
 # TUI App
@@ -156,14 +145,6 @@ class BenchmarkApp(App):
         min-width: 20;
         margin: 0;
         display: none;
-    }
-    #verina-select {
-        width: 24;
-        margin: 0 1;
-        display: none;
-    }
-    #verina-select.show, #predefined-select.show {
-        display: block;
     }
     #predefined-select {
         width: 24;
@@ -336,9 +317,7 @@ class BenchmarkApp(App):
         self._t0 = 0.0
         self._step_mode: str | None = None
         self._step_index = 0
-        self._verina_loader = VerinaLoader()
         self._predefined_loader = PredefinedTaskLoader()
-        self._verina_ids: list[str] = []
         self._input_mode = "rust_code"
         self._reasoning_widget: Static | None = None
         self._reasoning_buf: list[str] = []
@@ -351,6 +330,7 @@ class BenchmarkApp(App):
         self._bench_log_file: io.TextIOWrapper | None = None
         self._running_started_at: float | None = None
         self._running_timer: Timer | None = None
+        self._selected_verification_method: str | None = None
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
         self._benchmark_active = False
@@ -359,7 +339,6 @@ class BenchmarkApp(App):
         self._manual_end_requested = False
         self._benchmark_metrics_collector: BenchmarkMetricsCollector | None = None
         self._benchmark_pipeline_state: Any = None
-        self._benchmark_verina_id: str | None = None
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._last_llm_turn_elapsed_seconds = 0.0
@@ -383,20 +362,16 @@ class BenchmarkApp(App):
                 with RadioSet(id="mode-radio"):
                     yield RadioButton("Rust Code", value=True, id="rb-rust")
                     yield RadioButton("Natural Language", id="rb-nl")
-                    yield RadioButton("Verina", id="rb-verina")
+                    yield RadioButton("Cargo Crate", id="rb-crate")
                     yield RadioButton("Predefined Task", id="rb-predefined")
-                yield Select(
-                    [],
-                    prompt="Select verina benchmark…",
-                    id="verina-select",
-                    disabled=True,
-                )
                 yield Select(
                     [],
                     prompt="Select predefined task…",
                     id="predefined-select",
                     disabled=True,
                 )
+                yield Select([], prompt="Select Verification method", id="verification-method-select", disabled=True)
+
             with Horizontal(id="running-panel"):
                 with Horizontal(id="title-wrap"):
                     yield Static("", id="running-title")
@@ -504,12 +479,22 @@ class BenchmarkApp(App):
                 f"[b]model={escape(model_label)}[/b]"
             )
 
-            self._set_boot_message("Loading Verina benchmark index...")
 
-            # Load verina benchmarks
-            self._verina_ids = self._verina_loader.list_ids()
-            sel = self.query_one("#verina-select", Select)
-            sel.set_options([(vid, vid) for vid in self._verina_ids])
+            # Verification method
+            verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
+            vsel = self.query_one("#verification-method-select", Select)
+            vsel.set_options(verification_options)
+            vsel.disabled = False
+            saved_verification = cfg.get("verification_method")
+            valid_verification = {v for _, v in verification_options}
+            self._selected_verification_method = (
+                saved_verification
+                if isinstance(saved_verification, str) and saved_verification in valid_verification
+                else "hax"
+            )
+            vsel.value = self._selected_verification_method
+
+            # Predefined tasks
             psel = self.query_one("#predefined-select", Select)
             pre_tasks = self._predefined_loader.list_tasks()
             # Select options are (prompt, value); value must be task_id for resolve().
@@ -534,7 +519,6 @@ class BenchmarkApp(App):
         mode_progress = self.query_one("#mode-progress", ProgressBar)
         bench_name = self.query_one("#bench-name", Input)
         mode_radio = self.query_one("#mode-radio", RadioSet)
-        sel = self.query_one("#verina-select", Select)
         psel = self.query_one("#predefined-select", Select)
         ta = self.query_one("#input-area", TextArea)
         followup_row = self.query_one("#followup-row", Horizontal)
@@ -542,7 +526,6 @@ class BenchmarkApp(App):
         followup_send = self.query_one("#followup-send-btn", Button)
 
         show_setup = not self._benchmark_active
-        show_verina = show_setup and self._input_mode == "verina"
         show_predefined = show_setup and self._input_mode == "predefined_task"
         show_followup = self._benchmark_active and not self._busy
 
@@ -555,13 +538,6 @@ class BenchmarkApp(App):
         mode_radio.disabled = not show_setup
         mode_radio.display = show_setup
 
-        if show_verina:
-            sel.add_class("show")
-        else:
-            sel.remove_class("show")
-        sel.display = show_verina
-        sel.disabled = not show_verina
-
         if show_predefined:
             psel.add_class("show")
         else:
@@ -569,7 +545,7 @@ class BenchmarkApp(App):
         psel.display = show_predefined
         psel.disabled = not show_predefined
 
-        hide_ta = self._input_mode in ("verina", "predefined_task")
+        hide_ta = self._input_mode in ("predefined_task")
         ta.display = show_setup and not hide_ta
         ta.disabled = not show_setup or hide_ta
 
@@ -657,7 +633,6 @@ class BenchmarkApp(App):
         self._active_workspace = None
         self._benchmark_metrics_collector = None
         self._benchmark_pipeline_state = None
-        self._benchmark_verina_id = None
         self._modelManager.stop_session()
         self._progress_total_steps = 0
         self._progress_completed_steps = 0
@@ -713,16 +688,28 @@ class BenchmarkApp(App):
     # Event handlers
     # ------------------------------------------------------------------
 
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "verification-method-select":
+            v = event.value
+            if isinstance(v, str):
+                self._selected_verification_method = v
+                cfg = load_config()
+                save_config(
+                    cfg.get("copilot_model", "") or "",
+                    cfg.get("copilot_reasoning_effort"),
+                    sdk_id=cfg.get("selected_sdk", "copilot"),
+                    verification_method=v,
+                )
+
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         btn_id = event.pressed.id
-        sel = self.query_one("#verina-select", Select)
         psel = self.query_one("#predefined-select", Select)
         ta = self.query_one("#input-area", TextArea)
 
         def _hide_preset_selects() -> None:
-            sel.remove_class("show")
-            sel.display = False
-            sel.disabled = True
+            self.remove_class("show")
+            self.display = False
+            self.disabled = True
             psel.remove_class("show")
             psel.display = False
             psel.disabled = True
@@ -739,14 +726,6 @@ class BenchmarkApp(App):
             ta.display = True
             ta.disabled = False
             ta.language = "markdown"
-        elif btn_id == "rb-verina":
-            self._input_mode = "verina"
-            _hide_preset_selects()
-            sel.add_class("show")
-            sel.display = True
-            sel.disabled = False
-            ta.display = False
-            ta.disabled = True
         elif btn_id == "rb-predefined":
             self._input_mode = "predefined_task"
             _hide_preset_selects()
@@ -791,6 +770,9 @@ class BenchmarkApp(App):
 
     def _set_progress_completed_steps(self) -> None:
         """Update the determinate progress bar based on completed pipeline steps."""
+        if not hasattr(self, "_pipeline"):
+            self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
+            return
         total = self._pipeline.get_total_steps()
         completed_steps = self._pipeline.get_current_step_index()
         if total <= 0:
@@ -820,18 +802,10 @@ class BenchmarkApp(App):
         name = self.query_one("#bench-name", Input).value.strip()
         mode = self._input_mode
         container = self.query_one("#output-container", VerticalScroll)
-        verina_id: str | None = None
         predefined_task_id: str | None = None
         text = ""
 
-        if mode == "verina":
-            sel = self.query_one("#verina-select", Select)
-            selected = sel.value
-            if not isinstance(selected, str):
-                self.notify("Select a verina benchmark.", severity="warning")
-                return
-            verina_id = selected
-        elif mode == "predefined_task":
+        if mode == "predefined_task":
             psel = self.query_one("#predefined-select", Select)
             picked = psel.value
             if not isinstance(picked, str):
@@ -849,20 +823,16 @@ class BenchmarkApp(App):
         self._active_workspace = None
         self._benchmark_metrics_collector = None
         self._benchmark_pipeline_state = None
-        self._benchmark_verina_id = None
         self._run_input_tokens_total = 0
         self._run_output_tokens_total = 0
         self._set_benchmark_active(True, benchmark_name=name)
 
         try:
-            if mode == "verina":
-                assert verina_id is not None
-                await self._do_benchmark_verina(name, verina_id, container)
-            elif mode == "predefined_task":
+            if mode == "predefined_task":
                 assert predefined_task_id is not None
                 await self._do_benchmark_predefined(name, predefined_task_id, container)
             else:
-                await self._do_benchmark(name, text, mode, container)
+                await self._do_benchmark(name, text, mode, self._selected_verification_method or "hax", container)
         except (WorkerCancelled, asyncio.CancelledError):
             if self._manual_end_requested:
                 self._mount_output(
@@ -937,11 +907,12 @@ class BenchmarkApp(App):
         name: str,
         input_text: str,
         mode: str,
+        verification_method: str,
         container: VerticalScroll,
     ) -> None:
         # Create workspace
         ws = self._modelManager.create_workspace(name, input_type=mode, overwrite=True)
-        
+
         if ws is None:
             await container.mount(
                 Static(f"[red]Workspace error: {escape('No active workspace')}[/red]", classes="user-msg")
@@ -952,12 +923,26 @@ class BenchmarkApp(App):
         if mode == "rust_code":
             (ws / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
+            if verification_method == "aeneas":
+                system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        else:
+        elif mode == "natural_language":
             (ws / "input.rs").write_text(input_text, encoding="utf-8")
-            system_prompt = _NATURAL_LANGUAGE_PROMPT.format(max_retries=3)
+            if verification_method == "aeneas":
+                system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             user_prompt = f"Problem description:\n\n{input_text}"
+        else:
+            await container.mount(
+                Static(
+                    f"[red]Unsupported benchmark mode: {escape(mode)}[/red]",
+                    classes="user-msg",
+                )
+            )
+            return
 
         await container.mount(
             Static(
@@ -968,69 +953,15 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
-        self._benchmark_verina_id = None
-        await self._run_session(ws, system_prompt, user_prompt, mode, container)
-
-    # ------------------------------------------------------------------
-    # Verina benchmark
-    # ------------------------------------------------------------------
-
-    async def _do_benchmark_verina(
-        self,
-        name: str,
-        verina_id: str,
-        container: VerticalScroll,
-    ) -> None:
-        # Load verina entry
-        try:
-            entry = self._verina_loader.load(verina_id)
-        except FileNotFoundError as exc:
-            await container.mount(Static(f"[red]{escape(str(exc))}[/red]", classes="user-msg"))
-            return
-
-        # Create workspace and populate from verina
-        try:
-            ws = self._modelManager.create_workspace(name, input_type="verina", overwrite=True)
-            self._verina_loader.to_workspace(entry, ws)
-        except Exception as exc:
-            await container.mount(
-                Static(f"[red]Workspace error: {escape(str(exc))}[/red]", classes="user-msg")
-            )
-            return
-
-        sig = entry.signature
-        params_list = sig.get("parameters", {})
-        param_names = params_list.get("param_name", [])
-        param_types = params_list.get("param_type", [])
-        sig_str = (
-            f"{sig.get('name', '?')}"
-            f"({', '.join(f'{n}: {t}' for n, t in zip(param_names, param_types))})"
-            f" -> {sig.get('return_type', '?')}"
+        self._active_workspace = ws
+        await self._run_session(
+            ws,
+            system_prompt,
+            user_prompt,
+            mode,
+            verification_method,
+            container,
         )
-
-        system_prompt = _VERINA_PROMPT.format(
-            description=entry.description,
-            signature=sig_str,
-            max_retries=3,
-        )
-        user_prompt = (
-            f"Verina benchmark {verina_id} ({entry.difficulty}) has been loaded.\n"
-            "Read the Lean skeleton from proofs/lean_code.lean and implement the solution."
-        )
-
-        await container.mount(
-            Static(
-                f"[bold cyan]Verina:[/bold cyan] {escape(verina_id)} ({entry.difficulty})",
-                classes="user-msg",
-            )
-        )
-        await container.mount(
-            Static(f"[dim]{escape(entry.description[:200])}[/dim]", classes="meta-msg")
-        )
-        container.scroll_end(animate=False)
-
-        self._benchmark_verina_id = verina_id
-        await self._run_session(ws, system_prompt, user_prompt, "verina", container)
 
     async def _do_benchmark_predefined(
         self,
@@ -1055,11 +986,18 @@ class BenchmarkApp(App):
         self._active_workspace = ws
 
         pipeline_mode = pipeline_mode_for_predefined(task)
+        vm = task.verification_method
         if task.input_type in ("rust_code", "cargo_crate"):
-            system_prompt = _RUST_CODE_PROMPT.format(max_retries=3)
+            if vm == "aeneas":
+                system_prompt = RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = RUST_CODE_PROMPT_HAX.format(max_retries=3)
             user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         else:
-            system_prompt = _NATURAL_LANGUAGE_PROMPT.format(max_retries=3)
+            if vm == "aeneas":
+                system_prompt = NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
+            else:
+                system_prompt = NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
             body = (ws / "input.rs").read_text(encoding="utf-8")
             user_prompt = f"Problem description:\n\n{body}"
 
@@ -1072,8 +1010,7 @@ class BenchmarkApp(App):
         await container.mount(Static(f"[dim]Workspace: {ws}[/dim]\n", classes="meta-msg"))
         container.scroll_end(animate=False)
 
-        self._benchmark_verina_id = None
-        await self._run_session(ws, system_prompt, user_prompt, pipeline_mode, container)
+        await self._run_session(ws, system_prompt, user_prompt, pipeline_mode, vm, container)
 
     # ------------------------------------------------------------------
     # Session runner (shared by all modes)
@@ -1085,6 +1022,7 @@ class BenchmarkApp(App):
         system_prompt: str,
         user_prompt: str,
         mode: str,
+        verification_method: str,
         container: VerticalScroll,
     ) -> None:
         """Create a Copilot session with tools and run the benchmark (with lean retry)."""
@@ -1094,6 +1032,8 @@ class BenchmarkApp(App):
         self._bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
         self._bench_log(f"Workspace: {workspace}")
         self._bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        self._bench_log(f"SDK: {self._sdk_id}")
+        self._bench_log(f"Verification method: {verification_method}")
         self._bench_log(f"Model: {self._model_id}")
         self._bench_log(f"Reasoning effort: {self._reasoning}")
         self._bench_log(f"System prompt:\n```md\n{system_prompt}\n```")
@@ -1356,7 +1296,6 @@ class BenchmarkApp(App):
             benchmark_name=cfg.name,
             input_type=cfg.input_type,
             model=self._model_id or "gpt-4.1",
-            verina_id=self._benchmark_verina_id,
             task_definition_id=cfg.task_id,
             pipeline_summary=pipeline_state.summary(),
             collector=collector,

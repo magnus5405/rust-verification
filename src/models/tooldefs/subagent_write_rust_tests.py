@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import Any
 
-from pydantic import BaseModel, Field, json
+from pydantic import BaseModel, Field
 
-
-from src.models.tooldefs.helpers import extract_first_rust_code_block, generate_property_tests_subagent_content, generate_tests_subagent_content, is_smoke_like_test_content, rust_tests_bypass_library_coverage
+from src.models.tooldefs.helpers import (
+    cargo_crate_name,
+    extract_first_rust_code_block,
+    generate_property_tests_subagent_content,
+    generate_tests_subagent_content,
+    is_smoke_like_test_content,
+    rust_tests_bypass_library_coverage,
+    safe_resolve,
+)
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
-from src.models.tooldefs.helpers import safe_resolve, cargo_crate_name
 
 class SubagentWriteRustTestsParams(BaseModel):
     """Parameters for the specialist Rust test-writing subagent."""
@@ -47,7 +54,15 @@ async def subagent_write_rust_property_tests(
 ) -> dict:
     t0 = time.monotonic()
     try:
-        return await _run_subagent_write_rust_property_tests(runtime, params)
+        result = await _run_subagent_write_rust_property_tests(runtime, params)
+        runtime.record(
+            tool_name="subagent_write_rust_property_tests",
+            exit_code=int(result.get("exit_code", -1)),
+            stdout=str(result.get("path", "")),
+            stderr=str(result.get("error", "")),
+            duration_seconds=time.monotonic() - t0,
+        )
+        return result
     finally:
         if runtime.metrics is not None:
             runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
@@ -55,7 +70,15 @@ async def subagent_write_rust_property_tests(
 async def subagent_write_rust_tests(runtime: ToolRuntime, params: SubagentWriteRustTestsParams) -> dict:
     t0 = time.monotonic()
     try:
-        return await _run_subagent_write_rust_tests(runtime, params)
+        result = await _run_subagent_write_rust_tests(runtime, params)
+        runtime.record(
+            tool_name="subagent_write_rust_tests",
+            exit_code=int(result.get("exit_code", -1)),
+            stdout=str(result.get("path", "")),
+            stderr=str(result.get("error", "")),
+            duration_seconds=time.monotonic() - t0,
+        )
+        return result
     finally:
         if runtime.metrics is not None:
             runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
@@ -183,55 +206,57 @@ async def _run_subagent_write_rust_property_tests(
     
 
 async def subagent_generate_rust_tests(runtime: ToolRuntime, params: SubagentGenerateRustTestsParams) -> dict:
-        gen_t0 = time.monotonic()
-        unit_result, prop_result = await asyncio.gather(
-            _run_subagent_write_rust_tests(
-                runtime,
-                SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
-            ),
-            _run_subagent_write_rust_property_tests(
-                runtime,
-                SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
-            ),
-        )
-        gen_dt = time.monotonic() - gen_t0
-        if runtime.metrics is not None:
-            runtime.metrics.add_generate_tests_time(gen_dt)
+    gen_t0 = time.monotonic()
+    unit_result, prop_result = await asyncio.gather(
+        _run_subagent_write_rust_tests(
+            runtime,
+            SubagentWriteRustTestsParams(tests_path=params.unit_tests_path)
+        ),
+        _run_subagent_write_rust_property_tests(
+            runtime,
+            SubagentWriteRustPropertyTestsParams(tests_path=params.prop_tests_path)
+        ),
+    )
+    gen_dt = time.monotonic() - gen_t0
+    if runtime.metrics is not None:
+        runtime.metrics.add_generate_tests_time(gen_dt)
 
-        if unit_result.get("exit_code") != 0:
-            err = unit_result
-        elif prop_result.get("exit_code") != 0:
-            err = prop_result
+    err: dict[str, Any] | None = None
+    if unit_result.get("exit_code") != 0:
+        err = unit_result
+    elif prop_result.get("exit_code") != 0:
+        err = prop_result
 
-        if err is not None:
-            runtime.record(
-                tool_name="subagent_generate_rust_tests",
-                exit_code=err.get("exit_code", -1),
-                stdout="",
-                stderr=err.get("error", "Unknown error during test generation"),
-                duration_seconds=gen_dt,
-            )
-            return err
-
+    if err is not None:
         runtime.record(
             tool_name="subagent_generate_rust_tests",
-            exit_code=0,
-            stdout=json.dumps(
-                {
-                    "unit_path": unit_result.get("path"),
-                    "prop_path": prop_result.get("path"),
-                }            ),
-            stderr="",
+            exit_code=int(err.get("exit_code", -1)),
+            stdout="",
+            stderr=str(err.get("error", "Unknown error during test generation")),
             duration_seconds=gen_dt,
         )
-        
-        return {
-            "exit_code": 0,
-            "status": "ok",
-            "subagent": "Rust Test Generators",
-            "unit": unit_result,
-            "property": prop_result,
-        }
+        return err
+
+    runtime.record(
+        tool_name="subagent_generate_rust_tests",
+        exit_code=0,
+        stdout=json.dumps(
+            {
+                "unit_path": unit_result.get("path"),
+                "prop_path": prop_result.get("path"),
+            }
+        ),
+        stderr="",
+        duration_seconds=gen_dt,
+    )
+
+    return {
+        "exit_code": 0,
+        "status": "ok",
+        "subagent": "Rust Test Generators",
+        "unit": unit_result,
+        "property": prop_result,
+    }
 
 def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: SubagentWriteRustTestsParams) -> dict:
@@ -254,7 +279,7 @@ def subagent_generate_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
         return await subagent_generate_rust_tests(runtime, params)
 
     return ToolDef(
-        name="subagent_generate_rust_tests_tool",
+        name="subagent_generate_rust_tests",
         description=(
             "Run unit-test and property-test specialist subagents in parallel. "
             "It generates tests/test_unit.rs and tests/test_prop.rs concurrently."
@@ -269,7 +294,7 @@ def subagent_write_rust_property_tests_tool(runtime: ToolRuntime) -> ToolDef:
         return await subagent_write_rust_property_tests(runtime, params)
 
     return ToolDef(
-        name="subagent_write_rust_property_tests_tool",
+        name="subagent_write_rust_property_tests",
         description=(
             "Run the specialist property-test subagent. "
             "It reads src/lib.rs, writes property-based tests to tests/test_prop.rs, "

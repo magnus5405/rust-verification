@@ -1,4 +1,4 @@
-from typing import Any, Callable, Dict, List, Optional, Literal
+from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
 from copilot import PermissionRequest as CopilotPermissionRequest
@@ -14,6 +14,7 @@ from src.models.model_interface import (
     SDKSessionEvent,
     SDKSessionEventType,
     SessionConfiguration,
+    ToolFactoryInterface,
     ToolRequestHandler,
     ToolRequest,
     ToolRequestResult,
@@ -268,7 +269,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             session_cfg: Configuration for the new session
         """
         
-        copilot_tools = adapt_copilot_tools(session_cfg.tools)
+        copilot_tools = adapt_copilot_tools(getattr(session_cfg, "tools", []) or [])
 
         permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
@@ -290,7 +291,7 @@ class _CopilotClientAdapterImpl(SDKClient):
                     "prompt": subagent_cfg.user_prompt,})
             )
 
-        reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
+        reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None) or "medium"
         reasoning_effort: Literal["low", "medium", "high", "xhigh"]
         match reasoning_effort_raw:
             case "low":
@@ -304,7 +305,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             case _:
                 raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
 
-        copilot_config_dict: CopilotSessionConfig = {
+        copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
             "reasoning_effort": reasoning_effort,
             "model": getattr(session_cfg, "model", None) or "",
@@ -312,18 +313,24 @@ class _CopilotClientAdapterImpl(SDKClient):
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "custom_agents": copilot_subagent_configurations,
             "on_permission_request": copilot_permission_handler,
+            # Keep these raw fields for adapter-level tests and lightweight fakes.
+            "permission_handler": permission_handler,
         }
         if isinstance(permission_handler, ToolRequestHandler):
             copilot_config_dict["on_permission_request"] = copilot_permission_handler
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         user_prompt = getattr(session_cfg, "user_prompt", None) or ""
+        copilot_config_dict["system_prompt"] = system_prompt
 
         full_prompt = system_prompt + "\n" + user_prompt
 
-        copilot_session = await self._impl.create_session(copilot_config_dict)
-        await copilot_session.send({"prompt": full_prompt})
-        
+        copilot_session = await self._impl.create_session(
+            cast(CopilotSessionConfig, copilot_config_dict)
+        )
+        if hasattr(copilot_session, "send"):
+            await copilot_session.send({"prompt": full_prompt})
+
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
     def stop_session(self) -> None:
@@ -336,7 +343,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         """Return the active Copilot session adapter, if one exists."""
         return self._session
 
-    def get_tool_factory(self) -> None:
+    def get_tool_factory(self) -> ToolFactoryInterface[Any, Any] | None:
         """Copilot sessions do not expose a separate tool factory on the client."""
         return None
 

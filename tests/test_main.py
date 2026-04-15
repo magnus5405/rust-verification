@@ -23,6 +23,7 @@ def test_parse_args_defaults_to_launcher_mode() -> None:
     assert args.config_tui is False
 
 
+
 def test_parse_args_supports_direct_config_tui() -> None:
     """The direct config TUI flag should parse cleanly."""
     args = parse_args(["--config-tui"])
@@ -125,3 +126,21 @@ def test_format_run_summary_without_metrics_includes_error(tmp_path: Path) -> No
     assert "status=timeout" in summary
     assert "metrics=missing" in summary
     assert "Timeout after 1200.0s waiting for session.idle" in summary
+
+def test_verification_method_in_predefined_task(tmp_path: Path) -> None:
+    """Verification method from task.yaml is parsed into PredefinedTask."""
+    from src.benchmark.loader.predefined import PredefinedTaskLoader
+
+    task_dir = tmp_path / "demo" / "task_slug"
+    task_dir.mkdir(parents=True)
+    (task_dir / "task.yaml").write_text(
+        "task_id: example_task\n"
+        "name: Example Task\n"
+        "input_type: rust_code\n"
+        "verification_method: hax\n",
+        encoding="utf-8",
+    )
+    loader = PredefinedTaskLoader(tasks_root=tmp_path)
+    task = loader._parse_task_yaml(task_dir / "task.yaml", "demo", "task_slug")
+
+    assert task.verification_method == "hax"

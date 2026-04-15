@@ -605,14 +605,12 @@ def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: 
     if tool_name == "cargo_hax_into_lean":
         return 5
     if tool_name == "lake_build":
-        return 4 if step_mode == "verina" else 6
+        return 6
     if tool_name == "read_file":
         return 1
     if tool_name == "write_file":
         if step_mode == "natural_language":
             return 1
-        if step_mode == "verina":
-            return 3
         if step_mode == "rust_code":
             return 4 if current_step_index >= 3 else 2
     return None
@@ -981,7 +979,6 @@ async def persist_benchmark_metrics(
     pipeline_state: Any,
     collector: BenchmarkMetricsCollector,
     model_id: str,
-    verina_id: Optional[str],
     task_definition_id: Optional[str],
     running_started_at: Optional[float],
     run_input_tokens_total: int,
@@ -1016,7 +1013,6 @@ async def persist_benchmark_metrics(
         benchmark_name=cfg.name,
         input_type=cfg.input_type,
         model=model_id,
-        verina_id=verina_id,
         task_definition_id=task_definition_id,
         pipeline_summary=pipeline_state.summary(),
         collector=collector,
@@ -1043,7 +1039,6 @@ async def run_copilot_benchmark_session(
     user_prompt: str,
     model_id: str,
     reasoning: Optional[str],
-    verina_id: Optional[str],
     task_definition_id: Optional[str],
     specialist_runner: Callable[[str, str], Any],
     on_tool_output: Callable[[str], None],
@@ -1202,7 +1197,6 @@ async def run_copilot_benchmark_session(
                 pipeline_state=pipeline_state,
                 collector=metrics_collector,
                 model_id=model_id,
-                verina_id=verina_id,
                 task_definition_id=task_definition_id,
                 running_started_at=running_started_at,
                 run_input_tokens_total=run_input_tokens_total,

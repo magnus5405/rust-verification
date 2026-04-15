@@ -184,6 +184,7 @@ class SDKConfiguration(App):
         status = self.query_one("#status-bar", Static)
         try:
             cfg = load_config()
+            
             sdk_select = self.query_one("#sdk-select", Select)
             sdk_options = self._provider_registry.list_sdks()
             sdk_select.set_options([(str(s.name), str(s.id)) for s in sdk_options])
@@ -275,6 +276,7 @@ class SDKConfiguration(App):
                 source="config",
             )
 
+
     def _update_reasoning(self) -> None:
         rs = self.query_one("#reasoning-select", Select)
         m = self._selected_model
@@ -299,10 +301,12 @@ class SDKConfiguration(App):
             if not self._selected_model:
                 self.notify("Select a model first.", severity="warning")
                 return
+            existing_cfg = load_config()
             save_config(
                 self._selected_model.id,
                 self._selected_reasoning,
                 sdk_id=self._selected_sdk,
+                verification_method=existing_cfg.get("verification_method", "aeneas"),
             )
             self.notify("Saved configuration")
             _log(
