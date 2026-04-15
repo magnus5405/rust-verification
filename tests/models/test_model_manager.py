@@ -82,7 +82,33 @@ def test_state_aware_handler_allows_writes_for_allowed_files(tmp_path: Path) -> 
     assert cargo_toml_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
 
 
+def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
+    """Tools should be blocked until the first stage is completed."""
+    model_manager, pipeline, handler = _setup(tmp_path)
 
+    assert pipeline.current_stage_name() == "prepare"
+
+    rejected_write = handler.handle_request(
+        _request_with_args("cargo_build", {}),
+        logger=lambda _msg: None,
+    )
+
+    assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
+
+    pipeline.record(
+            tool_name="view",
+            exit_code=0,
+            stdout="",
+            stderr="",)
+    
+    assert pipeline.current_stage_name() == "verify"
+
+    rejected_write = handler.handle_request(
+        _request_with_args("cargo_build", {}),
+        logger=lambda _msg: None,
+    )
+
+    assert rejected_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
 
 
 def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
