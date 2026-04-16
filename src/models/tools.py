@@ -51,12 +51,14 @@ class ToolRuntime:
         workspace: Path,
         specialist_runner: SpecialistRunner | None,
         metrics: Any | None,
+        logger: Callable[[str], None],
         on_output: Callable[[str], None] | None,
         pipeline: Pipeline,
     ):
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
+        self.logger=logger
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
@@ -64,6 +66,7 @@ class ToolRuntime:
 
 def create_benchmark_tools(
     workspace: Path,
+    logger: Callable[[str], None],
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
@@ -78,6 +81,7 @@ def create_benchmark_tools(
         specialist_runner=specialist_runner,
         metrics=metrics,
         on_output=on_output,
+        logger=logger,
         pipeline=pipeline,
     )
 

@@ -1071,6 +1071,7 @@ async def run_copilot_benchmark_session(
     metrics_collector = BenchmarkMetricsCollector()
     tools, pipeline_state = create_benchmark_tools(
         workspace,
+        logger=modelManager._logger,
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
         metrics=metrics_collector,

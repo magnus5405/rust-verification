@@ -174,6 +174,7 @@ class BenchmarkSessionController:
         tools, benchmark_pipeline = create_benchmark_tools(
             workspace,
             on_output=self.on_tool_output,
+            logger=self.app._modelManager._logger,
             specialist_runner=self.make_specialist_runner(workspace),
             metrics=metrics_collector,
             pipeline_mode=mode,
