@@ -83,6 +83,7 @@ def create_benchmark_tools(
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
     pipeline = Pipeline.load(pipeline_mode or "rust_code", ws)
+  
 
     runtime = ToolRuntime(
         workspace=ws,
@@ -97,7 +98,10 @@ def create_benchmark_tools(
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
+    from src.models.tooldefs.charon_cargo import charon_cargo_tool
+    from src.models.tooldefs.copy_lean_toolchain import copy_lean_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
+    from src.models.tooldefs.lean_code_generation import lean_code_generation_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
@@ -115,12 +119,30 @@ def create_benchmark_tools(
         subagent_add_hax_annotations_tool(runtime),
         cargo_build_tool(runtime),
         cargo_test_tool(runtime),
-        cargo_hax_into_lean_tool(runtime),
         lake_build_tool(runtime),
         write_file_tool(runtime),
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
+    #work in progress
+    #get if we use aneas, help to set this up, also Magnus and alexsander, have a look at the getting started guide, to make sure we use correct tools
+    use_aeneas_tools = False
+    if use_aeneas_tools:
+        crate_name = tool_helpers.lean_package_name(ws)
+        tool_defs = (
+            [
+                subagent_generate_rust_tests(runtime),
+                subagent_write_rust_tests_tool(runtime),
+                subagent_write_rust_property_tests_tool(runtime),
+                charon_cargo_tool(runtime),
+                lean_code_generation_tool(runtime, crate_name),
+                copy_lean_toolchain_tool(runtime),
+                subagent_generate_rust_tests(runtime),
+                subagent_write_rust_tests_tool(runtime),
+                subagent_write_rust_property_tests_tool(runtime),
+            ]
+        )
+
 
     return tool_defs, pipeline
 

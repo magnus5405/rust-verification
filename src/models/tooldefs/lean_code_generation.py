@@ -3,7 +3,7 @@ from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 
-
+#Does not work as anaeas is not in path, welp
 async def action(runtime: ToolRuntime, crate_name: str)  -> dict:
     namespace = "".join(part.capitalize() for part in crate_name.split("_") if part)
     raw = await run_cmd(
