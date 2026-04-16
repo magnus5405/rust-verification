@@ -1077,13 +1077,14 @@ async def run_copilot_benchmark_session(
         pipeline_mode=pipeline_mode,
     )
 
-    session_cfg = SessionConfiguration()
-
-    session_cfg.client = str(sdk)
-    session_cfg.tools = tools
-    session_cfg.model = model_id
-    session_cfg.streaming = True
-    session_cfg.system_prompt = system_prompt
+    session_cfg = SessionConfiguration(
+        client = str(sdk),
+        tools = tools,
+        model = model_id,
+        streaming = True,
+        system_prompt = system_prompt,
+        permission_handler = modelManager.get_permission_handler()
+    )
 
     skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
     if Path(skill_root).is_dir():
@@ -1290,12 +1291,13 @@ def make_specialist_runner(
     """
 
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
-        session_cfg = SessionConfiguration()
-
-        session_cfg.client=str(client)
-        session_cfg.model=model_id
-        session_cfg.streaming=True
-        session_cfg.subagent_configurations=custom_agents_config()
+        session_cfg = SessionConfiguration(
+            client=str(client),
+            model=model_id,
+            streaming=True,
+            permission_handler=model_manager.get_permission_handler(),
+            subagent_configurations=custom_agents_config(),
+        )
 
         skill_root = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
         if Path(skill_root).is_dir():

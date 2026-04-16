@@ -281,16 +281,29 @@ class SubagentConfiguration():
 
 
 class SessionConfiguration():
-    client: str = ""
-    model: str = ""
-    streaming: bool = False
-    system_prompt: str = ""
-    user_prompt: str = ""
-    tools: list[ToolDef] = []
-    permission_handler: ToolRequestHandler | None = None
-    reasoning_effort: str = ""
-    skill_directories: list[str] = []
-    subagent_configurations: list[SubagentConfiguration] = []
+    def __init__(
+        self,
+        permission_handler: ToolRequestHandler,
+        client: str = "",
+        model: str = "",
+        streaming: bool = False,
+        system_prompt: str = "",
+        user_prompt: str = "",
+        tools: list[ToolDef] = [],
+        reasoning_effort: str = "",
+        skill_directories: list[str] = [],
+        subagent_configurations: list[SubagentConfiguration] = [],
+    ) -> None:
+        self.permission_handler = permission_handler
+        self.client = client
+        self.model = model
+        self.streaming = streaming
+        self.system_prompt = system_prompt
+        self.user_prompt = user_prompt
+        self.tools = tools
+        self.reasoning_effort = reasoning_effort
+        self.skill_directories = skill_directories
+        self.subagent_configurations = subagent_configurations
 
 
     def get_client_id(self) -> str:
@@ -303,7 +316,7 @@ class SessionConfiguration():
 
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
-        return True
+        return self.streaming
     
     def get_system_prompt(self) -> str:
         """Return an optional system prompt to guide the model's behavior."""

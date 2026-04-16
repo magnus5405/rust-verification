@@ -194,12 +194,14 @@ class BenchmarkSessionController:
             )
         )
 
-        session_cfg = SessionConfiguration()
-        session_cfg.client = self.app.state.sdk_id
-        session_cfg.model = self.app.state.model_id
-        session_cfg.streaming = True
-        session_cfg.system_prompt = system_prompt
-        session_cfg.tools = tools
+        session_cfg = SessionConfiguration(
+            client=self.app.state.sdk_id,
+            model=self.app.state.model_id,
+            streaming=True,
+            system_prompt=system_prompt,
+            tools=tools,
+            permission_handler = self.app._modelManager.get_permission_handler()
+        )
         skill_root = str(Path(__file__).resolve().parents[3] / ".github" / "skills")
         if Path(skill_root).is_dir():
             session_cfg.skill_directories = [skill_root]
