@@ -4,6 +4,7 @@ from pathlib import Path
 # The idea of this function is to create the project structure as in the getting started in Aeneas guide
 # I am not sure if we need this, or we have somethin similar, but I think it is good
 # Magnus and alexsander, have a look at the getting started guide in Aeneas and see if this is something we want to have, or if we already have it in some form
+# I was also not sure where else to put this, so right now it is in tooldefs:))
 def create_files(crate_name: str, project_name: str) -> None:
     """Create an Aeneas-style Lean project scaffold."""
     files = {
