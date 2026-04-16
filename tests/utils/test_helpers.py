@@ -22,7 +22,7 @@ def make_specialist_mock_runner() -> SpecialistRunner:
 def build_mock_pipeline_handler_runtime_runner(path: Path):
     mock_pipeline = Pipeline.load("mock_pipeline", path)
     mock_runner = make_specialist_mock_runner()
-    mock_runtime = ToolRuntime(pipeline=mock_pipeline, specialist_runner = mock_runner, workspace=path, metrics=None, on_output=None)
+    mock_runtime = ToolRuntime(pipeline=mock_pipeline, logger = lambda x: None, specialist_runner = mock_runner, workspace=path, metrics=None, on_output=None)
     mock_handler = AutoAllowToolRequestHandler(logger= lambda x: None, pipeline=mock_pipeline, workspace_root=path)
     return (mock_pipeline, mock_handler, mock_runtime, mock_runner)
 
