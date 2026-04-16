@@ -249,7 +249,7 @@ def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
         paramtypes=SubagentWriteRustTestsParams,
     )
 
-def subagent_generate_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
+def subagent_generate_rust_tests(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: SubagentGenerateRustTestsParams) -> dict:
         return await subagent_generate_rust_tests(runtime, params)
 
