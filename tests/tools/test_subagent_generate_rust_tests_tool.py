@@ -1,21 +1,24 @@
 
+import pytest
+
 from src.models.tooldefs.subagent_write_rust_tests import subagent_generate_rust_tests_tool, SubagentGenerateRustTestsParams
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
-def test_subagent_generate_rust_tests_tool(tmp_path):
+@pytest.mark.asyncio
+async def test_subagent_generate_rust_tests_tool(tmp_path):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     params = SubagentGenerateRustTestsParams(
-        unit_test_paths=["tests/test_unit.rs"],
-        prop_test_paths=["tests/test_prop.rs"],
+        unit_tests_path="tests/test_unit.rs",
+        prop_tests_path="tests/test_prop.rs",
     )
     tooldef = subagent_generate_rust_tests_tool(mock_runtime) 
-    result = tooldef.callable(params)
+    result = await tooldef.callable(params)
     assert isinstance(result, dict)
 
     #Check that the files have been created with the correct content
-    for path in params.unit_test_paths + params.prop_test_paths:
+    for path in [params.unit_tests_path, params.prop_tests_path]:
         file_path = mock_runtime.ws / path
         assert file_path.exists(), f"Expected file {file_path} to be created."
         content = file_path.read_text()
