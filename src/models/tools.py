@@ -89,17 +89,11 @@ def create_benchmark_tools(
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
-    from src.models.tooldefs.subagent_write_rust_tests import (
-        subagent_write_rust_tests_tool,
-        subagent_generate_rust_tests_tool,
-        subagent_write_rust_property_tests_tool
-    )
+    from src.models.tooldefs.subagent_write_rust_tests import subagent_generate_rust_tests_tool
     from src.models.tooldefs.write_file import write_file_tool
 
     tool_defs = [
-        subagent_write_rust_tests_tool(runtime),
         subagent_generate_rust_tests_tool(runtime),
-        subagent_write_rust_property_tests_tool(runtime),
         subagent_add_hax_annotations_tool(runtime),
         cargo_build_tool(runtime),
         cargo_test_tool(runtime),
@@ -142,7 +136,6 @@ __all__ = [
     "_ensure_hax_lakefile",
     "_ensure_lake_packages_from_warm_cache",
     "_ensure_lakefile_artifact_cache_enabled",
-    "_generate_tests_subagent_content",
     "_is_generated_lean_path",
     "_run_cmd",
     "_rust_tests_bypass_library_coverage",
