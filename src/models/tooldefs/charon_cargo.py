@@ -1,0 +1,48 @@
+from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tools import ToolDef
+from src.models.tools import ToolRuntime
+
+
+async def action(runtime: ToolRuntime)  -> dict:
+    raw = await run_cmd(
+        "charon",
+        "cargo",
+        "--preset=aeneas",
+        cwd=runtime.ws,
+        timeout=120,
+        on_output=runtime.on_output,
+    )   
+    hd = float(raw.get("duration_seconds", 0.0))
+    
+    #if runtime.metrics is not None:
+        #no charon-specific metric,
+
+    runtime.record(
+        "charon_cargo",
+        raw["exit_code"],
+        raw["stdout"],
+        raw["stderr"],
+        duration_seconds=hd,
+    )
+    return format_result(raw)
+
+def charon_cargo_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn() -> dict:
+        return await action(runtime)
+
+    return ToolDef(
+        name="charon_cargo",
+        description=(
+            "Run `charon cargo --preset=aeneas` from the Rust crate root "
+            "(where `Cargo.toml` lives) to translate the crate into LLBC. "
+            "The generated `.llbc` file is written in the crate root; by default "
+            "it uses the crate name, or you can pass `--dest-file=my_crate.llbc` "
+            "to choose the output path and filename. Common flags include "
+            "`--exclude=<path>` to skip specific functions or traits, "
+            "`--opaque=<path>` to keep items opaque, and "
+            "`--translate-all-methods` to include all trait method implementations."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+        paramtypes=None,
+    )
