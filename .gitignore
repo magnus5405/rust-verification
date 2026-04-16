@@ -224,3 +224,4 @@ reports/
 # Copilot configuration file, which may contain sensitive information such as API keys or user preferences.
 src/models/config/config.yaml
 .project-config/
+src/agent/config.yaml
