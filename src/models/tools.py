@@ -20,7 +20,6 @@ from src.models.tooldefs.helpers import (
     ensure_hax_lakefile,
     ensure_lake_packages_from_warm_cache,
     ensure_lakefile_artifact_cache_enabled,
-    generate_tests_subagent_content,
     is_generated_lean_path,
     run_cmd,
     rust_tests_bypass_library_coverage,
@@ -121,7 +120,6 @@ _ensure_hax_lakefile = ensure_hax_lakefile
 _LEAN_HAX_WARMUP_ROOT = tool_helpers._LEAN_HAX_WARMUP_ROOT
 _LEAN_HAX_WARMUP_PACKAGES = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
 _ensure_lakefile_artifact_cache_enabled = ensure_lakefile_artifact_cache_enabled
-_generate_tests_subagent_content = generate_tests_subagent_content
 _annotate_hax_subagent_content = annotate_hax_subagent_content
 _is_generated_lean_path = is_generated_lean_path
 _run_cmd = run_cmd

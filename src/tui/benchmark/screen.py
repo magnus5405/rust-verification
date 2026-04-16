@@ -422,9 +422,11 @@ class BenchmarkApp(App):
         self.call_next(_do_reset)
 
     def _finalize_benchmark_end(self) -> None:
-        if self._modelManager.getActiveWorkspace() is not None:
+        active_workspace = self._modelManager.getActiveWorkspace()
+        if active_workspace is not None:
             try:
-                with (self._modelManager.getActiveWorkspace() / "benchmark.log").open("a", encoding="utf-8") as handle:
+                
+                with (active_workspace / "benchmark.log").open("a", encoding="utf-8") as handle:
                     handle.write("\n=== Benchmark ended manually ===\n")
             except Exception:
                 pass

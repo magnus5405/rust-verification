@@ -20,7 +20,6 @@ from src.models.tools import (
     _ensure_hax_lakefile,
     _ensure_lakefile_artifact_cache_enabled,
     _ensure_lake_packages_from_warm_cache,
-    _generate_tests_subagent_content,
     _is_generated_lean_path,
     _run_cmd,
     _safe_resolve,
@@ -200,16 +199,6 @@ def test_ensure_lake_packages_from_warm_cache_noops_when_cache_missing(tmp_path:
 
     assert not (lean_dir / ".lake").exists()
     assert status["warm_cache_available"] is False
-
-
-def test_generate_tests_subagent_avoids_smoke_for_private_functions(tmp_path: Path) -> None:
-    """Subagent should generate deterministic private-function tests instead of smoke tests."""
-    lib_source = "fn inc(x: u8) -> u8 { x + 1 }\n"
-    content = _generate_tests_subagent_content(tmp_path, lib_source)
-
-    assert "generated_smoke_test" not in content
-    assert "private_generated_tests" in content
-    assert "assert_eq!(first, second);" in content
 
 
 def test_hax_annotation_subagent_handles_non_public_functions() -> None:

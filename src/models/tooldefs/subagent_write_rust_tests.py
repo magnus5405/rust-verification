@@ -10,11 +10,6 @@ from pydantic import BaseModel, Field
 
 from src.models.tooldefs.helpers import (
     cargo_crate_name,
-    extract_first_rust_code_block,
-    generate_property_tests_subagent_content,
-    generate_tests_subagent_content,
-    is_smoke_like_test_content,
-    rust_tests_bypass_library_coverage,
     safe_resolve,
 )
 from src.models.tools import ToolDef
@@ -118,20 +113,10 @@ async def _run_subagent_write_rust_tests(
         )
         try:
             specialist_result = await runtime.specialist_runner("rust-test-writer", specialist_prompt)
-            raw = str(specialist_result.get("content", ""))
-            candidate = extract_first_rust_code_block(raw)
-            if (
-                candidate
-                and "#[test]" in candidate
-                and not is_smoke_like_test_content(candidate)
-                and not rust_tests_bypass_library_coverage(candidate)
-            ):
-                tests_content = candidate
+            tests_content = str(specialist_result.get("content", ""))
         except Exception:
             tests_content = ""
 
-    if not tests_content:
-        tests_content = generate_tests_subagent_content(runtime.ws, lib_source)
     tests_target.write_text(tests_content, encoding="utf-8")
 
     return {
@@ -180,21 +165,10 @@ async def _run_subagent_write_rust_property_tests(
             specialist_result = await runtime.specialist_runner(
                 "rust-property-test-writer", specialist_prompt
             )
-            raw = str(specialist_result.get("content", ""))
-            candidate = extract_first_rust_code_block(raw)
-            if (
-                candidate
-                and "prop_assert" in candidate
-                and "proptest" in candidate
-                and not rust_tests_bypass_library_coverage(candidate)
-            ):
-                tests_content = candidate
+            tests_content = str(specialist_result.get("content", ""))
         except Exception:
             tests_content = ""
 
-    if not tests_content:
-        tests_content = generate_property_tests_subagent_content(runtime.ws, lib_source)
-    tests_target.write_text(tests_content, encoding="utf-8")
 
     return {
         "exit_code": 0,

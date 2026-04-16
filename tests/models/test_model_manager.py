@@ -124,5 +124,7 @@ def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch,
 
     manager, pipeline, handler = _setup(tmp_path)
 
+
     manager.set_pipeline(pipeline)
+    assert manager._pipeline is pipeline
     assert manager._pipeline.current_stage_name() == "prepare"
