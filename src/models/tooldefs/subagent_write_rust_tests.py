@@ -169,6 +169,7 @@ async def _run_subagent_write_rust_property_tests(
         except Exception:
             tests_content = ""
 
+    tests_target.write_text(tests_content, encoding="utf-8")
 
     return {
         "exit_code": 0,
