@@ -304,6 +304,9 @@ class BenchmarkSessionController:
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:
+            if self.app.state.manual_end_requested:
+                self.bench_log(f"Session aborted during manual end: {exc}")
+                raise asyncio.CancelledError from exc
             self.app.state.last_turn_session_error = str(exc)
             await container.mount(
                 Static(

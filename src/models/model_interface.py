@@ -55,7 +55,7 @@ class SDKClient(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def stop_session(self) -> None:
+    async def stop_session(self) -> None:
         """Stop and clear any currently active backend session."""
         raise NotImplementedError
 
@@ -79,6 +79,11 @@ class SDKSession(ABC):
     @abstractmethod
     async def receive_message(self) -> str:
         """Receive a message from the model session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def abort(self) -> None:
+        """Abort any active work running in this session."""
         raise NotImplementedError
 
     @abstractmethod

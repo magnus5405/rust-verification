@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from typing import Any
 from pathlib import Path
@@ -425,7 +426,6 @@ class BenchmarkApp(App):
         active_workspace = self._modelManager.getActiveWorkspace()
         if active_workspace is not None:
             try:
-                
                 with (active_workspace / "benchmark.log").open("a", encoding="utf-8") as handle:
                     handle.write("\n=== Benchmark ended manually ===\n")
             except Exception:
@@ -435,7 +435,7 @@ class BenchmarkApp(App):
         self.state.active_workspace = None
         self.state.benchmark_metrics_collector = None
         self.state.benchmark_pipeline_state = None
-        self._modelManager.stop_session()
+        self._session = None
         self.state.progress_total_steps = 0
         self.state.progress_completed_steps = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
@@ -444,16 +444,45 @@ class BenchmarkApp(App):
         self.query_one("#input-area", TextArea).clear()
         self._reset_output_container()
 
+    async def _abort_local_session(self) -> None:
+        session = getattr(self, "_session", None)
+        if session is None:
+            return
+
+        for method_name in ("abort", "stop", "close"):
+            method = getattr(session, method_name, None)
+            if method is None:
+                continue
+            result = method()
+            if inspect.isawaitable(result):
+                await result
+            return
+
+    @work(exclusive=True, group="benchmark-stop")
+    async def _stop_active_benchmark_session(self, *, finalize_when_done: bool = False) -> None:
+        try:
+            if self._modelManager.get_active_session() is not None:
+                await self._modelManager.stop_session()
+            else:
+                await self._abort_local_session()
+        except Exception as exc:
+            _log({"event": "benchmark_stop_session_error", "error": str(exc)}, source="benchmark")
+        finally:
+            self._session = None
+            if finalize_when_done:
+                self._finalize_benchmark_end()
+
     def _request_benchmark_end(self) -> None:
         if not self.state.benchmark_active:
             return
         self.state.manual_end_requested = True
         self.query_one("#followup-input", Input).value = ""
         if self.state.busy:
+            self._stop_active_benchmark_session()
             self.notify("Ending benchmark...", severity="warning")
             self.workers.cancel_group(self, "benchmark")
             return
-        self._finalize_benchmark_end()
+        self._stop_active_benchmark_session(finalize_when_done=True)
 
     def _request_followup_send(self) -> None:
         if self.state.busy:
@@ -628,7 +657,7 @@ class BenchmarkApp(App):
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
         if self._modelManager.get_active_session() is not None:
             try:
-                self._modelManager.stop_session()
+                await self._modelManager.stop_session()
             except Exception:
                 pass
         self.exit()

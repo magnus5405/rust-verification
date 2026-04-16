@@ -161,6 +161,41 @@ class TestBenchmarkAppTui:
                 assert children_ids == ["welcome-msg"]
 
     @pytest.mark.asyncio
+    async def test_request_benchmark_end_aborts_active_session_before_worker_cancel(self):
+        """Stopping an in-flight benchmark should abort the live agent session."""
+
+        class StubModelManager:
+            def __init__(self) -> None:
+                self.stop_calls = 0
+
+            def get_active_session(self):
+                return object()
+
+            async def stop_session(self) -> None:
+                self.stop_calls += 1
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                stub_manager = StubModelManager()
+                app._modelManager = stub_manager  # type: ignore[assignment]
+                app.state.busy = True
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+
+                with patch.object(app.workers, "cancel_group") as cancel_group:
+                    app._request_benchmark_end()
+
+                for _ in range(100):
+                    await pilot.pause(0.01)
+                    if stub_manager.stop_calls == 1:
+                        break
+
+                assert stub_manager.stop_calls == 1
+                assert (app, "benchmark") in [call.args for call in cancel_group.call_args_list]
+
+    @pytest.mark.asyncio
     async def test_run_session_turn_keeps_followup_visible_after_completion(self):
         """A completed agent turn should not crash and should expose follow-up input."""
         from textual.containers import Horizontal

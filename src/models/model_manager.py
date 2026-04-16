@@ -219,6 +219,7 @@ class ModelManager():
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
         self._session: SDKSession | None = None
+        self._active_client_id: str | None = None
         self._active_workspace: Path | None = None
         self._workspace_mgr = BenchmarkWorkspace()
         self._pipeline: Pipeline | None = None
@@ -260,11 +261,19 @@ class ModelManager():
         """Return the currently active model session, if one exists."""
         return self._session
 
-    def stop_session(self) -> None:
+    async def stop_session(self) -> None:
         """Stop the currently active model session, if one exists."""
-        if self._session and hasattr(self._session, "stop"):
-            self._session.stop()
+        active_client_id = self._active_client_id
+        self._active_client_id = None
         self._session = None
+        if active_client_id is None:
+            return
+
+        client = self._clients.get(active_client_id)
+        if client is None:
+            return
+
+        await client.stop_session()
 
     async def create_session(self, session_cfg: SessionConfiguration) -> None:
         """Create and store a new session for the configured backend/client."""
@@ -278,6 +287,7 @@ class ModelManager():
 
         await client.create_session(session_cfg)
         self._session = client.get_session()
+        self._active_client_id = client_id
 
         return
 

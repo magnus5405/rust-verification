@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import TracebackType
 from typing import Any
 
 from src.models.config import load_config
@@ -66,6 +67,22 @@ _lean_build_success = lean_build_success
 _lake_failure_excerpt = lake_failure_excerpt
 _retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
 _DEFAULT_TUI_LOG_PATH = BENCHMARKS_ROOT / "tui-runtime.log"
+
+_LoggingExcInfo = (
+    tuple[type[BaseException], BaseException, TracebackType | None]
+    | tuple[None, None, None]
+)
+
+
+def _logging_exc_info(
+    exc_type: type[BaseException] | None,
+    exc_value: BaseException | None,
+    exc_traceback: TracebackType | None,
+) -> _LoggingExcInfo:
+    """Normalize exception triples to a shape accepted by ``logging`` typing."""
+    if exc_type is None or exc_value is None:
+        return (None, None, None)
+    return (exc_type, exc_value, exc_traceback)
 
 
 def _load_copilot_reasoning() -> str | None:
@@ -342,14 +359,14 @@ def _tui_runtime_logging(
     def _log_uncaught_exception(exc_type, exc_value, exc_traceback) -> None:
         runtime_logger.exception(
             "Uncaught exception in TUI runtime",
-            exc_info=(exc_type, exc_value, exc_traceback),
+            exc_info=_logging_exc_info(exc_type, exc_value, exc_traceback),
         )
 
     def _log_thread_exception(args: threading.ExceptHookArgs) -> None:
         runtime_logger.exception(
             "Uncaught thread exception in TUI runtime thread=%s",
             getattr(args.thread, "name", "<unknown>"),
-            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+            exc_info=_logging_exc_info(args.exc_type, args.exc_value, args.exc_traceback),
         )
 
     def _log_unraisable(unraisable) -> None:
@@ -357,7 +374,7 @@ def _tui_runtime_logging(
             runtime_logger.exception(
                 "Unraisable exception in TUI runtime: %s",
                 getattr(unraisable, "err_msg", "unraisable exception"),
-                exc_info=(
+                exc_info=_logging_exc_info(
                     type(unraisable.exc_value),
                     unraisable.exc_value,
                     unraisable.exc_traceback,

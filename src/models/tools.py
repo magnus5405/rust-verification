@@ -93,11 +93,17 @@ def create_benchmark_tools(
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
-    from src.models.tooldefs.subagent_write_rust_tests import subagent_generate_rust_tests
+    from src.models.tooldefs.subagent_write_rust_tests import (
+        subagent_generate_rust_tests,
+        subagent_write_rust_property_tests_tool,
+        subagent_write_rust_tests_tool,
+    )
     from src.models.tooldefs.write_file import write_file_tool
 
     tool_defs = [
         subagent_generate_rust_tests(runtime),
+        subagent_write_rust_tests_tool(runtime),
+        subagent_write_rust_property_tests_tool(runtime),
         subagent_add_hax_annotations_tool(runtime),
         cargo_build_tool(runtime),
         cargo_test_tool(runtime),

@@ -52,6 +52,7 @@ class DummySession(SDKSession):
         self._handlers: list[Any] = []
         self.sent_messages: list[str] = []
         self.sent_payloads: list[tuple[dict[str, Any], int | None]] = []
+        self.abort_calls = 0
 
     def on(self, handler):
         self._handlers.append(handler)
@@ -66,6 +67,9 @@ class DummySession(SDKSession):
 
     async def receive_message(self) -> str:
         return "ok"
+
+    async def abort(self) -> None:
+        self.abort_calls += 1
 
     async def send_and_wait(
         self,
@@ -92,7 +96,9 @@ class DummyClient(SDKClient):
         del session_cfg
         self._session = DummySession()
 
-    def stop_session(self) -> None:
+    async def stop_session(self) -> None:
+        if self._session is not None:
+            await self._session.abort()
         self._session = None
 
     def get_session(self) -> SDKSession | None:
@@ -120,6 +126,7 @@ class FakeCopilotSession:
         self._return_unsubscribe = return_unsubscribe
         self._callbacks: list[Any] = []
         self.send_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.abort_calls = 0
 
     def on(self, callback):
         self._callbacks.append(callback)
@@ -134,6 +141,9 @@ class FakeCopilotSession:
     async def send_and_wait(self, *args: Any, **kwargs: Any) -> None:
         self.send_calls.append((args, kwargs))
 
+    async def abort(self) -> None:
+        self.abort_calls += 1
+
     def emit(self, event: Any) -> None:
         for callback in list(self._callbacks):
             callback(event)
@@ -146,13 +156,15 @@ class FakeCopilotImpl:
         self.model_name = "copilot-fake"
         self.config = {"temperature": 0}
         self.create_calls: list[dict[str, Any]] = []
+        self.created_session: FakeCopilotSession | None = None
 
     def get_token_usage(self) -> dict[str, int]:
         return {"input_tokens": 3, "output_tokens": 2}
 
     async def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
         self.create_calls.append(config)
-        return FakeCopilotSession()
+        self.created_session = FakeCopilotSession()
+        return self.created_session
 
 
 def test_sdkclient_abstract_contract_enforced() -> None:
@@ -178,7 +190,7 @@ async def test_sdkclient_test_double_exposes_expected_state() -> None:
     await client.create_session(SimpleNamespace())
     assert isinstance(client.get_session(), DummySession)
 
-    client.stop_session()
+    await client.stop_session()
     assert client.get_session() is None
 
 
@@ -201,9 +213,11 @@ async def test_sdksession_test_double_supports_send_and_wait() -> None:
     unsubscribe = session.on(received.append)
     await session.send_message("hello")
     await session.send_and_wait({"prompt": "hello"}, timeout=1200)
+    await session.abort()
 
     assert session.sent_messages == ["hello"]
     assert session.sent_payloads == [({"prompt": "hello"}, 1200)]
+    assert session.abort_calls == 1
     assert await session.receive_message() == "ok"
 
     unsubscribe()
@@ -308,7 +322,9 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert fake_impl.create_calls[0]["permission_handler"] == "allow-all"
     assert fake_impl.create_calls[0]["system_prompt"] == "sys"
 
-    adapter.stop_session()
+    await adapter.stop_session()
+    assert fake_impl.created_session is not None
+    assert fake_impl.created_session.abort_calls == 1
     assert adapter.get_session() is None
 
 

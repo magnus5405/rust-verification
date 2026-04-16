@@ -1,3 +1,4 @@
+import inspect
 from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
@@ -333,10 +334,10 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         self._session = _CopilotSessionAdapterImpl(copilot_session)
 
-    def stop_session(self) -> None:
+    async def stop_session(self) -> None:
         """Stop and clear the active Copilot session, if one exists."""
-        if self._session is not None and hasattr(self._session, "stop"):
-            self._session.stop()  # type: ignore[attr-defined]
+        if self._session is not None:
+            await self._session.abort()
         self._session = None
 
     def get_session(self) -> SDKSession | None:
@@ -368,6 +369,17 @@ class _CopilotSessionAdapterImpl(SDKSession):
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""
         await self.send_and_wait({"prompt": message})
+
+    async def abort(self) -> None:
+        """Abort the active Copilot session turn when supported by the SDK."""
+        for method_name in ("abort", "stop", "close"):
+            method = getattr(self._session, method_name, None)
+            if method is None:
+                continue
+            result = method()
+            if inspect.isawaitable(result):
+                await result
+            return
 
     async def send_and_wait(self, payload: dict[str, Any], timeout: int | None = None) -> None:
         """Send payload to the Copilot session and wait for completion."""
