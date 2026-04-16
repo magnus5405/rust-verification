@@ -1,8 +1,6 @@
 """Tests for model manager permission handling."""
 
-from types import SimpleNamespace
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 
