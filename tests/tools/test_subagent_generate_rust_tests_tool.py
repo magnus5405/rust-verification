@@ -1,12 +1,6 @@
-from pathlib import Path
 
-from src.benchmark.pipeline import Pipeline
-from src.models.model_interface import ToolRequestHandler
-from src.models.model_manager import ModelManager
-from src.models.tooldefs.helpers import SpecialistRunner
 from src.models.tooldefs.subagent_write_rust_tests import subagent_generate_rust_tests_tool, SubagentGenerateRustTestsParams
-from src.models.tools import ToolRuntime
-from tests.utils.test_helpers import AutoAllowToolRequestHandler, build_mock_pipeline_handler_runtime_runner
+from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 def test_subagent_generate_rust_tests_tool(tmp_path):
