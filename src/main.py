@@ -462,22 +462,28 @@ def _list_tasks() -> int:
 
 def _user_prompt_for_task(workspace: Path, task) -> tuple[str, str]:
     if task.input_type in ("rust_code", "cargo_crate"):
-        if task.method == "hax":
+        if task.verification_method == "hax":
             system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
-        elif task.method == "aeneas":
+        elif task.verification_method == "aeneas":
             system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
         else:  
-            logger.warning("Unknown task method '%s', defaulting to Aeneas prompts", task.method)
+            logger.warning(
+                "Unknown task verification method '%s', defaulting to Aeneas prompts",
+                task.verification_method,
+            )
             system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
         user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         return system_prompt, user_prompt
     if task.input_type == "natural_language":
-        if task.method == "hax":
+        if task.verification_method == "hax":
             system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
-        elif task.method == "aeneas":
+        elif task.verification_method == "aeneas":
             system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
         else:
-            logger.warning("Unknown task method '%s', defaulting to Aeneas prompts", task.method)
+            logger.warning(
+                "Unknown task verification method '%s', defaulting to Aeneas prompts",
+                task.verification_method,
+            )
             system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
     body = (workspace / "input.rs").read_text(encoding="utf-8")
     user_prompt = f"Problem description:\n\n{body}"
@@ -519,7 +525,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
     configured_reasoning = _load_copilot_reasoning()
-    pipeline_mode = pipeline_mode_for_predefined(task)
+    pipeline_mode = pipeline_mode_for_predefined(task, task.verification_method)
 
     copilot_logger = logging.getLogger("src.models.sdk.copilot")
     prev_copilot_level: int | None = None

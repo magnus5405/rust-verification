@@ -152,7 +152,7 @@ class BenchmarkApp(App):
     }
     #output-container {
         height: 1fr;
-        padding: 2 2 0 2;
+        padding: 0 2 0 2;
         margin-bottom: 0;
     }
     #followup-row {
@@ -308,7 +308,7 @@ class BenchmarkApp(App):
             saved_verification = config.get("verification_method")
             valid = {value for _, value in verification_options}
             self.state.selected_verification_method = (
-                saved_verification if isinstance(saved_verification, str) and saved_verification in valid else "hax"
+                saved_verification if isinstance(saved_verification, str) and saved_verification in valid else "aeneas"
             )
             verification_select.value = self.state.selected_verification_method
 

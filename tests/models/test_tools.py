@@ -53,6 +53,8 @@ def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
 
     assert prompts["rust_code"][0] == "Read the provided Rust source."
     assert prompts["natural_language"][0] == "Generate Rust code from description."
+    assert prompts["rust_code_aeneas"][0] == "Read the provided Rust source."
+    assert prompts["natural_language_aeneas"][0] == "Generate Rust code from description."
 
 
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
@@ -64,6 +66,21 @@ def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
     assert pipeline.allows_tool("cargo_build") is True
     assert pipeline.allows_write_path("src/lib.rs") is True
     assert pipeline.allows_write_path("tests/test_unit.rs") is False
+
+
+def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
+    """The explicit Aeneas pipeline should load and allow proof-stage writes."""
+    pipeline = Pipeline.load("rust_code_aeneas", tmp_path)
+
+    assert pipeline.workspace_root == tmp_path.resolve()
+    assert pipeline.current_stage_name() == "build"
+    assert pipeline.allows_tool("cargo_build") is True
+
+    pipeline.active_step = 2
+    assert pipeline.current_stage_name() == "aeneas_proof"
+    assert pipeline.allows_tool("lake_build") is True
+    assert pipeline.allows_write_path("proofs/Properties/Foo.lean") is True
+    assert pipeline.allows_write_path("src/lib.rs") is False
 
 
 def test_safe_resolve_rejects_path_traversal(tmp_path: Path) -> None:

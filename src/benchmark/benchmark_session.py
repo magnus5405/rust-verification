@@ -610,9 +610,9 @@ def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: 
     if tool_name == "read_file":
         return 1
     if tool_name == "write_file":
-        if step_mode == "natural_language":
+        if step_mode in {"natural_language", "natural_language_aeneas"}:
             return 1
-        if step_mode == "rust_code":
+        if step_mode in {"rust_code", "rust_code_aeneas"}:
             return 4 if current_step_index >= 3 else 2
     return None
 

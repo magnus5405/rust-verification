@@ -15,6 +15,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TASKS_ROOT = _REPO_ROOT / "examples" / "tasks"
 
 VALID_INPUT_TYPES = frozenset({"rust_code", "natural_language", "cargo_crate"})
+VALID_VERIFICATION_METHODS = frozenset({"hax", "aeneas"})
 
 
 @dataclass(frozen=True)
@@ -36,11 +37,22 @@ class PredefinedTask:
     verification_method: str = "aeneas"
 
 
-def pipeline_mode_for_predefined(task: PredefinedTask) -> str:
-    """Map stored input type to ``BENCHMARK_PIPELINE_STEPS`` keys."""
-    if task.input_type in ("rust_code", "cargo_crate"):
-        return "rust_code"
-    return "natural_language"
+def pipeline_mode_for_input(
+    input_type: str,
+    verification_method: str = "aeneas",
+) -> str:
+    """Map input type plus verification method to a pipeline definition name."""
+    base_mode = "rust_code" if input_type in ("rust_code", "cargo_crate") else "natural_language"
+    return f"{base_mode}_aeneas" if verification_method == "aeneas" else base_mode
+
+
+def pipeline_mode_for_predefined(
+    task: PredefinedTask,
+    verification_method: str | None = None,
+) -> str:
+    """Map a predefined task to a pipeline definition name."""
+    effective_method = verification_method or task.verification_method
+    return pipeline_mode_for_input(task.input_type, effective_method)
 
 
 def _merge_copy_tree(src: Path, dst: Path) -> None:
@@ -115,7 +127,7 @@ class PredefinedTaskLoader:
         if difficulty is not None:
             difficulty = str(difficulty)
         verification_method = raw.get("verification_method")
-        if verification_method is not None and verification_method not in {"hax", "aeneas"}:
+        if verification_method is not None and verification_method not in VALID_VERIFICATION_METHODS:
             raise ValueError(
                 f"Invalid verification_method {verification_method!r} in {path}; "
                 f"expected 'hax' or 'aeneas'"
@@ -143,16 +155,24 @@ class PredefinedTaskLoader:
         )
 
     @staticmethod
-    def materialize(workspace: Path, task: PredefinedTask) -> None:
+    def materialize(
+        workspace: Path,
+        task: PredefinedTask,
+        verification_method: str | None = None,
+    ) -> None:
         """Populate *workspace* from *task* (workspace must already exist via ``BenchmarkWorkspace.create``)."""
         cfg = BenchmarkWorkspace.load_config(workspace)
-        rel_source = task.task_dir.relative_to(_REPO_ROOT)
+        try:
+            rel_source = task.task_dir.relative_to(_REPO_ROOT)
+        except ValueError:
+            rel_source = task.task_dir
         cfg.task_id = task.task_id
         cfg.task_source_path = str(rel_source).replace("\\", "/")
         cfg.input_type = task.input_type
         
-        if task.verification_method:
-            cfg.verification_method = task.verification_method
+        effective_method = verification_method or task.verification_method
+        if effective_method:
+            cfg.verification_method = effective_method
         
         if task.backends:
             cfg.backends = list(task.backends)

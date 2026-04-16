@@ -1,0 +1,75 @@
+name: natural_language_aeneas
+steps:
+  - stage_name: build
+    title: Generate Rust and build
+    prompts:
+      - Generate Rust code from description.
+      - Build with cargo.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+    skills: []
+    allowed_paths:
+      - src/
+    allowed_files:
+      - src/lib.rs
+    return_on_fail: build
+    goal: cargo_build
+  - stage_name: testing
+    title: Generate and run tests
+    prompts:
+      - Generate unit and property-based tests.
+      - Run cargo test and fix failing code or tests.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - cargo_build
+      - cargo_test
+      - subagent_generate_rust_tests
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    skills:
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    allowed_paths:
+      - src/
+      - tests/
+    allowed_files:
+      - src/lib.rs
+      - tests/test_unit.rs
+      - tests/test_prop.rs
+    return_on_fail: testing
+    goal: cargo_test
+  - stage_name: aeneas_proof
+    title: Write Aeneas proofs
+    prompts:
+      - Read generated Aeneas code and write Lean proof files under proofs.
+      - Run lake build and fix proof failures.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+      - write_file
+      - lake_build
+    skills: []
+    allowed_paths:
+      - proofs/
+    return_on_fail: aeneas_proof
+    goal: lake_build
+  - stage_name: completed
+    title: Summarise result
+    prompts:
+      - Summarise pass/fail status.
+    tools:
+      - read_file
+      - list_files
+      - report_intent
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    return_on_fail: completed

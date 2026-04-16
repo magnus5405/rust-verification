@@ -6,6 +6,7 @@ import pytest
 
 from src.benchmark.loader.predefined import (
     PredefinedTaskLoader,
+    pipeline_mode_for_input,
     pipeline_mode_for_predefined,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -23,7 +24,18 @@ def test_resolve_addition_rust_task() -> None:
     loader = PredefinedTaskLoader()
     t = loader.resolve("addition")
     assert t.input_type == "rust_code"
-    assert pipeline_mode_for_predefined(t) == "rust_code"
+    assert pipeline_mode_for_predefined(t, "hax") == "rust_code"
+    assert pipeline_mode_for_predefined(t, "aeneas") == "rust_code_aeneas"
+
+
+def test_pipeline_mode_for_input_supports_aeneas_variants() -> None:
+    assert pipeline_mode_for_input("rust_code") == "rust_code_aeneas"
+    assert pipeline_mode_for_input("rust_code", "hax") == "rust_code"
+    assert pipeline_mode_for_input("rust_code", "aeneas") == "rust_code_aeneas"
+    assert pipeline_mode_for_input("cargo_crate", "aeneas") == "rust_code_aeneas"
+    assert pipeline_mode_for_input("natural_language") == "natural_language_aeneas"
+    assert pipeline_mode_for_input("natural_language", "hax") == "natural_language"
+    assert pipeline_mode_for_input("natural_language", "aeneas") == "natural_language_aeneas"
 
 
 def test_materialize_writes_config(tmp_path) -> None:

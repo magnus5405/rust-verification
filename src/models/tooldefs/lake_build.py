@@ -165,9 +165,10 @@ def lake_build_tool(runtime: ToolRuntime) -> ToolDef:
         name="lake_build",
         description=(
             "Run `lake build` in the Lean project directory to verify proofs. "
-            "PREREQUISITE: cargo_hax_into_lean must have succeeded (exit_code 0) "
-            "first. On failure returns exit_code, stdout, and stderr with Lean "
-            "type-checking or proof errors."
+            "PREREQUISITE: the workspace must already contain a valid Lean project, "
+            "for example from `cargo_hax_into_lean` or an Aeneas proofs directory "
+            "under `proofs/`. On failure returns exit_code, stdout, and stderr "
+            "with Lean type-checking or proof errors."
         ),
         runtime=runtime,
         callable=callable_fn,

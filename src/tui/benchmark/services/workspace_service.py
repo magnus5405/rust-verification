@@ -24,7 +24,7 @@ def prepare_manual_benchmark(
         (workspace / "input.rs").write_text(input_text, encoding="utf-8")
     else:
         (workspace / "input.rs").write_text(input_text, encoding="utf-8")
-    system_prompt, user_prompt = prompts_for_manual_input(
+    system_prompt, user_prompt, pipeline_mode = prompts_for_manual_input(
         input_text=input_text,
         mode=mode,
         verification_method=verification_method,
@@ -33,7 +33,7 @@ def prepare_manual_benchmark(
         workspace=workspace,
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        pipeline_mode=mode,
+        pipeline_mode=pipeline_mode,
         verification_method=verification_method,
         banner=f"[bold cyan]Benchmark:[/bold cyan] {name} ({mode})",
     )
@@ -45,19 +45,24 @@ def prepare_predefined_benchmark(
     model_manager,
     name: str,
     task_id: str,
+    verification_method: str | None = None,
 ) -> PreparedBenchmark:
     task = loader.resolve(task_id)
     workspace = model_manager.create_workspace(name, input_type=task.input_type, overwrite=True)
-    PredefinedTaskLoader.materialize(workspace, task)
-    system_prompt, user_prompt, pipeline_mode = prompts_for_predefined_task(task, workspace)
+    effective_method = verification_method or task.verification_method
+    PredefinedTaskLoader.materialize(workspace, task, verification_method=effective_method)
+    system_prompt, user_prompt, pipeline_mode = prompts_for_predefined_task(
+        task,
+        workspace,
+        verification_method=effective_method,
+    )
     return PreparedBenchmark(
         workspace=workspace,
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         pipeline_mode=pipeline_mode,
-        verification_method=task.verification_method,
+        verification_method=effective_method,
         banner=(
             f"[bold cyan]Predefined task:[/bold cyan] {task.name} ({task.task_id})"
         ),
     )
-

@@ -20,6 +20,7 @@ async def run_benchmark(app: "BenchmarkApp", *, name: str, container, text: str 
             model_manager=app._modelManager,
             name=name,
             task_id=predefined_task_id or "",
+            verification_method=app.state.selected_verification_method or "aeneas",
         )
     else:
         prepared = prepare_manual_benchmark(
@@ -27,7 +28,7 @@ async def run_benchmark(app: "BenchmarkApp", *, name: str, container, text: str 
             name=name,
             input_text=text,
             mode=app.state.input_mode,
-            verification_method=app.state.selected_verification_method or "hax",
+            verification_method=app.state.selected_verification_method or "aeneas",
         )
 
     await container.mount(Static(prepared.banner, classes="user-msg"))
@@ -68,4 +69,3 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
     from src.tui.benchmark.screen import BenchmarkApp
-
