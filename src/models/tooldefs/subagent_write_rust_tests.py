@@ -82,8 +82,12 @@ async def _run_subagent_write_rust_tests(
     runtime: ToolRuntime,
     params: SubagentWriteRustTestsParams,
 ) -> dict[str, Any]:
+    runtime.logger(
+        f"Starting Rust unit test generation subagent (target={params.tests_path})..."
+    )
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+        runtime.logger("Rust unit test generation blocked: src/lib.rs missing or empty.")
         return {
             "exit_code": -1,
             "error": (
@@ -96,6 +100,7 @@ async def _run_subagent_write_rust_tests(
     tests_target.parent.mkdir(parents=True, exist_ok=True)
     lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
     crate_name = cargo_crate_name(runtime.ws)
+    runtime.logger(f"Resolved crate name for unit tests: {crate_name}")
     tests_content = ""
     if runtime.specialist_runner is not None:
         specialist_prompt = (
@@ -113,12 +118,23 @@ async def _run_subagent_write_rust_tests(
             f"Source:\n```rust\n{lib_source}\n```"
         )
         try:
+            runtime.logger("Invoking specialist runner: rust-test-writer")
             specialist_result = await runtime.specialist_runner("rust-test-writer", specialist_prompt)
-            tests_content = str(specialist_result.get("content", ""))
-        except Exception:
+            tests_content = str(specialist_result.get("content"))
+            runtime.logger(
+                f"Specialist runner rust-test-writer completed (chars={len(tests_content)})"
+            )
+        except Exception as exc:
+            runtime.logger(f"Specialist runner rust-test-writer failed: {exc!r}")
             tests_content = ""
+    else:
+        runtime.logger("Specialist runner unavailable for unit test generation.")
 
     tests_target.write_text(tests_content, encoding="utf-8")
+    runtime.logger(
+        "Finished Rust unit test generation "
+        f"(path={tests_target.relative_to(runtime.ws)}, generated_tests={tests_content.count('#[test]')})"
+    )
 
     return {
         "exit_code": 0,
@@ -133,9 +149,12 @@ async def _run_subagent_write_rust_property_tests(
     params: SubagentWriteRustPropertyTestsParams,
     ) -> dict[str, Any]:
 
-    runtime.logger("Starting Rust property test generation subagent...")
+    runtime.logger(
+        f"Starting Rust property test generation subagent (target={params.tests_path})..."
+    )
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
+        runtime.logger("Rust property test generation blocked: src/lib.rs missing or empty.")
         return {
             "exit_code": -1,
             "error": (
@@ -148,6 +167,7 @@ async def _run_subagent_write_rust_property_tests(
     tests_target.parent.mkdir(parents=True, exist_ok=True)
     lib_source = lib_rs.read_text(encoding="utf-8", errors="replace")
     crate_name = cargo_crate_name(runtime.ws)
+    runtime.logger(f"Resolved crate name for property tests: {crate_name}")
     tests_content = ""
     if runtime.specialist_runner is not None:
         specialist_prompt = (
@@ -166,14 +186,26 @@ async def _run_subagent_write_rust_property_tests(
             f"Source:\n```rust\n{lib_source}\n```"
         )
         try:
+            runtime.logger("Invoking specialist runner: rust-property-test-writer")
             specialist_result = await runtime.specialist_runner(
                 "rust-property-test-writer", specialist_prompt
             )
-            tests_content = str(specialist_result.get("content", ""))
-        except Exception:
+            tests_content = str(specialist_result.get("content"))
+            runtime.logger(
+                "Specialist runner rust-property-test-writer completed "
+                f"(chars={len(tests_content)})"
+            )
+        except Exception as exc:
+            runtime.logger(f"Specialist runner rust-property-test-writer failed: {exc!r}")
             tests_content = ""
+    else:
+        runtime.logger("Specialist runner unavailable for property test generation.")
 
     tests_target.write_text(tests_content, encoding="utf-8")
+    runtime.logger(
+        "Finished Rust property test generation "
+        f"(path={tests_target.relative_to(runtime.ws)}, generated_tests={tests_content.count('#[test]')})"
+    )
 
     return {
         "exit_code": 0,
