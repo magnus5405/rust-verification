@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 from src.tui.config.services.auth import _fetch_github_user
-from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
 from src.tui.config.services.settings_persistence import save_sdk_preferences
 from src.tui.settings import (
     LEGACY_CONFIG_PATH as DEFAULT_CONFIG_PATH,
@@ -19,6 +18,17 @@ from src.tui.settings import (
 # Backward-compatible names used by older tests and call sites.
 CONFIG_PATH = DEFAULT_CONFIG_PATH
 LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
+
+
+class AgentConfigProviderRegistry:
+    """Lazy proxy that avoids importing the TUI registry during config bootstrap."""
+
+    def __new__(cls, *args: Any, **kwargs: Any):
+        from src.tui.config.services.sdk_registry import (
+            AgentConfigProviderRegistry as _AgentConfigProviderRegistry,
+        )
+
+        return _AgentConfigProviderRegistry(*args, **kwargs)
 
 
 def load_config() -> dict[str, Any]:

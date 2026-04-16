@@ -74,7 +74,7 @@ tests/                # Split by area: benchmark/, agent/, devcontainer/
 
 - Docker with the repository opened in the provided devcontainer
 - Python 3.11 or higher inside the container
-- A `GITHUB_TOKEN` environment variable (or `.env`) for **benchmark runs** that call Copilot
+- A GitHub Copilot token available either in the Configuration TUI settings or via `GITHUB_TOKEN` / `.env`
 
 ### Setup
 
@@ -97,7 +97,7 @@ docker login ghcr.io
 - **Username**: your GitHub username  
 - **Password**: your GitHub token, **not** your GitHub password  
 
-For Copilot-backed benchmarks, also set `GITHUB_TOKEN` (see your team’s docs for required Copilot/scopes).
+For Copilot-backed benchmarks, either save the token in the Configuration TUI or set `GITHUB_TOKEN` (see your team’s docs for required Copilot/scopes).
 
 ## Usage
 
@@ -142,7 +142,8 @@ All benchmark CLI actions are under `python -m src benchmark …` (or `rust-veri
 python -m src benchmark list-tasks
 
 
-# Run a predefined task one or more times (requires GITHUB_TOKEN)
+# Run a predefined task one or more times
+# The active SDK token can come from the Configuration TUI or .env / env vars
 python -m src benchmark run \
   --task <task_id> \
   --model <model_name> \

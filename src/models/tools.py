@@ -43,22 +43,30 @@ class ToolDef:
         # Pydantic BaseModel type for the tool's parameters.
         self.paramtypes = paramtypes
 
+
+def _noop_logger(_message: str) -> None:
+    """Default logger used by tests and lightweight helper call sites."""
+    return None
+
+
 class ToolRuntime:
     """Workspace-bound runtime dependencies shared by tool implementations."""
 
     def __init__(
         self,
         workspace: Path,
-        specialist_runner: SpecialistRunner | None,
-        metrics: Any | None,
-        logger: Callable[[str], None],
-        on_output: Callable[[str], None] | None,
-        pipeline: Pipeline,
-    ):
+        specialist_runner: SpecialistRunner | None = None,
+        metrics: Any | None = None,
+        logger: Callable[[str], None] | None = None,
+        on_output: Callable[[str], None] | None = None,
+        pipeline: Pipeline | None = None,
+    ) -> None:
+        if pipeline is None:
+            raise ValueError("ToolRuntime requires a pipeline.")
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
-        self.logger=logger
+        self.logger = logger or _noop_logger
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
@@ -66,7 +74,7 @@ class ToolRuntime:
 
 def create_benchmark_tools(
     workspace: Path,
-    logger: Callable[[str], None],
+    logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
@@ -81,7 +89,7 @@ def create_benchmark_tools(
         specialist_runner=specialist_runner,
         metrics=metrics,
         on_output=on_output,
-        logger=logger,
+        logger=logger or _noop_logger,
         pipeline=pipeline,
     )
 

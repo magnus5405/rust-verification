@@ -11,11 +11,13 @@ from src.models.model_interface import (
     SDKClient,
     SDKSession,
     SDKSessionEvent,
+    ModelSelectionOption,
     SessionConfiguration,
     ToolRequest,
     ToolRequestHandler,
     ToolRequestResult,
     ToolRequestResultKind,
+    normalize_sdk_client_id,
 )
 from src.benchmark.pipeline import Pipeline
 
@@ -228,6 +230,30 @@ class ModelManager():
     def get_available_clients(self) -> list[str]:
         """Return a list of available client/backend identifiers."""
         return list(self._clients.keys())
+
+    def get_client(self, client_id: str) -> SDKClient:
+        """Return a configured backend client by identifier."""
+        normalized = normalize_sdk_client_id(client_id)
+        client = self._clients.get(normalized)
+        if client is None:
+            raise RuntimeError(f"Client '{normalized}' is not available.")
+        return client
+
+    async def start_client(self, client_id: str) -> None:
+        """Start backend resources for a specific client."""
+        await self.get_client(client_id).start()
+
+    async def stop_client(self, client_id: str) -> None:
+        """Stop backend resources for a specific client."""
+        await self.get_client(client_id).stop()
+
+    async def list_models(self, client_id: str) -> list[ModelSelectionOption]:
+        """Return available models for the specified backend."""
+        return await self.get_client(client_id).list_models()
+
+    async def get_authenticated_user(self, client_id: str) -> str | None:
+        """Return the authenticated user for the specified backend."""
+        return await self.get_client(client_id).get_authenticated_user()
     
     def get_available_models(self, client_id: str) -> list[str]:
         """Return a list of available model identifiers for the specified client."""
@@ -264,8 +290,16 @@ class ModelManager():
     async def stop_session(self) -> None:
         """Stop the currently active model session, if one exists."""
         active_client_id = self._active_client_id
+        active_session = self._session
         self._active_client_id = None
         self._session = None
+        if active_session is None and active_client_id is None:
+            return
+
+        if active_session is not None:
+            await active_session.abort()
+            return
+
         if active_client_id is None:
             return
 
@@ -278,16 +312,16 @@ class ModelManager():
     async def create_session(self, session_cfg: SessionConfiguration) -> None:
         """Create and store a new session for the configured backend/client."""
         client_id = session_cfg.get_client_id()
-        client = self._clients.get(client_id)
-        if client is None:
-            raise RuntimeError(f"Client '{client_id}' is not available.")
+        client = self.get_client(client_id)
 
         if self._permission_handler is not None:
             session_cfg.permission_handler = self._permission_handler
 
-        await client.create_session(session_cfg)
-        self._session = client.get_session()
+        created_session = await client.create_session(session_cfg)
+        self._session = created_session or client.get_session()
         self._active_client_id = client_id
+        if self._session is None:
+            raise RuntimeError(f"Client '{client_id}' did not return an active session.")
 
         return
 

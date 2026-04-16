@@ -21,6 +21,7 @@ from src.models.adapters import (
 )
 from src.models.model_interface import (
     SDKClient,
+    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -51,6 +52,7 @@ class DummySession(SDKSession):
     def __init__(self) -> None:
         self._handlers: list[Any] = []
         self.sent_messages: list[str] = []
+        self.sent_only_payloads: list[dict[str, Any]] = []
         self.sent_payloads: list[tuple[dict[str, Any], int | None]] = []
         self.abort_calls = 0
 
@@ -64,6 +66,9 @@ class DummySession(SDKSession):
 
     async def send_message(self, message: str) -> None:
         self.sent_messages.append(message)
+
+    async def send(self, payload: dict[str, Any]) -> None:
+        self.sent_only_payloads.append(payload)
 
     async def receive_message(self) -> str:
         return "ok"
@@ -92,9 +97,10 @@ class DummyClient(SDKClient):
     def get_tool_factory(self) -> DummyToolFactory:
         return DummyToolFactory()
 
-    async def create_session(self, session_cfg: Any) -> None:
+    async def create_session(self, session_cfg: Any) -> SDKSession:
         del session_cfg
         self._session = DummySession()
+        return self._session
 
     async def stop_session(self) -> None:
         if self._session is not None:
@@ -212,15 +218,32 @@ async def test_sdksession_test_double_supports_send_and_wait() -> None:
 
     unsubscribe = session.on(received.append)
     await session.send_message("hello")
+    await session.send({"prompt": "hello-0"})
     await session.send_and_wait({"prompt": "hello"}, timeout=1200)
     await session.abort()
 
     assert session.sent_messages == ["hello"]
+    assert session.sent_only_payloads == [{"prompt": "hello-0"}]
     assert session.sent_payloads == [({"prompt": "hello"}, 1200)]
     assert session.abort_calls == 1
     assert await session.receive_message() == "ok"
 
     unsubscribe()
+
+
+def test_session_configuration_normalizes_sdk_client_kinds() -> None:
+    """SessionConfiguration should accept enum-backed and legacy enum-string ids."""
+    cfg_from_enum = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        client=SDKClientKind.COPILOT_CLIENT,
+    )
+    cfg_from_string = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        client="SDKClientKind.COPILOT_CLIENT",
+    )
+
+    assert cfg_from_enum.get_client_id() == "copilot"
+    assert cfg_from_string.get_client_id() == "copilot"
 
 
 def test_sdksession_event_type_values_are_string_backed() -> None:

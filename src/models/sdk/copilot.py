@@ -66,6 +66,7 @@ class CopilotClientImpl:
         )
         self._sdk: Optional[CopilotClient] = None
         self._started = False
+        self._auth_login: str | None = None
         self._token_usage = {
             "prompt_tokens": 0,
             "completion_tokens": 0,
@@ -93,6 +94,7 @@ class CopilotClientImpl:
         auth = await self._sdk.get_auth_status()
         if not auth.isAuthenticated:
             raise RuntimeError("Copilot authentication failed. Check GITHUB_TOKEN.")
+        self._auth_login = auth.login if isinstance(auth.login, str) else None
         self._started = True
         logger.info("Copilot SDK started and authenticated.")
         _log_to_file(
@@ -113,6 +115,7 @@ class CopilotClientImpl:
                 pass
             self._sdk = None
             self._started = False
+            self._auth_login = None
             logger.info("Copilot SDK stopped.")
             _log_to_file(
                 {
@@ -154,6 +157,17 @@ class CopilotClientImpl:
                 )
             )
         return options
+
+    async def get_authenticated_user(self) -> str | None:
+        """Return the authenticated user reported by the SDK when available."""
+        await self._ensure_started()
+        if self._auth_login:
+            return self._auth_login
+        assert self._sdk is not None
+        auth = await self._sdk.get_auth_status()
+        login = getattr(auth, "login", None)
+        self._auth_login = login if isinstance(login, str) else None
+        return self._auth_login
 
     async def _run_agent(
         self,

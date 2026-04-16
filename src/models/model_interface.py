@@ -49,9 +49,25 @@ class SDKClient(ABC):
         """
         return None
 
+    async def start(self) -> None:
+        """Start backend resources needed before model discovery or chat."""
+        return None
+
+    async def stop(self) -> None:
+        """Stop backend resources when the client is no longer needed."""
+        await self.stop_session()
+
+    async def list_models(self) -> list["ModelSelectionOption"]:
+        """Return available models for the backend when supported."""
+        raise NotImplementedError("Model discovery is not implemented for this SDK client.")
+
+    async def get_authenticated_user(self) -> str | None:
+        """Return the authenticated user when the backend exposes it."""
+        return None
+
     @abstractmethod
-    async def create_session(self, session_cfg: "SessionConfiguration") -> None:
-        """Create and store a backend session using the provided configuration."""
+    async def create_session(self, session_cfg: "SessionConfiguration") -> "SDKSession":
+        """Create and return a backend session using the provided configuration."""
         raise NotImplementedError
 
     @abstractmethod
@@ -66,6 +82,11 @@ class SDKClient(ABC):
 
 class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
+    @abstractmethod
+    async def send(self, payload: dict[str, Any]) -> None:
+        """Send a payload without waiting for the turn to finish."""
+        raise NotImplementedError
+
     @abstractmethod
     def on(self, handler: Callable[["SDKSessionEvent"], None]) -> Callable[[], None]:
         """Register a stream-event callback and return an unsubscribe function."""
@@ -218,6 +239,33 @@ class ToolRequestResultKind(str, Enum):
     REJECTED_REQUEST = "rejected"
     NONEXISTENT_TOOL = "nonexistent"
 
+
+class SDKClientKind(str, Enum):
+    COPILOT_CLIENT = "copilot"
+    OPENCODE_CLIENT = "opencode"
+
+
+def normalize_sdk_client_id(client: Any) -> str:
+    """Normalize enum or legacy string client identifiers to backend ids."""
+    raw = getattr(client, "value", client)
+    if not isinstance(raw, str):
+        return str(raw) if raw is not None else ""
+
+    try:
+        return SDKClientKind(raw).value
+    except ValueError:
+        pass
+
+    prefix = f"{SDKClientKind.__name__}."
+    if raw.startswith(prefix):
+        member_name = raw[len(prefix) :]
+        try:
+            return SDKClientKind[member_name].value
+        except KeyError:
+            return raw
+
+    return raw
+
 class ToolRequestResult():
     kind: ToolRequestResultKind = ToolRequestResultKind.NULL_REQUEST_RESULT
     rules: List[str] = []
@@ -300,7 +348,7 @@ class SessionConfiguration():
         subagent_configurations: list[SubagentConfiguration] = [],
     ) -> None:
         self.permission_handler = permission_handler
-        self.client = client
+        self.client = normalize_sdk_client_id(client)
         self.model = model
         self.streaming = streaming
         self.system_prompt = system_prompt
@@ -357,10 +405,6 @@ class SdkSelectionOption:
     """Configurable SDK option shown in the configuration UI."""
     id: str
     name: str
-
-class SDKClientKind(str, Enum):
-    COPILOT_CLIENT = "copilot"
-    OPENCODE_CLIENT = "opencode"
 
 class ConfigSessionEventKind(str, Enum):
     """SDK-neutral session event categories consumed by the config TUI."""

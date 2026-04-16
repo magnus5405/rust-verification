@@ -6,16 +6,21 @@ import json
 import urllib.request
 from typing import Any, Callable
 
-from copilot import CopilotClient as SdkClient
-from copilot import PermissionHandler
-from copilot.generated.session_events import SessionEventType
-
 from src.models.model_interface import (
     ConfigChatSessionEvent,
     ConfigChatSessionInterface,
     ConfigModelInterface,
     ConfigSessionEventKind,
     ModelSelectionOption,
+    SDKClient,
+    SDKSession,
+    SDKSessionEvent,
+    SDKSessionEventType,
+    SessionConfiguration,
+    ToolRequest,
+    ToolRequestHandler,
+    ToolRequestResult,
+    ToolRequestResultKind,
 )
 from src.tui.settings import resolve_runtime_settings
 
@@ -53,15 +58,29 @@ def _fetch_github_user(token: str) -> str | None:
         return None
 
 
-class _CopilotConfigChatSession(ConfigChatSessionInterface):
-    """Adapter from Copilot SDK events to config-screen events."""
+class _AllowAllToolRequestHandler(ToolRequestHandler):
+    """Permissive handler used for config-screen validation chats."""
 
-    def __init__(self, sdk_session: Any):
+    def handle_request(self, request: ToolRequest) -> ToolRequestResult:
+        del request
+        result = ToolRequestResult()
+        result.kind = ToolRequestResultKind.ALLOWED_REQUEST
+        result.rules = []
+        result.feedback = ""
+        result.message = ""
+        result.path = "/"
+        return result
+
+
+class _SdkConfigChatSession(ConfigChatSessionInterface):
+    """Adapter from generic SDK session events to config-screen events."""
+
+    def __init__(self, sdk_session: SDKSession):
         self._sdk_session = sdk_session
 
     def on_event(self, handler: Callable[[ConfigChatSessionEvent], None]) -> None:
-        def _on_sdk_event(event: Any) -> None:
-            if event.type == SessionEventType.ASSISTANT_USAGE:
+        def _on_sdk_event(event: SDKSessionEvent) -> None:
+            if event.type == SDKSessionEventType.ASSISTANT_USAGE:
                 handler(
                     ConfigChatSessionEvent(
                         kind=ConfigSessionEventKind.USAGE,
@@ -70,7 +89,7 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
                     )
                 )
                 return
-            if event.type == SessionEventType.ASSISTANT_MESSAGE_DELTA:
+            if event.type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
                 handler(
                     ConfigChatSessionEvent(
                         kind=ConfigSessionEventKind.MESSAGE_DELTA,
@@ -78,7 +97,7 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
                     )
                 )
                 return
-            if event.type == SessionEventType.SESSION_IDLE:
+            if event.type == SDKSessionEventType.SESSION_IDLE:
                 handler(ConfigChatSessionEvent(kind=ConfigSessionEventKind.IDLE))
 
         self._sdk_session.on(_on_sdk_event)
@@ -87,71 +106,42 @@ class _CopilotConfigChatSession(ConfigChatSessionInterface):
         await self._sdk_session.send_and_wait({"prompt": prompt})
 
 
-class CopilotConfigModelProvider(ConfigModelInterface):
-    """Copilot-backed provider used by the configuration screen."""
+class SdkConfigModelProvider(ConfigModelInterface):
+    """SDK-agnostic provider used by the configuration screen."""
 
-    def __init__(self) -> None:
-        self._sdk: SdkClient | None = None
+    def __init__(self, sdk_id: str, client: SDKClient) -> None:
+        self._sdk_id = sdk_id
+        self._client = client
         self._started = False
-        self._token: str | None = None
-        self._auth_login: str | None = None
 
     async def start(self) -> None:
         if self._started:
             return
-        self._token = _get_sdk_api_key("copilot")
-        self._sdk = SdkClient(
-            {
-                "use_logged_in_user": False,
-                "github_token": self._token,
-            }
-        )
-        await self._sdk.start()
-        auth = await self._sdk.get_auth_status()
-        if not auth.isAuthenticated:
-            raise RuntimeError("Copilot authentication failed. Check the saved token.")
-        self._auth_login = auth.login if isinstance(auth.login, str) else None
+        await self._client.start()
         self._started = True
 
     async def stop(self) -> None:
-        if self._sdk is not None:
-            try:
-                await self._sdk.stop()
-            except Exception:
-                pass
-        self._sdk = None
+        try:
+            await self._client.stop_session()
+        except Exception:
+            pass
+        await self._client.stop()
         self._started = False
 
     async def get_authenticated_user(self) -> str | None:
         if not self._started:
             await self.start()
-        if self._auth_login:
-            return self._auth_login
-        if self._token:
-            return _fetch_github_user(self._token)
+        user = await self._client.get_authenticated_user()
+        if user:
+            return user
+        if self._sdk_id == "copilot":
+            return _fetch_github_user(_get_sdk_api_key("copilot"))
         return None
 
     async def list_models(self) -> list[ModelSelectionOption]:
         if not self._started:
             await self.start()
-        assert self._sdk is not None
-        models = await self._sdk.list_models()
-        options: list[ModelSelectionOption] = []
-        for model in models:
-            policy = getattr(model, "policy", None)
-            if policy and getattr(policy, "state", None) == "disabled":
-                continue
-            options.append(
-                ModelSelectionOption(
-                    id=str(getattr(model, "id", "")),
-                    name=str(getattr(model, "name", "")),
-                    supported_reasoning_efforts=list(
-                        getattr(model, "supported_reasoning_efforts", []) or []
-                    ),
-                    default_reasoning_effort=getattr(model, "default_reasoning_effort", None),
-                )
-            )
-        return options
+        return await self._client.list_models()
 
     async def create_chat_session(
         self,
@@ -160,16 +150,21 @@ class CopilotConfigModelProvider(ConfigModelInterface):
     ) -> ConfigChatSessionInterface:
         if not self._started:
             await self.start()
-        assert self._sdk is not None
-        session_cfg: dict[str, Any] = {
-            "model": model_id,
-            "streaming": True,
-            "on_permission_request": PermissionHandler.approve_all,
-        }
-        if reasoning_effort:
-            session_cfg["reasoning_effort"] = reasoning_effort
-        session = await self._sdk.create_session(session_cfg)  # type: ignore[arg-type]
-        return _CopilotConfigChatSession(session)
+        if self._client.get_session() is not None:
+            await self._client.stop_session()
+        session_cfg = SessionConfiguration(
+            client=self._sdk_id,
+            model=model_id,
+            streaming=True,
+            permission_handler=_AllowAllToolRequestHandler(),
+            reasoning_effort=reasoning_effort or "",
+        )
+        session = await self._client.create_session(session_cfg)
+        if session is None:
+            session = self._client.get_session()
+        if session is None:
+            raise RuntimeError(f"{self._sdk_id} did not return a chat session.")
+        return _SdkConfigChatSession(session)
 
 
 class UnavailableConfigModelProvider(ConfigModelInterface):
@@ -196,4 +191,3 @@ class UnavailableConfigModelProvider(ConfigModelInterface):
         reasoning_effort: str | None = None,
     ) -> ConfigChatSessionInterface:
         raise RuntimeError(self._message)
-

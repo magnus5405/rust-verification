@@ -263,7 +263,23 @@ class _CopilotClientAdapterImpl(SDKClient):
         """Delegate token usage to the underlying implementation."""
         return self._impl.get_token_usage()
 
-    async def create_session(self, session_cfg: SessionConfiguration) -> None:
+    async def start(self) -> None:
+        """Start the underlying SDK backend."""
+        await self._impl.start()
+
+    async def stop(self) -> None:
+        """Stop the underlying SDK backend."""
+        await self._impl.stop()
+
+    async def list_models(self) -> list[Any]:
+        """Delegate model discovery to the underlying implementation."""
+        return await self._impl.list_models()
+
+    async def get_authenticated_user(self) -> str | None:
+        """Return the authenticated user when available."""
+        return await self._impl.get_authenticated_user()
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession:
         """Create a new Copilot session with the given configuration.
 
         Args:
@@ -329,10 +345,11 @@ class _CopilotClientAdapterImpl(SDKClient):
         copilot_session = await self._impl.create_session(
             cast(CopilotSessionConfig, copilot_config_dict)
         )
-        if hasattr(copilot_session, "send"):
+        if hasattr(copilot_session, "send") and full_prompt.strip():
             await copilot_session.send({"prompt": full_prompt})
 
         self._session = _CopilotSessionAdapterImpl(copilot_session)
+        return self._session
 
     async def stop_session(self) -> None:
         """Stop and clear the active Copilot session, if one exists."""
@@ -365,6 +382,16 @@ class _CopilotSessionAdapterImpl(SDKSession):
 
         unsubscribe = self._session.on(_on_copilot_event)
         return unsubscribe if callable(unsubscribe) else (lambda: None)
+
+    async def send(self, payload: dict[str, Any]) -> None:
+        """Send a payload to the Copilot session without waiting for idle."""
+        sender = getattr(self._session, "send", None)
+        if sender is None:
+            await self.send_and_wait(payload)
+            return
+        result = sender(payload)
+        if inspect.isawaitable(result):
+            await result
 
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""

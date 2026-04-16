@@ -10,7 +10,6 @@ import argparse
 import asyncio
 import contextlib
 import logging
-import os
 import re
 import sys
 import threading
@@ -20,9 +19,7 @@ from types import TracebackType
 from typing import Any
 
 from src.models.config import load_config
-from src.models.model_interface import SDKClientKind
 from src.models.model_manager import ModelManager
-from src.models.sdk.copilot import CopilotClientImpl
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -85,13 +82,31 @@ def _logging_exc_info(
     return (exc_type, exc_value, exc_traceback)
 
 
-def _load_copilot_reasoning() -> str | None:
+def _load_selected_sdk_runtime() -> tuple[str, str | None]:
     try:
         data = load_config()
-        reasoning = data.get("copilot_reasoning_effort") or data.get("reasoning_effort")
-        return str(reasoning) if reasoning else None
+        sdk_id = data.get("selected_sdk")
+        selected_sdk = str(sdk_id) if isinstance(sdk_id, str) and sdk_id else "copilot"
+        reasoning: str | None = None
+
+        raw_sdks = data.get("sdks")
+        if isinstance(raw_sdks, dict):
+            sdk_payload = raw_sdks.get(selected_sdk)
+            if isinstance(sdk_payload, dict):
+                raw_reasoning = sdk_payload.get("reasoning_effort")
+                if raw_reasoning:
+                    reasoning = str(raw_reasoning)
+
+        if reasoning is None:
+            fallback_reasoning = (
+                data.get(f"{selected_sdk}_reasoning_effort")
+                or data.get("copilot_reasoning_effort")
+                or data.get("reasoning_effort")
+            )
+            reasoning = str(fallback_reasoning) if fallback_reasoning else None
+        return selected_sdk, reasoning
     except Exception:
-        return None
+        return "copilot", None
 
 
 def _sanitize_model_slug(model: str) -> str:
@@ -515,10 +530,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     except ImportError:
         pass
 
-    if not os.environ.get("GITHUB_TOKEN"):
-        logger.error("GITHUB_TOKEN is required for benchmark run")
-        return 1
-
     loader = PredefinedTaskLoader()
     try:
         task = loader.resolve(args.task.strip())
@@ -541,38 +552,49 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     pretty_mode = args.repeat > 1 and sys.stdout.isatty()
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
-    configured_reasoning = _load_copilot_reasoning()
+    configured_sdk, configured_reasoning = _load_selected_sdk_runtime()
     pipeline_mode = pipeline_mode_for_predefined(task, task.verification_method)
-
-    copilot_logger = logging.getLogger("src.models.sdk.copilot")
-    prev_copilot_level: int | None = None
-    if pretty_mode:
-        prev_copilot_level = copilot_logger.level
-        copilot_logger.setLevel(logging.WARNING)
 
     exit_code = 0
     
     model_manager = ModelManager(lambda msg: logger.debug("%s", msg))
-    copilot_adapter = model_manager._clients.get("copilot")
-    if copilot_adapter is None:
-        logger.error("Copilot backend is not available (check ClientLoader / GITHUB_TOKEN).")
-        return 1
-    copilot_impl = getattr(copilot_adapter, "_impl", None)
-    if not isinstance(copilot_impl, CopilotClientImpl):
-        logger.error("Copilot adapter is missing the expected implementation.")
+    available_clients = model_manager.get_available_clients()
+    sdk_id = configured_sdk
+    if sdk_id not in available_clients:
+        if "copilot" in available_clients:
+            logger.warning(
+                "Configured SDK '%s' is not available; defaulting to 'copilot'.",
+                sdk_id,
+            )
+            sdk_id = "copilot"
+        elif available_clients:
+            fallback_client = available_clients[0]
+            logger.warning(
+                "Configured SDK '%s' is not available; defaulting to '%s'.",
+                sdk_id,
+                fallback_client,
+            )
+            sdk_id = fallback_client
+        else:
+            logger.error("No SDK backends are available.")
+            return 1
+
+    try:
+        await model_manager.start_client(sdk_id)
+    except EnvironmentError as exc:
+        logger.error("%s", exc)
         return 1
 
     try:
-        await copilot_impl.start()
         if pretty_mode:
             print()
-            print("Copilot SDK started and authenticated")
+            print(f"{sdk_id} SDK started and authenticated")
             print()
 
         benchmark_started_monotonic = time.monotonic()
         model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
         try:
-            for option in await copilot_impl.list_models():
+            for option in await model_manager.list_models(sdk_id):
                 model_options_by_id[option.id] = (
                     list(option.supported_reasoning_efforts),
                     option.default_reasoning_effort,
@@ -633,7 +655,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     _bench_log_write(line + "\n")
 
                 specialist = make_specialist_runner(
-                    SDKClientKind.COPILOT_CLIENT,
+                    sdk_id,
                     model_manager,
                     model_id=model,
                     reasoning=reasoning,
@@ -657,7 +679,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
                 bench_coro = run_copilot_benchmark_session(
                     modelManager=model_manager,
-                    sdk=SDKClientKind.COPILOT_CLIENT,
+                    sdk=sdk_id,
                     workspace=ws,
                     workspace_mgr=ws_mgr,
                     pipeline_mode=pipeline_mode,
@@ -754,9 +776,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         if pretty_mode:
             print("Benchmark finished.")
     finally:
-        if prev_copilot_level is not None:
-            copilot_logger.setLevel(prev_copilot_level)
-        await copilot_impl.stop()
+        await model_manager.stop_client(sdk_id)
 
     return exit_code
 

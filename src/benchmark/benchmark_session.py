@@ -31,14 +31,21 @@ from src.benchmark.lean_retry import (
 )
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
-from src.models.model_interface import SDKClientKind, SDKSessionEventType, SessionConfiguration, SubagentConfiguration
+from src.models.model_interface import (
+    SDKClientKind,
+    SDKSession,
+    SDKSessionEventType,
+    SessionConfiguration,
+    SubagentConfiguration,
+    normalize_sdk_client_id,
+)
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
 def session_idle_benchmark_turn_complete(event: Any) -> bool:
     """Return True if ``session.idle`` means the user prompt is fully finished.
 
-    :meth:`CopilotSession.send_and_wait` completes on the *first* ``session.idle``.
+    Some SDKs complete ``send_and_wait`` on the *first* ``session.idle``.
     For tool-heavy benchmarks, idle may be emitted while background agents or
     shells are still listed on the payload; treating that as completion ends the
     turn too early (metrics + disconnect while work continues). Only treat idle
@@ -57,7 +64,7 @@ def session_idle_benchmark_turn_complete(event: Any) -> bool:
 
 
 async def send_prompt_and_wait_benchmark_turn(
-    session: Any,
+    session: SDKSession,
     options: dict[str, Any],
     *,
     timeout: float | None = None,
@@ -65,7 +72,7 @@ async def send_prompt_and_wait_benchmark_turn(
 ) -> Any:
     """Send a prompt and wait until ``session.idle`` indicates no background work.
 
-    Mirrors ``CopilotSession.send_and_wait`` but ignores intermediate idle events
+    Uses the SDK-agnostic session interface but ignores intermediate idle events
     that still carry background agents or shells.
 
     *debug_log*: optional one-line sink (e.g. benchmark.log) for turn-wait diagnostics.
@@ -1032,7 +1039,7 @@ async def persist_benchmark_metrics(
 async def run_copilot_benchmark_session(
     *,
     modelManager: ModelManager,
-    sdk: SDKClientKind,
+    sdk: str | SDKClientKind,
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
@@ -1050,9 +1057,9 @@ async def run_copilot_benchmark_session(
     lean_retry_max_turns: int = 1,
     on_lean_retry: Callable[[int, int], None] | None = None,
 ) -> BenchmarkSessionOutcome:
-    """Run one Copilot tool session for a prepared workspace.
+    """Run one SDK-backed tool session for a prepared workspace.
 
-    When *lean_retry_max_turns* > 1, lean recovery reuses the **same** Copilot
+    When *lean_retry_max_turns* > 1, lean recovery reuses the **same** model
     session (follow-up user messages), matching the TUI. Each turn persists
     metrics so ``lean_build_success`` can be read from ``results/metrics.json``.
     """
@@ -1079,7 +1086,7 @@ async def run_copilot_benchmark_session(
     )
 
     session_cfg = SessionConfiguration(
-        client = str(sdk),
+        client=sdk,
         tools = tools,
         model = model_id,
         streaming = True,
@@ -1144,7 +1151,7 @@ async def run_copilot_benchmark_session(
                 stream_handler.reset_for_follow_up_turn()
                 _blog(f"\n=== Benchmark agent turn {attempt}/{lean_retry_max_turns} ===\n")
                 _blog(
-                    "[session] [lean retry] same Copilot session — "
+                    "[session] [lean retry] same SDK session — "
                     "follow-up user message (recovery prompt).\n"
                 )
 
@@ -1230,13 +1237,13 @@ async def run_copilot_benchmark_session(
                 max_attempts=lean_retry_max_turns,
             )
     finally:
-        if session is not None and hasattr(session, "disconnect"):
-            _blog("[session] disconnecting Copilot session …")
+        if session is not None:
+            _blog("[session] stopping benchmark session …")
             try:
-                await session.disconnect()
+                await modelManager.stop_session()
             except Exception:
                 pass
-            _blog("[session] session.disconnect() returned.")
+            _blog("[session] benchmark session stopped.")
 
     return outcome
 
@@ -1279,7 +1286,7 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 
 def make_specialist_runner(
-    client: SDKClientKind,
+    client: str | SDKClientKind,
     model_manager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
@@ -1290,10 +1297,11 @@ def make_specialist_runner(
     *bench_log*: optional sink for the same ``[session] …`` trace lines as the main
     benchmark (e.g. ``benchmark.log`` in CLI batch runs).
     """
+    client_id = normalize_sdk_client_id(client)
 
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
         session_cfg = SessionConfiguration(
-            client=str(client),
+            client=client_id,
             model=model_id,
             streaming=True,
             permission_handler=model_manager.get_permission_handler(),
@@ -1308,9 +1316,11 @@ def make_specialist_runner(
 
         response_parts: List[str] = []
         session = None
+        client_handle = model_manager.get_client(client_id)
         try:
-            await model_manager.create_session(session_cfg)
-            session = model_manager.get_active_session()
+            session = await client_handle.create_session(session_cfg)
+            if session is None:
+                session = client_handle.get_session()
             if session is None:
                 raise RuntimeError("Failed to create specialist session")
             if bench_log:
@@ -1344,9 +1354,9 @@ def make_specialist_runner(
         except Exception as exc:
             return {"content": "", "error": str(exc)}
         finally:
-            if session is not None and hasattr(session, "disconnect"):
+            if session is not None:
                 try:
-                    await session.disconnect()
+                    await session.abort()
                 except Exception:
                     pass
 
