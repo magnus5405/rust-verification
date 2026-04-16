@@ -215,13 +215,14 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 class ModelManager():
     def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
-        
 
         clientLoader: ClientLoader = ClientLoader(logger)
         self._clients: dict[str, SDKClient] = clientLoader.get_clients()
         self._session: SDKSession | None = None
         self._active_workspace: Path | None = None
         self._workspace_mgr = BenchmarkWorkspace()
+        self._pipeline: Pipeline | None = None
+        self._permission_handler: StateAwareToolRequestHandler | None = None
 
     def get_available_clients(self) -> list[str]:
         """Return a list of available client/backend identifiers."""
@@ -245,10 +246,14 @@ class ModelManager():
 
     def create_workspace(self, name: str, input_type: str = "rust_code",overwrite: bool = False) -> Path:
         ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
-        self._permission_handler.bind_workspace(ws)
+        self._active_workspace = ws
+        if self._permission_handler is not None:
+            self._permission_handler.bind_workspace(ws)
         return ws
 
     def get_permission_handler(self) -> StateAwareToolRequestHandler:
+        if self._permission_handler is None:
+            raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self._permission_handler
 
     def get_active_session(self) -> Any:
@@ -268,7 +273,8 @@ class ModelManager():
         if client is None:
             raise RuntimeError(f"Client '{client_id}' is not available.")
 
-        session_cfg.permission_handler = self._permission_handler
+        if self._permission_handler is not None:
+            session_cfg.permission_handler = self._permission_handler
 
         await client.create_session(session_cfg)
         self._session = client.get_session()
