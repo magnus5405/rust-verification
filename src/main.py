@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import os
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -51,11 +53,7 @@ from src.models.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS
 )
-from src.tui.app import RootTuiApp
-from src.tui.benchmark.screen import BenchmarkApp
-from src.tui.report.screen import ReportApp
 from src.utils.logging import get_logger, setup_logging
-from src.tui.config.screen import SDKConfiguration
 
 logger = get_logger(__name__)
 
@@ -67,6 +65,7 @@ _load_run_metrics = load_run_metrics
 _lean_build_success = lean_build_success
 _lake_failure_excerpt = lake_failure_excerpt
 _retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
+_DEFAULT_TUI_LOG_PATH = BENCHMARKS_ROOT / "tui-runtime.log"
 
 
 def _load_copilot_reasoning() -> str | None:
@@ -192,7 +191,13 @@ def _format_run_summary(
     return summary
 
 
-LauncherApp = RootTuiApp
+class LauncherApp:
+    """Lazy proxy for the root launcher app used by tests and legacy imports."""
+
+    def __new__(cls, *args, **kwargs):
+        from src.tui.app import RootTuiApp
+
+        return RootTuiApp(*args, **kwargs)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -301,17 +306,130 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def _run_launcher() -> int:
     while True:
-        selection = RootTuiApp().run()
+        selection = _run_root_tui()
         if selection == "benchmark":
-            BenchmarkApp().run()
+            _run_benchmark_tui()
             continue
         if selection == "report":
-            ReportApp().run()
+            _run_report_tui()
             continue
         if selection == "config":
-            SDKConfiguration().run()
+            _run_config_tui()
             continue
         return 0
+
+
+@contextlib.contextmanager
+def _tui_runtime_logging(
+    *,
+    level: str = "INFO",
+    log_file: Path | None = None,
+):
+    target = (log_file or _DEFAULT_TUI_LOG_PATH).expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    setup_logging(
+        level=level,
+        log_file=str(target),
+        stream_to_stdout=False,
+        force=True,
+    )
+    logging.captureWarnings(True)
+    runtime_logger = logging.getLogger("tui.runtime")
+    previous_excepthook = sys.excepthook
+    previous_threading_excepthook = threading.excepthook
+    previous_unraisablehook = getattr(sys, "unraisablehook", None)
+
+    def _log_uncaught_exception(exc_type, exc_value, exc_traceback) -> None:
+        runtime_logger.exception(
+            "Uncaught exception in TUI runtime",
+            exc_info=(exc_type, exc_value, exc_traceback),
+        )
+
+    def _log_thread_exception(args: threading.ExceptHookArgs) -> None:
+        runtime_logger.exception(
+            "Uncaught thread exception in TUI runtime thread=%s",
+            getattr(args.thread, "name", "<unknown>"),
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
+        )
+
+    def _log_unraisable(unraisable) -> None:
+        if getattr(unraisable, "exc_value", None) is not None:
+            runtime_logger.exception(
+                "Unraisable exception in TUI runtime: %s",
+                getattr(unraisable, "err_msg", "unraisable exception"),
+                exc_info=(
+                    type(unraisable.exc_value),
+                    unraisable.exc_value,
+                    unraisable.exc_traceback,
+                ),
+            )
+        else:
+            runtime_logger.error(
+                "Unraisable exception in TUI runtime: %s",
+                getattr(unraisable, "err_msg", "unraisable exception"),
+            )
+
+    with target.open("a", encoding="utf-8", buffering=1) as stderr_log:
+        with contextlib.redirect_stderr(stderr_log):
+            sys.excepthook = _log_uncaught_exception
+            threading.excepthook = _log_thread_exception
+            if previous_unraisablehook is not None:
+                sys.unraisablehook = _log_unraisable
+            runtime_logger.info("=== TUI runtime started ===")
+            runtime_logger.info("Logging warnings/errors to %s", target)
+            try:
+                yield target
+            finally:
+                runtime_logger.info("=== TUI runtime ended ===")
+                sys.excepthook = previous_excepthook
+                threading.excepthook = previous_threading_excepthook
+                if previous_unraisablehook is not None:
+                    sys.unraisablehook = previous_unraisablehook
+                logging.captureWarnings(False)
+
+
+def _run_tui_app(
+    runner,
+    *,
+    log_level: str = "INFO",
+    log_file: Path | None = None,
+) -> int:
+    with _tui_runtime_logging(level=log_level, log_file=log_file):
+        runner()
+    return 0
+
+
+def _run_launcher_with_logging(
+    *,
+    log_level: str = "INFO",
+    log_file: Path | None = None,
+) -> int:
+    with _tui_runtime_logging(level=log_level, log_file=log_file):
+        return _run_launcher()
+
+
+def _run_root_tui():
+    from src.tui.app import RootTuiApp
+
+    return RootTuiApp().run()
+
+
+def _run_benchmark_tui() -> None:
+    from src.tui.benchmark.screen import BenchmarkApp
+
+    BenchmarkApp().run()
+
+
+def _run_report_tui() -> None:
+    from src.tui.report.screen import ReportApp
+
+    ReportApp().run()
+
+
+def _run_config_tui() -> None:
+    from src.tui.config.screen import SDKConfiguration
+
+    SDKConfiguration().run()
 
 
 def _run_benchmark_report(args: argparse.Namespace) -> int:
@@ -624,16 +742,31 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     if args.config_tui:
-        SDKConfiguration().run()
-        return 0
+        return _run_tui_app(
+            _run_config_tui,
+            log_level=args.log_level,
+            log_file=args.log_file,
+        )
 
     if args.benchmark_tui:
-        BenchmarkApp().run()
-        return 0
+        return _run_tui_app(
+            _run_benchmark_tui,
+            log_level=args.log_level,
+            log_file=args.log_file,
+        )
 
     if args.report_tui:
-        ReportApp().run()
-        return 0
+        return _run_tui_app(
+            _run_report_tui,
+            log_level=args.log_level,
+            log_file=args.log_file,
+        )
+
+    if args.command is None:
+        return _run_launcher_with_logging(
+            log_level=args.log_level,
+            log_file=args.log_file,
+        )
 
     setup_logging(
         level=args.log_level,
@@ -648,7 +781,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.bench_command == "report":
             return _run_benchmark_report(args)
 
-    return _run_launcher()
+    return _run_launcher_with_logging(
+        log_level=args.log_level,
+        log_file=args.log_file,
+    )
 
 
 if __name__ == "__main__":
