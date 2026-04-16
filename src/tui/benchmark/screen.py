@@ -62,8 +62,7 @@ class BenchmarkApp(App):
     }
     #config-row {
         width: 1fr;
-        height: 5;
-        padding: 0 1 0 1;
+        height: 6;
         padding-bottom: 0;
         layout: grid;
         grid-size: 2;
@@ -73,8 +72,10 @@ class BenchmarkApp(App):
     }
     #idle-panel {
         width: 1fr;
-        height: 5;
-        padding: 0 1 0 1;
+        height: 6;
+        margin: 0;
+        padding-top: 0;
+        padding-left: 2;
         align: left middle;
     }
     #bench-name {
@@ -117,6 +118,7 @@ class BenchmarkApp(App):
     }
     #run-control {
         height: 5;
+        padding-right: 1;
         width: auto;
         align: center middle;
     }
@@ -126,14 +128,20 @@ class BenchmarkApp(App):
     #running-panel {
         width: 1fr;
         min-width: 20;
-        height: 5;
-        padding: 0 1;
+        height: 6;
+        margin-top: 1;
+        padding: 1 1 0 1;
         align: center middle;
         layout: grid;
         grid-size: 3;
         grid-columns: auto 1fr auto;
         grid-gutter: 1;
         display: none;
+    }
+    #title-wrap,
+    #progress-wrap,
+    #run-meta {
+        margin-top: 0;
     }
     #running-title {
         min-width: 18;

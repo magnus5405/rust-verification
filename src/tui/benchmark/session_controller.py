@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from rich.markup import escape
+from rich.markdown import Markdown as RichMarkdown
 from textual.widgets import ProgressBar, Static
 from textual.worker import WorkerCancelled
 
@@ -29,7 +30,7 @@ from src.models.model_interface import SDKSession, SDKSessionEventType, SessionC
 from src.models.tools import create_benchmark_tools
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.stream_event_adapter import StreamEventState
-from src.tui.benchmark.widgets.session_messages import session_message
+from src.tui.benchmark.widgets.session_messages import assistant_message, session_message
 
 
 class BenchmarkSessionController:
@@ -53,6 +54,14 @@ class BenchmarkSessionController:
         except Exception:
             return
 
+    @staticmethod
+    def render_assistant_markdown(content: str) -> str:
+        return f"**Agent:**\n\n{content}"
+
+    @staticmethod
+    def render_assistant_content(content: str) -> RichMarkdown:
+        return RichMarkdown(BenchmarkSessionController.render_assistant_markdown(content))
+
     def mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.mount_widget(session_message(content, css_class))
@@ -67,6 +76,9 @@ class BenchmarkSessionController:
             container.scroll_end(animate=False)
 
         self.app.call_later(_do_mount)
+
+    def update_widget(self, widget: Static, content: Any) -> None:
+        self.app.call_later(lambda: widget.update(content))
 
     def scroll_output(self) -> None:
         try:
@@ -89,7 +101,7 @@ class BenchmarkSessionController:
 
         if self.app.state.live_output_widget is not None:
             widget = self.app.state.live_output_widget
-            self.app.call_later(lambda: widget.update(markup))
+            self.update_widget(widget, markup)
             return
 
         self.app.state.live_output_widget = Static(markup, classes="tool-result-msg")
@@ -380,7 +392,8 @@ class BenchmarkSessionController:
                 self.app.state.reasoning_buffer.append(text)
                 full = "".join(self.app.state.reasoning_buffer)
                 if self.app.state.reasoning_widget:
-                    self.app.state.reasoning_widget.update(
+                    self.update_widget(
+                        self.app.state.reasoning_widget,
                         f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
                     )
                 else:
@@ -497,9 +510,8 @@ class BenchmarkSessionController:
                 return
             if not self.app.state.got_first_token:
                 self.app.state.got_first_token = True
-                self.app.state.streaming_widget = Static(
-                    f"\n[bold green]Agent:[/bold green] {escape(delta)}",
-                    classes="assistant-msg",
+                self.app.state.streaming_widget = assistant_message(
+                    self.render_assistant_markdown(delta)
                 )
                 self.app.state.response_buffer = [delta]
                 container = self.app._container
@@ -513,7 +525,10 @@ class BenchmarkSessionController:
             self.app.state.response_buffer.append(delta)
             full = "".join(self.app.state.response_buffer)
             if self.app.state.streaming_widget:
-                self.app.state.streaming_widget.update(f"\n[bold green]Agent:[/bold green] {escape(full)}")
+                self.update_widget(
+                    self.app.state.streaming_widget,
+                    self.render_assistant_content(full),
+                )
             self.scroll_output()
             return
 

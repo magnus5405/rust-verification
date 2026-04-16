@@ -236,8 +236,8 @@ class ModelManager():
 
         return [client.get_available_models()] if hasattr(client, "get_available_models") else []
 
-    def getActiveWorkspace(self):
-        return self._workspace_mgr.base_dir
+    def getActiveWorkspace(self) -> Path | None:
+        return self._active_workspace
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
         benchmark_workspace = pipeline.get_workspace()
