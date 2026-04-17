@@ -143,7 +143,7 @@ def create_benchmark_tools(
                 lake_build_tool(runtime),
                 write_file_tool(runtime),
                 read_file_tool(runtime),
-                 list_files_tool(runtime),
+                list_files_tool(runtime),
 
             ]
         )

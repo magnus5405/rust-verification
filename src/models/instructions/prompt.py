@@ -180,6 +180,9 @@ STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - This stage is REQUIRED. You MUST add Aeneas theorems, specifications, and proofs before proceeding.
  - FIRST build Aeneas with `charon cargo --preset=aeneas` to generate the intermediate representation LLBC file, the baseline theorem, specifications, and proof skeleton.
+ - Then run aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate with the create name to generate the Aeneas Lean files under `proofs/Code`. 
+ - Then create the correct file structure for aeneas 
+ - Then copy the lake tmol file by running cp /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
  - Then run `subagent_aeneas_proof_generator` to fill in the proof details.
  - Review and improve the generated theorems, specifications, and proofs as needed.
 """
