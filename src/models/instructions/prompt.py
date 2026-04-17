@@ -108,8 +108,9 @@ RUST_CODE_STAGE_OVERVIEW_AENEAS = """\
 	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
 	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
 	4. Build Aeneas with `charon cargo --preset=aeneas` and write Aeneas theorems, specifications, and proofs with `subagent_aeneas_proof_generator` and review/improve the returned theorems/specs/proofs.
-	5. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to AENEAS PROOF stage and strengthen the theorems/specs/proofs. Then lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
-	6. Summarise the result.
+    6. Create the correct file structure and imports for the generated Aeneas Lean files, ensuring that the theorems, specifications, and proofs are correctly organized under `proofs/Code` and `proofs/Properties`.
+	7. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to AENEAS PROOF stage and strengthen the theorems/specs/proofs. Then lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
+	8. Summarise the result.
 """
 NATURAL_LANGUAGE_STAGE_OVERVIEW_AENEAS = """\
 	1. Generate Rust code from the natural-language description and write it to `src/lib.rs` with `write_file`.
