@@ -176,13 +176,21 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - If the annotated code fails to compile, fix the annotations and retry.
  - Do NOT re-run `cargo_test` just because you added or refined hax annotations.
 """
+
+STAGE_ANEAS_CREATE_PROJECT_STRUCTURE = """\
+STAGE {stage_number} — AENEAS PROJECT STRUCTURE:
+ - This stage is REQUIRED. You MUST create the Aeneas project structure before proceeding.
+ - Run `charon cargo --preset=aeneas` to generate the intermediate representation LLBC
+ - Then run aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate with the create name to generate the Aeneas Lean files under `proofs/Code`. 
+ - Then copy the lake tmol file by running cp /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
+ - Create the corrct file structure and imports for the generated Aeneas Lean files, ensuring that the theorems, specifications, and proofs are correctly organized under `proofs/Code` and `proofs/Properties`.
+ - Do NOT proceed until the Aeneas Lean files are generated under `proofs/Code` and the lake toolchain file is copied to `proofs/lean-toolchain`.
+"""
+
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - This stage is REQUIRED. You MUST add Aeneas theorems, specifications, and proofs before proceeding.
  - FIRST build Aeneas with `charon cargo --preset=aeneas` to generate the intermediate representation LLBC file, the baseline theorem, specifications, and proof skeleton.
- - Then run aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate with the create name to generate the Aeneas Lean files under `proofs/Code`. 
- - Then create the correct file structure for aeneas 
- - Then copy the lake tmol file by running cp /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
  - Then run `subagent_aeneas_proof_generator` to fill in the proof details.
  - Review and improve the generated theorems, specifications, and proofs as needed.
 """
