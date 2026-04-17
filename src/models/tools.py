@@ -129,15 +129,22 @@ def create_benchmark_tools(
     #get if we use aneas, help to set this up, also Magnus and alexsander, have a look at the getting started guide, to make sure we use correct tools
     use_aeneas_tools = False
     if use_aeneas_tools:
-        crate_name = tool_helpers.lean_package_name(ws)
+        crate_name = tool_helpers.lean_package_name(ws) # how do we get crate name??
         tool_defs = (
             [
-                subagent_generate_rust_tests(runtime),
-                subagent_write_rust_tests_tool(runtime),
-                subagent_write_rust_property_tests_tool(runtime),
                 charon_cargo_tool(runtime),
                 lean_code_generation_tool(runtime, crate_name),
                 copy_lean_toolchain_tool(runtime),
+                subagent_generate_rust_tests(runtime),
+                subagent_write_rust_tests_tool(runtime),
+                subagent_write_rust_property_tests_tool(runtime),
+                cargo_build_tool(runtime),
+                cargo_test_tool(runtime),
+                lake_build_tool(runtime),
+                write_file_tool(runtime),
+                read_file_tool(runtime),
+                 list_files_tool(runtime),
+
             ]
         )
 
