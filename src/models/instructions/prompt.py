@@ -432,11 +432,13 @@ STAGES:
 
 {_with_stage_number(STAGE_GENERATE_UNIT_TESTS, 3)}
 
-{_with_stage_number(STAGE_ADD_AENEAS_PROOF, 4)}
+{_with_stage_number(STAGE_ANEAS_CREATE_PROJECT_STRUCTURE, 4)}
 
-{_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 5)}
+{_with_stage_number(STAGE_ADD_AENEAS_PROOF, 5)}
 
-{_with_stage_number(STAGE_SUMMARY, 6)}
+{_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 6)}
+
+{_with_stage_number(STAGE_SUMMARY, 7)}
 
 
 CONSTRAINTS:
