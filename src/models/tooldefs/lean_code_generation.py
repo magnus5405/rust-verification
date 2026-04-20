@@ -1,20 +1,21 @@
 from pydantic import BaseModel
 
-from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tooldefs.helpers import format_result, lean_package_name, run_cmd
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 class LeanCodeGenerationParams(BaseModel):
-    crate_name: str
+    """Parameters for lean code generation tool."""
 
 #Does not work as anaeas is not in path, welp
 async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams)  -> dict:
-    namespace = "".join(part.capitalize() for part in params.crate_name.split("_") if part)
+    crate_name = lean_package_name(runtime.ws)
+    namespace = "".join(part.capitalize() for part in crate_name.split("_") if part)
     raw = await run_cmd(
         "aeneas",
         "-backend",
         "lean",
-        f"{params.crate_name}.llbc",
+        f"{crate_name}.llbc",
         "-dest",
         "proofs",
         "-subdir",
