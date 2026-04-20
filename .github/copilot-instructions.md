@@ -2,242 +2,281 @@
 
 ## Repository Overview
 
-This repository is a Python toolkit for running Rust verification benchmarks with GitHub Copilot. The maintained user entry point is a single launcher that opens a TUI for either benchmark execution or Copilot configuration.
+This repository is a Python toolkit for running Rust verification benchmarks through a shared, SDK-agnostic model layer.
+The maintained user entry point is `src/main.py`, which launches Textual TUIs for benchmark execution, reporting, and SDK configuration, and also exposes the benchmark/report CLI.
 
 ### Project Type
-- **Language**: Python (generates and validates Rust code)
-- **Primary Focus**: Copilot-driven Rust benchmark orchestration and verification workflows
-- **Verification pipeline**: In-session stages (build, tests, hax, Lean, metrics) inside benchmark runs
-- **Architecture**: Textual TUIs plus async Copilot benchmark sessions and optional reporting CLI
+- **Language**: Python
+- **Primary Focus**: Rust verification benchmark orchestration, tool execution, metrics, and reporting
+- **Model Architecture**: SDK-agnostic interfaces in `src/models/model_interface.py`, concrete SDK implementations in `src/models/sdk/`, and adapters in `src/models/adapters.py`
+- **UI Surface**: Textual TUIs in `src/tui/`
+- **Execution Model**: Async sessions, shared benchmark pipeline state, and workspace-scoped tools
 
-## Project Structure
+## Non-Negotiable Architecture Rules
 
-### Current Implementation
+### Always use the SDK-agnostic interface
 
-The current structure is:
+All product code outside the SDK integration layer must go through the shared interfaces and orchestration helpers.
+
+Use these abstractions:
+- `src/models/model_interface.py`
+  - `SDKClient`
+  - `SDKSession`
+  - `SessionConfiguration`
+  - `SDKSessionEvent` / `SDKSessionEventType`
+  - `ConfigModelInterface`
+  - `ConfigChatSessionInterface`
+- `src/models/model_manager.py`
+  - `ModelManager`
+- `src/models/adapters.py`
+  - adapter layer between vendor SDKs and the shared interfaces
+
+Do **not** do this in CLI code, benchmark code, TUI code, config flows, or tests for those layers:
+- Import `copilot` SDK types directly
+- Construct `CopilotClient`, `CopilotSession`, or other vendor SDK objects directly
+- Reach into `CopilotClientImpl` or another concrete SDK implementation from `src/main.py`, `src/benchmark/`, or `src/tui/`
+- Add new app logic that depends on vendor-specific event enums, permission handlers, or session methods
+
+Allowed vendor-specific code belongs only in:
+- `src/models/sdk/*.py`
+- `src/models/adapters.py`
+
+If a feature cannot be expressed through the shared interfaces yet, extend the shared interfaces first, then adapt the SDK implementation behind them.
+
+### Never bypass shared settings/config resolution
+
+Runtime credentials and model settings must be resolved through the shared settings layer:
+- `src/tui/settings.py`
+- `src/models/config/config.py`
+
+Do **not** introduce new direct environment-variable reads in UI or benchmark orchestration when the shared settings layer already owns that configuration.
+
+Important current behavior:
+- The active SDK is selected via shared settings
+- Copilot tokens can come from the Configuration TUI settings or from `.env` / environment fallback
+- Benchmark CLI and TUI must honor the same shared settings resolution path
+
+### New SDK integrations must plug into the same abstraction
+
+When adding a new SDK:
+1. Implement the SDK-specific logic in `src/models/sdk/<sdk>.py`
+2. Adapt it to `SDKClient` / `SDKSession` in `src/models/adapters.py`
+3. Register it in `ClientLoader`
+4. Expose it to configuration via the config provider registry
+5. Consume it only through `ModelManager`, `SessionConfiguration`, and the config interfaces
+
+Do **not** create a second parallel integration path for a new SDK.
+
+## Current Project Structure
 
 ```
 rust-verification/
-├── .devcontainer/        # Canonical dev environment definition
-├── .github/              # GitHub configuration and Copilot instructions
-├── benchmarks/           # Generated benchmark workspaces and results
-├── examples/             # Predefined tasks (examples/tasks) and samples
+├── .devcontainer/                 # Canonical dev environment
+├── .github/                       # GitHub config, skills, and these instructions
+├── benchmarks/                    # Generated benchmark workspaces and results
+├── examples/                      # Predefined benchmark tasks and sample inputs
+├── reports/                       # Generated comparison reports
 ├── src/
-│   ├── __main__.py       # `python -m src`
-│   ├── main.py           # Unified launcher, direct TUI selection, CLI benchmark mode
-│   ├── benchmark/        # Sessions, workspace, loaders, reporting, benchmark TUI
-│   ├── agent/            # Copilot client adapter
-│   ├── copilot/          # Config TUI, config persistence
-│   ├── models/           # Shared model interface contract
-│   ├── utils/            # Shared logging helpers
-│   └── tui/              # Benchmark, report, and config TUIs
-├── tests/
-│   ├── benchmark/        # Benchmark and tool tests
-│   ├── copilot/          # Copilot client and TUI tests
-│   └── devcontainer/     # Devcontainer verification checks
-├── pyproject.toml        # Package metadata and console scripts
-├── requirements.txt      # Runtime and dev Python dependencies
-└── README.md             # User-facing project documentation
+│   ├── __main__.py                # `python -m src`
+│   ├── main.py                    # Unified launcher and benchmark/report CLI
+│   ├── benchmark/                 # Benchmark sessions, workspace, metrics, reporting
+│   ├── models/                    # Shared model interfaces, adapters, SDK implementations, tools
+│   ├── tui/                       # Benchmark, report, and config TUIs
+│   └── utils/                     # Shared logging and helpers
+├── tests/                         # Benchmark, model, TUI, tool, and config tests
+├── pyproject.toml
+├── requirements.txt
+└── README.md
 ```
 
 Important structure notes:
+- `src/benchmark/` is the canonical benchmark package
+- `benchmarks/` contains generated runtime output, not framework source
+- `src/models/model_interface.py` is the shared contract for orchestration code
+- `src/models/sdk/` contains SDK-specific implementations only
+- `src/models/adapters.py` is the boundary where vendor SDK behavior is translated into repository interfaces
+- `src/tui/settings.py` is the canonical settings persistence and resolution layer
 
-- `src/benchmark/` is the canonical package. Do not reintroduce `src/benchmarks/`.
-- `benchmarks/` is generated runtime data, not framework source.
-- `src/models/model_interface.py` is still part of the shared model contract; align new code with it.
-- Example scaffolding files that are not part of the maintained runtime have been removed.
+## Key Files to Understand
+
+- `src/main.py`
+  - Unified launcher, benchmark CLI, report CLI
+  - Must use `ModelManager` and shared config resolution, not concrete SDK implementations
+- `src/models/model_interface.py`
+  - Canonical SDK-agnostic contracts
+- `src/models/model_manager.py`
+  - Shared client/session orchestration surface for CLI and TUI callers
+- `src/models/adapters.py`
+  - Vendor SDK to repository interface adapter layer
+- `src/models/sdk/copilot.py`
+  - Copilot-specific implementation details
+- `src/tui/settings.py`
+  - Shared persisted settings and env fallback resolution
+- `src/models/config/config.py`
+  - Backward-compatible config helpers built on the shared settings layer
+- `src/benchmark/benchmark_session.py`
+  - Shared benchmark session orchestration for CLI and TUI
+- `src/tui/config/services/auth.py`
+  - Config-time provider layer built on the SDK-agnostic interfaces
+- `src/tui/config/services/sdk_registry.py`
+  - Registry of available SDK-backed config providers
 
 ## Development Guidelines
 
-### Language Preferences
-- **Python**: This is a Python project - follow PEP 8 and project conventions
-  - Use type hints for all function signatures
-  - Add docstrings for all public functions and classes
-  - Use dataclasses for structured data (see `src/benchmark/types.py`, `src/benchmark/loader/predefined.py`)
-  - Use async/await for concurrent operations in benchmark sessions and I/O
-  - Line length: 100 characters (configured in pyproject.toml)
-  - Format with `black`, lint with `ruff`, type-check with `mypy`
+### Python conventions
+- Follow PEP 8 and project conventions
+- Use type hints for all function signatures
+- Add docstrings for public functions and classes
+- Use async/await for I/O and session orchestration
+- Prefer small, composable helpers over deeply coupled logic
+- Line length: 100 characters
+- Format with `black`, lint with `ruff`, type-check with `mypy`
 
-- **Generated Rust Code**: When AI generates Rust for benchmarking
-  - Follow standard Rust conventions
-  - Prefer safe Rust over unsafe
-  - Include documentation comments
-  - Generate appropriate Cargo.toml configurations
+### Code quality
+- Prioritize correctness and safety over cleverness
+- Keep benchmark orchestration resilient: record failures in metrics when possible
+- Maintain test coverage for behavioral changes
+- Preserve separation between:
+  - SDK-agnostic orchestration
+  - SDK-specific implementation
+  - UI state and rendering
+  - workspace-bound tools
 
-### Code Quality Standards
-- **Safety First**: Prioritize correctness and safety over performance
-- **Documentation**: All public APIs must be documented with docstrings
-- **Testing**: All code should have corresponding pytest tests
-- **Modularity**: Follow patterns in `benchmark_session.py`, workspace, and loaders
-- **Error Handling**: Pipeline stages should record failures in metrics without crashing the runner when possible
-
-### Dev Environment
-
-- This repository is meant to be developed inside the checked-in `.devcontainer`.
-- The container config points VS Code to `/opt/venv/bin/python3`.
-- Never create a project-local `.venv` for this repository.
-- When updating docs, scripts, or instructions, assume the devcontainer is the supported environment.
+### Settings and auth
+- Reuse `resolve_runtime_settings()` and related helpers
+- Keep credential handling centralized
+- Do not duplicate token resolution logic in multiple surfaces
 
 ## Build and Test Instructions
 
-### Setup
+### Environment
 
-**Prerequisites**:
-- Python 3.11 or higher in the devcontainer
-- Devcontainer provides Rust, Lean, hax, and related tooling for full pipeline runs
+- Develop inside the checked-in `.devcontainer`
+- The container config points VS Code to `/opt/venv/bin/python3`
+- Do not create a project-local `.venv`
 
-**Installation**:
+### Install
+
 ```bash
-# Use the devcontainer interpreter/environment.
-# Do not create a local .venv.
-
-# Install Python dependencies
 pip install -r requirements.txt
+```
 
-# Or install in development mode with dev dependencies
+Or for development:
+
+```bash
 pip install -e ".[dev]"
 ```
 
-### Testing
+### Tests
 
 ```bash
-# Run all tests
-pytest
+# Full test suite
+pytest tests/
 
-# Run tests with verbose output
-pytest -v
-
-# Run benchmark-focused tests
+# Benchmark-focused tests
 pytest tests/benchmark/
 
-# Run Copilot/TUI tests
-pytest tests/copilot/
+# Model and adapter tests
+pytest tests/models/
 
-# Run devcontainer validation checks
-pytest tests/devcontainer/
+# TUI tests
+pytest tests/tui/
 ```
 
-### Code Quality
+### Code quality
 
-**Format**:
 ```bash
-# Format all Python code (line length: 100)
+# Format
 black src/ tests/
-```
 
-**Lint**:
-```bash
-# Lint with ruff
+# Lint
 ruff check src/ tests/
+ruff check src/ tests/ --fix
 
-# Auto-fix issues
-ruff check --fix src/ tests/
-```
-
-**Type Check**:
-```bash
-# Type check with mypy
+# Type check
 mypy src/
 ```
 
-### Running Benchmarks
+## Running the App
 
 ```bash
-# Open the main launcher TUI
+# Main launcher
 python -m src
 
-# Open the benchmark TUI directly
+# Direct TUI entry points
 python -m src --benchmark-tui
-
-# Open the reporting TUI directly
 python -m src --report-tui
-
-# Open the Copilot config TUI directly
 python -m src --config-tui
 
-# List predefined tasks and run one (requires GITHUB_TOKEN)
+# Benchmark CLI
 python -m src benchmark list-tasks
-python -m src benchmark run --task <task_id> --model gpt-4 --repeat 1
+python -m src benchmark run --task <task_id> --model <model_name> --repeat 1
 
-# Generate comparison plots from saved runs
+# Report CLI
 python -m src benchmark report --input benchmarks --output reports/model-comparison
 ```
 
-## Important Notes for Copilot Coding Agent
+Authentication/config notes:
+- The active SDK is resolved from shared settings
+- Copilot token resolution can come from the Configuration TUI or `.env` / environment fallback
+- Benchmark CLI and TUI should behave consistently because both go through the shared settings/model layers
 
-### When Adding New Features
-1. **Follow existing patterns**: Look at `src/benchmark/` (especially `benchmark_session.py`, `workspace.py`, reporting) and `src/copilot/`
-2. **Use dataclasses**: Follow patterns in `src/benchmark/types.py` and loader modules
-3. **Async by default**: Benchmark sessions and Copilot I/O use async/await
-4. **Inherit from base classes**: Model implementations align with `ModelInterface` where used
-5. **Update tests**: Add pytest tests under the relevant split test folder
-6. **Update documentation**: Update README.md if adding user-facing features
+## Common Workflows
 
-### Common Workflows
+### Adding or changing benchmark behavior
+1. Start with `src/benchmark/benchmark_session.py`, `src/models/tools.py`, and the relevant TUI service/controller files
+2. Keep orchestration SDK-agnostic
+3. Update benchmark tests under `tests/benchmark/` and `tests/tui/` as needed
+4. Update `README.md` for user-visible behavior changes
 
-**Adding a New Model**:
-1. Create file in `src/models/` or `src/copilot/`
-2. Inherit from `ModelInterface`
-3. Implement: `generate_code()`, `generate_spec()`, `generate_tests()`, `generate_proof()`
-4. Keep the interface minimal and aligned with existing benchmark session usage
+### Adding a new SDK
+1. Add `src/models/sdk/<sdk>.py`
+2. Adapt it in `src/models/adapters.py`
+3. Register it via `ClientLoader`
+4. Wire it into config/provider registry
+5. Ensure benchmark CLI, benchmark TUI, and config TUI continue to talk only to shared interfaces
+6. Add tests for the adapter and provider behavior
 
-**Creating predefined tasks**:
-- Add a directory under `examples/tasks/<category>/<slug>/` with `task.yaml` and inputs (`input.rs`, `input.txt`, or a `crate/` tree)
-- See `src/benchmark/loader/predefined.py` for parsed fields and `benchmark list-tasks` for discovery
+### Extending the shared model contract
+1. Change `src/models/model_interface.py`
+2. Update adapters and concrete SDK implementations
+3. Update orchestration callers only to the extent needed by the shared interface
+4. Add or update tests for interface behavior
 
-### Code Patterns to Follow
+## Patterns to Follow
 
-**Data Models**:
-- Use `@dataclass` decorator
-- Include type hints for all fields
-- Use `field(default_factory=dict)` for mutable defaults
-- Implement `__post_init__` for validation
+### Data models
+- Use `@dataclass` where structured state is appropriate
+- Use `field(default_factory=...)` for mutable defaults
+- Keep state containers small and explicit
 
-**Testing**:
-- Use pytest with pytest-asyncio
-- Organize tests in test classes
-- Use descriptive test names
-- Test both success and error paths
+### Testing
+- Use pytest and pytest-asyncio
+- Cover success and failure paths
+- Add regression tests when fixing interface-boundary bugs
+- When changing shared abstractions, update adapter tests first
 
-### Dependencies
-When adding dependencies:
-- **Python**: Add to `requirements.txt` with version constraints
-- **Dev dependencies**: Add to `pyproject.toml` under `[project.optional-dependencies]`
-- **Prefer standard library** when possible
-- **Check for security vulnerabilities** before adding
-
-### Key Files to Understand
-- `src/main.py`: Unified entry point, launcher, and `benchmark` CLI
-- `src/benchmark/benchmark_session.py`: Shared Copilot benchmark session orchestration
-- `src/benchmark/types.py`: Core benchmark datatypes
-- `src/benchmark/loader/predefined.py`: Predefined task discovery and materialization
-- `src/benchmark/benchmark.py`: Benchmark TUI wiring
-- `src/benchmark/reporting/`: Report generation and plots
-- `src/copilot/config.py`: Copilot configuration TUI
-- `tests/copilot/test_copilot.py`: Current Copilot/client/TUI test patterns
+### Error handling
+- Prefer surfacing actionable errors through shared abstractions
+- Avoid silent fallbacks that hide SDK/configuration mistakes
+- Keep logs and metrics useful for diagnosing failed benchmark runs
 
 ## Best Practices
 
-1. **Trust these instructions**: The information here is curated for this specific repository. Only search for additional information if you find these instructions incomplete or incorrect.
+1. Make the smallest change that preserves the architecture boundary.
+2. Prefer extending the shared abstraction over duplicating SDK-specific logic in callers.
+3. Keep SDK imports out of CLI/TUI/benchmark orchestration code.
+4. Keep config/token/model resolution centralized in the shared settings layer.
+5. Run `ruff`, `mypy`, and relevant `pytest` targets for touched areas.
+6. Update docs when architecture or user-visible behavior changes.
 
-2. **Minimal changes**: Make the smallest possible changes to achieve the goal.
+## Red Flags
 
-3. **Test thoroughly**: Run pytest before and after changes to ensure no regressions.
+Stop and reconsider if a change does any of the following:
+- Imports `copilot` directly outside `src/models/sdk/` or `src/models/adapters.py`
+- Imports or unwraps `CopilotClientImpl` from `src/main.py`, `src/benchmark/`, or `src/tui/`
+- Reads `GITHUB_TOKEN` directly in orchestration code instead of using shared settings/config helpers
+- Introduces a second code path for one SDK that bypasses `ModelManager`
+- Adds SDK-specific event handling in app code instead of adapting it in the model layer
 
-4. **Follow existing patterns**: The codebase has established patterns - use them consistently:
-   - Models inherit from `ModelInterface` where applicable
-   - Use dataclasses for data structures
-   - Use async/await for I/O operations
-   - Use `src/main.py` as the only maintained top-level entry point
-
-5. **Handle errors gracefully**: Record pipeline failures in metrics; avoid crashing the whole CLI on a single bad run where practical.
-
-6. **Type hints everywhere**: All functions should have complete type annotations.
-
-## Current Limitations & Future Work
-
-**Current Limitations**:
-- Full verification pipeline expects devcontainer tooling (Rust, Lean, hax, etc.)
-- No persistent storage for results beyond workspace files and JSON outputs
-- The launcher is TUI-only, not a web UI
-- Single-machine execution only
+The repository is intentionally moving toward multi-SDK support. Preserve that direction in every change.
