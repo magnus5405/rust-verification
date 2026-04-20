@@ -1,9 +1,13 @@
+from pydantic import BaseModel
+
 from src.models.tooldefs.helpers import format_result, run_cmd
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+class CopyLeanToolchainParams(BaseModel):
+    """Parameters for copy lean toolchain tool - no user input needed."""
 
-async def action(runtime: ToolRuntime) -> dict:
+async def action(runtime: ToolRuntime, params: CopyLeanToolchainParams) -> dict:
     raw = await run_cmd(
         "cp",
         "/path/to/aeneas/backends/lean/lean-toolchain",
@@ -28,8 +32,8 @@ async def action(runtime: ToolRuntime) -> dict:
 
 
 def copy_lean_toolchain_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn() -> dict:
-        return await action(runtime)
+    async def callable_fn(params: CopyLeanToolchainParams) -> dict:
+        return await action(runtime, params)
 
     return ToolDef(
         name="copy_lean_toolchain",
@@ -40,5 +44,5 @@ def copy_lean_toolchain_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
-        paramtypes=None,
+        paramtypes=CopyLeanToolchainParams,
     )

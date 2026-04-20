@@ -1,16 +1,20 @@
+from pydantic import BaseModel
+
 from src.models.tooldefs.helpers import format_result, run_cmd
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+class LeanCodeGenerationParams(BaseModel):
+    crate_name: str
 
 #Does not work as anaeas is not in path, welp
-async def action(runtime: ToolRuntime, crate_name: str)  -> dict:
-    namespace = "".join(part.capitalize() for part in crate_name.split("_") if part)
+async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams)  -> dict:
+    namespace = "".join(part.capitalize() for part in params.crate_name.split("_") if part)
     raw = await run_cmd(
         "aeneas",
         "-backend",
         "lean",
-        f"{crate_name}.llbc",
+        f"{params.crate_name}.llbc",
         "-dest",
         "proofs",
         "-subdir",
@@ -36,9 +40,9 @@ async def action(runtime: ToolRuntime, crate_name: str)  -> dict:
     )
     return format_result(raw)
 
-def lean_code_generation_tool(runtime: ToolRuntime, crate_name: str) -> ToolDef:
-    async def callable_fn() -> dict:
-        return await action(runtime, crate_name)
+def lean_code_generation_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: LeanCodeGenerationParams) -> dict:
+        return await action(runtime, params)
 
     return ToolDef(
         name="lean_code_generation",
@@ -59,5 +63,5 @@ def lean_code_generation_tool(runtime: ToolRuntime, crate_name: str) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
-        paramtypes=None,
+        paramtypes=LeanCodeGenerationParams,
     )

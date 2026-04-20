@@ -1,9 +1,14 @@
+from pydantic import BaseModel
+
 from src.models.tooldefs.helpers import format_result, run_cmd
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+class CharonCargoParams(BaseModel):
+    """Parameters for charon cargo tool - no user input needed."""
+
 #does not work as charon is not in path, welp
-async def action(runtime: ToolRuntime)  -> dict:
+async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
     raw = await run_cmd(
         "charon",
         "cargo",
@@ -27,8 +32,8 @@ async def action(runtime: ToolRuntime)  -> dict:
     return format_result(raw)
 
 def charon_cargo_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn() -> dict:
-        return await action(runtime)
+    async def callable_fn(params: CharonCargoParams) -> dict:
+        return await action(runtime, params)
 
     return ToolDef(
         name="charon_cargo",
@@ -44,5 +49,5 @@ def charon_cargo_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
-        paramtypes=None,
+        paramtypes=CharonCargoParams,
     )
