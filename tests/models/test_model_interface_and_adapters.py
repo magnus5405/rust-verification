@@ -131,6 +131,7 @@ class FakeCopilotSession:
     def __init__(self, return_unsubscribe: bool = True) -> None:
         self._return_unsubscribe = return_unsubscribe
         self._callbacks: list[Any] = []
+        self.send_only_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.send_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.abort_calls = 0
 
@@ -143,6 +144,9 @@ class FakeCopilotSession:
             self._callbacks.remove(callback)
 
         return _unsubscribe
+
+    async def send(self, *args: Any, **kwargs: Any) -> None:
+        self.send_only_calls.append((args, kwargs))
 
     async def send_and_wait(self, *args: Any, **kwargs: Any) -> None:
         self.send_calls.append((args, kwargs))
@@ -344,6 +348,8 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert fake_impl.create_calls[0]["permission_handler"] == "allow-all"
     assert fake_impl.create_calls[0]["system_prompt"] == "sys"
+    assert fake_impl.created_session is not None
+    assert fake_impl.created_session.send_only_calls == []
 
     await adapter.stop_session()
     assert fake_impl.created_session is not None

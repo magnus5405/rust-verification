@@ -2,13 +2,17 @@
 Tests for the benchmark TUI.
 """
 
+import asyncio
 import os
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from types import SimpleNamespace
 
 from src.tui.benchmark.screen import BenchmarkApp
+from src.models.model_interface import SDKSessionEventType
+from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
 class TestBenchmarkAppTui:
@@ -82,7 +86,7 @@ class TestBenchmarkAppTui:
     async def test_active_benchmark_shows_end_button_running_title_and_followup(self):
         """Active benchmarks should swap setup controls for end/follow-up controls."""
         from textual.containers import Horizontal
-        from textual.widgets import Button, Static
+        from textual.widgets import Button, Input, Static
 
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -96,17 +100,41 @@ class TestBenchmarkAppTui:
                 run_button = app.query_one("#run-btn", Button)
                 running_title = app.query_one("#running-title", Static)
                 followup_row = app.query_one("#followup-row", Horizontal)
+                followup_input = app.query_one("#followup-input", Input)
                 idle_panel = app.query_one("#idle-panel", Horizontal)
 
                 assert str(run_button.label) == "■ End"
                 assert run_button.variant == "error"
                 assert "increment-3" in str(running_title.render())
                 assert followup_row.display
+                assert not followup_input.disabled
                 assert not idle_panel.display
 
     @pytest.mark.asyncio
+    async def test_active_busy_benchmark_keeps_followup_visible_but_disabled(self):
+        """The follow-up row should stay visible during active runs, but disabled while busy."""
+        from textual.containers import Horizontal
+        from textual.widgets import Input
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._session = object()
+                app.state.busy = True
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+                await pilot.pause(0.2)
+
+                followup_row = app.query_one("#followup-row", Horizontal)
+                followup_input = app.query_one("#followup-input", Input)
+
+                assert followup_row.display
+                assert followup_input.disabled
+
+    @pytest.mark.asyncio
     async def test_active_benchmark_shows_followup_even_without_session(self):
-        """The follow-up controls should stay visible for any idle active benchmark."""
+        """The follow-up controls should stay visible even if no session is currently available."""
         from textual.containers import Horizontal
         from textual.widgets import Input
 
@@ -124,7 +152,7 @@ class TestBenchmarkAppTui:
                 followup_input = app.query_one("#followup-input", Input)
 
                 assert followup_row.display
-                assert not followup_input.disabled
+                assert followup_input.disabled
 
     @pytest.mark.asyncio
     async def test_ending_benchmark_restores_setup_controls(self):
@@ -202,14 +230,26 @@ class TestBenchmarkAppTui:
         from textual.widgets import Input
 
         class DummySession:
+            def __init__(self) -> None:
+                self._handlers = []
+
             async def send(self, _payload):
+                event = SimpleNamespace(
+                    type=SDKSessionEventType.SESSION_IDLE,
+                    data=SimpleNamespace(background_tasks=None),
+                )
+                for handler in list(self._handlers):
+                    handler(event)
                 return "mid"
 
             async def send_and_wait(self, _payload, timeout=None):
                 return None
 
             def on(self, _handler):
+                self._handlers.append(_handler)
+
                 def _unsub():
+                    self._handlers.remove(_handler)
                     return None
 
                 return _unsub
@@ -234,6 +274,246 @@ class TestBenchmarkAppTui:
 
                 assert followup_row.display
                 assert not followup_input.disabled
+
+    @pytest.mark.asyncio
+    async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self):
+        """Finishing a run should keep the benchmark active when a local session handle exists."""
+        from textual.containers import Horizontal
+        from textual.widgets import Input, TextArea
+
+        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+            del name, container, text, predefined_task_id
+            app._session = object()
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app.query_one("#bench-name", Input).value = "increment-6"
+                app.query_one("#input-area", TextArea).text = "fn add(a: u32, b: u32) -> u32 { a + b }"
+
+                with (
+                    patch("src.tui.benchmark.screen.run_benchmark", side_effect=fake_run_benchmark),
+                    patch.object(app._modelManager, "get_active_session", return_value=None),
+                ):
+                    app._start_benchmark()
+                    for _ in range(200):
+                        await pilot.pause(0.01)
+                        if not app.state.busy:
+                            break
+
+                await pilot.pause(0.2)
+
+                followup_row = app.query_one("#followup-row", Horizontal)
+                followup_input = app.query_one("#followup-input", Input)
+
+                assert app.state.benchmark_active
+                assert followup_row.display
+                assert not followup_input.disabled
+
+    @pytest.mark.asyncio
+    async def test_followup_send_accepts_local_session_fallback(self):
+        """Follow-up send should work when only the local benchmark session handle is available."""
+        from textual.widgets import Input
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._session = object()
+                app._set_benchmark_active(True, benchmark_name="increment-7")
+                app.query_one("#followup-input", Input).value = "Why is the proof accepted?"
+
+                with (
+                    patch.object(app._modelManager, "get_active_session", return_value=None),
+                    patch.object(app, "_send_followup") as send_followup,
+                    patch.object(app, "notify") as notify_mock,
+                ):
+                    app._request_followup_send()
+
+                send_followup.assert_called_once_with("Why is the proof accepted?")
+                notify_mock.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_run_session_leaves_followup_input_empty_after_failed_turn(self, tmp_path: Path):
+        """A failed turn should return control to the TUI with a simple empty follow-up box."""
+        from textual.widgets import Input
+
+        class DummyPipeline:
+            def set_logger(self, _logger) -> None:
+                return None
+
+            def get_total_steps(self) -> int:
+                return 2
+
+            def get_current_step_index(self) -> int:
+                return 1
+
+        ws = tmp_path / "increment-8"
+        (ws / "results").mkdir(parents=True)
+        (ws / "results" / "metrics.json").write_text(
+            '{"lean": {"lean_build_success": false}}',
+            encoding="utf-8",
+        )
+        (ws / "results" / "pipeline_stages.json").write_text(
+            '{"stages":[{"stage":"lake_build","exit_code":1,"stderr":"error: blocked proof"}]}',
+            encoding="utf-8",
+        )
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+
+                with (
+                    patch("src.tui.benchmark.session_controller.create_benchmark_tools", return_value=([], DummyPipeline())),
+                    patch.object(app._modelManager, "set_pipeline"),
+                    patch.object(app._modelManager, "get_permission_handler", return_value=object()),
+                    patch.object(app._modelManager, "create_session", new=AsyncMock()),
+                    patch.object(app._modelManager, "get_active_session", return_value=object()),
+                    patch.object(app._modelManager, "add_session_callback", return_value=lambda: None),
+                    patch.object(app.session_controller, "run_session_turn", new=AsyncMock()) as run_turn,
+                    patch.object(app.session_controller, "persist_benchmark_result", new=AsyncMock()),
+                ):
+                    container = app.query_one("#output-container")
+                    await app.session_controller.run_session(
+                        workspace=ws,
+                        system_prompt="system",
+                        user_prompt="begin",
+                        mode="rust_code",
+                        verification_method="hax",
+                        container=container,
+                    )
+
+                await pilot.pause(0.2)
+
+                followup_input = app.query_one("#followup-input", Input)
+                assert run_turn.await_count == 1
+                assert app.state.benchmark_turns_completed == 1
+                assert followup_input.value == ""
+
+    @pytest.mark.asyncio
+    async def test_run_followup_leaves_input_empty_after_failed_turn(self, tmp_path: Path):
+        """A failed follow-up turn should leave the textbox empty for manual retry text."""
+        from textual.widgets import Input
+
+        ws = tmp_path / "increment-9"
+        (ws / "results").mkdir(parents=True)
+        (ws / "results" / "metrics.json").write_text(
+            '{"lean": {"lean_build_success": false}}',
+            encoding="utf-8",
+        )
+        (ws / "results" / "pipeline_stages.json").write_text(
+            '{"stages":[{"stage":"lake_build","exit_code":1,"stderr":"error: still blocked"}]}',
+            encoding="utf-8",
+        )
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app.state.active_workspace = ws
+                app.state.benchmark_turns_completed = 1
+                app._pipeline = MagicMock()
+
+                with (
+                    patch.object(app.session_controller, "run_session_turn", new=AsyncMock()),
+                    patch.object(app.session_controller, "persist_benchmark_result", new=AsyncMock()),
+                ):
+                    container = app.query_one("#output-container")
+                    await run_followup(app, prompt="try again", container=container)
+
+                await pilot.pause(0.2)
+
+                followup_input = app.query_one("#followup-input", Input)
+                assert app.state.benchmark_turns_completed == 2
+                assert followup_input.value == ""
+
+    @pytest.mark.asyncio
+    async def test_followup_send_collapses_newlines_to_single_line(self):
+        """Submitted follow-up text should be normalized to a simple single line."""
+        from textual.widgets import Input
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._session = object()
+                app._set_benchmark_active(True, benchmark_name="increment-11")
+                app.query_one("#followup-input", Input).value = "Please retry\nwith one more pass"
+
+                with (
+                    patch.object(app._modelManager, "get_active_session", return_value=None),
+                    patch.object(app, "_send_followup") as send_followup,
+                ):
+                    app._request_followup_send()
+
+                send_followup.assert_called_once_with("Please retry with one more pass")
+
+    @pytest.mark.asyncio
+    async def test_followup_controls_reveal_while_background_metrics_persist(self, tmp_path: Path):
+        """The TUI should stop being busy before slow background metrics persistence finishes."""
+        from textual.containers import Horizontal
+        from textual.widgets import Input, TextArea
+
+        class DummyPipeline:
+            def __init__(self) -> None:
+                self.log = []
+
+            def summary(self) -> dict[str, object]:
+                return {"lake_passed": False, "stages": []}
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_metrics_persist(**_kwargs) -> None:
+            started.set()
+            await release.wait()
+
+        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+            del name, container, text, predefined_task_id
+            ws = tmp_path / "increment-10"
+            (ws / "results").mkdir(parents=True, exist_ok=True)
+            app.state.active_workspace = ws
+            app._session = object()
+            app._pipeline = DummyPipeline()
+            await app.session_controller.persist_benchmark_result(ws, app._pipeline)
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app.query_one("#bench-name", Input).value = "increment-10"
+                app.query_one("#input-area", TextArea).text = "fn add(a: i32, b: i32) -> i32 { a + b }"
+
+                with (
+                    patch("src.tui.benchmark.screen.run_benchmark", side_effect=fake_run_benchmark),
+                    patch("src.tui.benchmark.session_controller.persist_benchmark_result", side_effect=slow_metrics_persist),
+                    patch.object(app._modelManager, "get_active_session", return_value=None),
+                ):
+                    app._start_benchmark()
+                    for _ in range(200):
+                        await pilot.pause(0.01)
+                        if started.is_set() and not app.state.busy:
+                            break
+
+                    followup_row = app.query_one("#followup-row", Horizontal)
+                    followup_input = app.query_one("#followup-input", Input)
+
+                    assert started.is_set()
+                    assert not app.state.busy
+                    assert app.state.benchmark_active
+                    assert followup_row.display
+                    assert not followup_input.disabled
+
+                    release.set()
+                    await pilot.pause(0.05)
 
     @pytest.mark.asyncio
     async def test_live_tool_output_is_rendered_in_main_output_log(self):

@@ -115,7 +115,6 @@ class BenchmarkApp(App):
         margin: 0 2;
         padding-left: 1;
         padding-right: 1;
-        padding-bottom: 1;
     }
     #run-control {
         height: 5;
@@ -158,18 +157,16 @@ class BenchmarkApp(App):
     }
     #followup-row {
         width: 1fr;
-        height: 4;
-        padding: 0 2 1 2;
-        align: center middle;
+        height: auto;
+        padding: 1 2 1 2;
+        align: left middle;
         display: none;
     }
     #followup-input {
         width: 1fr;
-        height: 3;
     }
     #followup-send-btn {
         min-width: 10;
-        height: 3;
         margin-left: 1;
     }
     .user-msg {
@@ -370,7 +367,8 @@ class BenchmarkApp(App):
 
         show_setup = not self.state.benchmark_active
         show_predefined = show_setup and self.state.input_mode == "predefined_task"
-        show_followup = self.state.benchmark_active and not self.state.busy
+        show_followup = self.state.benchmark_active
+        enable_followup = show_followup and not self.state.busy and self._has_active_benchmark_session()
 
         mode_row.display = show_setup
         idle_panel.display = show_setup
@@ -390,8 +388,8 @@ class BenchmarkApp(App):
         text_area.disabled = not show_setup or hide_text_area
 
         followup_row.display = show_followup
-        followup_input.disabled = not show_followup
-        followup_send.disabled = not show_followup
+        followup_input.disabled = not enable_followup
+        followup_send.disabled = not enable_followup
 
         if self.state.benchmark_active:
             run_button.label = "■ End"
@@ -409,6 +407,12 @@ class BenchmarkApp(App):
             run_meta.update("00:00")
             progress.display = False
             progress.update(total=100, progress=0)
+
+    def _has_active_benchmark_session(self) -> bool:
+        return (
+            self._modelManager.get_active_session() is not None
+            or getattr(self, "_session", None) is not None
+        )
 
     def _reset_output_container(self) -> None:
         container = self.query_one("#output-container")
@@ -438,10 +442,12 @@ class BenchmarkApp(App):
         self._session = None
         self.state.progress_total_steps = 0
         self.state.progress_completed_steps = 0
+        self.state.benchmark_turns_completed = 0
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
         self._set_benchmark_active(False)
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
+        self.query_one("#followup-input", Input).value = ""
         self._reset_output_container()
 
     async def _abort_local_session(self) -> None:
@@ -490,10 +496,10 @@ class BenchmarkApp(App):
             return
         if self._modelManager is None:
             return
-        if not self.state.benchmark_active or self._modelManager.get_active_session() is None:
+        if not self.state.benchmark_active or not self._has_active_benchmark_session():
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
-        prompt = self.query_one("#followup-input", Input).value.strip()
+        prompt = " ".join(self.query_one("#followup-input", Input).value.splitlines()).strip()
         if not prompt:
             self.notify("Enter a follow-up message.", severity="warning")
             return
@@ -549,6 +555,7 @@ class BenchmarkApp(App):
         self.state.benchmark_pipeline_state = None
         self.state.run_input_tokens_total = 0
         self.state.run_output_tokens_total = 0
+        self.state.benchmark_turns_completed = 0
         self._set_benchmark_active(True, benchmark_name=name)
 
         try:
@@ -568,7 +575,7 @@ class BenchmarkApp(App):
                 self.state.bench_log_file.close()
             self.state.bench_log_file = None
             self.state.busy = False
-            if self.state.manual_end_requested or self._modelManager.get_active_session() is None:
+            if self.state.manual_end_requested or not self._has_active_benchmark_session():
                 self._finalize_benchmark_end()
             else:
                 self._update_run_button_state()

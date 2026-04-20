@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import re
 import time
 from pathlib import Path
@@ -21,12 +22,14 @@ from src.benchmark.benchmark_session import (
     format_tool_start,
     make_specialist_runner,
     parse_tool_args,
+    send_prompt_and_wait_benchmark_turn,
     write_benchmark_session_trace,
 )
-from src.benchmark.lean_retry import MAX_LEAN_AGENT_TURNS, lean_build_success, load_run_metrics, retry_prompt_after_failed_lean
+from src.benchmark.lean_retry import MAX_LEAN_AGENT_TURNS, lean_build_success, load_run_metrics
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
+from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.tools import create_benchmark_tools
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.stream_event_adapter import StreamEventState
@@ -39,6 +42,7 @@ class BenchmarkSessionController:
     def __init__(self, app: "BenchmarkApp") -> None:
         self.app = app
         self._stream_state = StreamEventState()
+        self._persist_lock = asyncio.Lock()
 
     @staticmethod
     def strip_markup(text: str) -> str:
@@ -131,19 +135,104 @@ class BenchmarkSessionController:
         )
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
-        await persist_benchmark_result(
-            workspace=workspace,
-            pipeline_state=pipeline_state,
-            workspace_manager=self.app._modelManager._workspace_mgr,
-            bench_log=self.bench_log,
-            model_id=self.app.state.model_id,
-            running_started_at=self.app.state.running_started_at,
-            metrics_collector=self.app.state.benchmark_metrics_collector,
-            last_turn_elapsed_seconds=self.app.state.last_llm_turn_elapsed_seconds,
-            input_tokens_run=self.app.state.run_input_tokens_total,
-            output_tokens_run=self.app.state.run_output_tokens_total,
-            response_length=len(self.app.state.response_buffer),
+        BenchmarkWorkspace.save_pipeline_log(workspace, pipeline_state)
+
+        collector_snapshot = (
+            copy.deepcopy(self.app.state.benchmark_metrics_collector)
+            if self.app.state.benchmark_metrics_collector is not None
+            else None
         )
+        pipeline_summary_snapshot = copy.deepcopy(pipeline_state.summary())
+        model_id = self.app.state.model_id
+        running_started_at = self.app.state.running_started_at
+        last_turn_elapsed_seconds = self.app.state.last_llm_turn_elapsed_seconds
+        input_tokens_run = self.app.state.run_input_tokens_total
+        output_tokens_run = self.app.state.run_output_tokens_total
+        response_length = len(self.app.state.response_buffer)
+
+        async def _persist_snapshot() -> None:
+            async with self._persist_lock:
+                log_path = workspace / "benchmark.log"
+                try:
+                    with log_path.open("a", encoding="utf-8") as handle:
+                        def _blog(text: str) -> None:
+                            handle.write(self.strip_markup(text) + "\n")
+                            handle.flush()
+
+                        await persist_benchmark_result(
+                            workspace=workspace,
+                            pipeline_state=None,
+                            pipeline_summary=pipeline_summary_snapshot,
+                            save_pipeline_log_state=None,
+                            workspace_manager=self.app._modelManager._workspace_mgr,
+                            bench_log=_blog,
+                            model_id=model_id,
+                            running_started_at=running_started_at,
+                            metrics_collector=collector_snapshot,
+                            last_turn_elapsed_seconds=last_turn_elapsed_seconds,
+                            input_tokens_run=input_tokens_run,
+                            output_tokens_run=output_tokens_run,
+                            response_length=response_length,
+                        )
+                except Exception as exc:
+                    try:
+                        with log_path.open("a", encoding="utf-8") as handle:
+                            handle.write(
+                                self.strip_markup(
+                                    f"[session] background metrics persistence failed: {exc}"
+                                )
+                                + "\n"
+                            )
+                    except Exception:
+                        pass
+
+        self.app.run_worker(
+            _persist_snapshot(),
+            exclusive=False,
+            group="benchmark-metrics",
+            exit_on_error=False,
+            name=f"persist_metrics_{workspace.name}",
+        )
+
+    def _latest_lake_build_success(self, workspace: Path) -> bool:
+        metrics = load_run_metrics(workspace)
+        if metrics is not None:
+            return lean_build_success(metrics)
+        if self.app.state.benchmark_metrics_collector is not None:
+            return self.app.state.benchmark_metrics_collector.lean_build_last_success
+        return False
+
+    async def handle_post_turn_completion(self, workspace: Path, container) -> None:
+        self.app.state.benchmark_turns_completed += 1
+        completed_turns = self.app.state.benchmark_turns_completed
+
+        if self.app.state.last_turn_session_error:
+            if container.is_attached:
+                await container.mount(
+                    Static(
+                        "[bold yellow]Turn ended with an error.[/bold yellow] "
+                        "Use the follow-up box below to retry or continue.",
+                        classes="meta-msg",
+                    )
+                )
+                container.scroll_end(animate=False)
+            return
+
+        if self._latest_lake_build_success(workspace):
+            return
+
+        if completed_turns < MAX_LEAN_AGENT_TURNS:
+            self.bench_log(
+                "[session] turn ended before Lean verification succeeded; "
+                f"waiting for manual follow-up (next retry would be {completed_turns + 1}/{MAX_LEAN_AGENT_TURNS})"
+            )
+        else:
+            self.bench_log(
+                "[session] automatic recovery prompt limit reached; "
+                "waiting for manual follow-up"
+            )
+        if container.is_attached:
+            container.scroll_end(animate=False)
 
     async def run_session(
         self,
@@ -210,8 +299,10 @@ class BenchmarkSessionController:
 
         try:
             await self.app._modelManager.create_session(session_cfg)
+            self.app._session = self.app._modelManager.get_active_session()
             self.bench_log("Successfully created agent session")
         except Exception as exc:
+            self.app._session = None
             self.bench_log(str(exc))
             await container.mount(
                 Static(f"[red]Session error: {escape(str(exc))}[/red]", classes="assistant-msg")
@@ -228,51 +319,9 @@ class BenchmarkSessionController:
             f"workspace_path={getattr(self.app._modelManager.get_active_session(), 'workspace_path', None)!r}"
         )
 
-        current_prompt = user_prompt
-        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
-            await self.run_session_turn(current_prompt, container)
-            await self.persist_benchmark_result(workspace, benchmark_pipeline)
-            if self.app.state.last_turn_session_error:
-                break
-
-            metrics = load_run_metrics(workspace)
-            if metrics is not None:
-                lake_ok = lean_build_success(metrics)
-            elif self.app.state.benchmark_metrics_collector is not None:
-                lake_ok = self.app.state.benchmark_metrics_collector.lean_build_last_success
-            else:
-                lake_ok = False
-
-            if lake_ok or attempt == MAX_LEAN_AGENT_TURNS:
-                break
-
-            _log(
-                {
-                    "event": "benchmark_lean_retry",
-                    "workspace": str(workspace),
-                    "attempt": attempt,
-                    "max_attempts": MAX_LEAN_AGENT_TURNS,
-                },
-                source="benchmark",
-            )
-            self.bench_log(
-                f"[lean retry] lake_build_success=false after turn {attempt}/{MAX_LEAN_AGENT_TURNS}; "
-                f"starting retry turn {attempt + 1}/{MAX_LEAN_AGENT_TURNS}"
-            )
-            if container.is_attached:
-                await container.mount(
-                    Static(
-                        f"[bold yellow]Retry {attempt + 1}/{MAX_LEAN_AGENT_TURNS}:[/bold yellow] "
-                        "lake build did not succeed; sending recovery prompt.",
-                        classes="meta-msg",
-                    )
-                )
-                container.scroll_end(animate=False)
-            current_prompt = retry_prompt_after_failed_lean(
-                workspace,
-                attempt=attempt + 1,
-                max_attempts=MAX_LEAN_AGENT_TURNS,
-            )
+        await self.run_session_turn(user_prompt, container)
+        await self.persist_benchmark_result(workspace, benchmark_pipeline)
+        await self.handle_post_turn_completion(workspace, container)
 
         if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
             self.app.state.bench_log_file.close()
@@ -284,6 +333,7 @@ class BenchmarkSessionController:
             session = getattr(self.app, "_session", None)
         if session is None:
             raise RuntimeError("No active agent session.")
+        self.app._session = session
 
         self.app.state.last_turn_session_error = None
         self.app._container = container
@@ -300,7 +350,12 @@ class BenchmarkSessionController:
         self._stream_state.reset()
 
         try:
-            await session.send_and_wait({"prompt": prompt}, timeout=1200)
+            await send_prompt_and_wait_benchmark_turn(
+                session,
+                {"prompt": prompt},
+                timeout=1200,
+                debug_log=self.bench_log,
+            )
         except (WorkerCancelled, asyncio.CancelledError):
             raise
         except Exception as exc:

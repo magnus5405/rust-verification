@@ -53,6 +53,7 @@ class BenchmarkUiState:
     run_output_tokens_total: int = 0
     last_llm_turn_elapsed_seconds: float = 0.0
     last_turn_session_error: str | None = None
+    benchmark_turns_completed: int = 0
 
 
 @dataclass

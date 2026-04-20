@@ -13,7 +13,7 @@ from src.benchmark.workspace import BenchmarkWorkspace
 async def persist_benchmark_result(
     *,
     workspace: Path,
-    pipeline_state: Any,
+    pipeline_state: Any | None,
     workspace_manager,
     bench_log: Callable[[str], None],
     model_id: str,
@@ -23,6 +23,8 @@ async def persist_benchmark_result(
     input_tokens_run: int,
     output_tokens_run: int,
     response_length: int,
+    pipeline_summary: Any | None = None,
+    save_pipeline_log_state: Any | None = None,
 ) -> None:
     """Persist metrics and pipeline state for a benchmark workspace."""
 
@@ -43,13 +45,19 @@ async def persist_benchmark_result(
     if running_started_at is not None:
         elapsed_total = time.monotonic() - running_started_at
 
+    summary_payload = (
+        pipeline_summary
+        if pipeline_summary is not None
+        else (pipeline_state.summary() if pipeline_state is not None else {})
+    )
+
     payload = build_metrics_payload(
         workspace=workspace,
         benchmark_name=config.name,
         input_type=config.input_type,
         model=model_id or "gpt-4.1",
         task_definition_id=config.task_id,
-        pipeline_summary=pipeline_state.summary(),
+        pipeline_summary=summary_payload,
         collector=collector,
         elapsed_seconds_total=elapsed_total,
         elapsed_seconds_llm_turn=float(last_turn_elapsed_seconds),
@@ -60,6 +68,9 @@ async def persist_benchmark_result(
     )
     if config.save_metrics:
         workspace_manager.save_result(workspace, payload)
-    workspace_manager.save_pipeline_log(workspace, pipeline_state)
+    pipeline_log_state = (
+        save_pipeline_log_state if save_pipeline_log_state is not None else pipeline_state
+    )
+    if pipeline_log_state is not None:
+        workspace_manager.save_pipeline_log(workspace, pipeline_log_state)
     bench_log("[session] Metrics and pipeline log write completed.")
-

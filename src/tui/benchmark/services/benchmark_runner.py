@@ -59,6 +59,7 @@ async def run_followup(app: "BenchmarkApp", *, prompt: str, container) -> None:
         await app.session_controller.run_session_turn(prompt, container)
         if app.state.active_workspace is not None and app._pipeline is not None:
             await app.session_controller.persist_benchmark_result(app.state.active_workspace, app._pipeline)
+            await app.session_controller.handle_post_turn_completion(app.state.active_workspace, container)
     finally:
         if app.state.bench_log_file and not app.state.bench_log_file.closed:
             app.state.bench_log_file.close()
