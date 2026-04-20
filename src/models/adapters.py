@@ -322,6 +322,9 @@ class _CopilotClientAdapterImpl(SDKClient):
             case _:
                 raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
 
+        if session_cfg.get_config_directory() is not None:
+            config_directory = session_cfg.get_config_directory()
+
         copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
             "reasoning_effort": reasoning_effort,
@@ -331,6 +334,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             "custom_agents": copilot_subagent_configurations,
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
+            "config_directory": config_directory,
             "permission_handler": permission_handler,
         }
         if isinstance(permission_handler, ToolRequestHandler):

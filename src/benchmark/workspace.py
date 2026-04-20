@@ -76,7 +76,7 @@ class BenchmarkWorkspace:
 
         ws.mkdir(parents=True)
         (ws / "src").mkdir()
-        for sub in ("specs", "tests", "proofs", "results", "graphs"):
+        for sub in ("specs", "tests", "proofs", "results", "graphs", "agent"):
             (ws / sub).mkdir()
 
         # Cargo project skeleton

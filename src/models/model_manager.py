@@ -314,6 +314,11 @@ class ModelManager():
         client_id = session_cfg.get_client_id()
         client = self.get_client(client_id)
 
+        if session_cfg.get_config_directory() is None:
+            ws = self.getActiveWorkspace()
+            if ws is not None:
+                session_cfg.set_config_directory(ws / "agent")
+
         if self._permission_handler is not None:
             session_cfg.permission_handler = self._permission_handler
 

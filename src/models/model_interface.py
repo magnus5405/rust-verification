@@ -385,6 +385,14 @@ class SessionConfiguration():
     
     def get_reasoning_effort(self) -> str:
         return self.reasoning_effort
+    
+    def get_config_directory(self) -> Optional[Path]:
+        """Return an optional directory path for session-specific config or state."""
+        return self.config_directory if hasattr(self, "config_directory") else None
+
+    def set_config_directory(self, path: Path) -> None:
+        """Set a directory path for session-specific config or state."""
+        self.config_directory = path
 
 
 # Configuration model interfaces for TUI-driven model selection and testing
