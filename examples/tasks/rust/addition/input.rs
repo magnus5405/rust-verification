@@ -1,3 +1,3 @@
-pub fn add(a: i32, b: i32) -> i32 {
+pub fn add(a: i8, b: i8) -> i8 {
     a + b
 }
