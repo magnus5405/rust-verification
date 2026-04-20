@@ -169,7 +169,8 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	- `#[hax_lib::requires(true)]` to ensure panic freedom if the function should never panic
 	- `#[hax_lib::requires(...)]` for preconditions on function parameters
 	- `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
-	- `#[hax_lib::decreases(...)]` for loop/recursion termination if applicable
+	- `hax_lib::loop_decreases!` while loop/recursion termination measures if applicable, must be used inside the loop, and must be the very first statement 
+    - `#[hax_lib::loop_invariant!(|closure|...)]` for loop/while loop invariants if applicable
  - Write the updated file with `write_file`.
  - Also update annotation descriptions in `specs/hax_annotations.txt`.
  - Then run `cargo_build` to verify the annotated code still compiles.
