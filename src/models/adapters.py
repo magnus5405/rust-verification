@@ -308,26 +308,14 @@ class _CopilotClientAdapterImpl(SDKClient):
                     "prompt": subagent_cfg.user_prompt,})
             )
 
-        reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None) or "medium"
-        reasoning_effort: Literal["low", "medium", "high", "xhigh"]
-        match reasoning_effort_raw:
-            case "low":
-                reasoning_effort = "low"
-            case "medium":
-                reasoning_effort = "medium"
-            case "high":
-                reasoning_effort = "high"
-            case "xhigh":
-                reasoning_effort = "xhigh"
-            case _:
-                raise ValueError(f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}")
-
-        if session_cfg.get_config_directory() is not None:
-            config_directory = session_cfg.get_config_directory()
+        get_config_directory = getattr(session_cfg, "get_config_directory", None)
+        if callable(get_config_directory):
+            config_directory = get_config_directory()
+        else:
+            config_directory = getattr(session_cfg, "config_directory", None)
 
         copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
-            "reasoning_effort": reasoning_effort,
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
@@ -339,6 +327,24 @@ class _CopilotClientAdapterImpl(SDKClient):
         }
         if isinstance(permission_handler, ToolRequestHandler):
             copilot_config_dict["on_permission_request"] = copilot_permission_handler
+
+        reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
+        if reasoning_effort_raw:
+            reasoning_effort: Literal["low", "medium", "high", "xhigh"]
+            match reasoning_effort_raw:
+                case "low":
+                    reasoning_effort = "low"
+                case "medium":
+                    reasoning_effort = "medium"
+                case "high":
+                    reasoning_effort = "high"
+                case "xhigh":
+                    reasoning_effort = "xhigh"
+                case _:
+                    raise ValueError(
+                        f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}"
+                    )
+            copilot_config_dict["reasoning_effort"] = reasoning_effort
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         copilot_config_dict["system_prompt"] = system_prompt

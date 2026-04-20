@@ -5,13 +5,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.main import (
+    _benchmark_batch_dir,
     LauncherApp,
     _format_run_summary,
     _next_run_index,
+    _parse_model_specs,
     _pick_highest_reasoning_effort,
+    _resolve_reasoning_effort,
     _status_label,
+    _user_prompt_for_task,
     parse_args,
 )
+from src.benchmark.loader.predefined import PredefinedTask
+from src.models.instructions.prompt import RUST_CODE_PROMPT_HAX
 
 
 def test_parse_args_defaults_to_launcher_mode() -> None:
@@ -54,6 +60,11 @@ def test_launcher_config_action_exits_with_config_selection() -> None:
 def test_pick_highest_reasoning_effort_prefers_highest_supported() -> None:
     selected = _pick_highest_reasoning_effort(["low", "medium", "high"], "medium")
     assert selected == "high"
+
+
+def test_pick_highest_reasoning_effort_supports_xhigh() -> None:
+    selected = _pick_highest_reasoning_effort(["low", "high", "xhigh"], "high")
+    assert selected == "xhigh"
 
 
 def test_pick_highest_reasoning_effort_falls_back_to_default() -> None:
@@ -144,3 +155,113 @@ def test_verification_method_in_predefined_task(tmp_path: Path) -> None:
     task = loader._parse_task_yaml(task_dir / "task.yaml", "demo", "task_slug")
 
     assert task.verification_method == "hax"
+
+
+def test_parse_args_accepts_benchmark_verification_override() -> None:
+    args = parse_args(
+        [
+            "benchmark",
+            "run",
+            "--task",
+            "addition",
+            "--model",
+            "gpt-5.3-codex",
+            "--verification-method",
+            "hax",
+        ]
+    )
+
+    assert args.verification_method == "hax"
+
+
+def test_parse_model_specs_supports_per_model_reasoning() -> None:
+    specs = _parse_model_specs(
+        model=None,
+        models="gpt-5.3-codex:xhigh,gpt-5.2-codex:high",
+    )
+
+    assert [(spec.model_id, spec.reasoning_effort) for spec in specs] == [
+        ("gpt-5.3-codex", "xhigh"),
+        ("gpt-5.2-codex", "high"),
+    ]
+
+
+def test_parse_model_specs_accepts_comma_separated_model_flag() -> None:
+    specs = _parse_model_specs(
+        model="gpt-5.3-codex,gpt-5.2-codex",
+        models=None,
+    )
+
+    assert [spec.model_id for spec in specs] == ["gpt-5.3-codex", "gpt-5.2-codex"]
+
+
+def test_resolve_reasoning_effort_skips_reasoning_when_model_support_is_unknown() -> None:
+    selected = _resolve_reasoning_effort(
+        model_id="gpt-4.1",
+        requested_reasoning=None,
+        supported_efforts=[],
+        default_effort=None,
+    )
+
+    assert selected is None
+
+
+def test_resolve_reasoning_effort_validates_explicit_override() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="does not support reasoning effort 'xhigh'"):
+        _resolve_reasoning_effort(
+            model_id="gpt-5.2-codex",
+            requested_reasoning="xhigh",
+            supported_efforts=["low", "medium", "high"],
+            default_effort="high",
+        )
+
+
+def test_benchmark_batch_dir_groups_runs_by_verification_method(tmp_path: Path) -> None:
+    batch_dir = _benchmark_batch_dir(
+        tmp_path,
+        task_id="addition",
+        verification_method="hax",
+        model="gpt-5.3-codex",
+    )
+
+    assert batch_dir == tmp_path / "hax" / "addition" / "gpt-5.3-codex"
+
+
+def test_benchmark_batch_dir_disambiguates_explicit_reasoning_override(tmp_path: Path) -> None:
+    batch_dir = _benchmark_batch_dir(
+        tmp_path,
+        task_id="addition",
+        verification_method="hax",
+        model="gpt-5.3-codex",
+        reasoning_effort="xhigh",
+        disambiguate_reasoning=True,
+    )
+
+    assert batch_dir == tmp_path / "hax" / "addition" / "gpt-5.3-codex__xhigh"
+
+
+def test_user_prompt_for_task_respects_verification_override(tmp_path: Path) -> None:
+    ws = tmp_path / "run_001"
+    ws.mkdir(parents=True)
+    (ws / "src").mkdir()
+    (ws / "input.rs").write_text("pub fn add(x: u8, y: u8) -> u8 { x + y }\n", encoding="utf-8")
+    task = PredefinedTask(
+        task_id="addition",
+        name="Addition",
+        input_type="rust_code",
+        task_dir=tmp_path,
+        category="demo",
+        slug="addition",
+        verification_method="aeneas",
+    )
+
+    system_prompt, user_prompt = _user_prompt_for_task(
+        ws,
+        task,
+        verification_method="hax",
+    )
+
+    assert system_prompt == RUST_CODE_PROMPT_HAX.format(max_retries=3)
+    assert user_prompt == "The Rust code has been written to src/lib.rs. Begin the pipeline."

@@ -31,7 +31,9 @@ SKIP_DIR_NAMES: frozenset[str] = frozenset(
     }
 )
 
-# Layout: ``benchmarks/<task>/<model>/aggregate.json`` (depth 2). Allow a little slack.
+# Layout is typically ``benchmarks/<verification_method>/<task>/<model>/aggregate.json``
+# and legacy trees may still use ``benchmarks/<task>/<model>/aggregate.json``.
+# Allow a little slack for either layout.
 DEFAULT_MAX_SCAN_DEPTH = 6
 
 # For metrics.json walks we must descend into ``results/`` (unlike aggregate discovery).

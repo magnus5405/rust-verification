@@ -1084,6 +1084,8 @@ async def run_copilot_benchmark_session(
         metrics=metrics_collector,
         pipeline_mode=pipeline_mode,
     )
+    pipeline_state.set_logger(_blog)
+    modelManager.set_pipeline(pipeline_state)
 
     session_cfg = SessionConfiguration(
         client=sdk,
@@ -1093,6 +1095,7 @@ async def run_copilot_benchmark_session(
         system_prompt = system_prompt,
         permission_handler = modelManager.get_permission_handler()
     )
+    session_cfg.set_config_directory(workspace / "agent")
 
     skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
     if Path(skill_root).is_dir():

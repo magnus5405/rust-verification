@@ -144,17 +144,33 @@ python -m src benchmark list-tasks
 
 # Run a predefined task one or more times
 # The active SDK token can come from the Configuration TUI or .env / env vars
+# If omitted, the task's task.yaml verification_method is used.
 python -m src benchmark run \
   --task <task_id> \
   --model <model_name> \
+  --verification-method aeneas \
   --repeat 3 \
   --output /path/to/benchmarks
+
+# Override a task's default verification pipeline for this run
+python -m src benchmark run \
+  --task addition \
+  --model gpt-5.3-codex \
+  --verification-method hax \
+  --repeat 2
 
 # Same with multiple models (comma-separated; overrides --model)
 python -m src benchmark run \
   --task <task_id> \
   --models model-a,model-b \
   --repeat 1
+
+# Set per-model reasoning explicitly
+python -m src benchmark run \
+  --task prime \
+  --models gpt-5.3-codex:xhigh,gpt-5.2-codex:xhigh \
+  --verification-method hax \
+  --repeat 5
 ```
 
 `benchmark run` arguments:
@@ -162,12 +178,15 @@ python -m src benchmark run \
 | Argument | Description |
 |----------|-------------|
 | `--task` | **Required.** Predefined `task_id` (see `benchmark list-tasks`) |
-| `--model` | Single model name |
-| `--models` | Comma-separated models; if set, overrides `--model` |
+| `--model` | Single model name or `model:reasoning` spec; comma-separated values are also accepted |
+| `--models` | Comma-separated model names or `model:reasoning` specs; if set, overrides `--model` |
+| `--verification-method`, `--method` | Override the task's verification method for this run: `hax` or `aeneas` |
 | `--repeat` | Repetitions per model (default: 1) |
 | `--output` | Root directory for outputs (default: `<repo>/benchmarks`) |
 
-Outputs are laid out under `<output>/<task_id>/<model_slug>/run_NNN/` with `results/metrics.json` and logs; after each model’s repeats, `aggregate.json` is written in the model’s batch directory.
+Reasoning suffixes support `low`, `medium`, `high`, and `xhigh`.
+
+Outputs are laid out under `<output>/<verification_method>/<task_id>/<model_slug>/run_NNN/` with `results/metrics.json` and logs; after each model’s repeats, `aggregate.json` is written in the model’s batch directory. This keeps Hax and Aeneas runs for the same task/model in separate batches. When a model has an explicit CLI reasoning override, the batch directory is suffixed to keep those runs separate too, for example `gpt-5.3-codex__xhigh/`.
 
 ### Comparison reports (`benchmark report`)
 
@@ -190,7 +209,7 @@ python -m src benchmark report \
 
 ## Predefined tasks
 
-Tasks live under `examples/tasks/` as `task.yaml` files (category/slug directories). Each task defines metadata such as `task_id`, `name`, `input_type` (`rust_code`, `natural_language`, or `cargo_crate`), and optional tags or backends.
+Tasks live under `examples/tasks/` as `task.yaml` files (category/slug directories). Each task defines metadata such as `task_id`, `name`, `input_type` (`rust_code`, `natural_language`, or `cargo_crate`), `verification_method` (`hax` or `aeneas`), and optional tags or backends.
 
 Use `python -m src benchmark list-tasks` to see installed task IDs.
 

@@ -14,6 +14,7 @@ import re
 import sys
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -138,7 +139,21 @@ _REASONING_PRIORITY: dict[str, int] = {
     "low": 2,
     "medium": 3,
     "high": 4,
+    "xhigh": 5,
 }
+_EXPLICIT_REASONING_EFFORTS = frozenset({"low", "medium", "high", "xhigh"})
+
+
+@dataclass(frozen=True)
+class BenchmarkModelSpec:
+    model_id: str
+    reasoning_effort: str | None = None
+
+    @property
+    def display_name(self) -> str:
+        if self.reasoning_effort:
+            return f"{self.model_id}:{self.reasoning_effort}"
+        return self.model_id
 
 
 def _reasoning_rank(effort: str) -> tuple[int, str]:
@@ -157,6 +172,84 @@ def _pick_highest_reasoning_effort(
         return max(normalized, key=_reasoning_rank)
     if isinstance(default_effort, str) and default_effort.strip():
         return default_effort.strip()
+    return None
+
+
+def _parse_model_spec(text: str) -> BenchmarkModelSpec:
+    raw = text.strip()
+    if not raw:
+        raise ValueError("Model entries must not be empty.")
+
+    model_id, sep, reasoning_effort = raw.rpartition(":")
+    if sep:
+        normalized_reasoning = reasoning_effort.strip().lower()
+        if not model_id.strip():
+            raise ValueError(f"Invalid model specification {text!r}: missing model id.")
+        if normalized_reasoning not in _EXPLICIT_REASONING_EFFORTS:
+            allowed = ", ".join(sorted(_EXPLICIT_REASONING_EFFORTS))
+            raise ValueError(
+                f"Invalid reasoning effort {reasoning_effort!r} in model specification {text!r}; "
+                f"expected one of {allowed}."
+            )
+        return BenchmarkModelSpec(
+            model_id=model_id.strip(),
+            reasoning_effort=normalized_reasoning,
+        )
+
+    return BenchmarkModelSpec(model_id=raw)
+
+
+def _parse_model_specs(
+    *,
+    model: str | None,
+    models: str | None,
+) -> list[BenchmarkModelSpec]:
+    raw_specs = models if models is not None else model
+    if raw_specs is None:
+        return []
+
+    specs: list[BenchmarkModelSpec] = []
+    for item in raw_specs.split(","):
+        stripped = item.strip()
+        if not stripped:
+            continue
+        specs.append(_parse_model_spec(stripped))
+    return specs
+
+
+def _resolve_reasoning_effort(
+    *,
+    model_id: str,
+    requested_reasoning: str | None,
+    supported_efforts: list[str],
+    default_effort: str | None,
+) -> str | None:
+    normalized_supported = [
+        effort.strip().lower()
+        for effort in supported_efforts
+        if isinstance(effort, str) and effort.strip()
+    ]
+    normalized_default = (
+        default_effort.strip().lower()
+        if isinstance(default_effort, str) and default_effort.strip()
+        else None
+    )
+
+    if requested_reasoning:
+        if normalized_supported and requested_reasoning not in normalized_supported:
+            supported_label = ", ".join(normalized_supported)
+            raise ValueError(
+                f"Model '{model_id}' does not support reasoning effort '{requested_reasoning}'. "
+                f"Supported values: {supported_label}."
+            )
+        return requested_reasoning
+
+    if normalized_supported:
+        return _pick_highest_reasoning_effort(normalized_supported, normalized_default)
+
+    if normalized_default:
+        return normalized_default
+
     return None
 
 
@@ -264,13 +357,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional log file path",
     )
     
-    parser.add_argument(
-        "--method",
-        choices=["hax", "aeneas"],
-        default="aeneas",
-        help="Verification method (default: aeneas)",
-    )
-
     sub = parser.add_subparsers(dest="command")
     bench = sub.add_parser("benchmark", help="Predefined task benchmarks (CLI)")
     bench_sub = bench.add_subparsers(dest="bench_command", required=True)
@@ -281,13 +367,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--model",
         type=str,
         default=None,
-        help="Single model name (use with --models for multiple)",
+        help="Single model name or model:reasoning spec (comma-separated values also accepted)",
     )
     run_p.add_argument(
         "--models",
         type=str,
         default=None,
-        help="Comma-separated model names (overrides --model when set)",
+        help="Comma-separated model names or model:reasoning specs (overrides --model when set)",
+    )
+    run_p.add_argument(
+        "--verification-method",
+        "--method",
+        dest="verification_method",
+        choices=["hax", "aeneas"],
+        default=None,
+        help="Override the task's verification method for this run",
     )
     run_p.add_argument("--repeat", type=int, default=1, help="Repeat count per model")
     run_p.add_argument(
@@ -492,29 +586,50 @@ def _list_tasks() -> int:
     return 0
 
 
-def _user_prompt_for_task(workspace: Path, task) -> tuple[str, str]:
+def _benchmark_batch_dir(
+    out_root: Path,
+    *,
+    task_id: str,
+    verification_method: str,
+    model: str,
+    reasoning_effort: str | None = None,
+    disambiguate_reasoning: bool = False,
+) -> Path:
+    """Return the batch directory for one task/method/model combination."""
+    model_slug = _sanitize_model_slug(model)
+    if disambiguate_reasoning and reasoning_effort:
+        model_slug = f"{model_slug}__{_sanitize_model_slug(reasoning_effort)}"
+    return out_root / verification_method / task_id / model_slug
+
+
+def _user_prompt_for_task(
+    workspace: Path,
+    task,
+    verification_method: str | None = None,
+) -> tuple[str, str]:
+    effective_method = verification_method or task.verification_method
     if task.input_type in ("rust_code", "cargo_crate"):
-        if task.verification_method == "hax":
+        if effective_method == "hax":
             system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
-        elif task.verification_method == "aeneas":
+        elif effective_method == "aeneas":
             system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-        else:  
+        else:
             logger.warning(
                 "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                task.verification_method,
+                effective_method,
             )
             system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
         user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
         return system_prompt, user_prompt
     if task.input_type == "natural_language":
-        if task.verification_method == "hax":
+        if effective_method == "hax":
             system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
-        elif task.verification_method == "aeneas":
+        elif effective_method == "aeneas":
             system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
         else:
             logger.warning(
                 "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                task.verification_method,
+                effective_method,
             )
             system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
     body = (workspace / "input.rs").read_text(encoding="utf-8")
@@ -537,23 +652,26 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         logger.error("%s", exc)
         return 1
 
-    if args.models:
-        models = [m.strip() for m in args.models.split(",") if m.strip()]
-    elif args.model:
-        models = [args.model.strip()]
-    else:
+    model_specs = _parse_model_specs(model=args.model, models=args.models)
+    if not model_specs:
         logger.error("Provide --model or --models")
         return 1
+    if args.models is None and args.model and "," in args.model:
+        logger.warning(
+            "Received multiple models via --model; treating the comma-separated value like --models."
+        )
+    model_labels = [spec.display_name for spec in model_specs]
 
     if args.repeat < 1:
         logger.error("--repeat must be >= 1")
         return 1
 
+    effective_method = args.verification_method or task.verification_method
     pretty_mode = args.repeat > 1 and sys.stdout.isatty()
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
-    configured_sdk, configured_reasoning = _load_selected_sdk_runtime()
-    pipeline_mode = pipeline_mode_for_predefined(task, task.verification_method)
+    configured_sdk, _configured_reasoning = _load_selected_sdk_runtime()
+    pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
 
     exit_code = 0
     
@@ -590,6 +708,13 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             print()
             print(f"{sdk_id} SDK started and authenticated")
             print()
+        elif args.verification_method is not None:
+            logger.info(
+                "Overriding task verification method for %s: %s -> %s",
+                task.task_id,
+                task.verification_method,
+                effective_method,
+            )
 
         benchmark_started_monotonic = time.monotonic()
         model_options_by_id: dict[str, tuple[list[str], str | None]] = {}
@@ -602,11 +727,19 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         except Exception as exc:
             logger.warning("Failed to discover model reasoning capabilities: %s", exc)
 
-        for model in models:
+        for model_spec in model_specs:
+            model = model_spec.model_id
             supported_efforts, default_effort = model_options_by_id.get(model, ([], None))
-            reasoning = _pick_highest_reasoning_effort(supported_efforts, default_effort)
-            if reasoning is None:
-                reasoning = configured_reasoning
+            try:
+                reasoning = _resolve_reasoning_effort(
+                    model_id=model,
+                    requested_reasoning=model_spec.reasoning_effort,
+                    supported_efforts=supported_efforts,
+                    default_effort=default_effort,
+                )
+            except ValueError as exc:
+                logger.error("%s", exc)
+                return 1
             log_effort = (
                 "Using reasoning effort for model %s: %s",
                 model,
@@ -617,8 +750,14 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             else:
                 logger.info(*log_effort)
 
-            slug = _sanitize_model_slug(model)
-            batch_dir = out_root / task.task_id / slug
+            batch_dir = _benchmark_batch_dir(
+                out_root,
+                task_id=task.task_id,
+                verification_method=effective_method,
+                model=model,
+                reasoning_effort=reasoning,
+                disambiguate_reasoning=bool(model_spec.reasoning_effort),
+            )
             run_dirs: list[Path] = []
             next_run_index = _next_run_index(batch_dir)
             for i in range(args.repeat):
@@ -634,8 +773,16 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     )
                 ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
                 ws = ws_mgr.create(run_name, input_type=task.input_type)
-                PredefinedTaskLoader.materialize(ws, task)
-                system_prompt, user_prompt = _user_prompt_for_task(ws, task)
+                PredefinedTaskLoader.materialize(
+                    ws,
+                    task,
+                    verification_method=effective_method,
+                )
+                system_prompt, user_prompt = _user_prompt_for_task(
+                    ws,
+                    task,
+                    verification_method=effective_method,
+                )
 
                 log_path = ws / "benchmark.log"
                 log_f = open(log_path, "w", encoding="utf-8")
@@ -700,7 +847,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 if pretty_mode:
                     pretty_title = task.name.strip() if task.name else task.task_id
                     meta = format_pretty_meta_line(
-                        pipeline_mode, models, task.task_id, args.repeat
+                        pipeline_mode, model_labels, task.task_id, args.repeat
                     )
                     outcome = await run_with_braille_spinner(
                         bench_coro,

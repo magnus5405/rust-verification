@@ -348,6 +348,7 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert fake_impl.create_calls[0]["permission_handler"] == "allow-all"
     assert fake_impl.create_calls[0]["system_prompt"] == "sys"
+    assert "reasoning_effort" not in fake_impl.create_calls[0]
     assert fake_impl.created_session is not None
     assert fake_impl.created_session.send_only_calls == []
 
@@ -355,6 +356,25 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert fake_impl.created_session is not None
     assert fake_impl.created_session.abort_calls == 1
     assert adapter.get_session() is None
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+
+    cfg = SimpleNamespace(
+        system_prompt="sys",
+        user_prompt="user",
+        agent_name="agent",
+        reasoning_effort="xhigh",
+    )
+    await adapter.create_session(cast(SessionConfiguration, cfg))
+
+    assert fake_impl.create_calls[0]["reasoning_effort"] == "xhigh"
 
 
 def test_opencode_request_handler_returns_none() -> None:
