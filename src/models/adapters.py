@@ -341,16 +341,11 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["on_permission_request"] = copilot_permission_handler
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
-        user_prompt = getattr(session_cfg, "user_prompt", None) or ""
         copilot_config_dict["system_prompt"] = system_prompt
-
-        full_prompt = system_prompt + "\n" + user_prompt
 
         copilot_session = await self._impl.create_session(
             cast(CopilotSessionConfig, copilot_config_dict)
         )
-        if hasattr(copilot_session, "send") and full_prompt.strip():
-            await copilot_session.send({"prompt": full_prompt})
 
         self._session = _CopilotSessionAdapterImpl(copilot_session)
         return self._session
