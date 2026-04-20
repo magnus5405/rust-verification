@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tooldefs.helpers import format_result, run_cmd, ensure_hax_lakefile, default_lake_dir
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -27,6 +27,12 @@ async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanPara
     if runtime.metrics is not None:
         runtime.metrics.add_hax_translation_time(hd)
 
+    result = format_result(raw)
+    if raw["exit_code"] == 0:
+        lean_dir = default_lake_dir(runtime.ws, "proofs")
+        result["generated_lakefile"] = ensure_hax_lakefile(runtime.ws, lean_dir)
+        result["lean_project_dir"] = str(lean_dir.relative_to(runtime.ws))
+
     runtime.record(
         "cargo_hax_into_lean",
         raw["exit_code"],
@@ -35,7 +41,8 @@ async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanPara
         duration_seconds=hd,
     )
 
-    return format_result(raw)
+    return result
+
 
 
 def cargo_hax_into_lean_tool(runtime: ToolRuntime) -> ToolDef:
