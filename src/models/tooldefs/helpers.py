@@ -25,40 +25,44 @@ def create_file_structure_aeneas(crate_name: str, workspace: Path) -> None:
 
 
     lakefile_text = f"""import Lake
-                        open Lake DSL
+open Lake DSL
 
-                        require aeneas from "{AENEAS_TOOLCHAIN_DIR}backends/lean"
+require aeneas from "{AENEAS_TOOLCHAIN_DIR}backends/lean"
 
-                        package {crate_name} {r"{}"}
+package {crate_name} {r"{}"}
 
-                        @[default_target]
-                        lean_lib {crate_name}"""
+@[default_target]
+lean_lib {crate_name}"""
     
     properties_basic_lean_text = f"""import Aeneas
-                            import {crate_name}.Code.Funs
-                            import {crate_name}.Code.Types
-                            import {crate_name}.Code.FunsExternal
-                            import {crate_name}.Code.TypesExternal
+import {crate_name}.Code.Funs
+import {crate_name}.Code.Types
+import {crate_name}.Code.FunsExternal
+import {crate_name}.Code.TypesExternal
 
-                            open {crate_name}
+open {crate_name}
 
-                            #setup_aeneas_simps
+#setup_aeneas_simps
 
                         """
     
     spec_basic_lean_text = f"""import Aeneas
-                            import {crate_name}.Code.Funs
-                            import {crate_name}.Code.Types
-                            import {crate_name}.Code.FunsExternal
-                            import {crate_name}.Code.TypesExternal
+import {crate_name}.Code.Funs
+import {crate_name}.Code.Types
+import {crate_name}.Code.FunsExternal
+import {crate_name}.Code.TypesExternal
 
-                            open {crate_name}
+open {crate_name}
 
-                            #setup_aeneas_simps
+#setup_aeneas_simps
 
 
                         """
 
+    crate_lean_text = f"""import {crate_name}.Code.Funs
+import {crate_name}.Code.Types
+import {crate_name}.Code.FunsExternal
+import {crate_name}.Code.TypesExternal"""
 
     root = workspace
     root.mkdir(parents=True, exist_ok=True)
@@ -67,11 +71,14 @@ def create_file_structure_aeneas(crate_name: str, workspace: Path) -> None:
     aeneas_lean_toolchain_src = Path(f"{AENEAS_TOOLCHAIN_DIR}backends/lean/lean-toolchain")
     aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
     if aeneas_lean_toolchain_dest.exists():
-        shutil.rmtree(aeneas_lean_toolchain_dest)
-    shutil.copytree(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
+        shutil.rm(aeneas_lean_toolchain_dest)
+    shutil.copy(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
 
     #create ./crate_name/lakefile.lean
-    (root / "lakefile.toml").write_text(lakefile_text, encoding="utf-8")
+    (root / "proofs" / "lakefile.lean").write_text(lakefile_text, encoding="utf-8")
+
+    #create ./proofs/crate_name.lean
+    (root / "proofs" / f"{crate_name}.lean").write_text(crate_lean_text, encoding="utf-8")
 
     #create ./crate_name/Properties/Basic.lean
     properties_dir = root / "proofs" / crate_name / "Properties"

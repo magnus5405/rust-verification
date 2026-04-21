@@ -98,7 +98,7 @@ def create_benchmark_tools(
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
-    from src.models.tooldefs.aeneas_toolchain import charon_cargo_tool
+    from src.models.tooldefs.aeneas_toolchain import aeneas_toolchain_tool
     from src.models.tooldefs.copy_lean_toolchain import copy_lean_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
     from src.models.tooldefs.lean_code_generation import lean_code_generation_tool
@@ -131,7 +131,7 @@ def create_benchmark_tools(
     if use_aeneas_tools:
         tool_defs = (
             [
-                charon_cargo_tool(runtime),
+                aeneas_toolchain_tool(runtime),
                 lean_code_generation_tool(runtime),
                 copy_lean_toolchain_tool(runtime),
                 subagent_generate_rust_tests(runtime),

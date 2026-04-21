@@ -56,7 +56,7 @@ async def action(runtime: ToolRuntime, params: AeneasToolchainParams)  -> dict:
         (runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").rename(runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal.lean")
 
     #call the helper function to generate the Lean files
-    create_file_structure_aeneas(runtime.ws, crate_name)
+    create_file_structure_aeneas(workspace=runtime.ws, crate_name=crate_name)
 
     runtime.record(
         "aeneas_toolchain",
