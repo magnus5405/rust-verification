@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from src.models.tooldefs.helpers import format_result, run_cmd, cargo_crate_name
+from src.models.tooldefs.helpers import create_file_structure_aeneas, format_result, run_cmd, cargo_crate_name
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -54,6 +54,9 @@ async def action(runtime: ToolRuntime, params: AeneasToolchainParams)  -> dict:
 
     if (runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").exists():
         (runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").rename(runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal.lean")
+
+    #call the helper function to generate the Lean files
+    create_file_structure_aeneas(runtime.ws, crate_name)
 
     runtime.record(
         "charon_cargo",

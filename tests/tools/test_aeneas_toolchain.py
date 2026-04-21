@@ -46,6 +46,9 @@ async def test_aeneas_toolchain_tool(tmp_path):
     assert (mock_runtime.ws / "proofs").exists(), "Expected 'proofs' directory to be created in the workspace."
     assert (mock_runtime.ws / "proofs" / "test_aeneas_toolchain").exists(), "Expected 'proofs/test_aeneas_toolchain' directory to be created in the workspace."
     assert (mock_runtime.ws / "proofs" / "test_aeneas_toolchain" / "Code").exists(), "Expected 'proofs/test_aeneas_toolchain/Code' directory to be created in the workspace."
+    assert (mock_runtime.ws / "proofs" / "lean-toolchain").exists(), "Expected 'proofs/lean-toolchain' to be created in the workspace."
+    assert (mock_runtime.ws / "proofs" / "test_aeneas_toolchain" / "Properties" / "Basic.lean").exists(), "Expected 'proofs/test_aeneas_toolchain/Properties/Basic.lean' to be created in the workspace."
+    assert (mock_runtime.ws / "proofs" / "test_aeneas_toolchain" / "Spec" / "Basic.lean").exists(), "Expected 'proofs/test_aeneas_toolchain/Spec/Basic.lean' to be created in the workspace."
 
     expected_files = [
         "Types.lean",

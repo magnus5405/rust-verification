@@ -13,77 +13,75 @@ import shutil
 import tomllib
 from typing import Any, Awaitable, Callable, Dict
 
-
+AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
 
 # ---------------------------------------------------------------------------
 # Subprocess helper
 # ---------------------------------------------------------------------------
 
-def create_file_structure_aeneas(crate_name: str, project_name: str) -> None:
+def create_file_structure_aeneas(crate_name: str, workspace: Path) -> None:
     """Create an Aeneas-style Lean project scaffold."""
-    files = {
-        "lakefile.lean": f"""import Lake
-open Lake DSL
 
-package {project_name} where
 
-lean_lib {crate_name} where
-""",
-        "lean-toolchain": "leanprover/lean4:stable\n",
-        f"{crate_name}.lean": f"""import {crate_name}.Code.Types
-import {crate_name}.Code.Funs
-import {crate_name}.Code.FunsExternal
-import {crate_name}.Code.TypesExternal
-import {crate_name}.Spec.Basic
-import {crate_name}.Properties.Basic
-""",
-        f"{crate_name}/Code/Types.lean": f"""namespace {crate_name}.Code
 
--- Generated types go here
+    lakefile_text = f"""import Lake
+                        open Lake DSL
 
-end {crate_name}.Code
-""",
-        f"{crate_name}/Code/Funs.lean": f"""namespace {crate_name}.Code
+                        require aeneas from "{AENEAS_TOOLCHAIN_DIR}backends/lean"
 
--- Generated functions go here
+                        package {crate_name} {r"{}"}
 
-end {crate_name}.Code
-""",
-        f"{crate_name}/Code/FunsExternal.lean": f"""namespace {crate_name}.Code
+                        @[default_target]
+                        lean_lib {crate_name}"""
+    
+    properties_basic_lean_text = f"""import Aeneas
+                            import {crate_name}.Code.Funs
+                            import {crate_name}.Code.Types
+                            import {crate_name}.Code.FunsExternal
+                            import {crate_name}.Code.TypesExternal
 
--- Fill in external function definitions here
+                            open {crate_name}
 
-end {crate_name}.Code
-""",
-        f"{crate_name}/Code/TypesExternal.lean": f"""namespace {crate_name}.Code
+                            #setup_aeneas_simps
 
--- Fill in external type definitions here
+                        """
+    
+    spec_basic_lean_text = f"""import Aeneas
+                            import {crate_name}.Code.Funs
+                            import {crate_name}.Code.Types
+                            import {crate_name}.Code.FunsExternal
+                            import {crate_name}.Code.TypesExternal
 
-end {crate_name}.Code
-""",
-        f"{crate_name}/Spec/Basic.lean": f"""namespace {crate_name}.Spec
+                            open {crate_name}
 
--- Pure specifications go here
+                            #setup_aeneas_simps
 
-end {crate_name}.Spec
-""",
-        f"{crate_name}/Properties/Basic.lean": f"""namespace {crate_name}.Properties
 
--- Proofs go here
+                        """
 
-end {crate_name}.Properties
-""",
-    }
 
-    root = Path(project_name)
+    root = workspace
     root.mkdir(parents=True, exist_ok=True)
 
-    for relative_path, content in files.items():
-        full_path = root / relative_path
-        full_path.parent.mkdir(parents=True, exist_ok=True)
-        if full_path.exists():
-            continue
-        full_path.write_text(content, encoding="utf-8")
+    #copy /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
+    aeneas_lean_toolchain_src = Path(f"{AENEAS_TOOLCHAIN_DIR}backends/lean/lean-toolchain")
+    aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
+    if aeneas_lean_toolchain_dest.exists():
+        shutil.rmtree(aeneas_lean_toolchain_dest)
+    shutil.copytree(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
+
+    #create ./crate_name/lakefile.lean
+    (root / "lakefile.toml").write_text(lakefile_text, encoding="utf-8")
+
+    #create ./crate_name/Properties/Basic.lean
+    properties_dir = root / "proofs" / crate_name / "Properties"
+    properties_dir.mkdir(parents=True, exist_ok=True)
+    (properties_dir / "Basic.lean").write_text(properties_basic_lean_text, encoding="utf-8")
+
+    #create ./crate_name/Spec/Basic.lean
+    spec_dir = root / "proofs" / crate_name / "Spec"
+    spec_dir.mkdir(parents=True, exist_ok=True)
+    (spec_dir / "Basic.lean").write_text(spec_basic_lean_text, encoding="utf-8")
 
 
 
