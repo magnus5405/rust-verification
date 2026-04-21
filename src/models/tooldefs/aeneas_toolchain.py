@@ -26,7 +26,7 @@ async def action(runtime: ToolRuntime, params: AeneasToolchainParams)  -> dict:
     
     if charon_raw["exit_code"] != 0:
         runtime.record(
-            "charon_cargo",
+            "aeneas_toolchain",
             charon_raw["exit_code"],
             charon_raw["stdout"],
             charon_raw["stderr"],
@@ -59,7 +59,7 @@ async def action(runtime: ToolRuntime, params: AeneasToolchainParams)  -> dict:
     create_file_structure_aeneas(runtime.ws, crate_name)
 
     runtime.record(
-        "charon_cargo",
+        "aeneas_toolchain",
         aeneas_raw["exit_code"],
         aeneas_raw["stdout"],
         aeneas_raw["stderr"],
