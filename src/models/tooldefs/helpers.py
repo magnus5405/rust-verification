@@ -22,6 +22,19 @@ AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
 def create_file_structure_aeneas(crate_name: str, workspace: Path) -> None:
     """Create an Aeneas-style Lean project scaffold."""
 
+    #Only import TypesExternal and FunsExternal if they are generated
+    funs_external_exists: bool = (workspace / "proofs" / crate_name / "Code" / "FunsExternal.lean").exists()
+    if funs_external_exists:
+        funs_external_import = f"import {crate_name}.Code.FunsExternal"
+    else:
+        funs_external_import = ""
+
+    types_external_exists: bool = (workspace / "proofs" / crate_name / "Code" / "TypesExternal.lean").exists()
+
+    if types_external_exists:
+        types_external_import = f"import {crate_name}.Code.TypesExternal"
+    else:
+        types_external_import = ""
 
 
     lakefile_text = f"""import Lake
@@ -37,8 +50,8 @@ lean_lib {crate_name}"""
     properties_basic_lean_text = f"""import Aeneas
 import {crate_name}.Code.Funs
 import {crate_name}.Code.Types
-import {crate_name}.Code.FunsExternal
-import {crate_name}.Code.TypesExternal
+{funs_external_import}
+{types_external_import}
 
 open {crate_name}
 
@@ -49,8 +62,8 @@ open {crate_name}
     spec_basic_lean_text = f"""import Aeneas
 import {crate_name}.Code.Funs
 import {crate_name}.Code.Types
-import {crate_name}.Code.FunsExternal
-import {crate_name}.Code.TypesExternal
+{funs_external_import}
+{types_external_import}
 
 open {crate_name}
 
@@ -61,8 +74,8 @@ open {crate_name}
 
     crate_lean_text = f"""import {crate_name}.Code.Funs
 import {crate_name}.Code.Types
-import {crate_name}.Code.FunsExternal
-import {crate_name}.Code.TypesExternal"""
+{funs_external_import}
+{types_external_import}"""
 
     root = workspace
     root.mkdir(parents=True, exist_ok=True)
