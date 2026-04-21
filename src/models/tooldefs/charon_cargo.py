@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from src.models.tooldefs.helpers import format_result, run_cmd
+from src.models.tooldefs.helpers import format_result, run_cmd, cargo_crate_name
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -9,6 +9,9 @@ class CharonCargoParams(BaseModel):
 
 #does not work as charon is not in path, welp
 async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
+
+    crate_name = cargo_crate_name(runtime.ws)
+
     raw = await run_cmd(
         "charon",
         "cargo",
