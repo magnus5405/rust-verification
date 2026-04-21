@@ -16,9 +16,11 @@ async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
         "charon",
         "cargo",
         "--preset=aeneas",
+        "--dest-file={}".format(runtime.ws / f"{crate_name}.llbc"),
         cwd=runtime.ws,
         timeout=120,
         on_output=runtime.on_output,
+        
     )   
     hd = float(raw.get("duration_seconds", 0.0))
     
