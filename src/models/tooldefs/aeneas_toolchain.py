@@ -4,11 +4,11 @@ from src.models.tooldefs.helpers import format_result, run_cmd, cargo_crate_name
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
-class CharonCargoParams(BaseModel):
-    """Parameters for charon cargo tool - no user input needed."""
+class AeneasToolchainParams(BaseModel):
+    """Parameters for the Aeneas toolchain - no user input needed."""
 
 #does not work as charon is not in path, welp
-async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
+async def action(runtime: ToolRuntime, params: AeneasToolchainParams)  -> dict:
 
     crate_name = cargo_crate_name(runtime.ws)
 
@@ -22,7 +22,7 @@ async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
         on_output=runtime.on_output,
         
     )   
-    hd = float(raw.get("duration_seconds", 0.0))
+    hd = float(charon_raw.get("duration_seconds", 0.0))
     
     if charon_raw["exit_code"] != 0:
         runtime.record(
@@ -65,7 +65,7 @@ async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
     return format_result(aeneas_raw)
 
 def aeneas_toolchain_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: CharonCargoParams) -> dict:
+    async def callable_fn(params: AeneasToolchainParams) -> dict:
         return await action(runtime, params)
 
     return ToolDef(
@@ -75,5 +75,5 @@ def aeneas_toolchain_tool(runtime: ToolRuntime) -> ToolDef:
         ),
         runtime=runtime,
         callable=callable_fn,
-        paramtypes=CharonCargoParams,
+        paramtypes=AeneasToolchainParams,
     )

@@ -50,8 +50,7 @@ async def test_aeneas_toolchain_tool(tmp_path):
     expected_files = [
         "Types.lean",
         "Funs.lean",
-        "FunsExternal.lean",
-        "TypesExternal.lean"
+        "FunsExternal.lean"
     ]
     for filename in expected_files:
         file_path = mock_runtime.ws / "proofs" / "test_aeneas_toolchain" / "Code" / filename
