@@ -1,5 +1,7 @@
-Implement `average` that returns the integer average of two `u8` values, rounded toward zero (standard integer division of the sum).
+Write a function average that takes two u8 parameters x and y, and returns a u8.
 
-Signature: `pub fn average(x: u8, y: u8) -> u8`
+Signature: pub fn average(x: u8, y: u8) -> u8
 
-Important: adding two `u8` values can overflow `u8` before you divide. Widen to a larger unsigned type (for example `u16`), compute `(x as u16 + y as u16) / 2`, then cast the result back to `u8` for the return value. This matches the usual safe pattern for byte-sized averages.
+Return the integer average of x and y by computing (x + y) / 2 using standard integer division.
+
+Keep the implementation as a direct sum and division so the behavior matches the reference function.

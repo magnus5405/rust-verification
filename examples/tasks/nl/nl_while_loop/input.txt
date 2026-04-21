@@ -1,7 +1,7 @@
-Write a parameterless function `while_loop` that returns a `u8` after running a specific subtraction loop.
+Write a function while_loop that takes a mutable u8 parameter a and a u8 parameter b, and returns a u8.
 
-Signature: `pub fn while_loop() -> u8`
+Signature: pub fn while_loop(mut a: u8, b: u8) -> u8
 
-Initialize `b` to `1` and `a` to `2`. Then, while `a > b`, repeatedly execute `a -= b` (subtract `b` from `a`). When the condition is false, return `a`.
+Initialize old_a to a. Then, while a > b, repeatedly execute a -= b (subtract b from a). When the condition is false, return a.
 
-This is a tiny fixed simulation; keep the structure as a `while` loop with those exact initial values so behavior matches the reference.
+Keep the structure as a while loop so the behavior matches the reference function.

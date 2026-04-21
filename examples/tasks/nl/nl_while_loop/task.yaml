@@ -1,4 +1,4 @@
-task_id: nl_while_loop
+task_id: nl_while_loop-2
 name: While loop (Natural Language)
 input_type: natural_language
 nl_input_file: input.txt
