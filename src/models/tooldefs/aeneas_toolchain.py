@@ -1,0 +1,79 @@
+from pydantic import BaseModel
+
+from src.models.tooldefs.helpers import format_result, run_cmd, cargo_crate_name
+from src.models.tools import ToolDef
+from src.models.tools import ToolRuntime
+
+class CharonCargoParams(BaseModel):
+    """Parameters for charon cargo tool - no user input needed."""
+
+#does not work as charon is not in path, welp
+async def action(runtime: ToolRuntime, params: CharonCargoParams)  -> dict:
+
+    crate_name = cargo_crate_name(runtime.ws)
+
+    charon_raw = await run_cmd(
+        "charon",
+        "cargo",
+        "--preset=aeneas",
+        "--dest-file={}".format(runtime.ws / f"{crate_name}.llbc"),
+        cwd=runtime.ws,
+        timeout=120,
+        on_output=runtime.on_output,
+        
+    )   
+    hd = float(raw.get("duration_seconds", 0.0))
+    
+    if charon_raw["exit_code"] != 0:
+        runtime.record(
+            "charon_cargo",
+            charon_raw["exit_code"],
+            charon_raw["stdout"],
+            charon_raw["stderr"],
+            duration_seconds=hd,
+        )
+        return format_result(charon_raw)
+    
+    #aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate
+    aeneas_raw = await run_cmd(
+        "aeneas",
+        "-backend", "lean",
+        f'{crate_name}.llbc',
+        "-dest", "proofs",
+        "-subdir", f"/{crate_name}/Code",
+        "-split-files",
+        "-namespace", crate_name,
+        cwd=runtime.ws,
+        timeout=120,
+        on_output=runtime.on_output,
+    )
+
+        #if /{crate_name}/Code/TypesExtpernal_template.lean is generated, move it to TypesExternal.lean
+    if (runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean").exists():
+        (runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean").rename(runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal.lean")
+
+    if (runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").exists():
+        (runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").rename(runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal.lean")
+
+    runtime.record(
+        "charon_cargo",
+        aeneas_raw["exit_code"],
+        aeneas_raw["stdout"],
+        aeneas_raw["stderr"],
+        duration_seconds=hd,
+    )
+    return format_result(aeneas_raw)
+
+def aeneas_toolchain_tool(runtime: ToolRuntime) -> ToolDef:
+    async def callable_fn(params: CharonCargoParams) -> dict:
+        return await action(runtime, params)
+
+    return ToolDef(
+        name="aeneas_toolchain",
+        description=(
+            "Run the Aeneas toolchain on the Rust crate in the workspace, generating Lean proofs and an llbc file."
+        ),
+        runtime=runtime,
+        callable=callable_fn,
+        paramtypes=CharonCargoParams,
+    )
