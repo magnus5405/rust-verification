@@ -92,6 +92,7 @@ RUN --mount=type=cache,target=/home/vscode/.cargo/registry,uid=1000,gid=1000,mod
 
 # Set up the Aeneas verification workspace
 USER root
+RUN rustup component add --toolchain nightly-2026-02-07-x86_64-unknown-linux-gnu clippy
 ARG AENEAS_REF=main
 WORKDIR /aeneas_workspace/
 RUN git clone https://github.com/AeneasVerif/aeneas.git \
