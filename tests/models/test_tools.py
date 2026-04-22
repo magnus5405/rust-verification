@@ -272,7 +272,7 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None)
+        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code")
         assert isinstance(tools, list)
         assert len(tools) == 11
         assert isinstance(state, PipelineState)
@@ -286,7 +286,7 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, _ = create_benchmark_tools(ws, lambda x: None)
+        tools, _ = create_benchmark_tools(workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code")
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",
             "subagent_write_rust_tests",

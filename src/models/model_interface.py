@@ -4,7 +4,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, Generic, List, Optional, TypeVar
+from typing import Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
+
+from typing_extensions import NotRequired
 
 from src.models.tools import ToolDef
 
@@ -329,6 +331,18 @@ class SubagentConfiguration():
         self.streaming = streaming
         self.tools = tools
         self.user_prompt = user_prompt
+
+
+class MCPLocalServerConfig(TypedDict, total=False):
+    """SDK-agnostic configuration for local/stdio MCP servers."""
+
+    tools: list[str]
+    type: NotRequired[Literal["local", "stdio"]]
+    timeout: NotRequired[int]
+    command: str
+    args: list[str]
+    env: NotRequired[dict[str, str]]
+    cwd: NotRequired[str]
     
 
 
@@ -346,6 +360,7 @@ class SessionConfiguration():
         reasoning_effort: str = "",
         skill_directories: list[str] = [],
         subagent_configurations: list[SubagentConfiguration] = [],
+        mcp_servers: dict[str, MCPLocalServerConfig] | None = None,
     ) -> None:
         self.permission_handler = permission_handler
         self.client = normalize_sdk_client_id(client)
@@ -357,6 +372,7 @@ class SessionConfiguration():
         self.reasoning_effort = reasoning_effort
         self.skill_directories = skill_directories
         self.subagent_configurations = subagent_configurations
+        self.mcp_servers = mcp_servers or {}
 
 
     def get_client_id(self) -> str:
@@ -385,6 +401,10 @@ class SessionConfiguration():
     
     def get_reasoning_effort(self) -> str:
         return self.reasoning_effort
+
+    def get_mcp_servers(self) -> dict[str, MCPLocalServerConfig]:
+        """Return configured MCP local server definitions keyed by server name."""
+        return self.mcp_servers
     
     def get_config_directory(self) -> Optional[Path]:
         """Return an optional directory path for session-specific config or state."""

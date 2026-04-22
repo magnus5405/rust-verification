@@ -7,6 +7,7 @@ from copilot import define_tool as define_copilot_tool
 from copilot import PermissionRequestResult as CopilotPermissionRequestResult
 from copilot.types import SessionEvent as CopilotSessionEvent
 from copilot.types import SessionConfig as CopilotSessionConfig
+from copilot.types import MCPLocalServerConfig as CopilotMCPLocalServerConfig
 from copilot.types import Tool as CopilotTool
 from copilot.types import CustomAgentConfig as CopilotCustomAgentConfig
 
@@ -15,6 +16,7 @@ from src.models.model_interface import (
     SDKSessionEvent,
     SDKSessionEventType,
     SessionConfiguration,
+    MCPLocalServerConfig,
     ToolFactoryInterface,
     ToolRequestHandler,
     ToolRequest,
@@ -236,6 +238,39 @@ def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
     return adapted_copilot_tools
 
 
+class CopilotMCPLocalServerConfigAdapter:
+    """Adapter for translating SDK-agnostic MCP local-server config to Copilot config."""
+
+    @staticmethod
+    def adapt(config: MCPLocalServerConfig) -> CopilotMCPLocalServerConfig:
+        adapted: CopilotMCPLocalServerConfig = {
+            "tools": list(config.get("tools", [])),
+            "command": config["command"],
+            "args": list(config["args"]),
+        }
+        if "type" in config:
+            adapted["type"] = config["type"]
+        if "timeout" in config:
+            adapted["timeout"] = config["timeout"]
+        if "env" in config:
+            adapted["env"] = dict(config["env"])
+        if "cwd" in config:
+            adapted["cwd"] = config["cwd"]
+        return adapted
+
+    @classmethod
+    def adapt_mapping(
+        cls,
+        configs: dict[str, MCPLocalServerConfig] | None,
+    ) -> dict[str, CopilotMCPLocalServerConfig]:
+        if not configs:
+            return {}
+        return {
+            server_name: cls.adapt(server_config)
+            for server_name, server_config in configs.items()
+        }
+
+
     
 
 class _CopilotClientAdapterImpl(SDKClient):
@@ -314,6 +349,10 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             config_directory = getattr(session_cfg, "config_directory", None)
 
+        copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
+            getattr(session_cfg, "mcp_servers", None) or {}
+        )
+
         copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
             "model": getattr(session_cfg, "model", None) or "",
@@ -325,6 +364,8 @@ class _CopilotClientAdapterImpl(SDKClient):
             "config_directory": config_directory,
             "permission_handler": permission_handler,
         }
+        if copilot_mcp_servers:
+            copilot_config_dict["mcp_servers"] = copilot_mcp_servers
         if isinstance(permission_handler, ToolRequestHandler):
             copilot_config_dict["on_permission_request"] = copilot_permission_handler
 

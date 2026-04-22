@@ -20,6 +20,7 @@ from src.models.adapters import (
     _adapt_copilot_session_event,
 )
 from src.models.model_interface import (
+    MCPLocalServerConfig,
     SDKClient,
     SDKClientKind,
     SDKSession,
@@ -250,6 +251,20 @@ def test_session_configuration_normalizes_sdk_client_kinds() -> None:
     assert cfg_from_string.get_client_id() == "copilot"
 
 
+def test_session_configuration_retains_mcp_server_configs() -> None:
+    mcp_local_cfg: MCPLocalServerConfig = {
+        "tools": ["*"],
+        "command": "uvx",
+        "args": ["lean-lsp-mcp"],
+    }
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        mcp_servers={"lean-lsp": mcp_local_cfg},
+    )
+
+    assert cfg.get_mcp_servers() == {"lean-lsp": mcp_local_cfg}
+
+
 def test_sdksession_event_type_values_are_string_backed() -> None:
     """Event type enum values should be stable and string-backed."""
     assert SDKSessionEventType.ASSISTANT_USAGE.value == "assistant.usage"
@@ -375,6 +390,40 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
     assert fake_impl.create_calls[0]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_adapts_local_mcp_server_config() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+
+    cfg = SimpleNamespace(
+        system_prompt="sys",
+        user_prompt="user",
+        agent_name="agent",
+        mcp_servers={
+            "lean-lsp": {
+                "tools": ["*"],
+                "command": "uvx",
+                "args": ["lean-lsp-mcp"],
+                "timeout": 30_000,
+            }
+        },
+    )
+    await adapter.create_session(cast(SessionConfiguration, cfg))
+
+    assert "mcp_servers" in fake_impl.create_calls[0]
+    assert fake_impl.create_calls[0]["mcp_servers"] == {
+        "lean-lsp": {
+            "tools": ["*"],
+            "command": "uvx",
+            "args": ["lean-lsp-mcp"],
+            "timeout": 30_000,
+        }
+    }
 
 
 def test_opencode_request_handler_returns_none() -> None:
