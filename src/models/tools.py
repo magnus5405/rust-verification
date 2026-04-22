@@ -75,17 +75,16 @@ class ToolRuntime:
 
 def create_benchmark_tools(
     workspace: Path,
+    pipeline_mode: str,
     logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
-    pipeline_mode: str = "rust_code",
 ) -> tuple[list[ToolDef], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-    pipeline = Pipeline.load(pipeline_mode or "rust_code", ws)
+    pipeline = Pipeline.load(pipeline_mode, ws)
   
-
     runtime = ToolRuntime(
         workspace=ws,
         specialist_runner=specialist_runner,
