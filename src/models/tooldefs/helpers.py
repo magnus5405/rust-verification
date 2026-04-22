@@ -84,7 +84,7 @@ import {crate_name}.Code.Types
     aeneas_lean_toolchain_src = Path(f"{AENEAS_TOOLCHAIN_DIR}backends/lean/lean-toolchain")
     aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
     if aeneas_lean_toolchain_dest.exists():
-        shutil.rm(aeneas_lean_toolchain_dest)
+        shutil.rmtree(aeneas_lean_toolchain_dest)
     shutil.copy(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
 
     #create ./crate_name/lakefile.lean
