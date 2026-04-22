@@ -34,9 +34,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ocaml-dune=3.17.2-1+b1 \
         ripgrep=14.1.1-1+b4 \
     && rm -rf /var/lib/apt/lists/*
+    
+RUN chown -R vscode:vscode "${OPAMROOT}"
 
-
-USER root
+USER vscode
 WORKDIR /home/vscode/
 
 RUN opam init --disable-sandboxing --yes --no-setup
@@ -101,9 +102,9 @@ RUN git clone https://github.com/AeneasVerif/aeneas.git \
     && git checkout "$AENEAS_REF" \
     && chown -R vscode:vscode /aeneas_workspace/aeneas
 
-# Reuse the vscode opam switch initialized above; a root opam init re-enables
-# sandboxing under BuildKit and fails when creating Linux namespaces.
-USER vscode
+# Build Aeneas as root so rustup can install components into /usr/local/rustup.
+# OPAMROOT still points at the vscode switch; do not run another opam init here.
+USER root
 WORKDIR /aeneas_workspace/aeneas
 
 # Clone the exact Charon revision required by this Aeneas checkout
@@ -125,6 +126,9 @@ RUN --mount=type=cache,target=/aeneas_workspace/aeneas/src/_build,uid=1000,gid=1
 
 RUN eval "$(opam env)" && make test
 #RUN eval "$(opam env)" && make verify Uses Fsat, but we only care for the lean backend and benchmarks, so we skip this step. 
+
+RUN chown -R vscode:vscode "${OPAMROOT}" /aeneas_workspace/aeneas
+USER vscode
 
 # Set up elan and lake for Lean
 WORKDIR /tmp/
