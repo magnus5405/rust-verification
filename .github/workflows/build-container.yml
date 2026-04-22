@@ -160,7 +160,3 @@ jobs:
 
           docker push ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
           docker push ghcr.io/${{ github.repository_owner }}/rust-verification-container:sha-${{ github.sha }}
-
-      - name: Docker stats
-        if: always()
-        run: docker system df || true
