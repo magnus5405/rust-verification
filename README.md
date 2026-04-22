@@ -82,6 +82,12 @@ Use the devcontainer environment. The container already has all dependencies ins
 
 > Do not create a local `.venv` in the repository!
 
+To refresh the devcontainer Python environment from the local dependency file change, run:
+
+```bash
+sudo /opt/venv/bin/pip install -r requirements.txt
+```
+
 1. Create a GitHub Personal Access Token:
    - GitHub → Settings → Developer settings → Personal access tokens
    - Generate new token (classic) with scope: `read:packages`
