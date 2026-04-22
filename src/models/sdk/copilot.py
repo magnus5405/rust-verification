@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from collections.abc import Mapping
+from typing import Any, Dict, List, Optional, cast
 
-from copilot import CopilotClient, CopilotSession
-from copilot.types import SessionConfig as CopilotSessionConfig
+from copilot import CopilotClient, CopilotSession, SubprocessConfig
+from copilot.session import SessionConfig as CopilotSessionConfig
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
@@ -86,10 +87,10 @@ class CopilotClientImpl:
             return
         token = _get_github_token()
         self._sdk = SdkClient(
-            {
-                "use_logged_in_user": False,
-                "github_token": token,
-            }
+            SubprocessConfig(
+                use_logged_in_user=False,
+                github_token=token,
+            )
         )
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()
@@ -130,11 +131,31 @@ class CopilotClientImpl:
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: CopilotSessionConfig) -> CopilotSession:
+    async def create_session(
+        self,
+        config: CopilotSessionConfig | Mapping[str, Any],
+    ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
-        return await self._sdk.create_session(config)  # type: ignore[arg-type]
+        sdk_config: dict[str, Any] = dict(config)
+
+        # These legacy adapter-only keys are kept for lightweight tests and older
+        # call sites, but github-copilot-sdk 0.2.x expects different keyword names.
+        sdk_config.pop("permission_handler", None)
+        config_directory = sdk_config.pop("config_directory", None)
+        if config_directory is not None and "config_dir" not in sdk_config:
+            sdk_config["config_dir"] = str(config_directory)
+
+        system_prompt = sdk_config.pop("system_prompt", None)
+        if system_prompt and "system_message" not in sdk_config:
+            sdk_config["system_message"] = {
+                "mode": "append",
+                "content": str(system_prompt),
+            }
+
+        session = await cast(Any, self._sdk).create_session(**sdk_config)
+        return cast(CopilotSession, session)
 
     async def list_models(self) -> List[ModelSelectionOption]:
         """Return enabled model metadata from the SDK."""

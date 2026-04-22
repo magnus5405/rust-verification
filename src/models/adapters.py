@@ -2,14 +2,14 @@ import inspect
 from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
-from copilot import PermissionRequest as CopilotPermissionRequest
 from copilot import define_tool as define_copilot_tool
-from copilot import PermissionRequestResult as CopilotPermissionRequestResult
-from copilot.types import SessionEvent as CopilotSessionEvent
-from copilot.types import SessionConfig as CopilotSessionConfig
-from copilot.types import MCPLocalServerConfig as CopilotMCPLocalServerConfig
-from copilot.types import Tool as CopilotTool
-from copilot.types import CustomAgentConfig as CopilotCustomAgentConfig
+from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
+from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
+from copilot.session import CustomAgentConfig as CopilotCustomAgentConfig
+from copilot.session import MCPLocalServerConfig as CopilotMCPLocalServerConfig
+from copilot.session import PermissionRequestResult as CopilotPermissionRequestResult
+from copilot.session import SessionConfig as CopilotSessionConfig
+from copilot.tools import Tool as CopilotTool
 
 from src.models.model_interface import (
     SDKSession,
