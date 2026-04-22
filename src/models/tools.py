@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.models.tooldefs import helpers as tool_helpers
+from src.models.tooldefs.aeneas_toolchain import aeneas_toolchain_tool
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
     annotate_hax_subagent_content,
@@ -114,6 +115,7 @@ def create_benchmark_tools(
 
     tool_defs = [
         subagent_generate_rust_tests(runtime),
+        aeneas_toolchain_tool(runtime),
         subagent_write_rust_tests_tool(runtime),
         subagent_write_rust_property_tests_tool(runtime),
         subagent_add_hax_annotations_tool(runtime),
@@ -125,6 +127,7 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
+<<<<<<< HEAD
     #work in progress
     #get if we use aneas, help to set this up, also Magnus and alexsander, have a look at the getting started guide, to make sure we use correct tools
     use_aeneas_tools = False
@@ -146,6 +149,8 @@ def create_benchmark_tools(
 
             ]
         )
+=======
+>>>>>>> 630a52e (Add aeneas toolchain integration to benchmark tools)
 
 
     return tool_defs, pipeline
