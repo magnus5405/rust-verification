@@ -40,7 +40,6 @@ WORKDIR /home/vscode/
 
 RUN opam init --disable-sandboxing --yes --no-setup
 
-USER vscode
 # Install opam dependencies
 RUN --mount=type=cache,target=/home/vscode/.opam/download-cache,uid=1000,gid=1000,mode=0775 \
     opam install -y \
