@@ -127,30 +127,6 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
-<<<<<<< HEAD
-    #work in progress
-    #get if we use aneas, help to set this up, also Magnus and alexsander, have a look at the getting started guide, to make sure we use correct tools
-    use_aeneas_tools = False
-    if use_aeneas_tools:
-        tool_defs = (
-            [
-                aeneas_toolchain_tool(runtime),
-                lean_code_generation_tool(runtime),
-                copy_lean_toolchain_tool(runtime),
-                subagent_generate_rust_tests(runtime),
-                subagent_write_rust_tests_tool(runtime),
-                subagent_write_rust_property_tests_tool(runtime),
-                cargo_build_tool(runtime),
-                cargo_test_tool(runtime),
-                lake_build_tool(runtime),
-                write_file_tool(runtime),
-                read_file_tool(runtime),
-                list_files_tool(runtime),
-
-            ]
-        )
-=======
->>>>>>> 630a52e (Add aeneas toolchain integration to benchmark tools)
 
 
     return tool_defs, pipeline
