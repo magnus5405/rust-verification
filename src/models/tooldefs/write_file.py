@@ -15,6 +15,21 @@ class WriteFileParams(BaseModel):
     path: str = Field(description="Relative path within the workspace (e.g. src/lib.rs)")
     content: str = Field(description="Full file content to write")
 
+def line_is_hax_annotation(line: str) -> bool:
+    #Check if an added line of code is a Hax annotation
+    line = line.strip()
+    if line.startswith("#[hax_lib::requires(") and line.endswith(")]"):
+        return True
+    if line.startswith("#[hax_lib::") and line.endswith(")]"):
+        return True
+    if line.startswith("#[hax_lib::ensures(") and line.endswith(")]"):
+        return True
+    if line.startswith("hax_lib::") and line.endswith(")"):
+        return True
+    return False
+
+def relative_path_is_src_lib_rs(path: str) -> bool:
+    return path.replace("\\", "/") == "src/lib.rs"
 
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target = safe_resolve(runtime.ws, params.path)
@@ -22,6 +37,34 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target.write_text(params.content, encoding="utf-8")
 
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
+
+    if relative_path_is_src_lib_rs(params.path):
+        # If the file being written is src/lib.rs, check if any added lines are Hax annotations
+        existing_file = runtime.ws / "input.rs"
+        existing_content = existing_file.read_text(encoding="utf-8")
+        existing_lines = existing_content.splitlines()
+        new_lines = params.content.splitlines()
+        no_added_code: bool = True
+        index: int = 0
+        while (index < len(existing_lines)):
+            if existing_lines[index] == new_lines[index]:
+                index += 1
+                continue
+            if not line_is_hax_annotation(new_lines[index]):
+                no_added_code = False
+                break
+            new_lines.pop(index)
+
+        if not no_added_code:
+            runtime.record(
+            tool_name="write_file",
+            exit_code=1,
+            stdout=normalized_path,
+            stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n" \
+            "        Hax-annotation should only be done by inserting new lines containing the annotations.",
+            )
+            return {"status": "ok", "path": normalized_path}
+
     if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
         runtime.pipeline.on_src_written()
     elif normalized_path.startswith("tests/") and hasattr(runtime.pipeline, "on_tests_written"):
