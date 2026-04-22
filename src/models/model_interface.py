@@ -364,6 +364,9 @@ class SessionConfiguration:
         skill_directories: list[str] = [],
         subagent_configurations: list[SubagentConfiguration] = [],
         mcp_servers: dict[str, MCPLocalServerConfig] | None = None,
+        working_directory: Path | None = None,
+        available_tools: list[str] | None = None,
+        excluded_tools: list[str] | None = None,
     ) -> None:
         self.permission_handler = permission_handler
         self.client = normalize_sdk_client_id(client)
@@ -376,6 +379,9 @@ class SessionConfiguration:
         self.skill_directories = skill_directories
         self.subagent_configurations = subagent_configurations
         self.mcp_servers = mcp_servers or {}
+        self.working_directory = working_directory
+        self.available_tools = available_tools
+        self.excluded_tools = excluded_tools
 
     def get_client_id(self) -> str:
         """Return the identifier of the client/backend to use for the session."""
@@ -415,6 +421,14 @@ class SessionConfiguration:
     def set_config_directory(self, path: Path) -> None:
         """Set a directory path for session-specific config or state."""
         self.config_directory = path
+
+    def get_working_directory(self) -> Optional[Path]:
+        """Return the benchmark workspace directory for SDK-native tools."""
+        return self.working_directory
+
+    def set_working_directory(self, path: Path) -> None:
+        """Set the benchmark workspace directory for SDK-native tools."""
+        self.working_directory = path
 
 
 # Configuration model interfaces for TUI-driven model selection and testing
