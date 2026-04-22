@@ -22,11 +22,11 @@ classifiers = [
 ]
 
 dependencies = [
-    "github-copilot-sdk>=0.1.32",
-    "pydantic>=2.13.0",
+    "github-copilot-sdk>=0.2.2",
+    "pydantic>=2.13.3",
     "python-dotenv>=1.2.2",
     "PyYAML>=6.0.3",
-    "textual>=8.2.3",
+    "textual>=8.2.4",
 ]
 
 [project.optional-dependencies]
@@ -34,8 +34,8 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=0.21",
     "black>=26.3.1",
-    "ruff>=0.15.10",
-    "mypy>=1.20.1",
+    "ruff>=0.15.11",
+    "mypy>=1.20.2",
     "types-PyYAML>=6.0.12.20260408",
     # Reporting smoke test (tests/benchmark/test_reporting_generate.py)
     "matplotlib>=3.10.8",
