@@ -1,5 +1,5 @@
 # Main dependencies
-github-copilot-sdk~=0.2.2
+github-copilot-sdk~=0.1.32
 ollama~=0.6.1
 opencode-ai~=0.1.0a36
 claude-agent-sdk~=0.1.65
