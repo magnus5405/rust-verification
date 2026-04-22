@@ -8,6 +8,7 @@ ENV VIRTUAL_ENV="/opt/venv"
 ENV PATH="/aeneas_workspace/aeneas/bin:/aeneas_workspace/aeneas/charon/bin:/home/vscode/.cargo/bin:${ELAN_HOME}/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
 ENV ELAN_FILENAME="elan-x86_64-unknown-linux-gnu.tar.gz"
 ENV CARGO_HOME="/home/vscode/.cargo"
+ENV OPAMROOT="/home/vscode/.opam"
 
 USER root
 
@@ -35,7 +36,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/lib/apt/lists/*
 
 
-USER root
+USER vscode
 WORKDIR /home/vscode/
 
 RUN opam init --disable-sandboxing --yes --no-setup
@@ -68,7 +69,7 @@ RUN --mount=type=cache,target=/home/vscode/.opam/download-cache,uid=1000,gid=100
         domainslib.0.5.2
 
 # Fstar symlink
-RUN ln -sf /home/vscode/.opam/default/bin/fstar.exe /home/vscode/.opam/default/bin/fstar
+RUN ln -sf "${OPAMROOT}/default/bin/fstar.exe" "${OPAMROOT}/default/bin/fstar"
 
 # Install Hax
 USER root
