@@ -274,7 +274,7 @@ class TestToolStageEnforcement:
         )
         tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code")
         assert isinstance(tools, list)
-        assert len(tools) == 11
+        assert len(tools) == 12
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
@@ -289,6 +289,7 @@ class TestToolStageEnforcement:
         tools, _ = create_benchmark_tools(workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code")
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",
+            "aeneas_toolchain",
             "subagent_write_rust_tests",
             "subagent_write_rust_property_tests",
             "subagent_add_hax_annotations",
