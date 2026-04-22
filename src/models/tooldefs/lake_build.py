@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import asyncio
@@ -9,10 +8,23 @@ import time
 from pydantic import BaseModel, Field
 
 
-from src.models.tooldefs.helpers import _LEAN_LAKE_ARTIFACT_CACHE_DIR, _LEAN_SHARED_BUILD_CACHE_ROOT, default_lake_dir, detect_hax_lake_target, ensure_lake_packages_from_warm_cache, ensure_lakefile_artifact_cache_enabled, lean_package_name, run_cmd, seed_root_build_from_shared_cache, shared_root_build_cache_key, store_root_build_in_shared_cache
+from src.models.tooldefs.helpers import (
+    _LEAN_LAKE_ARTIFACT_CACHE_DIR,
+    _LEAN_SHARED_BUILD_CACHE_ROOT,
+    default_lake_dir,
+    detect_hax_lake_target,
+    ensure_lake_packages_from_warm_cache,
+    ensure_lakefile_artifact_cache_enabled,
+    lean_package_name,
+    run_cmd,
+    seed_root_build_from_shared_cache,
+    shared_root_build_cache_key,
+    store_root_build_in_shared_cache,
+)
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import format_result
+
 
 class LakeBuildParams(BaseModel):
     """Parameters for lake build tool."""
@@ -22,8 +34,8 @@ class LakeBuildParams(BaseModel):
         description="Sub-directory (relative to workspace) containing the Lake project",
     )
 
-async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
 
+async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     lake_t0 = time.monotonic()
     if runtime.metrics is not None:
         runtime.metrics.lean_attempts += 1

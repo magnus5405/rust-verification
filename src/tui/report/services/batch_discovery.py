@@ -12,4 +12,3 @@ def discover_batch_dirs() -> list[Path]:
     """Discover benchmark batch directories under the default benchmarks root."""
 
     return discover_aggregate_batch_dirs(BENCHMARKS_ROOT)
-

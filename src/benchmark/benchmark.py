@@ -159,9 +159,7 @@ async def collect_llvm_cov_metrics(
         }
 
     effective_timeout = (
-        timeout_seconds
-        if timeout_seconds is not None
-        else LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS
+        timeout_seconds if timeout_seconds is not None else LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS
     )
 
     def _log(msg: str) -> None:

@@ -71,11 +71,7 @@ def discover_aggregate_batch_dirs(
             dirnames[:] = []
             continue
 
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if d not in SKIP_DIR_NAMES and not d.startswith(".")
-        ]
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIR_NAMES and not d.startswith(".")]
 
     return sorted(found)
 
@@ -112,9 +108,7 @@ def discover_metrics_json_paths(
             continue
 
         dirnames[:] = [
-            d
-            for d in dirnames
-            if d not in METRICS_WALK_SKIP_DIRS and not d.startswith(".")
+            d for d in dirnames if d not in METRICS_WALK_SKIP_DIRS and not d.startswith(".")
         ]
 
     return sorted(found)

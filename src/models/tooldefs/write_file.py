@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 
@@ -9,14 +8,16 @@ from src.models.tooldefs.helpers import safe_resolve
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+
 class WriteFileParams(BaseModel):
     """Parameters for writing a file inside the workspace."""
 
     path: str = Field(description="Relative path within the workspace (e.g. src/lib.rs)")
     content: str = Field(description="Full file content to write")
 
+
 def line_is_hax_annotation(line: str) -> bool:
-    #Check if an added line of code is a Hax annotation
+    # Check if an added line of code is a Hax annotation
     line = line.strip()
     if line.startswith("#[hax_lib::requires(") and line.endswith(")]"):
         return True
@@ -28,8 +29,10 @@ def line_is_hax_annotation(line: str) -> bool:
         return True
     return False
 
+
 def relative_path_is_src_lib_rs(path: str) -> bool:
     return path.replace("\\", "/") == "src/lib.rs"
+
 
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target = safe_resolve(runtime.ws, params.path)
@@ -46,7 +49,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
         new_lines = params.content.splitlines()
         no_added_code: bool = True
         index: int = 0
-        while (index < len(existing_lines)):
+        while index < len(existing_lines):
             if existing_lines[index] == new_lines[index]:
                 index += 1
                 continue
@@ -57,11 +60,11 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
 
         if not no_added_code:
             runtime.record(
-            tool_name="write_file",
-            exit_code=1,
-            stdout=normalized_path,
-            stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n" \
-            "        Hax-annotation should only be done by inserting new lines containing the annotations.",
+                tool_name="write_file",
+                exit_code=1,
+                stdout=normalized_path,
+                stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n"
+                "        Hax-annotation should only be done by inserting new lines containing the annotations.",
             )
             return {"status": "ok", "path": normalized_path}
 
@@ -77,6 +80,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
         stderr="",
     )
     return {"status": "ok", "path": normalized_path}
+
 
 def write_file_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: WriteFileParams) -> dict:

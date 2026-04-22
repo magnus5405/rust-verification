@@ -48,6 +48,7 @@ class InteractionRecord:
     reasoning_effort: Optional[str] = None
     error: Optional[str] = None
 
+
 class CopilotClientImpl:
     """Implementation of the Copilot SDK Client"""
 

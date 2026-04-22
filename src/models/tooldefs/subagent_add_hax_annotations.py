@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -21,7 +20,10 @@ class SubagentAddHaxAnnotationsParams(BaseModel):
         description="Relative path where hax annotation notes will be written",
     )
 
-async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAddHaxAnnotationsParams) -> dict:
+
+async def subagent_add_hax_annotations(
+    runtime: ToolRuntime, params: SubagentAddHaxAnnotationsParams
+) -> dict:
     hax_t0 = time.monotonic()
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
@@ -84,7 +86,6 @@ async def subagent_add_hax_annotations(runtime: ToolRuntime, params: SubagentAdd
     if notes_changed:
         spec_target.write_text(notes, encoding="utf-8")
 
- 
     hax_dt = time.monotonic() - hax_t0
     if runtime.metrics is not None:
         runtime.metrics.add_hax_annotation_time(hax_dt)

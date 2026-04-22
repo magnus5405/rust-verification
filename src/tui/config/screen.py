@@ -12,7 +12,11 @@ from textual.containers import Horizontal
 from textual.widgets import Footer, Header, Input, Label, Select, Static
 
 from src.models.config.log import log_to_file as _log
-from src.models.model_interface import ConfigChatSessionEvent, ConfigModelInterface, ConfigSessionEventKind
+from src.models.model_interface import (
+    ConfigChatSessionEvent,
+    ConfigModelInterface,
+    ConfigSessionEventKind,
+)
 from src.tui.common.boot_overlay import BootOverlay
 from src.tui.config import actions
 from src.tui.config.services.config_loader import load_flat_runtime_config, load_screen_settings
@@ -161,7 +165,9 @@ class SDKConfiguration(App):
         model_select.set_options([(str(model.name), str(model.id)) for model in models])
         model_select.disabled = not bool(models)
         self.query_one("#save-btn").disabled = False
-        self.query_one("#chat-input", Input).disabled = not bool(models) and self.state.selected_sdk != "copilot"
+        self.query_one("#chat-input", Input).disabled = (
+            not bool(models) and self.state.selected_sdk != "copilot"
+        )
 
         if active_sdk and active_sdk.model and active_sdk.model in self.state.models_by_id:
             model_select.value = active_sdk.model

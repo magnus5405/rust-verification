@@ -14,4 +14,3 @@ class RunningHeader(Horizontal):
         with Horizontal(id="progress-wrap"):
             yield ProgressDisplay()
         yield Static("0% · 00:00", id="run-meta")
-

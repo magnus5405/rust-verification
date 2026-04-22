@@ -5,4 +5,3 @@ from src.tui.common.log_view import LogView
 from src.tui.common.status_bar import StatusBar
 
 __all__ = ["BootOverlay", "LogView", "StatusBar"]
-

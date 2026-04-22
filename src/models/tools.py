@@ -83,7 +83,7 @@ def create_benchmark_tools(
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
     pipeline = Pipeline.load(pipeline_mode, ws)
-  
+
     runtime = ToolRuntime(
         workspace=ws,
         specialist_runner=specialist_runner,
@@ -98,9 +98,7 @@ def create_benchmark_tools(
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
     from src.models.tooldefs.aeneas_toolchain import aeneas_toolchain_tool
-    from src.models.tooldefs.copy_lean_toolchain import copy_lean_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
-    from src.models.tooldefs.lean_code_generation import lean_code_generation_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
@@ -125,7 +123,6 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
     ]
-
 
     return tool_defs, pipeline
 

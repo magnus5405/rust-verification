@@ -4,8 +4,10 @@ from src.models.tooldefs.helpers import format_result, run_cmd
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+
 class CopyLeanToolchainParams(BaseModel):
     """Parameters for copy lean toolchain tool - no user input needed."""
+
 
 async def action(runtime: ToolRuntime, params: CopyLeanToolchainParams) -> dict:
     raw = await run_cmd(
@@ -18,9 +20,9 @@ async def action(runtime: ToolRuntime, params: CopyLeanToolchainParams) -> dict:
     )
     hd = float(raw.get("duration_seconds", 0.0))
 
-    #if runtime.metrics is not None:
-        #do we need a metric for this?
-    
+    # if runtime.metrics is not None:
+    # do we need a metric for this?
+
     runtime.record(
         "copy_lean_toolchain",
         raw["exit_code"],

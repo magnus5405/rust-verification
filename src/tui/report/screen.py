@@ -245,7 +245,7 @@ class ReportApp(App[None]):
         log.clear()
         selected_inputs = actions.selected_input_paths(self)
         if not selected_inputs:
-            log.append_line("Select at least one batch folder or enable \"entire tree\".")
+            log.append_line('Select at least one batch folder or enable "entire tree".')
             return
 
         output_dir = normalize_output_dir(

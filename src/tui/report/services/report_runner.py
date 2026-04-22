@@ -35,4 +35,3 @@ def build_report_config(
 
 def run_report(config: ReportConfig) -> ReportResult:
     return generate_report(config)
-

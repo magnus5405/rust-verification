@@ -31,4 +31,3 @@ class ConfigScreenState:
     session: Any = None
     input_tokens: int = 0
     output_tokens: int = 0
-

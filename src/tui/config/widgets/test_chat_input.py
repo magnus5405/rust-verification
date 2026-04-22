@@ -10,4 +10,3 @@ class TestChatInput(Input):
             id="chat-input",
             disabled=True,
         )
-

@@ -5,12 +5,15 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.timer import Timer
 from textual.widgets import Static
 
 from src.models.model_interface import SDKClientKind
+
+if TYPE_CHECKING:
+    from src.benchmark.benchmark import BenchmarkMetricsCollector
 
 
 @dataclass
@@ -47,7 +50,7 @@ class BenchmarkUiState:
     bench_log_file: io.TextIOWrapper | None = None
     progress_total_steps: int = 0
     progress_completed_steps: int = 0
-    benchmark_metrics_collector: Any = None
+    benchmark_metrics_collector: BenchmarkMetricsCollector | None = None
     benchmark_pipeline_state: Any = None
     run_input_tokens_total: int = 0
     run_output_tokens_total: int = 0

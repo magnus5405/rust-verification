@@ -15,4 +15,3 @@ class LoadingOverview(Vertical):
             "Or select batch folders (task/model directories with aggregate.json):",
             id="header-line-b",
         )
-

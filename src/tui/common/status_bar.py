@@ -19,4 +19,3 @@ class StatusBar(Static):
 
     def __init__(self, text: str = "Starting...", *, id: str = "status-bar") -> None:
         super().__init__(text, id=id)
-

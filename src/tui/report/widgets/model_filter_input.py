@@ -10,4 +10,3 @@ class ModelFilterInput(Input):
             id="models-filter",
             classes="form-input",
         )
-

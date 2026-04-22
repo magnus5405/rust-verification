@@ -1,17 +1,21 @@
-
 from __future__ import annotations
 
 
 from pydantic import BaseModel
 
-from src.models.tooldefs.helpers import format_result, run_cmd, ensure_hax_lakefile, default_lake_dir
+from src.models.tooldefs.helpers import (
+    format_result,
+    run_cmd,
+    ensure_hax_lakefile,
+    default_lake_dir,
+)
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 
-
 class CargoHaxIntoLeanParams(BaseModel):
     """Parameters for cargo hax into lean tool - no user input needed."""
+
 
 async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanParams) -> dict:
     raw = await run_cmd(
@@ -42,7 +46,6 @@ async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanPara
     )
 
     return result
-
 
 
 def cargo_hax_into_lean_tool(runtime: ToolRuntime) -> ToolDef:

@@ -10,4 +10,3 @@ class TaskFilterInput(Input):
             id="tasks-filter",
             classes="form-input",
         )
-

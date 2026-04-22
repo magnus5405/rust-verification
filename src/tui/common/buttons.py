@@ -10,4 +10,3 @@ def set_button_busy(button: Button, *, busy: bool, idle_label: str, busy_label: 
 
     button.disabled = busy
     button.label = busy_label if busy else idle_label
-

@@ -13,4 +13,3 @@ class ReportScreenState:
     batch_paths: dict[str, Path] = field(default_factory=dict)
     discovering: bool = True
     generating: bool = False
-

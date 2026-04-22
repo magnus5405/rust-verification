@@ -12,4 +12,3 @@ class ModeSelector(Horizontal):
             yield RadioButton("Natural Language", id="rb-nl")
             yield RadioButton("Cargo Crate", id="rb-crate")
             yield RadioButton("Predefined Task", id="rb-predefined")
-

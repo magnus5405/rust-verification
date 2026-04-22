@@ -11,4 +11,3 @@ class PredefinedTaskSelect(Select[str]):
             id="predefined-select",
             disabled=True,
         )
-

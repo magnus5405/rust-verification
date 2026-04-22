@@ -14,4 +14,3 @@ class LogView(RichLog):
 
     def append_from_thread(self, message: str) -> None:
         self.app.call_from_thread(self.append_line, message)
-

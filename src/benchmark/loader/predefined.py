@@ -127,7 +127,10 @@ class PredefinedTaskLoader:
         if difficulty is not None:
             difficulty = str(difficulty)
         verification_method = raw.get("verification_method")
-        if verification_method is not None and verification_method not in VALID_VERIFICATION_METHODS:
+        if (
+            verification_method is not None
+            and verification_method not in VALID_VERIFICATION_METHODS
+        ):
             raise ValueError(
                 f"Invalid verification_method {verification_method!r} in {path}; "
                 f"expected 'hax' or 'aeneas'"
@@ -169,11 +172,11 @@ class PredefinedTaskLoader:
         cfg.task_id = task.task_id
         cfg.task_source_path = str(rel_source).replace("\\", "/")
         cfg.input_type = task.input_type
-        
+
         effective_method = verification_method or task.verification_method
         if effective_method:
             cfg.verification_method = effective_method
-        
+
         if task.backends:
             cfg.backends = list(task.backends)
 

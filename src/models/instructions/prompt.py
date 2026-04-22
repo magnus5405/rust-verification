@@ -46,7 +46,7 @@ RUST_CODE_TASK_HAX = """\
 The file `src/lib.rs` contains Rust code. Your job is to ensure the code is correct and fully verified by completing the benchmark pipeline stages.
 By writing unit and property-based tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
 """
-NATURAL_LANGUAGE_TASK_HAX	 = """\
+NATURAL_LANGUAGE_TASK_HAX = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
 By generating Rust code, writing unit and property-based tests, adding hax annotations, and fixing code as needed, you will ensure the Rust code compiles, passes tests, translates to Lean with hax, and verifies with lake build.
 """

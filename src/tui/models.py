@@ -29,9 +29,7 @@ class SdkSettings:
             return cls()
         extra = data.get("extra")
         reasoning_effort = (
-            str(data.get("reasoning_effort", "") or "")
-            if "reasoning_effort" in data
-            else None
+            str(data.get("reasoning_effort", "") or "") if "reasoning_effort" in data else None
         )
         return cls(
             enabled=bool(data.get("enabled", False)),

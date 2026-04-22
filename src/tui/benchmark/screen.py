@@ -18,7 +18,7 @@ from textual.worker import WorkerCancelled
 
 from src.models.config import save_config
 from src.models.config.log import log_to_file as _log
-from src.models.model_interface import SDKClientKind
+from src.models.model_interface import SDKClientKind, SDKSession
 from src.models.model_manager import ModelManager
 from src.tui.config.services.config_loader import load_flat_runtime_config
 from src.tui.benchmark import actions
@@ -206,7 +206,7 @@ class BenchmarkApp(App):
         self.state = BenchmarkUiState()
         self._modelManager: ModelManager
         self._predefined_loader = PredefinedTaskLoader()
-        self._session = None
+        self._session: SDKSession | None = None
         self._container = None
         self._pipeline: Any | None = None
         self._t0 = 0.0
@@ -292,7 +292,9 @@ class BenchmarkApp(App):
                 raise RuntimeError(f"Invalid SDK selected: {self.state.sdk_id}")
 
             saved_reasoning = config.get("copilot_reasoning_effort")
-            self.state.reasoning = saved_reasoning if isinstance(saved_reasoning, str) and saved_reasoning else None
+            self.state.reasoning = (
+                saved_reasoning if isinstance(saved_reasoning, str) and saved_reasoning else None
+            )
             status.update(
                 "Loaded config: "
                 f"[b]sdk={escape(self.state.sdk_id)}[/b], "
@@ -306,13 +308,17 @@ class BenchmarkApp(App):
             saved_verification = config.get("verification_method")
             valid = {value for _, value in verification_options}
             self.state.selected_verification_method = (
-                saved_verification if isinstance(saved_verification, str) and saved_verification in valid else "aeneas"
+                saved_verification
+                if isinstance(saved_verification, str) and saved_verification in valid
+                else "aeneas"
             )
             verification_select.value = self.state.selected_verification_method
 
             predefined_select = self.query_one("#predefined-select", Select)
             tasks = self._predefined_loader.list_tasks()
-            predefined_select.set_options([(f"{task.name} — {task.task_id}", task.task_id) for task in tasks])
+            predefined_select.set_options(
+                [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks]
+            )
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
@@ -326,7 +332,9 @@ class BenchmarkApp(App):
         elapsed = int(time.monotonic() - self.state.running_started_at)
         minutes, seconds = divmod(elapsed, 60)
         hours, minutes = divmod(minutes, 60)
-        elapsed_text = f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+        elapsed_text = (
+            f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+        )
         self.query_one("#run-meta", Static).update(elapsed_text)
 
     def _set_benchmark_active(self, active: bool, *, benchmark_name: str = "") -> None:
@@ -368,7 +376,9 @@ class BenchmarkApp(App):
         show_setup = not self.state.benchmark_active
         show_predefined = show_setup and self.state.input_mode == "predefined_task"
         show_followup = self.state.benchmark_active
-        enable_followup = show_followup and not self.state.busy and self._has_active_benchmark_session()
+        enable_followup = (
+            show_followup and not self.state.busy and self._has_active_benchmark_session()
+        )
 
         mode_row.display = show_setup
         idle_panel.display = show_setup
@@ -510,7 +520,9 @@ class BenchmarkApp(App):
             self.notify("A benchmark is still running.", severity="warning")
             return
         if self.state.benchmark_active:
-            self.notify("End the current benchmark before starting another one.", severity="warning")
+            self.notify(
+                "End the current benchmark before starting another one.", severity="warning"
+            )
             return
 
         name = self._get_benchmark_name()
@@ -568,7 +580,9 @@ class BenchmarkApp(App):
             )
         except (WorkerCancelled, asyncio.CancelledError):
             if self.state.manual_end_requested:
-                self.session_controller.mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+                self.session_controller.mount_output(
+                    "[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg"
+                )
             raise
         finally:
             if self.state.bench_log_file and not self.state.bench_log_file.closed:
@@ -595,7 +609,9 @@ class BenchmarkApp(App):
             await run_followup(self, prompt=prompt, container=container)
         except (WorkerCancelled, asyncio.CancelledError):
             if self.state.manual_end_requested:
-                self.session_controller.mount_output("[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg")
+                self.session_controller.mount_output(
+                    "[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg"
+                )
             raise
         finally:
             self.state.busy = False

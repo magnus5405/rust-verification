@@ -11,7 +11,14 @@ from src.tui.benchmark.services.workspace_service import (
 )
 
 
-async def run_benchmark(app: "BenchmarkApp", *, name: str, container, text: str = "", predefined_task_id: str | None = None) -> None:
+async def run_benchmark(
+    app: "BenchmarkApp",
+    *,
+    name: str,
+    container,
+    text: str = "",
+    predefined_task_id: str | None = None,
+) -> None:
     """Prepare a workspace and hand off to the session controller."""
 
     if app.state.input_mode == "predefined_task":
@@ -32,7 +39,9 @@ async def run_benchmark(app: "BenchmarkApp", *, name: str, container, text: str 
         )
 
     await container.mount(Static(prepared.banner, classes="user-msg"))
-    await container.mount(Static(f"[dim]Workspace: {prepared.workspace}[/dim]\n", classes="meta-msg"))
+    await container.mount(
+        Static(f"[dim]Workspace: {prepared.workspace}[/dim]\n", classes="meta-msg")
+    )
     container.scroll_end(animate=False)
 
     app.state.active_workspace = prepared.workspace
@@ -49,17 +58,25 @@ async def run_benchmark(app: "BenchmarkApp", *, name: str, container, text: str 
 async def run_followup(app: "BenchmarkApp", *, prompt: str, container) -> None:
     """Continue the active benchmark session with a user follow-up."""
 
-    await container.mount(Static(f"[bold cyan]You:[/bold cyan] {escape(prompt)}", classes="user-msg"))
+    await container.mount(
+        Static(f"[bold cyan]You:[/bold cyan] {escape(prompt)}", classes="user-msg")
+    )
     container.scroll_end(animate=False)
     if app.state.active_workspace is not None:
-        app.state.bench_log_file = open(app.state.active_workspace / "benchmark.log", "a", encoding="utf-8")
+        app.state.bench_log_file = open(
+            app.state.active_workspace / "benchmark.log", "a", encoding="utf-8"
+        )
         app.session_controller.bench_log("")
         app.session_controller.bench_log(f"User: {prompt}")
     try:
         await app.session_controller.run_session_turn(prompt, container)
         if app.state.active_workspace is not None and app._pipeline is not None:
-            await app.session_controller.persist_benchmark_result(app.state.active_workspace, app._pipeline)
-            await app.session_controller.handle_post_turn_completion(app.state.active_workspace, container)
+            await app.session_controller.persist_benchmark_result(
+                app.state.active_workspace, app._pipeline
+            )
+            await app.session_controller.handle_post_turn_completion(
+                app.state.active_workspace, container
+            )
     finally:
         if app.state.bench_log_file and not app.state.bench_log_file.closed:
             app.state.bench_log_file.close()

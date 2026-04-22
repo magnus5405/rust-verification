@@ -84,4 +84,3 @@ class RootTuiApp(App[str | None]):
 
 
 LauncherApp = RootTuiApp
-

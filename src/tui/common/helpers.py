@@ -12,4 +12,3 @@ def set_disabled(widgets: Iterable[Widget], disabled: bool) -> None:
 
     for widget in widgets:
         widget.disabled = disabled
-

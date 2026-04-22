@@ -22,9 +22,7 @@ _ANSI_RESET = "\033[0m"
 _ANSI_BOLD = "\033[1m"
 
 
-def format_pretty_meta_line(
-    mode: str, models: list[str], task_name: str, repeats: int
-) -> str:
+def format_pretty_meta_line(mode: str, models: list[str], task_name: str, repeats: int) -> str:
     """Single-line summary: mode, models, task id, repeat count."""
     models_s = ", ".join(models) if models else "(none)"
     per = "1 time per model" if repeats == 1 else f"{repeats} times per model"
@@ -61,9 +59,7 @@ def _title_meta_line_bold(title: str, meta: str, width: int) -> str:
     combined = f"{title}{sep}{meta}"
     if len(combined) <= width:
         pad = width - len(combined)
-        return (
-            f"{_ANSI_BOLD}{title}{_ANSI_RESET}{sep}{meta}" + (" " * pad)
-        )
+        return f"{_ANSI_BOLD}{title}{_ANSI_RESET}{sep}{meta}" + (" " * pad)
     if len(title) + len(sep) <= width:
         room = width - len(title) - len(sep)
         m = _truncate_line(meta, max(0, room))
@@ -348,9 +344,7 @@ async def run_with_braille_spinner(
 
             if log_path is not None:
                 sys.stdout.write("\033[H")
-                sys.stdout.write(
-                    _title_meta_line_bold(title, meta_line, term_w) + "\033[K\n"
-                )
+                sys.stdout.write(_title_meta_line_bold(title, meta_line, term_w) + "\033[K\n")
                 sys.stdout.write(_line_fixed_width(status_raw, term_w) + "\033[K\n")
                 sys.stdout.write(_line_fixed_width("", term_w) + "\033[K\n")
                 raw_tail = read_last_log_lines_for_display(log_path, tail_lines)

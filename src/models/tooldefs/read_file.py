@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import time
@@ -14,6 +13,7 @@ class ReadFileParams(BaseModel):
     """Parameters for reading a file inside the workspace."""
 
     path: str = Field(description="Relative path within the workspace (e.g. src/lib.rs)")
+
 
 async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict:
     read_t0 = time.monotonic()

@@ -61,4 +61,3 @@ class BootOverlay(Container):
 
     def hide(self) -> None:
         self.display = False
-

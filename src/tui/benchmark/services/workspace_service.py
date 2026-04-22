@@ -62,7 +62,5 @@ def prepare_predefined_benchmark(
         user_prompt=user_prompt,
         pipeline_mode=pipeline_mode,
         verification_method=effective_method,
-        banner=(
-            f"[bold cyan]Predefined task:[/bold cyan] {task.name} ({task.task_id})"
-        ),
+        banner=(f"[bold cyan]Predefined task:[/bold cyan] {task.name} ({task.task_id})"),
     )

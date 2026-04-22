@@ -24,8 +24,11 @@ from src.benchmark.pipeline import Pipeline
 _GLOBAL_ALLOWED_TOOLS: set[str] = {"write_file", "read", "write", "sql"}
 _WRITE_TOOL_NAMES: set[str] = {"write_file", "write"}
 
+
 class StateAwareToolRequestHandler(ToolRequestHandler):
-    def __init__(self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path) -> None:
+    def __init__(
+        self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path
+    ) -> None:
         self._logger = logger
         self._pipeline: Pipeline = pipeline
         self._workspace_root: Path = workspace_root
@@ -93,14 +96,13 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
     def _is_write_allowed(self, relative_path: str) -> bool:
         return self._pipeline.allows_write_path(relative_path)
 
-
     def _is_write_tool(self, name: str) -> bool:
         return name in _WRITE_TOOL_NAMES
 
     def _paths_from_request(self, request: ToolRequest) -> list[str]:
         """Extract relevant file paths from the tool request arguments."""
         paths = []
-        
+
         args = self._parse_tool_args(request)
         path = args.get("path")
         if isinstance(path, str):
@@ -130,13 +132,12 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         del logger
         tool_name = request.get_tool_name()
         state_name = self._pipeline.current_stage_name()
-        tool_is_allowed = (tool_name in self._allowed_tools_for_state()) or (tool_name in _GLOBAL_ALLOWED_TOOLS)
+        tool_is_allowed = (tool_name in self._allowed_tools_for_state()) or (
+            tool_name in _GLOBAL_ALLOWED_TOOLS
+        )
         result = ToolRequestResult()
 
-        self._logger(
-            f"Handling tool permission request stage={state_name} tool={tool_name}"
-        )
-
+        self._logger(f"Handling tool permission request stage={state_name} tool={tool_name}")
 
         if not tool_is_allowed:
             result.kind = ToolRequestResultKind.REJECTED_REQUEST
@@ -144,9 +145,11 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 "Only tools relevant to the current verification pipeline stage are allowed.",
                 f"Current stage: {state_name}",
             ]
-        
+
             allowed_tools_for_stage = sorted(self._allowed_tools_for_state())
-            allowed_tools_string = f"Allowed tools for stage '{state_name}': {', '.join(allowed_tools_for_stage)}."
+            allowed_tools_string = (
+                f"Allowed tools for stage '{state_name}': {', '.join(allowed_tools_for_stage)}."
+            )
 
             result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"
             result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
@@ -161,9 +164,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
         tool_paths = self._paths_from_request(request)
         if tool_paths:
-            self._logger(
-                f"Validating {len(tool_paths)} request path(s) for tool={tool_name}"
-            )
+            self._logger(f"Validating {len(tool_paths)} request path(s) for tool={tool_name}")
         else:
             self._logger(f"No request file paths to validate for tool={tool_name}")
 
@@ -188,9 +189,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 result.rules = [
                     f"Writes are restricted by pipeline stage: {state_name}",
                 ]
-                result.feedback = (
-                    f"Denied write to '{tool_path}' during stage '{state_name}'."
-                )
+                result.feedback = f"Denied write to '{tool_path}' during stage '{state_name}'."
                 result.message = "Requested write target is not allowed in the current stage."
                 result.path = "/"
                 self._log_request_result(
@@ -214,7 +213,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         )
         return result
 
-class ModelManager():
+
+class ModelManager:
     def __init__(self, logger: Callable[[str], None]) -> None:
         self._logger = logger
 
@@ -254,7 +254,7 @@ class ModelManager():
     async def get_authenticated_user(self, client_id: str) -> str | None:
         """Return the authenticated user for the specified backend."""
         return await self.get_client(client_id).get_authenticated_user()
-    
+
     def get_available_models(self, client_id: str) -> list[str]:
         """Return a list of available model identifiers for the specified client."""
         client = self._clients.get(client_id)
@@ -268,10 +268,14 @@ class ModelManager():
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
         benchmark_workspace = pipeline.get_workspace()
-        self._permission_handler = StateAwareToolRequestHandler(self._logger, pipeline, benchmark_workspace)
+        self._permission_handler = StateAwareToolRequestHandler(
+            self._logger, pipeline, benchmark_workspace
+        )
         self._pipeline = pipeline
 
-    def create_workspace(self, name: str, input_type: str = "rust_code",overwrite: bool = False) -> Path:
+    def create_workspace(
+        self, name: str, input_type: str = "rust_code", overwrite: bool = False
+    ) -> Path:
         ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
         self._active_workspace = ws
         if self._permission_handler is not None:

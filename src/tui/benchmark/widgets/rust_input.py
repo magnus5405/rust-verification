@@ -17,4 +17,3 @@ def configure_rust_input(text_area: TextArea) -> None:
     text_area.language = "rust"
     text_area.display = True
     text_area.disabled = False
-

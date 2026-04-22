@@ -34,4 +34,3 @@ BOOT_OVERLAY_CSS = """
     text-style: bold;
 }
 """
-

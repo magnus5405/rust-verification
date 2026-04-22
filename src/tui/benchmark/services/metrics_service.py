@@ -6,7 +6,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from src.benchmark.benchmark import BenchmarkMetricsCollector, build_metrics_payload, collect_llvm_cov_metrics
+from src.benchmark.benchmark import (
+    BenchmarkMetricsCollector,
+    build_metrics_payload,
+    collect_llvm_cov_metrics,
+)
 from src.benchmark.workspace import BenchmarkWorkspace
 
 

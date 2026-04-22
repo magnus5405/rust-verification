@@ -23,6 +23,7 @@ _SUMMARY_FLAG_NAMES = (
     "hax_annotations_present_once",
 )
 
+
 def _normalize_relative_path(path: str) -> str:
     """Normalize a workspace-relative path for permission checks."""
     return path.strip().replace("\\", "/").lstrip("./")
@@ -64,7 +65,18 @@ class PipelineStep:
     goal: str = ""
     return_on_fail: str = ""
 
-    def __init__(self, stage_name: str, title: str, prompts: tuple[str] | list[str], tools: tuple[str] | list[str], skills: tuple[str] | list[str], allowed_paths: tuple[str] | list[str], allowed_files: tuple[str] | list[str], goal: str, return_on_fail: str) -> None:
+    def __init__(
+        self,
+        stage_name: str,
+        title: str,
+        prompts: tuple[str] | list[str],
+        tools: tuple[str] | list[str],
+        skills: tuple[str] | list[str],
+        allowed_paths: tuple[str] | list[str],
+        allowed_files: tuple[str] | list[str],
+        goal: str,
+        return_on_fail: str,
+    ) -> None:
         object.__setattr__(self, "stage_name", stage_name)
         object.__setattr__(self, "title", title)
         object.__setattr__(self, "prompts", tuple(prompts))
@@ -128,13 +140,12 @@ class Pipeline:
         """Set a logger function to receive pipeline log messages."""
         self.logger = logger
 
-
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
         if 0 <= self.active_step < len(self.steps):
             return self.steps[self.active_step].stage_name
         return ""
-    
+
     def get_workspace(self) -> Path:
         """Return the pipeline's workspace root directory."""
         return self.workspace_root
@@ -143,16 +154,18 @@ class Pipeline:
         """Return the configured step for the current active stage."""
         if 0 <= self.active_step < len(self.steps):
             return self.steps[self.active_step]
-        raise IndexError(f"Active step index {self.active_step} is out of range for pipeline '{self.name}'")
-    
+        raise IndexError(
+            f"Active step index {self.active_step} is out of range for pipeline '{self.name}'"
+        )
+
     def get_current_step_index(self) -> int:
         """Return the current active step index."""
         return self.active_step
-    
+
     def get_total_steps(self) -> int:
         """Return the total number of steps in this pipeline."""
         return len(self.steps)
-    
+
     def current_allowed_tools(self) -> list[str]:
         """Return the list of tools allowed in the current stage."""
         return list(self.current_step().tools)
@@ -168,9 +181,9 @@ class Pipeline:
     def _resolve_workspace_path(self, relative_path: str) -> Path:
         """Resolve a workspace-relative path and reject traversal outside the workspace."""
         candidate = Path(relative_path)
-        resolved = (candidate if candidate.is_absolute() else self.workspace_root / candidate).resolve(
-            strict=False
-        )
+        resolved = (
+            candidate if candidate.is_absolute() else self.workspace_root / candidate
+        ).resolve(strict=False)
         resolved.relative_to(self.workspace_root)
         return resolved
 
@@ -316,7 +329,7 @@ class Pipeline:
             if isinstance(value, str):
                 return [value]
             return list(value)
-        
+
         for index, row in enumerate(steps_raw, start=1):
             if not isinstance(row, dict):
                 raise ValueError(f"Invalid step #{index} in {definition_path}: expected mapping")
@@ -331,7 +344,9 @@ class Pipeline:
             # Name of the stage we should return to if the stage fails.
             return_on_fail: str = str(row.get("return_on_fail") or "")
             if return_on_fail == "":
-                raise ValueError(f"No return_on_fail specified for stage {stage_name} in {definition_path}")
+                raise ValueError(
+                    f"No return_on_fail specified for stage {stage_name} in {definition_path}"
+                )
             title = str(row.get("title") or stage_name.replace("_", " ").title())
             steps.append(
                 PipelineStep(
@@ -343,7 +358,7 @@ class Pipeline:
                     allowed_paths=allowed_paths,
                     allowed_files=allowed_files,
                     goal=goal,
-                    return_on_fail=return_on_fail
+                    return_on_fail=return_on_fail,
                 )
             )
 
@@ -351,11 +366,7 @@ class Pipeline:
         return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps)
 
     @classmethod
-    def load(
-        cls,
-        name: str,
-        workspace_root: Path
-    ) -> "Pipeline":
+    def load(cls, name: str, workspace_root: Path) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
         definition_path = PIPELINE_DIR / f"{name}.yaml"
         if not definition_path.is_file():

@@ -134,23 +134,19 @@ async def run_lean_retry_loop(
     current_prompt = initial_user_prompt
     outcome: Any = None
     for attempt in range(1, max_turns + 1):
-        bench_log_write(
-            f"\n=== Benchmark agent turn {attempt}/{max_turns} ===\n"
-        )
+        bench_log_write(f"\n=== Benchmark agent turn {attempt}/{max_turns} ===\n")
         outcome = await run_turn(current_prompt)
         metrics = load_run_metrics(workspace)
         if lean_build_success(metrics):
             break
         if getattr(outcome, "session_error", None):
             bench_log_write(
-                f"[lean retry] Stopping retries (session_error): "
-                f"{outcome.session_error!r}\n"
+                f"[lean retry] Stopping retries (session_error): " f"{outcome.session_error!r}\n"
             )
             break
         if attempt == max_turns:
             bench_log_write(
-                "[lean retry] Max agent turns reached; "
-                "lake build still not successful.\n"
+                "[lean retry] Max agent turns reached; " "lake build still not successful.\n"
             )
             break
         logger_warning(
@@ -162,8 +158,7 @@ async def run_lean_retry_loop(
             max_turns,
         )
         bench_log_write(
-            f"[lean retry] scheduling turn {attempt + 1}/{max_turns} "
-            "with recovery prompt\n"
+            f"[lean retry] scheduling turn {attempt + 1}/{max_turns} " "with recovery prompt\n"
         )
         current_prompt = retry_prompt_after_failed_lean(
             workspace,

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 
@@ -9,8 +8,10 @@ from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import format_result, run_cmd
 
+
 class CargoTestParams(BaseModel):
-    """Parameters for cargo test tool - no user input needed."""    
+    """Parameters for cargo test tool - no user input needed."""
+
 
 async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
     unit = await run_cmd(
@@ -74,6 +75,7 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
         }
     )
 
+
 def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: CargoTestParams) -> dict:
         return await action(runtime, params)
@@ -81,9 +83,9 @@ def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
     return ToolDef(
         name="cargo_test",
         description="Run `cargo test` on the Rust project in the benchmark workspace. "
-            "PREREQUISITE: cargo_build must have succeeded (exit_code 0) first. "
-            "Returns exit_code and stdout on success. On failure returns "
-            "exit_code, stdout, and stderr.",
+        "PREREQUISITE: cargo_build must have succeeded (exit_code 0) first. "
+        "Returns exit_code and stdout on success. On failure returns "
+        "exit_code, stdout, and stderr.",
         runtime=runtime,
         callable=callable_fn,
         paramtypes=CargoTestParams,

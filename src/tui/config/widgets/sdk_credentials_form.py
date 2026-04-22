@@ -15,4 +15,3 @@ class SdkCredentialsForm(Vertical):
             password=True,
             id="sdk-api-key",
         )
-

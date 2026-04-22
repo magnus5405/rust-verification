@@ -42,6 +42,7 @@ from src.models.model_interface import (
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
+
 def session_idle_benchmark_turn_complete(event: Any) -> bool:
     """Return True if ``session.idle`` means the user prompt is fully finished.
 
@@ -196,9 +197,7 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
         else:
             agents = getattr(bt, "agents", None) or []
             shells = getattr(bt, "shells", None) or []
-            lines.append(
-                f"{prefix}   background_tasks agents={len(agents)} shells={len(shells)}"
-            )
+            lines.append(f"{prefix}   background_tasks agents={len(agents)} shells={len(shells)}")
             for i, a in enumerate(agents[:12]):
                 desc = getattr(a, "description", None) or ""
                 lines.append(
@@ -234,9 +233,7 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
         tool = getattr(event.data, "tool_name", "?")
         cid = getattr(event.data, "tool_call_id", "")
         ec = getattr(event.data, "exit_code", None)
-        return [
-            f"{prefix} tool.execution_complete name={tool!r} call_id={cid!r} exit_code={ec!r}"
-        ]
+        return [f"{prefix} tool.execution_complete name={tool!r} call_id={cid!r} exit_code={ec!r}"]
 
     if et == SDKSessionEventType.USER_INPUT_REQUESTED:
         return [
@@ -1089,11 +1086,11 @@ async def run_copilot_benchmark_session(
 
     session_cfg = SessionConfiguration(
         client=sdk,
-        tools = tools,
-        model = model_id,
-        streaming = True,
-        system_prompt = system_prompt,
-        permission_handler = modelManager.get_permission_handler()
+        tools=tools,
+        model=model_id,
+        streaming=True,
+        system_prompt=system_prompt,
+        permission_handler=modelManager.get_permission_handler(),
     )
     session_cfg.set_config_directory(workspace / "agent")
 
@@ -1263,27 +1260,29 @@ async def run_copilot_benchmark_session(
     skill_directories: list[Path] = []
 """
 
+
 def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
     from src.models.instructions.skills import get_subagent_skill_instruction
+
     return [
         SubagentConfiguration(
-            client = "rust-test-writer",
-            streaming = True,
-            tools =  ["read_file", "write_file", "list_files", "cargo_test"],
-            user_prompt = get_subagent_skill_instruction("subagent_write_rust_tests"),
+            client="rust-test-writer",
+            streaming=True,
+            tools=["read_file", "write_file", "list_files", "cargo_test"],
+            user_prompt=get_subagent_skill_instruction("subagent_write_rust_tests"),
         ),
         SubagentConfiguration(
-            client = "rust-property-test-writer",
-            streaming = True,
-            tools =  ["read_file", "write_file", "list_files", "cargo_test"],
-            user_prompt = get_subagent_skill_instruction("subagent_write_rust_property_tests"),
+            client="rust-property-test-writer",
+            streaming=True,
+            tools=["read_file", "write_file", "list_files", "cargo_test"],
+            user_prompt=get_subagent_skill_instruction("subagent_write_rust_property_tests"),
         ),
         SubagentConfiguration(
-            client = "hax-annotator",
-            streaming = True,
-            tools =  ["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
-            user_prompt = get_subagent_skill_instruction("subagent_add_hax_annotations"),
+            client="hax-annotator",
+            streaming=True,
+            tools=["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
+            user_prompt=get_subagent_skill_instruction("subagent_add_hax_annotations"),
         ),
     ]
 

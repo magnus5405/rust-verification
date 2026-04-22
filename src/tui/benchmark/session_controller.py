@@ -125,7 +125,9 @@ class BenchmarkSessionController:
         percent = (clamped / total) * 100
         self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
 
-    def make_specialist_runner(self, workspace: Path) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
+    def make_specialist_runner(
+        self, workspace: Path
+    ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
         return make_specialist_runner(
             model_manager=self.app._modelManager,
             client=self.app.state.saved_sdk_option,
@@ -155,6 +157,7 @@ class BenchmarkSessionController:
                 log_path = workspace / "benchmark.log"
                 try:
                     with log_path.open("a", encoding="utf-8") as handle:
+
                         def _blog(text: str) -> None:
                             handle.write(self.strip_markup(text) + "\n")
                             handle.flush()
@@ -228,8 +231,7 @@ class BenchmarkSessionController:
             )
         else:
             self.bench_log(
-                "[session] automatic recovery prompt limit reached; "
-                "waiting for manual follow-up"
+                "[session] automatic recovery prompt limit reached; " "waiting for manual follow-up"
             )
         if container.is_attached:
             container.scroll_end(animate=False)
@@ -290,7 +292,7 @@ class BenchmarkSessionController:
             streaming=True,
             system_prompt=system_prompt,
             tools=tools,
-            permission_handler = self.app._modelManager.get_permission_handler()
+            permission_handler=self.app._modelManager.get_permission_handler(),
         )
         skill_root = str(Path(__file__).resolve().parents[3] / ".github" / "skills")
         if Path(skill_root).is_dir():
@@ -455,7 +457,7 @@ class BenchmarkSessionController:
                 if self.app.state.reasoning_widget:
                     self.update_widget(
                         self.app.state.reasoning_widget,
-                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]"
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
                     )
                 else:
                     self.app.state.reasoning_widget = Static(
@@ -508,7 +510,9 @@ class BenchmarkSessionController:
         if event_type == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
             self._set_progress_completed_steps()
             call_id = getattr(data, "tool_call_id", None)
-            tool_name = getattr(data, "tool_name", None) or self._stream_state.tool_names.get(call_id or "", "tool")
+            tool_name = getattr(data, "tool_name", None) or self._stream_state.tool_names.get(
+                call_id or "", "tool"
+            )
             if tool_name in ("report_intent", "sql", "read_file"):
                 return
             if tool_name in LIVE_OUTPUT_TOOLS:
@@ -533,7 +537,9 @@ class BenchmarkSessionController:
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
-                self.mount_output(f"[dim]tool {escape(tool_name)}: {escape(progress)}[/dim]", "tool-msg")
+                self.mount_output(
+                    f"[dim]tool {escape(tool_name)}: {escape(progress)}[/dim]", "tool-msg"
+                )
             return
 
         if event_type == SDKSessionEventType.SESSION_ERROR:
@@ -547,7 +553,9 @@ class BenchmarkSessionController:
 
         if event_type == SDKSessionEventType.SESSION_WARNING:
             message = getattr(data, "message", "") or str(data)
-            self.mount_output(f"[bold yellow]Warning:[/bold yellow] {escape(message)}", "session-msg")
+            self.mount_output(
+                f"[bold yellow]Warning:[/bold yellow] {escape(message)}", "session-msg"
+            )
             return
 
         if event_type == SDKSessionEventType.SESSION_INFO:
@@ -578,9 +586,11 @@ class BenchmarkSessionController:
                 container = self.app._container
                 widget = self.app.state.streaming_widget
                 if container and widget:
+
                     async def _do_mount_msg() -> None:
                         await container.mount(widget)
                         container.scroll_end(animate=False)
+
                     self.app.call_later(_do_mount_msg)
                 return
             self.app.state.response_buffer.append(delta)
@@ -595,17 +605,23 @@ class BenchmarkSessionController:
 
         if event_type == SDKSessionEventType.SUBAGENT_STARTED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
-            self.mount_output(f"[bold blue]Subagent started:[/bold blue] {escape(str(name))}", "session-msg")
+            self.mount_output(
+                f"[bold blue]Subagent started:[/bold blue] {escape(str(name))}", "session-msg"
+            )
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_COMPLETED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
-            self.mount_output(f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg")
+            self.mount_output(
+                f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg"
+            )
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_FAILED:
             name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
-            self.mount_output(f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg")
+            self.mount_output(
+                f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg"
+            )
 
 
 from typing import TYPE_CHECKING

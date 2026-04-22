@@ -53,7 +53,9 @@ def save_config(
     model_to_save = model_id or selected_sdk_settings.model
     resolved = resolve_runtime_settings(current, legacy_path=legacy_path)
     resolved_sdk = resolved.sdks.get(sdk_id)
-    api_key_to_keep = selected_sdk_settings.api_key or (resolved_sdk.api_key if resolved_sdk else "")
+    api_key_to_keep = selected_sdk_settings.api_key or (
+        resolved_sdk.api_key if resolved_sdk else ""
+    )
     save_sdk_preferences(
         sdk_id,
         model_id=model_to_save,

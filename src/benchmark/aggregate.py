@@ -65,9 +65,7 @@ def aggregate_batch(
     eff_log_times: List[float] = []
 
     success_semantics = {
-        "run_success": (
-            "build_passed && tests_passed_once && hax_passed && lake_passed"
-        ),
+        "run_success": ("build_passed && tests_passed_once && hax_passed && lake_passed"),
         "lean_valid_rate": "fraction of runs with lean.lean_valid true in metrics",
         "flaky_rate": "min(successes, failures) / runs_total on run_success",
     }

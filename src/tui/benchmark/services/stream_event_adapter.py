@@ -17,4 +17,3 @@ class StreamEventState:
         self.tool_names.clear()
         self.pending_writes.clear()
         self.pending_edits.clear()
-

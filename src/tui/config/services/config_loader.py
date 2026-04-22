@@ -18,4 +18,3 @@ def load_flat_runtime_config() -> dict[str, object]:
     """Return backward-compatible flat config keys."""
 
     return flatten_settings(resolve_runtime_settings())
-

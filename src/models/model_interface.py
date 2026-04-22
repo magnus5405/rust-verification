@@ -26,6 +26,7 @@ class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
         """Create tools and associated state bound to *workspace*."""
         raise NotImplementedError
 
+
 class SDKClient(ABC):
     """Abstract interface for AI models."""
 
@@ -82,8 +83,10 @@ class SDKClient(ABC):
         """Return the currently active backend session, if any."""
         raise NotImplementedError
 
+
 class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
+
     @abstractmethod
     async def send(self, payload: dict[str, Any]) -> None:
         """Send a payload without waiting for the turn to finish."""
@@ -121,6 +124,7 @@ class SDKSession(ABC):
 
 class SDKSessionEventType(str, Enum):
     """SDK-neutral stream event types consumed by benchmark/config TUIs."""
+
     ABORT = "abort"
     ASSISTANT_INTENT = "assistant.intent"
     ASSISTANT_MESSAGE = "assistant.message"
@@ -190,7 +194,8 @@ class SDKSessionEvent:
     type: SDKSessionEventType
     data: Any = None
 
-class ToolRequest():
+
+class ToolRequest:
     name: str
 
     tool_call_id: str
@@ -215,26 +220,26 @@ class ToolRequest():
         self.intention_summary = intention_summary
         self.tool_title = tool_title
 
-
     def get_tool_name(self) -> str:
         return self.name
 
     def get_tool_call_id(self) -> Optional[str]:
         """Unique identifier for the tool call"""
         return self.tool_call_id
-            
+
     def get_arguments(self) -> dict[str, str]:
         """Arguments to pass to the tool, format depends on the tool used"""
         return self.arguments
-    
+
     def get_intention_summary(self) -> Optional[str]:
         """Return the intention behind the tool request, if any."""
         return self.intention_summary
-    
+
     def get_tool_title(self) -> Optional[str]:
         """Human-readable display title for the tool"""
         return self.tool_title
-    
+
+
 class ToolRequestResultKind(str, Enum):
     NULL_REQUEST_RESULT = "none"
     ALLOWED_REQUEST = "allowed"
@@ -268,7 +273,8 @@ def normalize_sdk_client_id(client: Any) -> str:
 
     return raw
 
-class ToolRequestResult():
+
+class ToolRequestResult:
     kind: ToolRequestResultKind = ToolRequestResultKind.NULL_REQUEST_RESULT
     rules: List[str] = []
     feedback: str = ""
@@ -286,16 +292,14 @@ class ToolRequestResult():
     def get_feedback(self) -> str:
         """Return optional feedback text for the model based on the tool result."""
         return self.feedback
-    
+
     def get_message(self) -> str:
         """Return an optional message to log or display based on the tool result."""
         return self.message
-    
+
     def get_path(self) -> str:
         """Return an optional file path associated with the tool result."""
         return self.path
-
-
 
 
 class ToolRequestHandler(ABC):
@@ -314,7 +318,8 @@ class ToolRequestHandler(ABC):
         """
         pass
 
-class SubagentConfiguration():
+
+class SubagentConfiguration:
     client: str
     streaming: bool
     tools: list[str]
@@ -343,11 +348,9 @@ class MCPLocalServerConfig(TypedDict, total=False):
     args: list[str]
     env: NotRequired[dict[str, str]]
     cwd: NotRequired[str]
-    
 
 
-
-class SessionConfiguration():
+class SessionConfiguration:
     def __init__(
         self,
         permission_handler: ToolRequestHandler,
@@ -374,7 +377,6 @@ class SessionConfiguration():
         self.subagent_configurations = subagent_configurations
         self.mcp_servers = mcp_servers or {}
 
-
     def get_client_id(self) -> str:
         """Return the identifier of the client/backend to use for the session."""
         return self.client
@@ -386,26 +388,26 @@ class SessionConfiguration():
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""
         return self.streaming
-    
+
     def get_system_prompt(self) -> str:
         """Return an optional system prompt to guide the model's behavior."""
         return self.system_prompt
-    
+
     def get_tools(self) -> list[ToolDef]:
         """Return an optional list of tools to provide to the model."""
         return self.tools
-    
+
     def get_permission_handler(self) -> ToolRequestHandler | None:
         """Return an optional permission handler for model tool requests."""
         return self.permission_handler
-    
+
     def get_reasoning_effort(self) -> str:
         return self.reasoning_effort
 
     def get_mcp_servers(self) -> dict[str, MCPLocalServerConfig]:
         """Return configured MCP local server definitions keyed by server name."""
         return self.mcp_servers
-    
+
     def get_config_directory(self) -> Optional[Path]:
         """Return an optional directory path for session-specific config or state."""
         return self.config_directory if hasattr(self, "config_directory") else None
@@ -431,8 +433,10 @@ class ModelSelectionOption:
 @dataclass(frozen=True)
 class SdkSelectionOption:
     """Configurable SDK option shown in the configuration UI."""
+
     id: str
     name: str
+
 
 class ConfigSessionEventKind(str, Enum):
     """SDK-neutral session event categories consumed by the config TUI."""

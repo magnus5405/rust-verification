@@ -35,7 +35,9 @@ class ReportConfig:
     task_filters: Optional[List[str]] = None
     model_filters: Optional[List[str]] = None
     formats: FormatKind = "png"
-    progress: Optional[Callable[[str], None]] = None  # live status; may be called from a worker thread
+    progress: Optional[
+        Callable[[str], None]
+    ] = None  # live status; may be called from a worker thread
 
 
 @dataclass
@@ -315,11 +317,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         if ms is None:
             continue
         tl = c.task_label
-        lab = (
-            f"{tl[:12]}…|{c.model[:10]}"
-            if len(tl) > 12
-            else f"{tl}|{c.model[:12]}"
-        )
+        lab = f"{tl[:12]}…|{c.model[:10]}" if len(tl) > 12 else f"{tl}|{c.model[:12]}"
         if mt is not None and mt > 0:
             tok_pts.append((float(mt), float(ms), lab, tl))
         if me is not None and me > 0:

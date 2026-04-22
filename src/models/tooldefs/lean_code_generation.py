@@ -4,11 +4,13 @@ from src.models.tooldefs.helpers import format_result, lean_package_name, run_cm
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
+
 class LeanCodeGenerationParams(BaseModel):
     """Parameters for lean code generation tool."""
 
-#Does not work as anaeas is not in path, welp
-async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams)  -> dict:
+
+# Does not work as anaeas is not in path, welp
+async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams) -> dict:
     crate_name = lean_package_name(runtime.ws)
     namespace = "".join(part.capitalize() for part in crate_name.split("_") if part)
     raw = await run_cmd(
@@ -26,11 +28,11 @@ async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams)  -> dic
         cwd=runtime.ws,
         timeout=120,
         on_output=runtime.on_output,
-    )   
+    )
     hd = float(raw.get("duration_seconds", 0.0))
-    
-    #if runtime.metrics is not None:
-        #no lean-codegen-specific metric,
+
+    # if runtime.metrics is not None:
+    # no lean-codegen-specific metric,
 
     runtime.record(
         "lean_code_generation",
@@ -40,6 +42,7 @@ async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams)  -> dic
         duration_seconds=hd,
     )
     return format_result(raw)
+
 
 def lean_code_generation_tool(runtime: ToolRuntime) -> ToolDef:
     async def callable_fn(params: LeanCodeGenerationParams) -> dict:

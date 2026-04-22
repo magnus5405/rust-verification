@@ -50,7 +50,7 @@ from src.models.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_HAX as _NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_HAX as _RUST_CODE_PROMPT_HAX,
     NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
-    RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS
+    RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS,
 )
 from src.utils.logging import get_logger, setup_logging
 
@@ -67,8 +67,7 @@ _retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
 _DEFAULT_TUI_LOG_PATH = BENCHMARKS_ROOT / "tui-runtime.log"
 
 _LoggingExcInfo = (
-    tuple[type[BaseException], BaseException, TracebackType | None]
-    | tuple[None, None, None]
+    tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
 )
 
 
@@ -356,7 +355,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help="Optional log file path",
     )
-    
+
     sub = parser.add_subparsers(dest="command")
     bench = sub.add_parser("benchmark", help="Predefined task benchmarks (CLI)")
     bench_sub = bench.add_subparsers(dest="bench_command", required=True)
@@ -674,7 +673,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
 
     exit_code = 0
-    
+
     model_manager = ModelManager(lambda msg: logger.debug("%s", msg))
     available_clients = model_manager.get_available_clients()
     sdk_id = configured_sdk
@@ -880,9 +879,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     if passed:
                         print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
                     else:
-                        print(
-                            f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}"
-                        )
+                        print(f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
                     tok = metrics_data.get("tokens", {}) if metrics_data else {}
                     tok_n = tok.get("tokens_total") if isinstance(tok, dict) else None
                     tok_int = int(tok_n) if isinstance(tok_n, (int, float)) else 0
