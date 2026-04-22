@@ -34,8 +34,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ocaml-dune=3.17.2-1+b1 \
         ripgrep=14.1.1-1+b4 \
     && rm -rf /var/lib/apt/lists/*
-    
-RUN chown -R vscode:vscode "${OPAMROOT}"
+
+RUN mkdir -p "${OPAMROOT}" \
+    && chown -R vscode:vscode "${OPAMROOT}"
 
 USER vscode
 WORKDIR /home/vscode/
