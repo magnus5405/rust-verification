@@ -68,6 +68,38 @@ def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
     assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
+def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -> None:
+    """A stage allowed path should not imply write access without write_file."""
+    pipeline = Pipeline.load("rust_code", tmp_path)
+    handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
+
+    rejected_write = handler.handle_request(
+        _request_with_args("write_file", {"path": "src/lib.rs", "content": "x"}),
+        logger=lambda _msg: None,
+    )
+
+    assert pipeline.current_stage_name() == "build"
+    assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
+
+
+def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
+    """Subagent target params should be treated as write paths."""
+    pipeline = Pipeline.load("rust_code", tmp_path)
+    pipeline.active_step = 1
+    handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
+
+    rejected_subagent = handler.handle_request(
+        _request_with_args(
+            "subagent_generate_rust_tests",
+            {"unit_tests_path": "proofs/Bad.lean", "prop_tests_path": "tests/test_prop.rs"},
+        ),
+        logger=lambda _msg: None,
+    )
+
+    assert pipeline.current_stage_name() == "testing"
+    assert rejected_subagent.kind == ToolRequestResultKind.REJECTED_REQUEST
+
+
 def test_state_aware_handler_allows_writes_for_allowed_files(tmp_path: Path) -> None:
     """src/lib.rs should be writable during hax annotation/translation/lean verification."""
     model_manager, pipeline, handler = _setup(tmp_path)

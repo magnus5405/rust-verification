@@ -77,6 +77,52 @@ def _adapt_copilot_session_event(event: CopilotSessionEvent) -> SDKSessionEvent 
     return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
 
+_COPILOT_NATIVE_TOOL_NAME_MAP: dict[str, str] = {
+    "read": "view",
+    "write": "write_file",
+}
+
+
+def _string_value(mapping: dict[str, Any], key: str) -> str:
+    value = mapping.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _normalize_permission_tool_name(request_dict: dict[str, Any]) -> str:
+    tool_name = _string_value(request_dict, "toolName")
+    if tool_name:
+        return _COPILOT_NATIVE_TOOL_NAME_MAP.get(tool_name, tool_name)
+    kind = _string_value(request_dict, "kind")
+    return _COPILOT_NATIVE_TOOL_NAME_MAP.get(kind, kind)
+
+
+def _append_path(paths: list[str], value: Any) -> None:
+    if isinstance(value, str) and value:
+        paths.append(value)
+
+
+def _normalized_permission_args(request_dict: dict[str, Any]) -> dict[str, Any]:
+    args_raw = request_dict.get("args", {})
+    args = dict(args_raw) if isinstance(args_raw, dict) else {}
+    paths: list[str] = []
+
+    for key in ("path", "fileName"):
+        _append_path(paths, request_dict.get(key))
+
+    possible_paths = request_dict.get("possiblePaths")
+    if isinstance(possible_paths, list):
+        for possible_path in possible_paths:
+            _append_path(paths, possible_path)
+
+    for key in ("path", "fileName"):
+        _append_path(paths, args.get(key))
+
+    if paths:
+        args["path"] = paths[0]
+        args["paths"] = paths
+    return args
+
+
 def CopilotRequestHandler(
     requestHandler: ToolRequestHandler, logger: Callable[[str], None]
 ) -> Callable[[CopilotPermissionRequest, dict[str, str]], CopilotPermissionRequestResult]:
@@ -86,38 +132,14 @@ def CopilotRequestHandler(
         copilot_request: CopilotPermissionRequest,
         context: dict[str, str],
     ) -> CopilotPermissionRequestResult:
-        copilot_request_dict: dict[str, str | dict[str, str]] = copilot_request.to_dict()
-
-        tool_name_raw = copilot_request_dict.get("toolName")
-        if not isinstance(tool_name_raw, str):
-            tool_name = ""
-        else:
-            tool_name = tool_name_raw
-
-        if tool_name == "":
-            tool_name_raw = copilot_request_dict.get("kind")
-            if not isinstance(tool_name_raw, str):
-                tool_name = ""
-            else:
-                tool_name = tool_name_raw
-
-        tool_call_id_raw = copilot_request_dict.get("toolCallId")
-        if not isinstance(tool_call_id_raw, str):
-            tool_call_id = ""
-        else:
-            tool_call_id = tool_call_id_raw
-
-        args_raw = copilot_request_dict.get("args", {})
-        if not isinstance(args_raw, dict):
-            args = {}
-        else:
-            args = args_raw
-
-        descriptionRaw = copilot_request_dict.get("toolDescription", "")
-        if not isinstance(descriptionRaw, str):
-            description = ""
-        else:
-            description = descriptionRaw
+        copilot_request_dict: dict[str, Any] = copilot_request.to_dict()
+        tool_name = _normalize_permission_tool_name(copilot_request_dict)
+        tool_call_id = _string_value(copilot_request_dict, "toolCallId")
+        args = _normalized_permission_args(copilot_request_dict)
+        description = _string_value(copilot_request_dict, "toolDescription") or _string_value(
+            copilot_request_dict, "intention"
+        )
+        tool_title = _string_value(copilot_request_dict, "toolTitle")
 
         # Log every key, value in the dict
         logger("Received permission request with context:")
@@ -125,14 +147,14 @@ def CopilotRequestHandler(
             logger(f"Context key: {key}, value: {v}")
         logger("Received permission request for tool:")
         for key in copilot_request_dict.keys():
-            value: str | dict[str, str] = copilot_request_dict[key]
+            value = copilot_request_dict[key]
             if isinstance(value, dict):
                 value_string = "{"
                 for k, v in value.items():
                     value_string += f"{k}: {v}, "
                 value_string += "}"
             else:
-                value_string = str(value)
+                value_string = repr(value)
             logger(f"Request key: {key}, value: {value_string}")
 
         tool_request = ToolRequest(
@@ -140,7 +162,7 @@ def CopilotRequestHandler(
             tool_call_id=tool_call_id,
             arguments=args,
             intention_summary=description,
-            tool_title="",
+            tool_title=tool_title,
         )
 
         logger("Calling the permission handler for tool request:")
@@ -357,6 +379,12 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             config_directory = getattr(session_cfg, "config_directory", None)
 
+        get_working_directory = getattr(session_cfg, "get_working_directory", None)
+        if callable(get_working_directory):
+            working_directory = get_working_directory()
+        else:
+            working_directory = getattr(session_cfg, "working_directory", None)
+
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )
@@ -366,12 +394,23 @@ class _CopilotClientAdapterImpl(SDKClient):
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
-            "custom_agents": copilot_subagent_configurations,
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
             "config_directory": config_directory,
             "permission_handler": permission_handler,
         }
+        if copilot_subagent_configurations:
+            copilot_config_dict["custom_agents"] = copilot_subagent_configurations
+        if config_directory is not None:
+            copilot_config_dict["config_dir"] = str(config_directory)
+        if working_directory is not None:
+            copilot_config_dict["working_directory"] = str(working_directory)
+        available_tools = getattr(session_cfg, "available_tools", None)
+        if available_tools is not None:
+            copilot_config_dict["available_tools"] = list(available_tools)
+        excluded_tools = getattr(session_cfg, "excluded_tools", None)
+        if excluded_tools is not None:
+            copilot_config_dict["excluded_tools"] = list(excluded_tools)
         if copilot_mcp_servers:
             copilot_config_dict["mcp_servers"] = copilot_mcp_servers
         if isinstance(permission_handler, ToolRequestHandler):
@@ -396,6 +435,11 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["reasoning_effort"] = reasoning_effort
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
+        if system_prompt:
+            copilot_config_dict["system_message"] = {
+                "mode": "append",
+                "content": system_prompt,
+            }
         copilot_config_dict["system_prompt"] = system_prompt
 
         copilot_session = await self._impl.create_session(

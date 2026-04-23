@@ -13,13 +13,16 @@ from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 from copilot.generated.session_events import SessionEventType as CopilotSessionEventType
 import pytest
 
+from src.benchmark.pipeline import Pipeline
 from src.models.adapters import (
     ClientLoader,
+    CopilotRequestHandler,
     OpencodeRequestHandler,
     _CopilotClientAdapterImpl,
     _CopilotSessionAdapterImpl,
     _adapt_copilot_session_event,
 )
+from src.models.model_manager import StateAwareToolRequestHandler
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClient,
@@ -298,6 +301,82 @@ def test_adapt_copilot_session_event_maps_known_type() -> None:
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
 
 
+def _pipeline_permission_handler(tmp_path: Path, pipeline_name: str = "mock_pipeline"):
+    pipeline = Pipeline.load(pipeline_name, tmp_path)
+    return StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path), pipeline
+
+
+def test_copilot_permission_handler_rejects_native_read_outside_workspace(
+    tmp_path: Path,
+) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.READ,
+            path="/workspaces/rust-verification/src/lib.rs",
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "denied-by-rules"
+
+
+def test_copilot_permission_handler_extracts_native_write_file_name(
+    tmp_path: Path,
+) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.WRITE,
+            file_name=str(tmp_path / "Cargo.toml"),
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "approved"
+
+
+def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.READ,
+            possible_paths=[str(tmp_path / "src" / "lib.rs"), "/etc/passwd"],
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "denied-by-rules"
+
+
+def test_copilot_permission_handler_extracts_custom_tool_args_path(
+    tmp_path: Path,
+) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.CUSTOM_TOOL,
+            tool_name="write_file",
+            args={"path": "../../README.md", "content": "x"},
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "denied-by-rules"
+
+
 
 def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:
     """Session adapter should forward adapted events and honor unsubscribe."""
@@ -357,13 +436,27 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert tool_factory is None
     assert adapter.get_token_usage() == {"input_tokens": 3, "output_tokens": 2}
 
-    cfg = SimpleNamespace(system_prompt="sys", user_prompt="user", agent_name="agent")
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        system_prompt="sys",
+        user_prompt="user",
+        excluded_tools=["task"],
+    )
+    cfg.set_config_directory(Path("/tmp/bench/agent"))
+    cfg.set_working_directory(Path("/tmp/bench"))
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
-    assert fake_impl.create_calls[0]["permission_handler"] == "allow-all"
-    assert fake_impl.create_calls[0]["system_prompt"] == "sys"
+    assert fake_impl.create_calls[0]["permission_handler"] is cfg.permission_handler
+    assert fake_impl.create_calls[0]["config_dir"] == "/tmp/bench/agent"
+    assert fake_impl.create_calls[0]["working_directory"] == "/tmp/bench"
+    assert fake_impl.create_calls[0]["system_message"] == {
+        "mode": "append",
+        "content": "sys",
+    }
+    assert fake_impl.create_calls[0]["excluded_tools"] == ["task"]
+    assert "custom_agents" not in fake_impl.create_calls[0]
     assert "reasoning_effort" not in fake_impl.create_calls[0]
     assert fake_impl.created_session is not None
     assert fake_impl.created_session.send_only_calls == []
