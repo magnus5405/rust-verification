@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, List, Optional
 
-from copilot import CopilotClient, CopilotSession, SubprocessConfig
 from copilot.session import SessionConfig as CopilotSessionConfig
+from copilot import CopilotClient, CopilotSession, SubprocessConfig
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
@@ -132,14 +132,26 @@ class CopilotClientImpl:
 
     async def create_session(
         self,
-        config: CopilotSessionConfig,
+        copilot_config: CopilotSessionConfig
     ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
+        on_permission_request = copilot_config.get("on_permission_request")
+        assert on_permission_request is not None, "Permission handler is required in config"
+        session = await self._sdk.create_session(
+                        on_permission_request=on_permission_request,
+                        tools=copilot_config["tools"],
+                        model=copilot_config["model"],
+                        streaming=copilot_config["streaming"],
+                        skill_directories=copilot_config["skill_directories"],
+                        system_message=copilot_config["system_message"],
+                        reasoning_effort=copilot_config["reasoning_effort"],
+                        mcp_servers=copilot_config["mcp_servers"],
+                        custom_agents=copilot_config["custom_agents"],
+                        config_dir=copilot_config["config_dir"])
+        return session
 
-        session = await cast(Any, self._sdk).create_session(config)
-        return cast(CopilotSession, session)
 
     async def list_models(self) -> List[ModelSelectionOption]:
         """Return enabled model metadata from the SDK."""

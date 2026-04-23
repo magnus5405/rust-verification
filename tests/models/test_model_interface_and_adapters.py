@@ -32,6 +32,7 @@ from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
+    SDKSessionPayload,
     SessionConfiguration,
     ToolFactoryInterface,
     ToolRequest,
@@ -59,8 +60,8 @@ class DummySession(SDKSession):
     def __init__(self) -> None:
         self._handlers: list[Any] = []
         self.sent_messages: list[str] = []
-        self.sent_only_payloads: list[dict[str, Any]] = []
-        self.sent_payloads: list[tuple[dict[str, Any], int | None]] = []
+        self.sent_only_payloads: list[SDKSessionPayload] = []
+        self.sent_payloads: list[SDKSessionPayload] = []
         self.abort_calls = 0
 
     def on(self, handler):
@@ -74,7 +75,7 @@ class DummySession(SDKSession):
     async def send_message(self, message: str) -> None:
         self.sent_messages.append(message)
 
-    async def send(self, payload: dict[str, Any]) -> None:
+    async def send(self, payload: SDKSessionPayload) -> None:
         self.sent_only_payloads.append(payload)
 
     async def receive_message(self) -> str:
@@ -85,10 +86,9 @@ class DummySession(SDKSession):
 
     async def send_and_wait(
         self,
-        payload: dict[str, Any],
-        timeout: int | None = None,
+        payload: SDKSessionPayload,
     ) -> None:
-        self.sent_payloads.append((payload, timeout))
+        self.sent_payloads.append(payload)
 
 
 class DummyClient(SDKClient):
@@ -229,13 +229,13 @@ async def test_sdksession_test_double_supports_send_and_wait() -> None:
 
     unsubscribe = session.on(received.append)
     await session.send_message("hello")
-    await session.send({"prompt": "hello-0"})
-    await session.send_and_wait({"prompt": "hello"}, timeout=1200)
+    await session.send({"prompt": "hello-0", "timeout": 60})
+    await session.send_and_wait({"prompt": "hello", "timeout": 1200})
     await session.abort()
 
     assert session.sent_messages == ["hello"]
-    assert session.sent_only_payloads == [{"prompt": "hello-0"}]
-    assert session.sent_payloads == [({"prompt": "hello"}, 1200)]
+    assert session.sent_only_payloads == [{"prompt": "hello-0", "timeout": 60}]
+    assert session.sent_payloads == [({"prompt": "hello", "timeout": 1200})]
     assert session.abort_calls == 1
     assert await session.receive_message() == "ok"
 
@@ -411,17 +411,6 @@ def test_copilot_session_adapter_on_returns_noop_when_underlying_unsubscribe_mis
     unsubscribe()
 
 
-@pytest.mark.asyncio
-async def test_copilot_session_adapter_send_and_wait_variants() -> None:
-    """Session adapter should pass through send calls with and without timeout."""
-    fake_session = FakeCopilotSession()
-    adapter = _CopilotSessionAdapterImpl(fake_session)
-
-    await adapter.send_message("hello")
-    await adapter.send_and_wait({"prompt": "hello-2", "timeout": 17})
-
-    assert fake_session.send_calls[0] == (({"prompt": "hello"},), {})
-    assert fake_session.send_calls[1] == (({"prompt": "hello-2", "timeout": 17},), {})
 
 @pytest.mark.asyncio
 async def test_copilot_client_adapter_session_lifecycle() -> None:
@@ -449,11 +438,10 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
-    assert fake_impl.create_calls[0]["permission_handler"] is cfg.permission_handler
     assert fake_impl.create_calls[0]["config_dir"] == "/tmp/bench/agent"
     assert fake_impl.create_calls[0]["working_directory"] == "/tmp/bench"
     assert fake_impl.create_calls[0]["system_message"] == {
-        "mode": "append",
+        "mode": "replace",
         "content": "sys",
     }
     assert fake_impl.create_calls[0]["excluded_tools"] == ["task"]

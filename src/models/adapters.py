@@ -1,5 +1,5 @@
 import inspect
-from typing import Any, Callable, Dict, List, Optional, Literal, cast
+from typing import Any, Callable, Dict, List, Optional, Literal
 
 from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
@@ -440,10 +440,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             system_message: SystemMessageReplaceConfig = {"mode": "replace", "content": system_prompt}
             copilot_config_dict["system_message"] = system_message
 
-        copilot_session = await self._impl.create_session(
-            cast(CopilotSessionConfig, copilot_config_dict)
-        )
-
+        copilot_session = await self._impl.create_session(copilot_config_dict)
         self._session = _CopilotSessionAdapterImpl(copilot_session)
         return self._session
 
