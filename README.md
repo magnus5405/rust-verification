@@ -241,11 +241,6 @@ For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/b
 
 ## Development
 
-### Running tests
-
-```bash
-pytest tests/
-```
 
 ### Code formatting
 
@@ -260,26 +255,8 @@ ruff check src/ tests/
 mypy src/
 ```
 
-## Dependency automation
+### Running tests
 
-Dependabot is configured in `.github/dependabot.yml` and runs weekly for:
-
-- Docker image dependencies in `.devcontainer/Dockerfile`
-- Python dependencies from `requirements.txt` and `pyproject.toml`
-- GitHub Actions workflow dependencies
-
-Dependabot pull requests are labeled for easier review and grouped by ecosystem. For devcontainer dependency updates, `.github/workflows/build-devcontainer.yml` runs on pull requests to rebuild and verify the image, then publishes the devcontainer image to GHCR after changes are merged to `main`.
-
-## Current limitations
-
-- Full Copilot/SDK behavior depends on GitHub token and product access.
-- Pipeline stages expect a capable devcontainer (Rust, Lean, hax, etc.) where those steps are enabled.
-- Primary UX is TUIs plus CLI; there is no separate web app in this repo.
-- No central database for historical results (files under `benchmarks/` and generated reports).
-
-## Future enhancements
-
-- Deeper Copilot SDK integration and configuration surfaces
-- More predefined tasks and automation around dataset ingestion
-- Richer reporting and historical tracking
-- Optional distributed or queued execution
+```bash
+pytest tests/
+```
