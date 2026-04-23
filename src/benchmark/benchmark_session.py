@@ -1116,6 +1116,7 @@ async def run_copilot_benchmark_session(
     modelManager.set_pipeline(pipeline_state)
     modelManager.set_permission_logger(_blog)
 
+    is_aeneas = pipeline_mode in {"rust_code_aeneas", "natural_language_aeneas"}
     session_cfg = SessionConfiguration(
         client=sdk,
         tools=tools,
@@ -1125,7 +1126,7 @@ async def run_copilot_benchmark_session(
         permission_handler=modelManager.get_permission_handler(),
         mcp_servers=aeneas_mcp_servers(pipeline_mode),
         working_directory=workspace,
-        excluded_tools=["task"],
+        excluded_tools=["task"]
     )
     session_cfg.set_config_directory(workspace / "agent")
 
