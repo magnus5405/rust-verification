@@ -501,7 +501,8 @@ class _CopilotSessionAdapterImpl(SDKSession):
     async def send_and_wait(self, payload: SDKSessionPayload) -> None:
         """Send payload to the Copilot session and wait for completion."""
         prompt = payload.get("prompt", "")
-        timeout = payload.get("timeout", 60.0)
+        timeout = payload.get("timeout", None)
+        assert timeout is not None, "send_and_wait requires a timeout value in the payload"
         await self._session.send_and_wait(prompt=prompt, timeout=timeout)
 
     async def receive_message(self) -> str:
