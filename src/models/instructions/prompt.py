@@ -170,6 +170,12 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
 	- `#[hax_lib::ensures(|result| ...)]` is used to specify the postcondition, so What must hold about the returned value after a successful execution of the function.
     -  #[hax_lib::ensures(|_| true)] is used when you do not want to constrain the result, and only care about properties like panic freedom.
+    - You should use at most one `#[hax_lib::requires(...)]` and one
+		  `#[hax_lib::ensures(...)]` per function.
+		- If multiple preconditions are needed, combine them using `&&`:
+		  #[hax_lib::requires(conditon1 && conditon2 && conditon3)]
+		- If multiple postconditions are needed, combine them using `&&`:
+		  #[hax_lib::ensures(|result| conditon1 && conditon2 && conditon3)]
 	-   hax_lib::loop_decreases!(...) must be used to prove termination of while loops (or recursion) when applicable. 
          It takes a usize expression that strictly decreases at each iteration. 
  	     This macro must be placed inside the loop, immediately after loop_invariant or as the first statement if no invariant is present. This must be the vert first statement in the loop body
@@ -179,11 +185,16 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
   		and it must not refer to variables introduced within the loop body. This is only supported for specific loop patterns so for i in start..end, stepped ranges.
 		For while loops, the invariant is written directly as a proposition (not a closure).
     -  #[hax_lib::lean::proof_method::grind] wil use the grind tatic to resolve the goals in the proof. Use grind for general arithmetic and logical reasoning, and bv_decide for goals involving bit-vector operations.
- - Write the updated file with `write_file`.
- - Also update annotation descriptions in `specs/hax_annotations.txt`.
- - Then run `cargo_build` to verify the annotated code still compiles.
- - Do NOT proceed until cargo_build returns exit_code 0.
- - If the annotated code fails to compile, fix the annotations and retry.
+	- Avoid using Rust associated constants like `u8::MAX` in specifications
+	if they are not supported by the backend. Prefer equivalent literals
+	(e.g., 255) to avoid extraction errors in Lean
+	-  Write the updated file with `write_file`.
+	 - Also update annotation descriptions in `specs/hax_annotations.txt`.
+	 - Then run `cargo_build` to verify the annotated code still compiles.
+	 - Do NOT proceed until cargo_build returns exit_code 0.
+	 - If the annotated code fails to compile, This often means the prover found a counter example. strengthen the `requires`
+	  clause rather than weakening the `ensures` clause (unless correctness
+	  does not depend on the exact result)
  - Do NOT re-run `cargo_test` just because you added or refined hax annotations.
 """
 
