@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from collections.abc import Mapping
 from typing import Any, Dict, List, Optional, cast
 
 from copilot import CopilotClient, CopilotSession, SubprocessConfig
@@ -133,28 +132,13 @@ class CopilotClientImpl:
 
     async def create_session(
         self,
-        config: CopilotSessionConfig | Mapping[str, Any],
+        config: CopilotSessionConfig,
     ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
-        sdk_config: dict[str, Any] = dict(config)
 
-        # These legacy adapter-only keys are kept for lightweight tests and older
-        # call sites, but github-copilot-sdk 0.2.x expects different keyword names.
-        sdk_config.pop("permission_handler", None)
-        config_directory = sdk_config.pop("config_directory", None)
-        if config_directory is not None and "config_dir" not in sdk_config:
-            sdk_config["config_dir"] = str(config_directory)
-
-        system_prompt = sdk_config.pop("system_prompt", None)
-        if system_prompt and "system_message" not in sdk_config:
-            sdk_config["system_message"] = {
-                "mode": "append",
-                "content": str(system_prompt),
-            }
-
-        session = await cast(Any, self._sdk).create_session(**sdk_config)
+        session = await cast(Any, self._sdk).create_session(config)
         return cast(CopilotSession, session)
 
     async def list_models(self) -> List[ModelSelectionOption]:
