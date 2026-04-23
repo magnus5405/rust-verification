@@ -45,6 +45,20 @@ from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_BENCHMARK_SKILLS_ROOT = _REPO_ROOT / ".github" / "skills"
+
+
+def benchmark_skill_directories(verification_method: str | None = None) -> list[str]:
+    """Return SDK skill directories for the selected verification method."""
+    if not _BENCHMARK_SKILLS_ROOT.is_dir():
+        return []
+    if verification_method == "aeneas":
+        aeneas_skills = _BENCHMARK_SKILLS_ROOT / "aeneas"
+        return [str(aeneas_skills)] if aeneas_skills.is_dir() else []
+    return [str(_BENCHMARK_SKILLS_ROOT)]
+
+
 def aeneas_mcp_servers(pipeline_mode: str) -> dict[str, MCPLocalServerConfig]:
     """Return Lean MCP tools for Aeneas benchmark sessions."""
     if "aeneas" not in pipeline_mode:
@@ -1128,9 +1142,9 @@ async def run_copilot_benchmark_session(
     )
     session_cfg.set_config_directory(workspace / "agent")
 
-    skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
-    if Path(skill_root).is_dir():
-        session_cfg.skill_directories = [skill_root]
+    session_cfg.skill_directories = benchmark_skill_directories(
+        "aeneas" if "aeneas" in pipeline_mode else "hax"
+    )
 
     if reasoning:
         session_cfg.reasoning_effort = reasoning
@@ -1360,9 +1374,9 @@ def make_specialist_runner(
         if bench_log is not None:
             model_manager.set_permission_logger(bench_log)
 
-        skill_root = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
-        if Path(skill_root).is_dir():
-            session_cfg.skill_directories = [skill_root]
+        session_cfg.skill_directories = benchmark_skill_directories(
+            "aeneas" if "aeneas" in agent_name else "hax"
+        )
         if reasoning:
             session_cfg.reasoning_effort = reasoning
 

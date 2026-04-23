@@ -166,11 +166,19 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - FIRST run `subagent_add_hax_annotations` to apply baseline hax contracts and
 	write `specs/hax_annotations.txt`.
  - Then read the current `src/lib.rs`, and strengthen annotations as needed:
-	- `#[hax_lib::requires(true)]` to ensure panic freedom if the function should never panic
-	- `#[hax_lib::requires(...)]` for preconditions on function parameters
-	- `#[hax_lib::ensures(|result| ...)]` for postconditions on return values
-	- `hax_lib::loop_decreases!` while loop/recursion termination measures if applicable, must be used inside the loop, and must be the very first statement 
-    - `#[hax_lib::loop_invariant!(|closure|...)]` for loop/while loop invariants if applicable
+	- `#[hax_lib::requires(true)]` can be used when the goal is only to assert panic freedom for all inputs.
+	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
+	- `#[hax_lib::ensures(|result| ...)]` is used to specify the postcondition, so What must hold about the returned value after a successful execution of the function.
+    -  #[hax_lib::ensures(|_| true)] is used when you do not want to constrain the result, and only care about properties like panic freedom.
+	-   hax_lib::loop_decreases!(...) must be used to prove termination of while loops (or recursion) when applicable. 
+         It takes a usize expression that strictly decreases at each iteration. 
+ 	     This macro must be placed inside the loop, immediately after loop_invariant or as the first statement if no invariant is present. This must be the vert first statement in the loop body
+    - `#[hax_lib::loop_invariant!(|closure|...)]` 
+    	is used to specify a loop invariant when applicable. It must be placed as the very first statement in the loop.
+		For for loops, the invariant is written as a closure (|i| ...) that takes the loop index and returns a proposition, 
+  		and it must not refer to variables introduced within the loop body. This is only supported for specific loop patterns so for i in start..end, stepped ranges.
+		For while loops, the invariant is written directly as a proposition (not a closure).
+    -  #[hax_lib::lean::proof_method::grind] wil use the grind tatic to resolve the goals in the proof. Use grind for general arithmetic and logical reasoning, and bv_decide for goals involving bit-vector operations.
  - Write the updated file with `write_file`.
  - Also update annotation descriptions in `specs/hax_annotations.txt`.
  - Then run `cargo_build` to verify the annotated code still compiles.
@@ -179,22 +187,16 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - Do NOT re-run `cargo_test` just because you added or refined hax annotations.
 """
 
-STAGE_ANEAS_CREATE_PROJECT_STRUCTURE = """\
-STAGE {stage_number} — AENEAS PROJECT STRUCTURE:
- - This stage is REQUIRED. You MUST create the Aeneas project structure before proceeding.
- - Run `charon cargo --preset=aeneas` to generate the intermediate representation LLBC
- - Then run aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate with the create name to generate the Aeneas Lean files under `proofs/Code`. 
- - Then copy the lake tmol file by running cp /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
- - Create the corrct file structure and imports for the generated Aeneas Lean files, ensuring that the theorems, specifications, and proofs are correctly organized under `proofs/Code` and `proofs/Properties`.
- - Do NOT proceed until the Aeneas Lean files are generated under `proofs/Code` and the lake toolchain file is copied to `proofs/lean-toolchain`.
-"""
 
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
- - This stage is REQUIRED. You MUST add Aeneas theorems, specifications, and proofs before proceeding.
- - FIRST build Aeneas with `charon cargo --preset=aeneas` to generate the intermediate representation LLBC file, the baseline theorem, specifications, and proof skeleton.
+ - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
+   The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
+   These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
+ - Then run subagent_aeneas_proof_generator to fill in the proof details.
  - Then run `subagent_aeneas_proof_generator` to fill in the proof details.
- - Review and improve the generated theorems, specifications, and proofs as needed.
+ - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
+  refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
 """
 STAGE_HAX_TRANSLATION = """\
 STAGE {stage_number} — HAX TRANSLATION:
@@ -433,13 +435,11 @@ STAGES:
 
 {_with_stage_number(STAGE_GENERATE_UNIT_TESTS, 3)}
 
-{_with_stage_number(STAGE_ANEAS_CREATE_PROJECT_STRUCTURE, 4)}
+{_with_stage_number(STAGE_ADD_AENEAS_PROOF, 4)}
 
-{_with_stage_number(STAGE_ADD_AENEAS_PROOF, 5)}
+{_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 5)}
 
-{_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 6)}
-
-{_with_stage_number(STAGE_SUMMARY, 7)}
+{_with_stage_number(STAGE_SUMMARY, 6)}
 
 
 CONSTRAINTS:

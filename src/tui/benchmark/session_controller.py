@@ -18,6 +18,7 @@ from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
+    benchmark_skill_directories,
     format_tool_result,
     format_tool_start,
     make_specialist_runner,
@@ -299,9 +300,7 @@ class BenchmarkSessionController:
             excluded_tools=["task"],
         )
         session_cfg.set_config_directory(workspace / "agent")
-        skill_root = str(Path(__file__).resolve().parents[3] / ".github" / "skills")
-        if Path(skill_root).is_dir():
-            session_cfg.skill_directories = [skill_root]
+        session_cfg.skill_directories = benchmark_skill_directories(verification_method)
         session_cfg.reasoning_effort = self.app.state.reasoning or ""
 
         try:
