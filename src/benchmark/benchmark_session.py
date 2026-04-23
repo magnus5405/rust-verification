@@ -1097,7 +1097,21 @@ async def run_copilot_benchmark_session(
                 "type": "local",
                 "command": "uvx",
                 "args": ["lean-lsp-mcp"],
-                "tools": ["*"],
+                "tools": ["lean_file_outline",
+                          "lean_diagnostic_messages",
+                          "lean_goal",
+                          "lean_term_goal",
+                          "lean_hover_info",
+                          "lean_declaration_file",
+                          "lean_references",
+                          "lean_completions",
+                          "lean_run_code",
+                          "lean_multi_attempt",
+                          "lean_get_widgets",
+                          "lean_get_widget_source",
+                          "lean_profile_proof",
+                          "lean_verify",
+                          "lean_local_search"],
             }
         }
         if is_aeneas
