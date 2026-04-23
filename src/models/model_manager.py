@@ -21,8 +21,26 @@ from src.models.model_interface import (
 )
 from src.benchmark.pipeline import Pipeline
 
-_GLOBAL_ALLOWED_TOOLS: set[str] = {"write_file", "read", "write", "sql"}
-_WRITE_TOOL_NAMES: set[str] = {"write_file", "write"}
+_GLOBAL_ALLOWED_TOOLS: set[str] = {"sql"}
+_WRITE_TOOL_NAMES: set[str] = {
+    "write_file",
+    "write",
+    "subagent_generate_rust_tests",
+    "subagent_write_rust_tests",
+    "subagent_write_rust_property_tests",
+    "subagent_add_hax_annotations",
+}
+_PATH_ARGUMENT_KEYS: tuple[str, ...] = (
+    "path",
+    "fileName",
+    "tests_path",
+    "unit_tests_path",
+    "prop_tests_path",
+    "spec_path",
+    "src_path",
+    "proof_path",
+)
+_PATH_LIST_ARGUMENT_KEYS: tuple[str, ...] = ("paths", "possiblePaths")
 
 
 class StateAwareToolRequestHandler(ToolRequestHandler):
@@ -48,6 +66,10 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
     def bind_workspace(self, workspace: Path) -> None:
         """Bind the current workspace root used for path resolution."""
         self._workspace_root = workspace.resolve()
+
+    def set_logger(self, logger: Callable[[str], None]) -> None:
+        """Update the sink used for permission decision logging."""
+        self._logger = logger
 
     def _current_workspace_root(self) -> Path | None:
         """Return the workspace root from the pipeline or legacy binding."""
@@ -93,6 +115,13 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             return None
         return resolved
 
+    def _workspace_relative_path(self, rel_or_abs_path: str) -> str | None:
+        resolved = self._resolve_workspace_path(rel_or_abs_path)
+        workspace_root = self._current_workspace_root()
+        if resolved is None or workspace_root is None:
+            return None
+        return str(resolved.relative_to(workspace_root)).replace("\\", "/")
+
     def _is_write_allowed(self, relative_path: str) -> bool:
         return self._pipeline.allows_write_path(relative_path)
 
@@ -104,9 +133,14 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         paths = []
 
         args = self._parse_tool_args(request)
-        path = args.get("path")
-        if isinstance(path, str):
-            paths.append(path)
+        for key in _PATH_ARGUMENT_KEYS:
+            path = args.get(key)
+            if isinstance(path, str):
+                paths.append(path)
+        for key in _PATH_LIST_ARGUMENT_KEYS:
+            path_values = args.get(key)
+            if isinstance(path_values, list):
+                paths.extend(path for path in path_values if isinstance(path, str))
         return paths
 
     def _log_request_result(
@@ -169,7 +203,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             self._logger(f"No request file paths to validate for tool={tool_name}")
 
         for tool_path in tool_paths:
-            if not self._path_is_in_workspace(relative=tool_path):
+            workspace_relative_path = self._workspace_relative_path(tool_path)
+            if workspace_relative_path is None:
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -184,7 +219,9 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     detail=f"path_outside_workspace path={tool_path!r}",
                 )
                 return result
-            elif self._is_write_tool(tool_name) and not self._is_write_allowed(tool_path):
+            elif self._is_write_tool(tool_name) and not self._is_write_allowed(
+                workspace_relative_path
+            ):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     f"Writes are restricted by pipeline stage: {state_name}",
@@ -287,6 +324,11 @@ class ModelManager:
             raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self._permission_handler
 
+    def set_permission_logger(self, logger: Callable[[str], None]) -> None:
+        """Route permission decision logs to the active benchmark log sink."""
+        if self._permission_handler is not None:
+            self._permission_handler.set_logger(logger)
+
     def get_active_session(self) -> Any:
         """Return the currently active model session, if one exists."""
         return self._session
@@ -320,8 +362,21 @@ class ModelManager:
 
         if session_cfg.get_config_directory() is None:
             ws = self.getActiveWorkspace()
+            if ws is None and self._pipeline is not None:
+                ws = self._pipeline.get_workspace()
             if ws is not None:
                 session_cfg.set_config_directory(ws / "agent")
+
+        if getattr(session_cfg, "get_working_directory", None) is not None:
+            get_working_directory = session_cfg.get_working_directory
+        else:
+            get_working_directory = None
+        if callable(get_working_directory) and get_working_directory() is None:
+            ws = self.getActiveWorkspace()
+            if ws is None and self._pipeline is not None:
+                ws = self._pipeline.get_workspace()
+            if ws is not None and hasattr(session_cfg, "set_working_directory"):
+                session_cfg.set_working_directory(ws)
 
         if self._permission_handler is not None:
             session_cfg.permission_handler = self._permission_handler

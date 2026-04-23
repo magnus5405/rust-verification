@@ -1083,6 +1083,7 @@ async def run_copilot_benchmark_session(
     )
     pipeline_state.set_logger(_blog)
     modelManager.set_pipeline(pipeline_state)
+    modelManager.set_permission_logger(_blog)
 
     is_aeneas = pipeline_mode in {"rust_code_aeneas", "natural_language_aeneas"}
     session_cfg = SessionConfiguration(
@@ -1113,17 +1114,17 @@ async def run_copilot_benchmark_session(
                           "lean_verify",
                           "lean_local_search"],
             }
-        }
+        },
         if is_aeneas
         else {},
+        working_directory=workspace,
+        excluded_tools=["task"]
     )
     session_cfg.set_config_directory(workspace / "agent")
 
     skill_root: str = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
     if Path(skill_root).is_dir():
         session_cfg.skill_directories = [skill_root]
-
-    session_cfg.subagent_configurations = custom_agents_config()
 
     if reasoning:
         session_cfg.reasoning_effort = reasoning
@@ -1312,12 +1313,25 @@ def custom_agents_config() -> List[SubagentConfiguration]:
     ]
 
 
+def _specialist_system_prompt(agent_name: str) -> str:
+    """Return the skill prompt for a direct specialist session."""
+    from src.models.instructions.skills import get_subagent_skill_instruction
+
+    skill_name_by_agent = {
+        "rust-test-writer": "subagent_write_rust_tests",
+        "rust-property-test-writer": "subagent_write_rust_property_tests",
+        "hax-annotator": "subagent_add_hax_annotations",
+    }
+    return get_subagent_skill_instruction(skill_name_by_agent.get(agent_name, agent_name))
+
+
 def make_specialist_runner(
     client: str | SDKClientKind,
     model_manager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
     bench_log: Callable[[str], None] | None = None,
+    workspace: Path | None = None,
 ) -> Callable[[str, str], Any]:
     """Factory matching the benchmark TUI specialist-runner behavior.
 
@@ -1332,8 +1346,14 @@ def make_specialist_runner(
             model=model_id,
             streaming=True,
             permission_handler=model_manager.get_permission_handler(),
-            subagent_configurations=custom_agents_config(),
+            system_prompt=_specialist_system_prompt(agent_name),
+            working_directory=workspace,
+            excluded_tools=["task"],
         )
+        if workspace is not None:
+            session_cfg.set_config_directory(workspace / "agent")
+        if bench_log is not None:
+            model_manager.set_permission_logger(bench_log)
 
         skill_root = str(Path(__file__).resolve().parents[2] / ".github" / "skills")
         if Path(skill_root).is_dir():
