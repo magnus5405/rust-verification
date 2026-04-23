@@ -4,6 +4,7 @@ import pytest
 
 from src.benchmark.benchmark_session import (
     HeadlessBenchmarkBridge,
+    aeneas_mcp_servers,
     run_copilot_benchmark_session,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -82,14 +83,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
     assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
-    assert model_manager.session_cfg.get_mcp_servers() == {
-        "lean-lsp-mcp": {
-            "type": "local",
-            "command": "uvx",
-            "args": ["lean-lsp-mcp"],
-            "tools": ["*"],
-        }
-    }
+    assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_servers(pipeline_mode)
     assert outcome.session_error == "session stopped for test"
 
 

@@ -8,13 +8,11 @@ from types import SimpleNamespace
 from typing import Any, cast
 import uuid
 
-from copilot import SessionEvent as CopilotSessionEvent
-from copilot.generated.session_events import (
-    Data,
-    PermissionRequest,
-    PermissionRequestKind,
-    SessionEventType as CopilotSessionEventType,
-)
+from copilot.generated.session_events import Data
+from copilot.generated.session_events import PermissionRequest
+from copilot.generated.session_events import PermissionRequestKind
+from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
+from copilot.generated.session_events import SessionEventType as CopilotSessionEventType
 import pytest
 
 from src.benchmark.pipeline import Pipeline

@@ -5,8 +5,45 @@ from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 @pytest.mark.asyncio
-async def test_aeneas_toolchain_tool(tmp_path):
+async def test_aeneas_toolchain_tool(tmp_path, monkeypatch):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    fake_aeneas_home = tmp_path / "aeneas"
+    fake_lean_dir = fake_aeneas_home / "backends" / "lean"
+    fake_lean_dir.mkdir(parents=True)
+    (fake_lean_dir / "lean-toolchain").write_text("leanprover/lean4:v4.21.0\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "src.models.tooldefs.helpers.AENEAS_TOOLCHAIN_DIR",
+        f"{fake_aeneas_home}/",
+    )
+
+    async def fake_run_cmd(*args, cwd=None, **kwargs):
+        del kwargs
+        assert cwd == mock_runtime.ws
+        command = args[0]
+        if command.endswith("charon"):
+            dest_arg = next(arg for arg in args if arg.startswith("--dest-file="))
+            dest_path = dest_arg.split("=", 1)[1]
+            (mock_runtime.ws / "test_aeneas_toolchain.llbc").write_text(
+                "fake llbc",
+                encoding="utf-8",
+            )
+            assert dest_path == str(mock_runtime.ws / "test_aeneas_toolchain.llbc")
+            return {"exit_code": 0, "stdout": "charon ok", "stderr": "", "duration_seconds": 0.01}
+
+        if command.endswith("aeneas"):
+            code_dir = mock_runtime.ws / "proofs" / "test_aeneas_toolchain" / "Code"
+            code_dir.mkdir(parents=True)
+            (code_dir / "Types.lean").write_text("-- types\n", encoding="utf-8")
+            (code_dir / "Funs.lean").write_text("-- funs\n", encoding="utf-8")
+            (code_dir / "FunsExternal_Template.lean").write_text(
+                "-- external funs\n",
+                encoding="utf-8",
+            )
+            return {"exit_code": 0, "stdout": "aeneas ok", "stderr": "", "duration_seconds": 0.02}
+
+        raise AssertionError(f"unexpected command: {args}")
+
+    monkeypatch.setattr("src.models.tooldefs.aeneas_toolchain.run_cmd", fake_run_cmd)
 
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()

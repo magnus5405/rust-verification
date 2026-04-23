@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
-from copilot import CopilotClient, CopilotSession
-from copilot.types import SessionConfig as CopilotSessionConfig
+from copilot import CopilotClient, CopilotSession, SubprocessConfig
+from copilot.session import SessionConfig as CopilotSessionConfig
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
@@ -86,10 +86,10 @@ class CopilotClientImpl:
             return
         token = _get_github_token()
         self._sdk = SdkClient(
-            {
-                "use_logged_in_user": False,
-                "github_token": token,
-            }
+            SubprocessConfig(
+                use_logged_in_user=False,
+                github_token=token,
+            )
         )
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()
@@ -130,11 +130,16 @@ class CopilotClientImpl:
         if not self._started:
             await self.start()
 
-    async def create_session(self, config: CopilotSessionConfig) -> CopilotSession:
+    async def create_session(
+        self,
+        config: CopilotSessionConfig,
+    ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
         assert self._sdk is not None
-        return await self._sdk.create_session(config)  # type: ignore[arg-type]
+
+        session = await cast(Any, self._sdk).create_session(config)
+        return cast(CopilotSession, session)
 
     async def list_models(self) -> List[ModelSelectionOption]:
         """Return enabled model metadata from the SDK."""

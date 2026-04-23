@@ -32,6 +32,7 @@ from src.benchmark.lean_retry import (
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
+    MCPLocalServerConfig,
     SDKClientKind,
     SDKSession,
     SDKSessionEventType,
@@ -41,6 +42,36 @@ from src.models.model_interface import (
 )
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
+
+
+def aeneas_mcp_servers(pipeline_mode: str) -> dict[str, MCPLocalServerConfig]:
+    """Return Lean MCP tools for Aeneas benchmark sessions."""
+    if "aeneas" not in pipeline_mode:
+        return {}
+
+    return {
+        "lean-lsp": {
+            "tools": [
+                "lean_file_outline",
+                "lean_diagnostic_messages",
+                "lean_goal",
+                "lean_term_goal",
+                "lean_hover_info",
+                "lean_declaration_file",
+                "lean_references",
+                "lean_completions",
+                "lean_run_code",
+                "lean_multi_attempt",
+                "lean_get_widgets",
+                "lean_get_widget_source",
+                "lean_profile_proof",
+                "lean_verify",
+                "lean_local_search",
+            ],
+            "command": "uvx",
+            "args": ["lean-lsp-mcp"],
+        }
+    }
 
 
 def session_idle_benchmark_turn_complete(event: Any) -> bool:
@@ -1085,7 +1116,6 @@ async def run_copilot_benchmark_session(
     modelManager.set_pipeline(pipeline_state)
     modelManager.set_permission_logger(_blog)
 
-    is_aeneas = pipeline_mode in {"rust_code_aeneas", "natural_language_aeneas"}
     session_cfg = SessionConfiguration(
         client=sdk,
         tools=tools,
@@ -1093,30 +1123,7 @@ async def run_copilot_benchmark_session(
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
-        mcp_servers={
-            "lean-lsp-mcp": {
-                "type": "local",
-                "command": "uvx",
-                "args": ["lean-lsp-mcp"],
-                "tools": ["lean_file_outline",
-                          "lean_diagnostic_messages",
-                          "lean_goal",
-                          "lean_term_goal",
-                          "lean_hover_info",
-                          "lean_declaration_file",
-                          "lean_references",
-                          "lean_completions",
-                          "lean_run_code",
-                          "lean_multi_attempt",
-                          "lean_get_widgets",
-                          "lean_get_widget_source",
-                          "lean_profile_proof",
-                          "lean_verify",
-                          "lean_local_search"],
-            }
-        },
-        if is_aeneas
-        else {},
+        mcp_servers=aeneas_mcp_servers(pipeline_mode),
         working_directory=workspace,
         excluded_tools=["task"]
     )
