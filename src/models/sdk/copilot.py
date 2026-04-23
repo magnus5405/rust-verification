@@ -141,15 +141,15 @@ class CopilotClientImpl:
         assert on_permission_request is not None, "Permission handler is required in config"
         session = await self._sdk.create_session(
                         on_permission_request=on_permission_request,
-                        tools=copilot_config["tools"],
-                        model=copilot_config["model"],
-                        streaming=copilot_config["streaming"],
-                        skill_directories=copilot_config["skill_directories"],
-                        system_message=copilot_config["system_message"],
-                        reasoning_effort=copilot_config["reasoning_effort"],
-                        mcp_servers=copilot_config["mcp_servers"],
-                        custom_agents=copilot_config["custom_agents"],
-                        config_dir=copilot_config["config_dir"])
+                        tools=copilot_config.get("tools", None),
+                        model=copilot_config.get("model", None),
+                        streaming=copilot_config.get("streaming", False),
+                        skill_directories=copilot_config.get("skill_directories", []),
+                        system_message=copilot_config.get("system_message", None),
+                        reasoning_effort=copilot_config.get("reasoning_effort", None),
+                        mcp_servers=copilot_config.get("mcp_servers", {}),
+                        custom_agents=copilot_config.get("custom_agents", []),
+                        config_dir=copilot_config.get("config_dir", None))
         return session
 
 
