@@ -1116,7 +1116,6 @@ async def run_copilot_benchmark_session(
     modelManager.set_pipeline(pipeline_state)
     modelManager.set_permission_logger(_blog)
 
-    is_aeneas = pipeline_mode in {"rust_code_aeneas", "natural_language_aeneas"}
     session_cfg = SessionConfiguration(
         client=sdk,
         tools=tools,

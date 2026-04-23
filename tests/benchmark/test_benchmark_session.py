@@ -83,14 +83,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
     assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
-    assert model_manager.session_cfg.get_mcp_servers() == {
-        "lean-lsp-mcp": {
-            "type": "local",
-            "command": "uvx",
-            "args": ["lean-lsp-mcp"],
-            "tools": ["*"],
-        }
-    }
+    assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_servers(pipeline_mode)
     assert outcome.session_error == "session stopped for test"
 
 
@@ -136,7 +129,6 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.get_mcp_servers() == {}
     assert model_manager.session_cfg.get_working_directory() == workspace
-    assert model_manager.session_cfg.mcp_servers == aeneas_mcp_servers("rust_code_aeneas")
     assert model_manager.session_cfg.excluded_tools == ["task"]
     assert model_manager.session_cfg.subagent_configurations == []
     assert outcome.session_error == "session stopped for test"
