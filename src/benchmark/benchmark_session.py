@@ -32,6 +32,7 @@ from src.benchmark.lean_retry import (
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
+    MCPLocalServerConfig,
     SDKClientKind,
     SDKSession,
     SDKSessionEventType,
@@ -41,6 +42,25 @@ from src.models.model_interface import (
 )
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
+
+
+def aeneas_mcp_servers(pipeline_mode: str) -> dict[str, MCPLocalServerConfig]:
+    """Return Lean MCP tools for Aeneas benchmark sessions."""
+    if "aeneas" not in pipeline_mode:
+        return {}
+
+    return {
+        "lean-lsp": {
+            "tools": [
+                "lean_diagnostic_messages",
+                "lean_goal",
+                "lean_multi_attempt",
+                "lean_local_search",
+            ],
+            "command": "uvx",
+            "args": ["lean-lsp-mcp"],
+        }
+    }
 
 
 def session_idle_benchmark_turn_complete(event: Any) -> bool:
@@ -1092,6 +1112,7 @@ async def run_copilot_benchmark_session(
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
+        mcp_servers=aeneas_mcp_servers(pipeline_mode),
         working_directory=workspace,
         excluded_tools=["task"],
     )
