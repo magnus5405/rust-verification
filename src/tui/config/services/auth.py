@@ -103,7 +103,7 @@ class _SdkConfigChatSession(ConfigChatSessionInterface):
         self._sdk_session.on(_on_sdk_event)
 
     async def send_and_wait(self, prompt: str) -> None:
-        await self._sdk_session.send_and_wait({"prompt": prompt})
+        await self._sdk_session.send_and_wait({"prompt": prompt, "timeout": 30.0})
 
 
 class SdkConfigModelProvider(ConfigModelInterface):

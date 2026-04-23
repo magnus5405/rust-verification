@@ -36,6 +36,7 @@ from src.models.model_interface import (
     SDKClientKind,
     SDKSession,
     SDKSessionEventType,
+    SDKSessionPayload,
     SessionConfiguration,
     SubagentConfiguration,
     normalize_sdk_client_id,
@@ -97,7 +98,7 @@ def session_idle_benchmark_turn_complete(event: Any) -> bool:
 
 async def send_prompt_and_wait_benchmark_turn(
     session: SDKSession,
-    options: dict[str, Any],
+    options: SDKSessionPayload,
     *,
     timeout: float | None = None,
     debug_log: Callable[[str], None] | None = None,
@@ -1196,8 +1197,7 @@ async def run_copilot_benchmark_session(
             try:
                 await send_prompt_and_wait_benchmark_turn(
                     session,
-                    {"prompt": current_prompt},
-                    timeout=send_timeout,
+                    {"prompt": current_prompt, "timeout": send_timeout},
                     debug_log=_blog,
                 )
             except Exception as exc:
@@ -1400,8 +1400,7 @@ def make_specialist_runner(
             session.on(_on_event)
             await send_prompt_and_wait_benchmark_turn(
                 session,
-                {"prompt": prompt},
-                timeout=600,
+                {"prompt": prompt, "timeout": 600},
                 debug_log=_spec_log,
             )
             return {"content": "".join(response_parts).strip()}

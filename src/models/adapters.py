@@ -2,7 +2,7 @@ import inspect
 from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
-from copilot import define_tool as define_copilot_tool
+from copilot import CopilotSession, define_tool as define_copilot_tool
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 from copilot.session import CustomAgentConfig as CopilotCustomAgentConfig
@@ -15,6 +15,7 @@ from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
+    SDKSessionPayload,
     SessionConfiguration,
     MCPLocalServerConfig,
     ToolFactoryInterface,
@@ -466,8 +467,9 @@ class _CopilotClientAdapterImpl(SDKClient):
 
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
+    _session: CopilotSession
 
-    def __init__(self, copilot_session: Any) -> None:
+    def __init__(self, copilot_session: CopilotSession) -> None:
         """Initialize adapter with a Copilot session instance."""
         self._session = copilot_session
 
@@ -482,19 +484,14 @@ class _CopilotSessionAdapterImpl(SDKSession):
         unsubscribe = self._session.on(_on_copilot_event)
         return unsubscribe if callable(unsubscribe) else (lambda: None)
 
-    async def send(self, payload: dict[str, Any]) -> None:
+    async def send(self, payload: SDKSessionPayload) -> None:
         """Send a payload to the Copilot session without waiting for idle."""
-        sender = getattr(self._session, "send", None)
-        if sender is None:
-            await self.send_and_wait(payload)
-            return
-        result = sender(payload)
-        if inspect.isawaitable(result):
-            await result
+        prompt = payload.get("prompt", "")
+        await self._session.send(prompt=prompt)
 
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""
-        await self.send_and_wait({"prompt": message})
+        await self.send_and_wait({"prompt": message, "timeout": 30.0})
 
     async def abort(self) -> None:
         """Abort the active Copilot session turn when supported by the SDK."""
@@ -507,12 +504,11 @@ class _CopilotSessionAdapterImpl(SDKSession):
                 await result
             return
 
-    async def send_and_wait(self, payload: dict[str, Any], timeout: int | None = None) -> None:
+    async def send_and_wait(self, payload: SDKSessionPayload) -> None:
         """Send payload to the Copilot session and wait for completion."""
-        if timeout is None:
-            await self._session.send_and_wait(payload)
-            return
-        await self._session.send_and_wait(payload, timeout=timeout)
+        prompt = payload.get("prompt", "")
+        timeout = payload.get("timeout", 60.0)
+        await self._session.send_and_wait(prompt=prompt, timeout=timeout)
 
     async def receive_message(self) -> str:
         """Receive a message from the Copilot session.

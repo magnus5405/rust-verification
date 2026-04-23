@@ -13,6 +13,10 @@ from src.models.tools import ToolDef
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
 
+class SDKSessionPayload(TypedDict):
+    """Typed dictionary containing the prompt and timeout, to be used whenever calling .send methods on SDK sessions."""
+    timeout: float # Timeout in seconds
+    prompt: str # The prompt to send to the model session
 
 class ToolFactoryInterface(ABC, Generic[ToolT, ToolStateT]):
     """SDK-agnostic contract for workspace-bound tool factories."""
@@ -88,7 +92,7 @@ class SDKSession(ABC):
     """Abstract interface for an interactive model session"""
 
     @abstractmethod
-    async def send(self, payload: dict[str, Any]) -> None:
+    async def send(self, payload: SDKSessionPayload) -> None:
         """Send a payload without waiting for the turn to finish."""
         raise NotImplementedError
 
@@ -115,8 +119,7 @@ class SDKSession(ABC):
     @abstractmethod
     async def send_and_wait(
         self,
-        payload: dict[str, Any],
-        timeout: int | None = None,
+        payload: SDKSessionPayload
     ) -> None:
         """Send payload to the model session and wait until processing is complete."""
         raise NotImplementedError

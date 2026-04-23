@@ -418,11 +418,10 @@ async def test_copilot_session_adapter_send_and_wait_variants() -> None:
     adapter = _CopilotSessionAdapterImpl(fake_session)
 
     await adapter.send_message("hello")
-    await adapter.send_and_wait({"prompt": "hello-2"}, timeout=17)
+    await adapter.send_and_wait({"prompt": "hello-2", "timeout": 17})
 
     assert fake_session.send_calls[0] == (({"prompt": "hello"},), {})
-    assert fake_session.send_calls[1] == (({"prompt": "hello-2"},), {"timeout": 17})
-
+    assert fake_session.send_calls[1] == (({"prompt": "hello-2", "timeout": 17},), {})
 
 @pytest.mark.asyncio
 async def test_copilot_client_adapter_session_lifecycle() -> None:
