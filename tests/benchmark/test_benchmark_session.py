@@ -33,6 +33,9 @@ class _StubModelManager:
             raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self.permission_handler
 
+    def set_permission_logger(self, logger):
+        self.permission_logger = logger
+
     async def create_session(self, session_cfg) -> None:
         self.session_cfg = session_cfg
         raise RuntimeError("session stopped for test")
@@ -55,11 +58,6 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
         "src.benchmark.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
-    monkeypatch.setattr(
-        "src.benchmark.benchmark_session.custom_agents_config",
-        lambda: [],
-    )
-
     outcome = await run_copilot_benchmark_session(
         modelManager=model_manager,
         sdk="copilot",
@@ -82,4 +80,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
     assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
+    assert model_manager.session_cfg.get_working_directory() == workspace
+    assert model_manager.session_cfg.excluded_tools == ["task"]
+    assert model_manager.session_cfg.subagent_configurations == []
     assert outcome.session_error == "session stopped for test"

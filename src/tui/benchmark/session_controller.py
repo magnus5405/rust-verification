@@ -134,6 +134,7 @@ class BenchmarkSessionController:
             model_id=self.app.state.model_id,
             reasoning=self.app.state.reasoning,
             bench_log=self.bench_log,
+            workspace=workspace,
         )
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
@@ -273,6 +274,7 @@ class BenchmarkSessionController:
         self.app._pipeline = benchmark_pipeline
         benchmark_pipeline.set_logger(self.bench_log)
         self.app._modelManager.set_pipeline(benchmark_pipeline)
+        self.app._modelManager.set_permission_logger(self.bench_log)
 
         steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
         self.app.state.step_mode = mode
@@ -293,7 +295,10 @@ class BenchmarkSessionController:
             system_prompt=system_prompt,
             tools=tools,
             permission_handler=self.app._modelManager.get_permission_handler(),
+            working_directory=workspace,
+            excluded_tools=["task"],
         )
+        session_cfg.set_config_directory(workspace / "agent")
         skill_root = str(Path(__file__).resolve().parents[3] / ".github" / "skills")
         if Path(skill_root).is_dir():
             session_cfg.skill_directories = [skill_root]

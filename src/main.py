@@ -806,6 +806,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     model_id=model,
                     reasoning=reasoning,
                     bench_log=_specialist_bench_line,
+                    workspace=ws,
                 )
 
                 def _tool_line(line: str) -> None:
