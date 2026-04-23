@@ -485,7 +485,7 @@ class _CopilotSessionAdapterImpl(SDKSession):
 
     async def send_message(self, message: str) -> None:
         """Send a message to the Copilot session."""
-        await self.send_and_wait({"prompt": message, "timeout": 30.0})
+        await self.send({"prompt": message, "timeout": 0.0})
 
     async def abort(self) -> None:
         """Abort the active Copilot session turn when supported by the SDK."""
