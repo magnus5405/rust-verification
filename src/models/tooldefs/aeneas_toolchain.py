@@ -1,6 +1,9 @@
 from pydantic import BaseModel
+from pathlib import Path
+from shutil import which
 
 from src.models.tooldefs.helpers import (
+    AENEAS_TOOLCHAIN_DIR,
     create_file_structure_aeneas,
     format_result,
     run_cmd,
@@ -14,12 +17,26 @@ class AeneasToolchainParams(BaseModel):
     """Parameters for the Aeneas toolchain - no user input needed."""
 
 
-# does not work as charon is not in path, welp
+def _tool_binary(name: str) -> str:
+    """Resolve Aeneas toolchain binaries even when they are not on PATH."""
+    path = which(name)
+    if path is not None:
+        return path
+
+    bundled = {
+        "charon": Path(AENEAS_TOOLCHAIN_DIR) / "charon" / "bin" / "charon",
+        "aeneas": Path(AENEAS_TOOLCHAIN_DIR) / "bin" / "aeneas",
+    }.get(name)
+    if bundled is not None and bundled.exists():
+        return str(bundled)
+    return name
+
+
 async def action(runtime: ToolRuntime, params: AeneasToolchainParams) -> dict:
     crate_name = cargo_crate_name(runtime.ws)
 
     charon_raw = await run_cmd(
-        "charon",
+        _tool_binary("charon"),
         "cargo",
         "--preset=aeneas",
         "--dest-file={}".format(runtime.ws / f"{crate_name}.llbc"),
@@ -41,7 +58,7 @@ async def action(runtime: ToolRuntime, params: AeneasToolchainParams) -> dict:
 
     # aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate
     aeneas_raw = await run_cmd(
-        "aeneas",
+        _tool_binary("aeneas"),
         "-backend",
         "lean",
         f"{crate_name}.llbc",

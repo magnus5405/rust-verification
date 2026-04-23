@@ -9,6 +9,8 @@ from typing import Any, cast
 import uuid
 
 from copilot.generated.session_events import Data
+from copilot.generated.session_events import PermissionRequest
+from copilot.generated.session_events import PermissionRequestKind
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 from copilot.generated.session_events import SessionEventType as CopilotSessionEventType
 import pytest
