@@ -99,8 +99,6 @@ def session_idle_benchmark_turn_complete(event: Any) -> bool:
 async def send_prompt_and_wait_benchmark_turn(
     session: SDKSession,
     options: SDKSessionPayload,
-    *,
-    timeout: float | None = None,
     debug_log: Callable[[str], None] | None = None,
 ) -> Any:
     """Send a prompt and wait until ``session.idle`` indicates no background work.
@@ -110,7 +108,7 @@ async def send_prompt_and_wait_benchmark_turn(
 
     *debug_log*: optional one-line sink (e.g. benchmark.log) for turn-wait diagnostics.
     """
-    effective_timeout = timeout if timeout is not None else 60.0
+    effective_timeout = options.get("timeout", 60.0)
     idle_event = asyncio.Event()
     error_event: Exception | None = None
     last_assistant_message: Any = None
