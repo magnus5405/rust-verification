@@ -5,7 +5,7 @@ from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
-from copilot.session import CustomAgentConfig as CopilotCustomAgentConfig
+from copilot.session import CustomAgentConfig as CopilotCustomAgentConfig, MCPRemoteServerConfig, SystemMessageReplaceConfig
 from copilot.session import MCPLocalServerConfig as CopilotMCPLocalServerConfig
 from copilot.session import PermissionRequestResult as CopilotPermissionRequestResult
 from copilot.session import SessionConfig as CopilotSessionConfig
@@ -293,7 +293,7 @@ class CopilotMCPLocalServerConfigAdapter:
     def adapt_mapping(
         cls,
         configs: dict[str, MCPLocalServerConfig] | None,
-    ) -> dict[str, CopilotMCPLocalServerConfig]:
+    ) -> dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig]:
         if not configs:
             return {}
         return {
@@ -386,19 +386,19 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             working_directory = getattr(session_cfg, "working_directory", None)
 
+        copilot_mcp_servers: dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig] = {}
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
-        copilot_config_dict: dict[str, Any] = {
+        copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
-            "config_directory": config_directory,
-            "permission_handler": permission_handler,
+            "config_dir": config_directory,
         }
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
@@ -436,12 +436,9 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["reasoning_effort"] = reasoning_effort
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
-        if system_prompt:
-            copilot_config_dict["system_message"] = {
-                "mode": "append",
-                "content": system_prompt,
-            }
-        copilot_config_dict["system_prompt"] = system_prompt
+        if system_prompt != "":
+            system_message: SystemMessageReplaceConfig = {"mode": "replace", "content": system_prompt}
+            copilot_config_dict["system_message"] = system_message
 
         copilot_session = await self._impl.create_session(
             cast(CopilotSessionConfig, copilot_config_dict)
