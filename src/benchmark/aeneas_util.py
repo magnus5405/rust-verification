@@ -1,5 +1,6 @@
 from pathlib import Path
 import shutil
+from typing import Callable, Any
 
 from src.models.tooldefs.helpers import cargo_crate_name, format_result, run_cmd
 
@@ -21,7 +22,7 @@ def _tool_binary(name: str) -> str:
     return name
 
 
-async def aeneas_init(project_root: Path) -> dict:
+async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict:
     crate_name = cargo_crate_name(project_root)
 
     _ = await run_cmd(
@@ -31,7 +32,7 @@ async def aeneas_init(project_root: Path) -> dict:
         "--dest-file={}".format(project_root / f"{crate_name}.llbc"),
         cwd=project_root,
         timeout=120,
-        on_output=lambda x: None,
+        on_output=on_output,
     )
 
     # aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate
@@ -49,7 +50,7 @@ async def aeneas_init(project_root: Path) -> dict:
         crate_name,
         cwd=project_root,
         timeout=120,
-        on_output=lambda x: None,
+        on_output=on_output,
     )
 
     # if /{crate_name}/Code/TypesExtpernal_template.lean is generated, move it to TypesExternal.lean

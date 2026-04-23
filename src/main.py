@@ -19,6 +19,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+from src.benchmark.aeneas_util import aeneas_init
 from src.models.config import load_config
 from src.models.model_manager import ModelManager
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
@@ -52,6 +53,7 @@ from src.models.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS,
 )
+from src.models.tooldefs.helpers import run_cmd
 from src.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -782,6 +784,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     task,
                     verification_method=effective_method,
                 )
+                    
 
                 log_path = ws / "benchmark.log"
                 log_f = open(log_path, "w", encoding="utf-8")
@@ -811,6 +814,22 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
                 def _tool_line(line: str) -> None:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))
+
+                if effective_method == "aeneas":
+                    await aeneas_init(ws,logger.info)
+                    #run "lake build" in ws/proofs
+                    output =await run_cmd(
+                        "lake", "build",
+                        cwd=ws / "proofs",
+                        on_output=logger.info,
+                        timeout=60,)
+                    if output["exit_code"] != 0:
+                        logger.warning(
+                            "[%s | %s] Initial 'lake build' failed; output:\n%s",
+                            task.task_id,
+                            model,
+                            output["stderr"],
+                        )
 
                 t0 = time.monotonic()
 
