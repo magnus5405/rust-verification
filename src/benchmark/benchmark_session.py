@@ -1085,6 +1085,7 @@ async def run_copilot_benchmark_session(
     modelManager.set_pipeline(pipeline_state)
     modelManager.set_permission_logger(_blog)
 
+    is_aeneas = pipeline_mode in {"rust_code_aeneas", "natural_language_aeneas"}
     session_cfg = SessionConfiguration(
         client=sdk,
         tools=tools,
@@ -1092,8 +1093,32 @@ async def run_copilot_benchmark_session(
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
+        mcp_servers={
+            "lean-lsp-mcp": {
+                "type": "local",
+                "command": "uvx",
+                "args": ["lean-lsp-mcp"],
+                "tools": ["lean_file_outline",
+                          "lean_diagnostic_messages",
+                          "lean_goal",
+                          "lean_term_goal",
+                          "lean_hover_info",
+                          "lean_declaration_file",
+                          "lean_references",
+                          "lean_completions",
+                          "lean_run_code",
+                          "lean_multi_attempt",
+                          "lean_get_widgets",
+                          "lean_get_widget_source",
+                          "lean_profile_proof",
+                          "lean_verify",
+                          "lean_local_search"],
+            }
+        },
+        if is_aeneas
+        else {},
         working_directory=workspace,
-        excluded_tools=["task"],
+        excluded_tools=["task"]
     )
     session_cfg.set_config_directory(workspace / "agent")
 
