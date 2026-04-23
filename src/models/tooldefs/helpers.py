@@ -13,7 +13,7 @@ import shutil
 import tomllib
 from typing import Any, Awaitable, Callable, Dict
 
-AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
+from src.benchmark.workspace import AENEAS_TOOLCHAIN_DIR
 
 # ---------------------------------------------------------------------------
 # Subprocess helper
@@ -767,10 +767,10 @@ def ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 # Path to pre-built Hax/Qq Lake packages (populated by devcontainer lean-warmup).
 # Benchmarks copy from here to avoid per-benchmark fetch/build (600s timeout).
 # Uses home dir so vscode can write without root-owned volume permissions.
-_LEAN_HAX_WARMUP_ROOT = Path(
+_LEAN_HAX_WARMUP_ROOT: Path = Path(
     os.environ.get("LEAN_HAX_WARMUP_DIR", str(Path.home() / ".cache" / "lean-hax-warmup"))
 )
-_LEAN_HAX_WARMUP_PACKAGES = _LEAN_HAX_WARMUP_ROOT / ".lake" / "packages"
+_LEAN_HAX_WARMUP_PACKAGES: Path = _LEAN_HAX_WARMUP_ROOT / ".lake" / "packages"
 _LEAN_LAKE_ARTIFACT_CACHE_DIR = Path(
     os.environ.get("LEAN_LAKE_CACHE_DIR", str(Path.home() / ".cache" / "lean-lake-artifacts"))
 )

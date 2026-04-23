@@ -17,10 +17,12 @@ import yaml
 
 from src.benchmark.pipeline import Pipeline
 from src.benchmark.types import BenchmarkConfig
+from src.models.tooldefs.helpers import cargo_crate_name, create_file_structure_aeneas, format_result, run_cmd
 
 # Location of the benchmarks root (repo-level, not inside src/).
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BENCHMARKS_ROOT = _REPO_ROOT / "benchmarks"
+AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
 
 # Minimal Cargo.toml with hax-lib dependency.
 _CARGO_TOML_TEMPLATE = """\
@@ -229,3 +231,65 @@ class BenchmarkWorkspace:
         """Remove a workspace directory entirely."""
         if ws.exists():
             shutil.rmtree(ws)
+
+    def _tool_binary(self, name: str) -> str:
+        """Resolve Aeneas toolchain binaries even when they are not on PATH."""
+        path = shutil.which(name)
+        if path is not None:
+            return path
+
+        bundled = {
+            "charon": Path(AENEAS_TOOLCHAIN_DIR) / "charon" / "bin" / "charon",
+            "aeneas": Path(AENEAS_TOOLCHAIN_DIR) / "bin" / "aeneas",
+        }.get(name)
+        if bundled is not None and bundled.exists():
+            return str(bundled)
+        return name
+
+
+    async def aeneas_init(self) -> dict:
+        crate_name = cargo_crate_name(self.base_dir)
+
+        _ = await run_cmd(
+            self._tool_binary("charon"),
+            "cargo",
+            "--preset=aeneas",
+            "--dest-file={}".format(self.base_dir / f"{crate_name}.llbc"),
+            cwd=self.base_dir,
+            timeout=120,
+            on_output=lambda x: None,
+        )
+
+        # aeneas -backend lean my_crate.llbc -dest proofs -subdir /MyCrate/Code -split-files -namespace MyCrate
+        aeneas_raw = await run_cmd(
+            self._tool_binary("aeneas"),
+            "-backend",
+            "lean",
+            f"{crate_name}.llbc",
+            "-dest",
+            "proofs",
+            "-subdir",
+            f"/{crate_name}/Code",
+            "-split-files",
+            "-namespace",
+            crate_name,
+            cwd=self.base_dir,
+            timeout=120,
+            on_output=lambda x: None,
+        )
+
+        # if /{crate_name}/Code/TypesExtpernal_template.lean is generated, move it to TypesExternal.lean
+        if (self.base_dir / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean").exists():
+            (self.base_dir / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean").rename(
+                self.base_dir / "proofs" / crate_name / "Code" / "TypesExternal.lean"
+            )
+
+        if (self.base_dir / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").exists():
+            (self.base_dir / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").rename(
+                self.base_dir / "proofs" / crate_name / "Code" / "FunsExternal.lean"
+            )
+
+        # call the helper function to generate the Lean files
+        create_file_structure_aeneas(workspace=self.base_dir, crate_name=crate_name)
+
+        return format_result(aeneas_raw)

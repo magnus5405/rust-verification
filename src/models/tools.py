@@ -97,7 +97,6 @@ def create_benchmark_tools(
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
-    from src.models.tooldefs.aeneas_toolchain import aeneas_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
@@ -111,7 +110,6 @@ def create_benchmark_tools(
 
     tool_defs = [
         subagent_generate_rust_tests(runtime),
-        aeneas_toolchain_tool(runtime),
         subagent_write_rust_tests_tool(runtime),
         subagent_write_rust_property_tests_tool(runtime),
         subagent_add_hax_annotations_tool(runtime),
@@ -131,8 +129,8 @@ def create_benchmark_tools(
 PipelineState = Pipeline
 _default_lake_dir = default_lake_dir
 _ensure_hax_lakefile = ensure_hax_lakefile
-_LEAN_HAX_WARMUP_ROOT = tool_helpers._LEAN_HAX_WARMUP_ROOT
-_LEAN_HAX_WARMUP_PACKAGES = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
+_LEAN_HAX_WARMUP_ROOT: Path = tool_helpers._LEAN_HAX_WARMUP_ROOT
+_LEAN_HAX_WARMUP_PACKAGES: Path = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
 _ensure_lakefile_artifact_cache_enabled = ensure_lakefile_artifact_cache_enabled
 _annotate_hax_subagent_content = annotate_hax_subagent_content
 _is_generated_lean_path = is_generated_lean_path
