@@ -253,6 +253,7 @@ class ToolRequestResultKind(str, Enum):
 class SDKClientKind(str, Enum):
     COPILOT_CLIENT = "copilot"
     OPENCODE_CLIENT = "opencode"
+    CLAUDE_CLIENT = "claude"
 
 
 def normalize_sdk_client_id(client: Any) -> str:

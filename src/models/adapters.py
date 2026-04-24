@@ -259,7 +259,7 @@ class ClientLoader:
 
     def load_claude_client(self, logger: Callable[[str], None]) -> SDKClient:
         """Load the Anthropic Claude client and adapt it to our SDKClient interface."""
-        raise NotImplementedError("Claude client is not implemented.")
+        return claude_client_adapter_Impl()
 
     def claude_client_adapter(self, client: Any) -> SDKClient:
         raise NotImplementedError("Claude client is not implemented.")
@@ -529,3 +529,47 @@ class _CopilotSessionAdapterImpl(SDKSession):
         so this is a placeholder for compatibility with SDKSession.
         """
         return ""
+
+
+class claude_client_adapter_Impl(SDKClient):
+    """Minimal adapter registering the Anthropic Claude SDK as a known client.
+
+    Uses AnthropicConfigModelProvider for auth and model discovery.
+    Benchmark session execution is not yet implemented.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(model_name="claude", config={})
+        self._provider = None
+        self._session: SDKSession | None = None
+
+    def _get_provider(self):
+        if self._provider is None:
+            from src.tui.config.services.auth import AnthropicConfigModelProvider
+            self._provider = AnthropicConfigModelProvider(sdk_id="claude")
+        return self._provider
+
+    def get_token_usage(self) -> Optional[Dict[str, int]]:
+        return None
+
+    async def start(self) -> None:
+        await self._get_provider().start()
+
+    async def stop(self) -> None:
+        if self._provider is not None:
+            await self._provider.stop()
+
+    async def list_models(self) -> list:
+        return await self._get_provider().list_models()
+
+    async def get_authenticated_user(self) -> str | None:
+        return await self._get_provider().get_authenticated_user()
+
+    async def create_session(self, session_cfg) -> SDKSession:
+        raise NotImplementedError("Claude SDK benchmark session execution is not yet implemented.")
+
+    async def stop_session(self) -> None:
+        self._session = None
+
+    def get_session(self) -> SDKSession | None:
+        return self._session

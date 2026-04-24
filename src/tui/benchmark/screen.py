@@ -288,6 +288,8 @@ class BenchmarkApp(App):
                 self.state.saved_sdk_option = SDKClientKind.COPILOT_CLIENT
             elif self.state.sdk_id == "opencode":
                 self.state.saved_sdk_option = SDKClientKind.OPENCODE_CLIENT
+            elif self.state.sdk_id == "claude":
+                self.state.saved_sdk_option = SDKClientKind.CLAUDE_CLIENT
             else:
                 raise RuntimeError(f"Invalid SDK selected: {self.state.sdk_id}")
 
