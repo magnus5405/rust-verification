@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import urllib.request
 from typing import Any, Callable
-import asyncio
-from claude_agent_sdk  import query, ClaudeAgentOptions
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient, ResultMessage, StreamEvent
+from src.tui.settings import resolve_runtime_settings
 
 from src.models.model_interface import (
     ConfigChatSessionEvent,
@@ -24,8 +25,17 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.tui.settings import resolve_runtime_settings
 
+
+
+AVAILABLE_MODELS : list[ModelSelectionOption] = [
+    ModelSelectionOption(id="default", name="Claude Code Default"),
+    ModelSelectionOption(id="sonnet", name="Claude Sonnet"),
+    ModelSelectionOption(id="opus", name="Claude Opus"),
+    ModelSelectionOption(id="haiku", name="Claude Haiku"),
+    ModelSelectionOption(id="sonnet[1m]", name="Claude Sonnet (1M Context)"),
+    ModelSelectionOption(id="opusplan", name="Claude Opus Plan"),
+]
 
 def _get_sdk_api_key(sdk_id: str) -> str:
     """Resolve an SDK token from persistent settings or environment fallback."""
@@ -37,6 +47,10 @@ def _get_sdk_api_key(sdk_id: str) -> str:
     if sdk_id == "copilot":
         raise EnvironmentError(
             "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+        )
+    if sdk_id == "claude":
+        raise EnvironmentError(
+            "ANTHROPIC_API_KEY not set. Please add it to the .env file"
         )
     raise EnvironmentError(f"{sdk_id} credentials are not configured.")
 
@@ -73,6 +87,23 @@ class _AllowAllToolRequestHandler(ToolRequestHandler):
         result.path = "/"
         return result
 
+class AnthropicConfigModelProvider(ConfigModelInterface):
+    """Config provider for Anthropic Claude SDK, which requires special handling to surface server metadata."""
+
+    def __init__(self, sdk_id: str, client: ClaudeSDKClient, api_key: str) -> None:
+        self._sdk_id = sdk_id
+        self._client = client
+        self._api_key = api_key
+        self._started = False
+
+    async def start(self) -> None:
+        if self._started:
+            return
+        options = ClaudeAgentOptions(api_key=self._api_key)
+
+class AnthropicConfigChatSession(ConfigChatSessionInterface):
+    def __init__(self, sdk_session: SDKSession):
+        pass
 
 class _SdkConfigChatSession(ConfigChatSessionInterface):
     """Adapter from generic SDK session events to config-screen events."""

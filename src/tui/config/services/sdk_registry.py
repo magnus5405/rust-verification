@@ -9,6 +9,7 @@ from src.models.model_interface import (
     SdkSelectionOption,
 )
 from src.tui.config.services.auth import (
+    AnthropicConfigModelProvider,
     SdkConfigModelProvider,
     UnavailableConfigModelProvider,
 )
@@ -33,12 +34,10 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         client = self._client_loader.get_clients().get(sdk_id)
         if client is not None:
             return SdkConfigModelProvider(sdk_id, client)
+        if sdk_id == "claude":
+            return AnthropicConfigModelProvider()
         if sdk_id == "opencode":
             return UnavailableConfigModelProvider(
                 "OpenCode settings are reserved in the schema, but this config flow is not wired yet."
-            )
-        if sdk_id == "claude":
-            return UnavailableConfigModelProvider(
-                "Claude settings are reserved in the schema, but this config flow is not wired yet."
             )
         return UnavailableConfigModelProvider(f"Unsupported SDK: {sdk_id}")

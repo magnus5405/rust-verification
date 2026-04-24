@@ -138,6 +138,8 @@ class SDKConfiguration(App):
             return "GitHub Copilot token"
         if self.state.selected_sdk == "opencode":
             return "OpenCode API key"
+        if self.state.selected_sdk == "claude":
+            return "Anthropic API key"
         return "SDK credential"
 
     def _sync_credentials_form(self) -> None:
