@@ -35,7 +35,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         if client is not None:
             return SdkConfigModelProvider(sdk_id, client)
         if sdk_id == "claude":
-            return AnthropicConfigModelProvider()
+            return AnthropicConfigModelProvider(sdk_id=sdk_id)
         if sdk_id == "opencode":
             return UnavailableConfigModelProvider(
                 "OpenCode settings are reserved in the schema, but this config flow is not wired yet."
