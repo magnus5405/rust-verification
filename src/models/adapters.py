@@ -32,6 +32,8 @@ from src.models.model_interface import (
 from src.models.sdk.copilot import CopilotClientImpl
 from src.models.sdk.opencode import OpencodeClientImpl
 from src.models.tools import ToolDef
+from src.tui.config.services.auth import AnthropicConfigModelProvider
+
 
 """Classes adapting the Copilot SDK to our internal model interface."""
 
@@ -545,7 +547,6 @@ class claude_client_adapter_Impl(SDKClient):
 
     def _get_provider(self):
         if self._provider is None:
-            from src.tui.config.services.auth import AnthropicConfigModelProvider
             self._provider = AnthropicConfigModelProvider(sdk_id="claude")
         return self._provider
 
