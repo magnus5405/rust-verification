@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import urllib.request
 from typing import Any, Callable
+import asyncio
+from claude_agent_sdk  import query, ClaudeAgentOptions
 
 from src.models.model_interface import (
     ConfigChatSessionEvent,

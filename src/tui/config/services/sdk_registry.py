@@ -20,6 +20,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
     _SDK_OPTIONS = [
         SdkSelectionOption(id="copilot", name="GitHub Copilot SDK"),
         SdkSelectionOption(id="opencode", name="OpenCode SDK"),
+        SdkSelectionOption(id="claude", name="Anthropic Claude SDK"),
     ]
 
     def __init__(self) -> None:
@@ -35,5 +36,9 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         if sdk_id == "opencode":
             return UnavailableConfigModelProvider(
                 "OpenCode settings are reserved in the schema, but this config flow is not wired yet."
+            )
+        if sdk_id == "claude":
+            return UnavailableConfigModelProvider(
+                "Claude settings are reserved in the schema, but this config flow is not wired yet."
             )
         return UnavailableConfigModelProvider(f"Unsupported SDK: {sdk_id}")

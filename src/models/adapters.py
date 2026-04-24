@@ -5,7 +5,11 @@ from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
-from copilot.session import CustomAgentConfig as CopilotCustomAgentConfig, MCPRemoteServerConfig, SystemMessageReplaceConfig
+from copilot.session import (
+    CustomAgentConfig as CopilotCustomAgentConfig,
+    MCPRemoteServerConfig,
+    SystemMessageReplaceConfig,
+)
 from copilot.session import MCPLocalServerConfig as CopilotMCPLocalServerConfig
 from copilot.session import PermissionRequestResult as CopilotPermissionRequestResult
 from copilot.session import SessionConfig as CopilotSessionConfig
@@ -231,6 +235,12 @@ class ClientLoader:
             opencodeSDKClient = None
         if opencodeSDKClient is not None:
             self.initializedClients["opencode"] = opencodeSDKClient
+        try:
+            claudeSDKClient = self.load_claude_client(logger)
+        except NotImplementedError:
+            claudeSDKClient = None
+        if claudeSDKClient is not None:
+            self.initializedClients["claude"] = claudeSDKClient
 
     def get_clients(self) -> dict[str, SDKClient]:
         return self.initializedClients
@@ -246,6 +256,13 @@ class ClientLoader:
     def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
         # TODO: OpenCode adapter to SDKClient class
         raise NotImplementedError("Opencode client is not implemented")
+
+    def load_claude_client(self, logger: Callable[[str], None]) -> SDKClient:
+        """Load the Anthropic Claude client and adapt it to our SDKClient interface."""
+        raise NotImplementedError("Claude client is not implemented.")
+
+    def claude_client_adapter(self, client: Any) -> SDKClient:
+        raise NotImplementedError("Claude client is not implemented.")
 
     def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""

@@ -49,6 +49,11 @@ SDK_ENV_KEYS: dict[str, dict[str, str]] = {
         "model": "OPENCODE_MODEL",
         "reasoning_effort": "OPENCODE_REASONING_EFFORT",
     },
+    "claude": {
+        "api_key": "ANTHROPIC_API_KEY",
+        "model": "CLAUDE_MODEL",
+        "reasoning_effort": "CLAUDE_REASONING_EFFORT",
+    },
 }
 
 GLOBAL_ENV_KEYS: dict[str, str] = {
@@ -104,7 +109,7 @@ def _normalize_legacy_config(data: dict[str, Any]) -> TuiSettings:
 
     copilot = settings.get_sdk("copilot")
     opencode = settings.get_sdk("opencode")
-
+    claude = settings.get_sdk("claude")
     copilot_model = data.get("copilot_model")
     if not isinstance(copilot_model, str) or not copilot_model:
         legacy_model = data.get("model")
@@ -126,6 +131,11 @@ def _normalize_legacy_config(data: dict[str, Any]) -> TuiSettings:
     if isinstance(opencode_model, str) and opencode_model:
         opencode.model = opencode_model
         opencode.enabled = True
+
+    claude_model = data.get("claude_model")
+    if isinstance(claude_model, str) and claude_model:
+        claude.model = claude_model
+        claude.enabled = True
 
     return settings
 
@@ -285,6 +295,9 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
     if "opencode" in resolved.sdks:
         flat["opencode_model"] = resolved.sdks["opencode"].model
         flat["opencode_api_key"] = resolved.sdks["opencode"].api_key
+    if "claude" in resolved.sdks:
+        flat["claude_model"] = resolved.sdks["claude"].model
+        flat["claude_api_key"] = resolved.sdks["claude"].api_key
     return flat
 
 
