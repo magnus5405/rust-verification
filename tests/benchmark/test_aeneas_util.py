@@ -1,22 +1,74 @@
 import asyncio
 from pathlib import Path
+from unittest.mock import patch
 
-from src.benchmark.aeneas_util import _copy_cached_aeneas_packages
-
-from src.benchmark.aeneas_util import aeneas_init
-from src.benchmark.loader.predefined import PredefinedTaskLoader
-from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
-from pathlib import Path
+from src.benchmark.aeneas_util import _copy_cached_aeneas_packages, aeneas_init
 
 
-def test_copy_cached_aeneas_packages(tmp_path: Path) -> None:
-    _copy_cached_aeneas_packages(tmp_path, lambda x: print(x))
+def _make_aeneas_cache(root: Path, *packages: str) -> Path:
+    cache = root / "cache" / "packages"
+    for package in packages:
+        package_dir = cache / package
+        package_dir.mkdir(parents=True)
+        (package_dir / "lakefile.lean").write_text(f"-- {package}\n", encoding="utf-8")
+    return cache
 
-    assert (tmp_path / "proofs" / ".lake" / "packages").exists()
 
-def test_aeneas_init_copies_cached_packages(tmp_path: Path) -> None:
-    workspace_manager = BenchmarkWorkspace(Path(tmp_path))
-    workspace = workspace_manager.create("Run1", input_type="rust")
-    asyncio.run(aeneas_init(workspace, lambda x: print(x)))
+def test_copy_cached_aeneas_packages_links_package_dirs(tmp_path: Path) -> None:
+    cache = _make_aeneas_cache(tmp_path, "mathlib", "Qq")
+    project = tmp_path / "bench"
+    output: list[str] = []
 
-    assert (workspace / "proofs" / ".lake" / "packages").exists()
+    with patch("src.benchmark.aeneas_util.AENEAS_LAKE_PACKAGES_CACHE", cache):
+        status = _copy_cached_aeneas_packages(project, output.append)
+
+    packages_dir = project / "proofs" / ".lake" / "packages"
+    assert (packages_dir / "mathlib" / "lakefile.lean").read_text(encoding="utf-8") == (
+        "-- mathlib\n"
+    )
+    assert (packages_dir / "Qq" / "lakefile.lean").read_text(encoding="utf-8") == "-- Qq\n"
+    assert status["cache_available"] is True
+    assert set(status["package_modes"]) == {"mathlib", "Qq"}
+    assert all(
+        mode in {"symlinked", "junction", "copied"}
+        for mode in status["package_modes"].values()
+    )
+    assert any("Aeneas package cache ready" in line for line in output)
+
+
+def test_copy_cached_aeneas_packages_copies_when_link_unavailable(tmp_path: Path) -> None:
+    cache = _make_aeneas_cache(tmp_path, "mathlib")
+    project = tmp_path / "bench"
+
+    with (
+        patch("src.benchmark.aeneas_util.AENEAS_LAKE_PACKAGES_CACHE", cache),
+        patch("src.benchmark.aeneas_util._try_link_directory", return_value=None),
+    ):
+        status = _copy_cached_aeneas_packages(project, None)
+
+    package_dir = project / "proofs" / ".lake" / "packages" / "mathlib"
+    assert (package_dir / "lakefile.lean").exists()
+    assert status["package_modes"]["mathlib"] == "copied"
+
+
+def test_aeneas_init_populates_cached_packages(tmp_path: Path) -> None:
+    cache = _make_aeneas_cache(tmp_path, "mathlib")
+    toolchain_dir = tmp_path / "toolchain" / "backends" / "lean"
+    toolchain_dir.mkdir(parents=True)
+    (toolchain_dir / "lean-toolchain").write_text(
+        "leanprover/lean4:v4.28.0-rc1\n", encoding="utf-8"
+    )
+
+    async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:
+        return {"exit_code": 0, "stdout": "", "stderr": ""}
+
+    with (
+        patch("src.benchmark.aeneas_util.AENEAS_LAKE_PACKAGES_CACHE", cache),
+        patch("src.benchmark.aeneas_util.AENEAS_TOOLCHAIN_DIR", str(tmp_path / "toolchain") + "/"),
+        patch("src.benchmark.aeneas_util.cargo_crate_name", return_value="Prime"),
+        patch("src.benchmark.aeneas_util.run_cmd", fake_run_cmd),
+    ):
+        asyncio.run(aeneas_init(tmp_path, lambda _line: None))
+
+    assert (tmp_path / "proofs" / ".lake" / "packages" / "mathlib").exists()
+    assert (tmp_path / "proofs" / "lean-toolchain").exists()

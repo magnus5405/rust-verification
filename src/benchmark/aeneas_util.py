@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,11 +32,65 @@ def _tool_binary(name: str) -> str:
     return name
 
 
+def _try_link_directory(src: Path, dst: Path) -> str | None:
+    """Create a directory link from *dst* to *src* when the filesystem allows it."""
+    try:
+        dst.symlink_to(src, target_is_directory=True)
+        return "symlinked"
+    except OSError:
+        pass
+
+    if os.name != "nt":
+        return None
+
+    try:
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(dst), str(src)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return "junction"
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _link_or_copy_cached_package(src: Path, dst: Path) -> str:
+    """Make one cached Lake package available at *dst* with a fast link when possible."""
+    if dst.is_symlink():
+        try:
+            if dst.resolve(strict=True) == src.resolve(strict=True):
+                return "existing_symlink"
+        except OSError:
+            pass
+        dst.unlink()
+
+    if dst.exists():
+        try:
+            if dst.samefile(src):
+                return "existing_link"
+        except OSError:
+            pass
+        return "existing_directory" if dst.is_dir() else "blocked_existing_file"
+
+    link_mode = _try_link_directory(src, dst)
+    if link_mode is not None:
+        return link_mode
+
+    shutil.copytree(src, dst, symlinks=False)
+    return "copied"
+
+
 def _copy_cached_aeneas_packages(
     project_root: Path,
     on_output: Callable[[Any], Any] | None,
-) -> None:
-    """Copy cached Aeneas Lake packages into ``proofs/.lake/packages`` when available."""
+) -> dict[str, Any]:
+    """Populate ``proofs/.lake/packages`` from the Aeneas cache when available."""
+    status: dict[str, Any] = {
+        "cache_available": False,
+        "cache_packages_dir": "",
+        "package_modes": {},
+    }
     candidates = [
         AENEAS_LAKE_PACKAGES_CACHE,
         project_root / ".cache" / "aeneas" / "packages",
@@ -47,17 +102,38 @@ def _copy_cached_aeneas_packages(
     if cache_packages_dir is None:
         if on_output is not None:
             on_output("No cached Aeneas packages found; skipping package copy.")
-        return
+        return status
 
     proofs_packages_dir = project_root / "proofs" / ".lake" / "packages"
-    proofs_packages_dir.parent.mkdir(parents=True, exist_ok=True)
+    proofs_packages_dir.mkdir(parents=True, exist_ok=True)
+    package_dirs = sorted(
+        (path for path in cache_packages_dir.iterdir() if path.is_dir()),
+        key=lambda path: path.name.lower(),
+    )
+    status["cache_available"] = True
+    status["cache_packages_dir"] = str(cache_packages_dir)
+
     if on_output is not None:
         on_output(
-            "Copying cached Aeneas packages from {} to {}".format(
+            "Preparing cached Aeneas packages from {} in {}".format(
                 cache_packages_dir, proofs_packages_dir
             )
         )
-    shutil.copytree(cache_packages_dir, proofs_packages_dir, dirs_exist_ok=True)
+
+    for package_dir in package_dirs:
+        mode = _link_or_copy_cached_package(package_dir, proofs_packages_dir / package_dir.name)
+        status["package_modes"][package_dir.name] = mode
+
+    if on_output is not None:
+        mode_counts: dict[str, int] = {}
+        for mode in status["package_modes"].values():
+            mode_counts[mode] = mode_counts.get(mode, 0) + 1
+        summary = ", ".join(
+            f"{mode}={count}" for mode, count in sorted(mode_counts.items())
+        )
+        on_output(f"Aeneas package cache ready ({summary or 'no packages'}).")
+
+    return status
 
 
 async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict:
@@ -176,7 +252,10 @@ import {crate_name}.Code.Types
     # copy /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
     aeneas_lean_toolchain_src = Path(f"{AENEAS_TOOLCHAIN_DIR}backends/lean/lean-toolchain")
     aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
-    if aeneas_lean_toolchain_dest.exists():
+    aeneas_lean_toolchain_dest.parent.mkdir(parents=True, exist_ok=True)
+    if aeneas_lean_toolchain_dest.is_symlink() or aeneas_lean_toolchain_dest.is_file():
+        aeneas_lean_toolchain_dest.unlink()
+    elif aeneas_lean_toolchain_dest.exists():
         shutil.rmtree(aeneas_lean_toolchain_dest)
     shutil.copy(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
 
