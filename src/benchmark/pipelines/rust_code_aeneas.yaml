@@ -3,7 +3,7 @@ steps:
   - stage_name: build
     title: Build with cargo
     prompts:
-      - Read the provided Rust source.
+      - Prepare the Aeneas workspace (charon/aeneas + initial lake build), then read the Rust source.
       - Build with cargo.
     tools:
       - view
@@ -50,6 +50,7 @@ steps:
       - read_file
       - list_files
       - report_intent
+      - skill
       - write_file
       - lake_build
       - lean-lsp-lean_run_code
@@ -73,7 +74,11 @@ steps:
       - lean-lsp-lean_leanfinder
       - lean-lsp-lean_state_search
       - lean-lsp-lean_hammer_premise
-    skills: []
+    skills:
+      - aeneas-lean-core
+      - aeneas-tactics-quickref
+      - lean-lsp-mcp
+      - proof-patterns
     allowed_paths:
       - proofs/
     return_on_fail: aeneas_proof
