@@ -19,6 +19,7 @@ from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
+    aeneas_mcp_server,
     benchmark_skill_directories,
     format_tool_result,
     format_tool_start,
@@ -306,6 +307,12 @@ class BenchmarkSessionController:
             )
         )
         if verification_method == "aeneas":
+            prep_path = escape(str(workspace / "proofs"))
+            self.mount_output(
+                "[bold]Preparing Aeneas workspace:[/bold] "
+                f"running charon/aeneas and initial lake build in [cyan]{prep_path}[/cyan].",
+                "meta-msg",
+            )
             await aeneas_init(workspace, self.on_tool_output)
             output = await run_cmd(
                 "lake",
@@ -322,13 +329,29 @@ class BenchmarkSessionController:
                 )
                 self.app.state.last_turn_session_error = message
                 self.bench_log(message)
-                await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
+                await container.mount(
+                    Static(f"[red]{escape(message)}[/red]", classes="assistant-msg")
+                )
                 container.scroll_end(animate=False)
                 self.app._container = None
                 if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                     self.app.state.bench_log_file.close()
                 self.app.state.bench_log_file = None
                 return
+
+        try:
+            mcp_servers = aeneas_mcp_server(mode, workspace / "proofs")
+        except ValueError as exc:
+            message = f"Lean workspace failed to load: {exc}"
+            self.app.state.last_turn_session_error = message
+            self.bench_log(message)
+            await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
+            container.scroll_end(animate=False)
+            self.app._container = None
+            if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
+                self.app.state.bench_log_file.close()
+            self.app.state.bench_log_file = None
+            return
 
         session_cfg = SessionConfiguration(
             client=self.app.state.sdk_id,
@@ -337,6 +360,7 @@ class BenchmarkSessionController:
             system_prompt=system_prompt,
             tools=tools,
             permission_handler=self.app._modelManager.get_permission_handler(),
+            mcp_servers=mcp_servers,
             working_directory=workspace,
             excluded_tools=["task"],
         )
