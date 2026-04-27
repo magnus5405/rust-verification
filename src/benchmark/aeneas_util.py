@@ -2,6 +2,8 @@ from pathlib import Path
 import shutil
 from typing import Callable, Any
 
+
+from src.benchmark.workspace import _REPO_ROOT
 from src.models.tooldefs.helpers import cargo_crate_name, format_result, run_cmd
 
 AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
@@ -22,14 +24,31 @@ def _tool_binary(name: str) -> str:
     return name
 
 
-def _copy_cached_aeneas_packages(project_root: Path) -> None:
-    """Copy cached Aeneas Lake packages into the generated proofs project when available."""
-    cache_packages_dir = project_root / ".cache" / "aeneas" / "packages"
-    if not cache_packages_dir.is_dir():
+def _copy_cached_aeneas_packages(
+    project_root: Path,
+    on_output: Callable[[Any], Any] | None,
+) -> None:
+    """Copy cached Aeneas Lake packages into ``proofs/.lake/packages`` when available."""
+    candidates = [
+        project_root / ".cache" / "aeneas" / "packages",
+        _REPO_ROOT / ".cache" / "aeneas" / "packages",
+        _REPO_ROOT / ".cache" / "aeneas" / "cache" / "packages",
+    ]
+
+    cache_packages_dir = next((path for path in candidates if path.is_dir()), None)
+    if cache_packages_dir is None:
+        if on_output is not None:
+            on_output("No cached Aeneas packages found; skipping package copy.")
         return
 
     proofs_packages_dir = project_root / "proofs" / ".lake" / "packages"
     proofs_packages_dir.parent.mkdir(parents=True, exist_ok=True)
+    if on_output is not None:
+        on_output(
+            "Copying cached Aeneas packages from {} to {}".format(
+                cache_packages_dir, proofs_packages_dir
+            )
+        )
     shutil.copytree(cache_packages_dir, proofs_packages_dir, dirs_exist_ok=True)
 
 
@@ -75,7 +94,7 @@ async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> di
             project_root / "proofs" / crate_name / "Code" / "FunsExternal.lean"
         )
 
-    _copy_cached_aeneas_packages(project_root)
+    _copy_cached_aeneas_packages(project_root, on_output)
 
     # call the helper function to generate the Lean files
     create_file_structure_aeneas(crate_name=crate_name, workspace=project_root)
