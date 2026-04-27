@@ -1,7 +1,9 @@
 """Tests for the unified launcher entry point."""
 
 import json
+import logging
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from src.main import (
@@ -14,10 +16,19 @@ from src.main import (
     _resolve_reasoning_effort,
     _status_label,
     _user_prompt_for_task,
+    _write_benchmark_log_text,
     parse_args,
 )
 from src.benchmark.loader.predefined import PredefinedTask
 from src.models.instructions.prompt import RUST_CODE_PROMPT_HAX
+
+
+class FakeLogger:
+    def __init__(self) -> None:
+        self.logged: list[str] = []
+
+    def info(self, _fmt: str, line: str) -> None:
+        self.logged.append(line)
 
 
 def test_parse_args_defaults_to_launcher_mode() -> None:
@@ -265,3 +276,38 @@ def test_user_prompt_for_task_respects_verification_override(tmp_path: Path) -> 
 
     assert system_prompt == RUST_CODE_PROMPT_HAX.format(max_retries=3)
     assert user_prompt == "The Rust code has been written to src/lib.rs. Begin the pipeline."
+
+
+def test_write_benchmark_log_text_mirrors_to_logger(tmp_path: Path) -> None:
+    log_path = tmp_path / "benchmark.log"
+    fake_logger = FakeLogger()
+
+    with log_path.open("w", encoding="utf-8") as log_f:
+        _write_benchmark_log_text(
+            log_f,
+            "tool output line\n",
+            cast(logging.Logger, fake_logger),
+        )
+
+    assert log_path.read_text(encoding="utf-8") == "tool output line\n"
+    assert fake_logger.logged == ["tool output line"]
+
+
+def test_write_benchmark_log_text_skips_empty_live_lines(tmp_path: Path) -> None:
+    log_path = tmp_path / "benchmark.log"
+    fake_logger = FakeLogger()
+
+    with log_path.open("w", encoding="utf-8") as log_f:
+        _write_benchmark_log_text(log_f, "\n", cast(logging.Logger, fake_logger))
+
+    assert log_path.read_text(encoding="utf-8") == "\n"
+    assert fake_logger.logged == []
+
+
+def test_write_benchmark_log_text_without_live_logger(tmp_path: Path) -> None:
+    log_path = tmp_path / "benchmark.log"
+
+    with log_path.open("w", encoding="utf-8") as log_f:
+        _write_benchmark_log_text(log_f, "session output line\n", None)
+
+    assert log_path.read_text(encoding="utf-8") == "session output line\n"
