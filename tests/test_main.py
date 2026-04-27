@@ -14,6 +14,7 @@ from src.main import (
     _resolve_reasoning_effort,
     _status_label,
     _user_prompt_for_task,
+    _write_benchmark_log_text,
     parse_args,
 )
 from src.benchmark.loader.predefined import PredefinedTask
@@ -265,3 +266,33 @@ def test_user_prompt_for_task_respects_verification_override(tmp_path: Path) -> 
 
     assert system_prompt == RUST_CODE_PROMPT_HAX.format(max_retries=3)
     assert user_prompt == "The Rust code has been written to src/lib.rs. Begin the pipeline."
+
+
+def test_write_benchmark_log_text_mirrors_to_logger(tmp_path: Path) -> None:
+    log_path = tmp_path / "benchmark.log"
+    logged: list[str] = []
+
+    class _LiveLogger:
+        def info(self, _fmt: str, line: str) -> None:
+            logged.append(line)
+
+    with log_path.open("w", encoding="utf-8") as log_f:
+        _write_benchmark_log_text(log_f, "tool output line\n", _LiveLogger())  # type: ignore[arg-type]
+
+    assert log_path.read_text(encoding="utf-8") == "tool output line\n"
+    assert logged == ["tool output line"]
+
+
+def test_write_benchmark_log_text_skips_empty_live_lines(tmp_path: Path) -> None:
+    log_path = tmp_path / "benchmark.log"
+    logged: list[str] = []
+
+    class _LiveLogger:
+        def info(self, _fmt: str, line: str) -> None:
+            logged.append(line)
+
+    with log_path.open("w", encoding="utf-8") as log_f:
+        _write_benchmark_log_text(log_f, "\n", _LiveLogger())  # type: ignore[arg-type]
+
+    assert log_path.read_text(encoding="utf-8") == "\n"
+    assert logged == []

@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import Any, TextIO
 
 from src.benchmark.aeneas_util import aeneas_init
 from src.models.config import load_config
@@ -638,6 +638,17 @@ def _user_prompt_for_task(
     return system_prompt, user_prompt
 
 
+def _write_benchmark_log_text(log_file: TextIO, text: str, live_logger: logging.Logger | None) -> None:
+    """Write benchmark log text and optionally mirror non-empty lines to live CLI output."""
+    log_file.write(text)
+    log_file.flush()
+    if live_logger is None:
+        return
+    line = text.rstrip("\n")
+    if line:
+        live_logger.info("%s", line)
+
+
 async def _benchmark_run_async(args: argparse.Namespace) -> int:
     try:
         from dotenv import load_dotenv
@@ -792,10 +803,10 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
                 log_path = ws / "benchmark.log"
                 log_f = open(log_path, "w", encoding="utf-8")
+                live_log = logger if not pretty_mode else None
 
                 def _bench_log_write(text: str) -> None:
-                    log_f.write(text)
-                    log_f.flush()
+                    _write_benchmark_log_text(log_f, text, live_log)
 
                 pipeline_step_holder = [1]
 
