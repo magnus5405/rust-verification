@@ -773,7 +773,11 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                         args.repeat,
                     )
                 ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
-                ws = ws_mgr.create(run_name, input_type=task.input_type)
+                ws = ws_mgr.create(
+                    run_name,
+                    input_type=task.input_type,
+                    verification_method=effective_method,
+                )
                 PredefinedTaskLoader.materialize(
                     ws,
                     task,

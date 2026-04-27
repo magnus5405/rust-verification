@@ -22,7 +22,7 @@ from src.benchmark.types import BenchmarkConfig
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BENCHMARKS_ROOT = _REPO_ROOT / "benchmarks"
 
-# Minimal Cargo.toml with hax-lib dependency.
+# Minimal Cargo.toml template.
 _CARGO_TOML_TEMPLATE = """\
 [package]
 name = "{name}"
@@ -32,9 +32,6 @@ edition = "2021"
 [dev-dependencies]
 proptest = "1.11.0"
 cargo-llvm-cov = "0.8.5"
-
-[dependencies]
-hax-lib = {{ git = "https://github.com/hacspec/hax", branch = "main" }}
 """
 
 _LIB_RS_STUB = """\
@@ -58,6 +55,7 @@ class BenchmarkWorkspace:
         self,
         name: str,
         input_type: str = "rust_code",
+        verification_method: str = "aeneas",
         *,
         overwrite: bool = False,
     ) -> Path:
@@ -81,14 +79,20 @@ class BenchmarkWorkspace:
 
         # Cargo project skeleton
         slug = name.replace("-", "_").replace(" ", "_")
-        (ws / "Cargo.toml").write_text(_CARGO_TOML_TEMPLATE.format(name=slug), encoding="utf-8")
+        cargo_toml = _CARGO_TOML_TEMPLATE.format(name=slug)
+        if verification_method == "hax":
+            cargo_toml += (
+                "\n[dependencies]\n"
+                'hax-lib = { git = "https://github.com/hacspec/hax", branch = "main" }\n'
+            )
+        (ws / "Cargo.toml").write_text(cargo_toml, encoding="utf-8")
         (ws / "src" / "lib.rs").write_text(_LIB_RS_STUB.format(name=name), encoding="utf-8")
 
         # input.rs placeholder
         (ws / "input.rs").write_text("", encoding="utf-8")
 
         # config.yaml
-        cfg = BenchmarkConfig(name=name, input_type=input_type)
+        cfg = BenchmarkConfig(name=name, input_type=input_type, verification_method=verification_method)
         BenchmarkWorkspace.write_config(ws, cfg)
 
         return ws

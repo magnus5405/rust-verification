@@ -18,7 +18,12 @@ def prepare_manual_benchmark(
     mode: str,
     verification_method: str,
 ) -> PreparedBenchmark:
-    workspace = model_manager.create_workspace(name, input_type=mode, overwrite=True)
+    workspace = model_manager.create_workspace(
+        name,
+        input_type=mode,
+        verification_method=verification_method,
+        overwrite=True,
+    )
     if mode == "rust_code":
         (workspace / "src" / "lib.rs").write_text(input_text, encoding="utf-8")
         (workspace / "input.rs").write_text(input_text, encoding="utf-8")
@@ -48,8 +53,13 @@ def prepare_predefined_benchmark(
     verification_method: str | None = None,
 ) -> PreparedBenchmark:
     task = loader.resolve(task_id)
-    workspace = model_manager.create_workspace(name, input_type=task.input_type, overwrite=True)
     effective_method = verification_method or task.verification_method
+    workspace = model_manager.create_workspace(
+        name,
+        input_type=task.input_type,
+        verification_method=effective_method,
+        overwrite=True,
+    )
     PredefinedTaskLoader.materialize(workspace, task, verification_method=effective_method)
     system_prompt, user_prompt, pipeline_mode = prompts_for_predefined_task(
         task,
