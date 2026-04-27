@@ -15,6 +15,7 @@ from textual.widgets import ProgressBar, Static
 from textual.worker import WorkerCancelled
 
 from src.models.config.log import log_to_file as _log
+from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
@@ -30,6 +31,7 @@ from src.benchmark.lean_retry import MAX_LEAN_AGENT_TURNS, lean_build_success, l
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
+from src.models.tooldefs.helpers import run_cmd
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.tools import create_benchmark_tools
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
@@ -288,6 +290,27 @@ class BenchmarkSessionController:
                 classes="meta-msg",
             )
         )
+        if verification_method == "aeneas":
+            await aeneas_init(workspace, self.on_tool_output)
+            output = await run_cmd(
+                "lake",
+                "build",
+                cwd=workspace / "proofs",
+                on_output=self.on_tool_output,
+                timeout=60,
+            )
+            if output["exit_code"] != 0:
+                message = (
+                    "Initial 'lake build' failed during pre-session workspace initialization.\n"
+                    "Build error details:\n"
+                    f"{output['stderr']}"
+                )
+                self.bench_log(message)
+                await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
+                if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
+                    self.app.state.bench_log_file.close()
+                self.app.state.bench_log_file = None
+                return
 
         session_cfg = SessionConfiguration(
             client=self.app.state.sdk_id,

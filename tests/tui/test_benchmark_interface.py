@@ -15,6 +15,17 @@ from src.models.model_interface import SDKSessionEventType
 from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
+class _DummyPipeline:
+    def set_logger(self, _logger) -> None:
+        return None
+
+    def get_total_steps(self) -> int:
+        return 2
+
+    def get_current_step_index(self) -> int:
+        return 1
+
+
 class TestBenchmarkAppTui:
     """Widget-state tests for the benchmark runner TUI."""
 
@@ -432,6 +443,116 @@ class TestBenchmarkAppTui:
                 followup_input = app.query_one("#followup-input", Input)
                 assert app.state.benchmark_turns_completed == 2
                 assert followup_input.value == ""
+
+    @pytest.mark.asyncio
+    async def test_run_session_aeneas_runs_lake_build_before_creating_session(self, tmp_path: Path):
+        """Aeneas sessions should initialize and build Lean project before session creation."""
+
+        ws = tmp_path / "increment-aeneas"
+        ws.mkdir(parents=True)
+        (ws / "proofs").mkdir(parents=True)
+
+        call_order: list[str] = []
+
+        async def _aeneas_init(_workspace: Path, _on_output) -> dict[str, object]:
+            call_order.append("aeneas_init")
+            return {"ok": True}
+
+        async def _run_cmd(*_args, **_kwargs) -> dict[str, object]:
+            call_order.append("lake_build")
+            return {"exit_code": 0, "stdout": "", "stderr": ""}
+
+        async def _create_session(_session_cfg) -> None:
+            call_order.append("create_session")
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+
+                with (
+                    patch(
+                        "src.tui.benchmark.session_controller.create_benchmark_tools",
+                        return_value=([], _DummyPipeline()),
+                    ),
+                    patch.object(app._modelManager, "set_pipeline"),
+                    patch.object(app._modelManager, "get_permission_handler", return_value=object()),
+                    patch.object(app._modelManager, "create_session", side_effect=_create_session),
+                    patch.object(app._modelManager, "get_active_session", return_value=object()),
+                    patch.object(app._modelManager, "add_session_callback", return_value=lambda: None),
+                    patch.object(app.session_controller, "run_session_turn", new=AsyncMock()),
+                    patch.object(app.session_controller, "persist_benchmark_result", new=AsyncMock()),
+                    patch("src.tui.benchmark.session_controller.aeneas_init", side_effect=_aeneas_init),
+                    patch("src.tui.benchmark.session_controller.run_cmd", side_effect=_run_cmd) as run_cmd_mock,
+                ):
+                    container = app.query_one("#output-container")
+                    await app.session_controller.run_session(
+                        workspace=ws,
+                        system_prompt="system",
+                        user_prompt="begin",
+                        mode="rust_code",
+                        verification_method="aeneas",
+                        container=container,
+                    )
+
+        assert call_order == ["aeneas_init", "lake_build", "create_session"]
+        run_cmd_mock.assert_awaited_once_with(
+            "lake",
+            "build",
+            cwd=ws / "proofs",
+            on_output=app.session_controller.on_tool_output,
+            timeout=60,
+        )
+
+    @pytest.mark.asyncio
+    async def test_run_session_aeneas_stops_when_initial_lake_build_fails(self, tmp_path: Path):
+        """A failed initial Aeneas lake build should stop before creating a session."""
+
+        ws = tmp_path / "increment-aeneas-fail"
+        ws.mkdir(parents=True)
+        (ws / "proofs").mkdir(parents=True)
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+
+                with (
+                    patch(
+                        "src.tui.benchmark.session_controller.create_benchmark_tools",
+                        return_value=([], _DummyPipeline()),
+                    ),
+                    patch.object(app._modelManager, "set_pipeline"),
+                    patch.object(app._modelManager, "get_permission_handler", return_value=object()),
+                    patch.object(app._modelManager, "create_session", new=AsyncMock()) as create_session_mock,
+                    patch.object(app._modelManager, "get_active_session", return_value=object()),
+                    patch.object(app._modelManager, "add_session_callback", return_value=lambda: None),
+                    patch.object(app.session_controller, "run_session_turn", new=AsyncMock()) as run_turn_mock,
+                    patch.object(app.session_controller, "persist_benchmark_result", new=AsyncMock()),
+                    patch(
+                        "src.tui.benchmark.session_controller.aeneas_init",
+                        new=AsyncMock(return_value={"ok": True}),
+                    ),
+                    patch(
+                        "src.tui.benchmark.session_controller.run_cmd",
+                        new=AsyncMock(return_value={"exit_code": 1, "stdout": "", "stderr": "lake error"}),
+                    ),
+                ):
+                    container = app.query_one("#output-container")
+                    await app.session_controller.run_session(
+                        workspace=ws,
+                        system_prompt="system",
+                        user_prompt="begin",
+                        mode="rust_code",
+                        verification_method="aeneas",
+                        container=container,
+                    )
+                    await pilot.pause(0.2)
+
+        create_session_mock.assert_not_awaited()
+        run_turn_mock.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_followup_send_collapses_newlines_to_single_line(self):
