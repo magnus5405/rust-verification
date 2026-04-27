@@ -105,20 +105,19 @@ NATURAL_LANGUAGE_STAGE_OVERVIEW_HAX = """\
 """
 RUST_CODE_STAGE_OVERVIEW_AENEAS = """\
 	1. Read `src/lib.rs` with `read_file`.
-	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
+	2. Run `cargo_build` to verify it that the code compiles.
 	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
-	4. Build Aeneas with `charon cargo --preset=aeneas` and write Aeneas theorems, specifications, and proofs with `subagent_aeneas_proof_generator` and review/improve the returned theorems/specs/proofs.
-    6. Create the correct file structure and imports for the generated Aeneas Lean files, ensuring that the theorems, specifications, and proofs are correctly organized under `proofs/Code` and `proofs/Properties`.
-	7. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to AENEAS PROOF stage and strengthen the theorems/specs/proofs. Then lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
-	8. Summarise the result.
+	4. Complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
+	5. Use lean-lsp-mcp to get the status of the missing proof goals as you iterate on the proofs.
+	6. After the MCP server reports that the proofs are complete, run `lake_build` (lean_dir="proofs") to verify the Lean proofs one final time, and summarise the results.
 """
 NATURAL_LANGUAGE_STAGE_OVERVIEW_AENEAS = """\
 	1. Generate Rust code from the natural-language description and write it to `src/lib.rs` with `write_file`.
 	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
 	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
-	4. Build Aeneas with `charon cargo --preset=aeneas` and write Aeneas theorems, specifications, and proofs with `subagent_aeneas_proof_generator` and review/improve the returned theorems/specs/proofs.
-	5. Run `lake_build` (lean_dir="proofs") to verify the Lean proofs. If it fails, ALWAYS go back to AENEAS PROOF stage and strengthen the theorems/specs/proofs. Then lake_build. Do NOT summarise. Do NOT present options. Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
-	6. Summarise the result.
+	4. Complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
+	5. Use lean-lsp-mcp to get the status of the missing proof goals as you iterate on the proofs.
+	6. After the MCP server reports that the proofs are complete, run `lake_build` (lean_dir="proofs") to verify the Lean proofs one final time, and summarise the results.
 """
 
 ## Stage instructions
@@ -204,8 +203,7 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
    The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
    These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
- - Then run subagent_aeneas_proof_generator to fill in the proof details.
- - Then run `subagent_aeneas_proof_generator` to fill in the proof details.
+ - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
 """
@@ -228,7 +226,7 @@ STAGE {stage_number} — LEAN VERIFICATION:
 STAGE_LEAN_VERIFICATION_AENEAS = """\
 STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
- - If it fails: ALWAYS go back to stage AENEAS PROOF stage. Strengthen the theorems/specs/proofs. Then lake_build. Do NOT summarise. Do NOT present options.
+ - If it fails: ALWAYS go back to stage AENEAS PROOF stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, justdo it.
  - NEVER edit generated Lean files under proofs/Code/ (including extraction/*.lean), only edit proofs/Properties.
 """
