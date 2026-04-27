@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+import inspect
 from typing import Any, Dict, List, Optional
 
-from copilot.session import SessionConfig as CopilotSessionConfig
-from copilot import CopilotClient, CopilotSession, SubprocessConfig
+try:
+    from copilot.types import SessionConfig as CopilotSessionConfig
+except ImportError:
+    from copilot.session import SessionConfig as CopilotSessionConfig
+from copilot import CopilotClient, CopilotSession
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
@@ -17,6 +21,34 @@ logger = logging.getLogger(__name__)
 
 # Backward-compatible name used by tests and older call sites.
 SdkClient = CopilotClient
+
+
+async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig) -> CopilotSession:
+    """Call create_session across SDK releases that accept either config or kwargs."""
+    create_session = sdk.create_session
+    try:
+        signature = inspect.signature(create_session)
+    except (TypeError, ValueError):
+        signature = None
+
+    if signature is not None:
+        parameters = list(signature.parameters.values())
+        if any(param.kind is inspect.Parameter.VAR_KEYWORD for param in parameters):
+            return await create_session(**config)
+        required_positional = [
+            param
+            for param in parameters
+            if param.default is inspect.Parameter.empty
+            and param.kind
+            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(required_positional) <= 1:
+            return await create_session(config)
+
+    try:
+        return await create_session(config)
+    except TypeError:
+        return await create_session(**config)
 
 
 def _load_copilot_config() -> Dict[str, Any]:
@@ -86,10 +118,10 @@ class CopilotClientImpl:
             return
         token = _get_github_token()
         self._sdk = SdkClient(
-            SubprocessConfig(
-                use_logged_in_user=False,
-                github_token=token,
-            )
+            {
+                "use_logged_in_user": False,
+                "github_token": token,
+            }
         )
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()
@@ -139,17 +171,19 @@ class CopilotClientImpl:
         assert self._sdk is not None
         on_permission_request = copilot_config.get("on_permission_request")
         assert on_permission_request is not None, "Permission handler is required in config"
-        session = await self._sdk.create_session(
-                        on_permission_request=on_permission_request,
-                        tools=copilot_config.get("tools", None),
-                        model=copilot_config.get("model", None),
-                        streaming=copilot_config.get("streaming", False),
-                        skill_directories=copilot_config.get("skill_directories", []),
-                        system_message=copilot_config.get("system_message", None),
-                        reasoning_effort=copilot_config.get("reasoning_effort", None),
-                        mcp_servers=copilot_config.get("mcp_servers", {}),
-                        custom_agents=copilot_config.get("custom_agents", []),
-                        config_dir=copilot_config.get("config_dir", None))
+        session_config: CopilotSessionConfig = {
+            "on_permission_request": on_permission_request,
+            "tools": copilot_config.get("tools", None),
+            "model": copilot_config.get("model", None),
+            "streaming": copilot_config.get("streaming", False),
+            "skill_directories": copilot_config.get("skill_directories", []),
+            "system_message": copilot_config.get("system_message", None),
+            "reasoning_effort": copilot_config.get("reasoning_effort", None),
+            "mcp_servers": copilot_config.get("mcp_servers", {}),
+            "custom_agents": copilot_config.get("custom_agents", []),
+            "config_dir": copilot_config.get("config_dir", None),
+        }
+        session = await _call_create_session(self._sdk, session_config)
         return session
 
 
