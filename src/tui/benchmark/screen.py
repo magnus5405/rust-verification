@@ -436,9 +436,11 @@ class BenchmarkApp(App):
 
         self.call_next(_do_reset)
 
-    def _finalize_benchmark_end(self) -> None:
+    def _finalize_benchmark_end(
+        self, *, clear_output: bool = True, write_manual_end: bool = True
+    ) -> None:
         active_workspace = self._modelManager.getActiveWorkspace()
-        if active_workspace is not None:
+        if active_workspace is not None and write_manual_end:
             try:
                 with (active_workspace / "benchmark.log").open("a", encoding="utf-8") as handle:
                     handle.write("\n=== Benchmark ended manually ===\n")
@@ -458,7 +460,8 @@ class BenchmarkApp(App):
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()
         self.query_one("#followup-input", Input).value = ""
-        self._reset_output_container()
+        if clear_output:
+            self._reset_output_container()
 
     async def _abort_local_session(self) -> None:
         session = getattr(self, "_session", None)
@@ -567,6 +570,7 @@ class BenchmarkApp(App):
         self.state.benchmark_pipeline_state = None
         self.state.run_input_tokens_total = 0
         self.state.run_output_tokens_total = 0
+        self.state.last_turn_session_error = None
         self.state.benchmark_turns_completed = 0
         self._set_benchmark_active(True, benchmark_name=name)
 
@@ -589,8 +593,17 @@ class BenchmarkApp(App):
                 self.state.bench_log_file.close()
             self.state.bench_log_file = None
             self.state.busy = False
-            if self.state.manual_end_requested or not self._has_active_benchmark_session():
-                self._finalize_benchmark_end()
+            has_active_session = self._has_active_benchmark_session()
+            startup_failed = (
+                not self.state.manual_end_requested
+                and not has_active_session
+                and self.state.last_turn_session_error is not None
+            )
+            if self.state.manual_end_requested or not has_active_session:
+                self._finalize_benchmark_end(
+                    clear_output=not startup_failed,
+                    write_manual_end=self.state.manual_end_requested,
+                )
             else:
                 self._update_run_button_state()
 

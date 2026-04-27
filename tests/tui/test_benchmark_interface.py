@@ -513,6 +513,16 @@ class TestBenchmarkAppTui:
         ws.mkdir(parents=True)
         (ws / "proofs").mkdir(parents=True)
 
+        async def _run_cmd(*_args, **kwargs) -> dict[str, object]:
+            kwargs["on_output"]("lake build console line")
+            return {
+                "exit_code": 1,
+                "stdout": "lake stdout details",
+                "stderr": "lake stderr details",
+            }
+
+        rendered = ""
+        log_text = ""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
             app = BenchmarkApp()
@@ -535,10 +545,7 @@ class TestBenchmarkAppTui:
                         "src.tui.benchmark.session_controller.aeneas_init",
                         new=AsyncMock(return_value={"ok": True}),
                     ),
-                    patch(
-                        "src.tui.benchmark.session_controller.run_cmd",
-                        new=AsyncMock(return_value={"exit_code": 1, "stdout": "", "stderr": "lake error"}),
-                    ),
+                    patch("src.tui.benchmark.session_controller.run_cmd", side_effect=_run_cmd),
                 ):
                     container = app.query_one("#output-container")
                     await app.session_controller.run_session(
@@ -550,9 +557,54 @@ class TestBenchmarkAppTui:
                         container=container,
                     )
                     await pilot.pause(0.2)
+                    rendered = "\n".join(str(child.render()) for child in container.children)
+                    log_text = (ws / "benchmark.log").read_text(encoding="utf-8")
 
         create_session_mock.assert_not_awaited()
         run_turn_mock.assert_not_awaited()
+        assert "lake build console line" in rendered
+        assert "lake stdout details" in rendered
+        assert "lake stderr details" in rendered
+        assert "lake build console line" in log_text
+        assert "lake stdout details" in log_text
+        assert "lake stderr details" in log_text
+
+    @pytest.mark.asyncio
+    async def test_startup_failure_keeps_benchmark_output_visible(self, tmp_path: Path):
+        """A startup failure should not erase the console output it just displayed."""
+        from textual.widgets import Input, Static, TextArea
+
+        name = f"lake-fail-ui-{tmp_path.name}"
+
+        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+            del name, text, predefined_task_id
+            await container.mount(Static("lake build console line", id="lake-failure-output"))
+            app.state.last_turn_session_error = "Initial 'lake build' failed"
+            app._session = None
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app.query_one("#bench-name", Input).value = name
+                app.query_one("#input-area", TextArea).text = "fn add(a: i32, b: i32) -> i32 { a + b }"
+
+                with (
+                    patch("src.tui.benchmark.screen.run_benchmark", side_effect=fake_run_benchmark),
+                    patch.object(app._modelManager, "get_active_session", return_value=None),
+                ):
+                    app._start_benchmark()
+                    for _ in range(200):
+                        await pilot.pause(0.01)
+                        if not app.state.busy:
+                            break
+                    await pilot.pause(0.2)
+
+                output_container = app.query_one("#output-container")
+                rendered = "\n".join(str(child.render()) for child in output_container.children)
+                assert not app.state.benchmark_active
+                assert "lake build console line" in rendered
 
     @pytest.mark.asyncio
     async def test_followup_send_collapses_newlines_to_single_line(self):

@@ -69,6 +69,17 @@ class BenchmarkSessionController:
     def render_assistant_content(content: str) -> RichMarkdown:
         return RichMarkdown(BenchmarkSessionController.render_assistant_markdown(content))
 
+    @staticmethod
+    def _format_command_output(output: dict[str, Any]) -> str:
+        parts: list[str] = []
+        stdout = str(output.get("stdout") or "").strip()
+        stderr = str(output.get("stderr") or "").strip()
+        if stdout:
+            parts.append(f"stdout:\n{stdout}")
+        if stderr:
+            parts.append(f"stderr:\n{stderr}")
+        return "\n\n".join(parts) if parts else "(no output captured)"
+
     def mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.mount_widget(session_message(content, css_class))
@@ -252,6 +263,10 @@ class BenchmarkSessionController:
     ) -> None:
         log_path = workspace / "benchmark.log"
         self.app.state.bench_log_file = open(log_path, "w", encoding="utf-8")
+        self.app._container = container
+        self.app.state.last_turn_session_error = None
+        self.app.state.live_output_widget = None
+        self.app.state.live_output_lines = []
         self.bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
         self.bench_log(f"Workspace: {workspace}")
         self.bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
@@ -302,11 +317,14 @@ class BenchmarkSessionController:
             if output["exit_code"] != 0:
                 message = (
                     "Initial 'lake build' failed during pre-session workspace initialization.\n"
-                    "Build error details:\n"
-                    f"{output['stderr']}"
+                    "Build output:\n"
+                    f"{self._format_command_output(output)}"
                 )
+                self.app.state.last_turn_session_error = message
                 self.bench_log(message)
                 await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
+                container.scroll_end(animate=False)
+                self.app._container = None
                 if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                     self.app.state.bench_log_file.close()
                 self.app.state.bench_log_file = None
@@ -332,10 +350,13 @@ class BenchmarkSessionController:
             self.bench_log("Successfully created agent session")
         except Exception as exc:
             self.app._session = None
+            self.app.state.last_turn_session_error = str(exc)
             self.bench_log(str(exc))
             await container.mount(
                 Static(f"[red]Session error: {escape(str(exc))}[/red]", classes="assistant-msg")
             )
+            container.scroll_end(animate=False)
+            self.app._container = None
             if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                 self.app.state.bench_log_file.close()
             self.app.state.bench_log_file = None
