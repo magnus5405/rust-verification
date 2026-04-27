@@ -831,13 +831,19 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     _bench_log_write(line + ("\n" if not line.endswith("\n") else ""))
 
                 if effective_method == "aeneas":
-                    await aeneas_init(ws,logger.info)
-                    #run "lake build" in ws/proofs
-                    output =await run_cmd(
-                        "lake", "build",
+                    _bench_log_write(
+                        "Aeneas mode: preparing proof workspace (charon/aeneas + initial lake build).\n"
+                    )
+                    await aeneas_init(ws, _tool_line)
+                    # Run "lake build" in ws/proofs.
+                    _bench_log_write("Aeneas mode: running initial lake build in proofs/.\n")
+                    output = await run_cmd(
+                        "lake",
+                        "build",
                         cwd=ws / "proofs",
-                        on_output=logger.info,
-                        timeout=600,)
+                        on_output=_tool_line,
+                        timeout=600,
+                    )
                     if output["exit_code"] != 0:
                         logger.warning(
                             "[%s | %s] Initial 'lake build' failed; output:\n%s",
@@ -845,17 +851,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                             model,
                             output["stderr"],
                         )
-                    #Start the Lean MCP server in ws/proofs
-                    _lean_process = await asyncio.create_subprocess_exec(
-                        "uvx", "lean-lsp-mcp",
-                        "--host", "localhost",
-                        "--port", "3000",
-                        "--transport", "streamable-http",
-                        "--lean-project-path", str(ws / "proofs"),
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-
                 t0 = time.monotonic()
 
                 def _on_lean_retry(completed_turn: int, max_turns: int) -> None:
