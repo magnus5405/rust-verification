@@ -59,7 +59,7 @@ def benchmark_skill_directories(verification_method: str | None = None) -> list[
     return [str(_BENCHMARK_SKILLS_ROOT)]
 
 
-def aeneas_mcp_servers(pipeline_mode: str) -> dict[str, MCPLocalServerConfig]:
+def aeneas_mcp_server(pipeline_mode: str, lean_project_path: str) -> dict[str, MCPLocalServerConfig]:
     """Return Lean MCP tools for Aeneas benchmark sessions."""
     if "aeneas" not in pipeline_mode:
         return {}
@@ -85,6 +85,7 @@ def aeneas_mcp_servers(pipeline_mode: str) -> dict[str, MCPLocalServerConfig]:
             ],
             "command": "uvx",
             "args": ["lean-lsp-mcp"],
+            "env": {"LEAN_PROJECT_PATH": lean_project_path}
         }
     }
 
@@ -1136,7 +1137,7 @@ async def run_copilot_benchmark_session(
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
-        mcp_servers=aeneas_mcp_servers(pipeline_mode),
+        mcp_servers=aeneas_mcp_server(pipeline_mode, str(workspace)+"/proofs"),
         working_directory=workspace,
         excluded_tools=["task"]
     )
