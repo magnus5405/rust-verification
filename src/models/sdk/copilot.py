@@ -12,6 +12,10 @@ try:
 except ImportError:
     from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot import CopilotClient, CopilotSession
+try:
+    from copilot.client import SubprocessConfig as CopilotSubprocessConfig
+except ImportError:
+    CopilotSubprocessConfig = None
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
@@ -21,6 +25,20 @@ logger = logging.getLogger(__name__)
 
 # Backward-compatible name used by tests and older call sites.
 SdkClient = CopilotClient
+
+
+def _copilot_client_config(token: str) -> Any:
+    """Build the SDK client config across Copilot SDK releases."""
+    config = {
+        "use_logged_in_user": False,
+        "github_token": token,
+    }
+    if CopilotSubprocessConfig is None:
+        return config
+    try:
+        return CopilotSubprocessConfig(**config)
+    except TypeError:
+        return config
 
 
 async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig) -> CopilotSession:
@@ -35,14 +53,26 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
         parameters = list(signature.parameters.values())
         if any(param.kind is inspect.Parameter.VAR_KEYWORD for param in parameters):
             return await create_session(**config)
-        required_positional = [
+        positional = [
             param
             for param in parameters
-            if param.default is inspect.Parameter.empty
-            and param.kind
+            if param.kind
             in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
         ]
-        if len(required_positional) <= 1:
+        keyword_names = {
+            param.name
+            for param in parameters
+            if param.kind
+            in (
+                inspect.Parameter.KEYWORD_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
+        }
+        if not positional:
+            return await create_session(
+                **{key: value for key, value in config.items() if key in keyword_names}
+            )
+        if len(positional) == 1 and positional[0].name not in config:
             return await create_session(config)
 
     try:
@@ -106,8 +136,8 @@ class CopilotClientImpl:
             "total_tokens": 0,
         }
         self._interactions: List[InteractionRecord] = []
-        logger.info(
-            "CopilotClient configured - model=%s reasoning=%s",
+        logger.debug(
+            "CopilotClient configured - default_model=%s default_reasoning=%s",
             resolved_model,
             self._reasoning_effort,
         )
@@ -117,12 +147,7 @@ class CopilotClientImpl:
         if self._started:
             return
         token = _get_github_token()
-        self._sdk = SdkClient(
-            {
-                "use_logged_in_user": False,
-                "github_token": token,
-            }
-        )
+        self._sdk = SdkClient(_copilot_client_config(token))
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()
         if not auth.isAuthenticated:
@@ -182,7 +207,15 @@ class CopilotClientImpl:
             "mcp_servers": copilot_config.get("mcp_servers", {}),
             "custom_agents": copilot_config.get("custom_agents", []),
             "config_dir": copilot_config.get("config_dir", None),
+            "working_directory": copilot_config.get("working_directory", None),
+            "available_tools": copilot_config.get("available_tools", None),
+            "excluded_tools": copilot_config.get("excluded_tools", None),
         }
+        logger.info(
+            "Creating Copilot session - model=%s reasoning=%s",
+            session_config.get("model") or self.model_name,
+            session_config.get("reasoning_effort") or self._reasoning_effort,
+        )
         session = await _call_create_session(self._sdk, session_config)
         return session
 

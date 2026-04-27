@@ -98,6 +98,18 @@ class TestCopilotClientInitialisation:
         client = CopilotClientImpl()
         assert client._reasoning_effort == "low"
 
+    @pytest.mark.asyncio
+    async def test_start_passes_typed_subprocess_config_to_sdk(self):
+        """The current Copilot SDK expects config attributes, not a raw dict."""
+        env_p, sdk_p = patch_client()
+        with env_p, sdk_p as sdk_ctor:
+            client = CopilotClientImpl(model_name="gpt-4")
+            await client.start()
+
+        sdk_config = sdk_ctor.call_args.args[0]
+        assert getattr(sdk_config, "github_token", None) == "ghp_fake_for_tests"
+        assert getattr(sdk_config, "use_logged_in_user", None) is False
+
 
 # Metadata tracking and logging
 class TestCopilotClientTracking:

@@ -73,6 +73,37 @@ class ValidatingSdk:
         return SimpleNamespace()
 
 
+class KeywordOnlySessionSdk:
+    """Fake of current Copilot SDK create_session keyword-only signature."""
+
+    def __init__(self) -> None:
+        self.start = AsyncMock()
+        self.stop = AsyncMock()
+        self.list_models = AsyncMock(return_value=[])
+        self.get_auth_status = AsyncMock(return_value=MagicMock(isAuthenticated=True, login="ok"))
+        self.create_session_calls: list[dict[str, Any]] = []
+
+    async def create_session(
+        self,
+        *,
+        on_permission_request: object,
+        model: str | None = None,
+        reasoning_effort: str | None = None,
+        working_directory: str | None = None,
+        excluded_tools: list[str] | None = None,
+    ) -> Any:
+        self.create_session_calls.append(
+            {
+                "on_permission_request": on_permission_request,
+                "model": model,
+                "reasoning_effort": reasoning_effort,
+                "working_directory": working_directory,
+                "excluded_tools": excluded_tools,
+            }
+        )
+        return SimpleNamespace()
+
+
 @pytest.mark.asyncio
 async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -> None:
     """Adapter should translate legacy session fields into the client-facing contract."""
@@ -146,6 +177,35 @@ async def test_copilot_client_propagates_malformed_mcp_server_payload_type_error
 
     assert sdk.create_session_calls
     assert sdk.create_session_calls[0]["mcp_servers"]["lean-lsp"]["args"] == "lean-lsp-mcp"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_supports_keyword_only_create_session_sdk() -> None:
+    """Current Copilot SDK create_session requires keyword args, not a config positional."""
+    sdk = KeywordOnlySessionSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    with env_patch, sdk_patch:
+        client = CopilotClientImpl(model_name="gpt-4")
+        await client.create_session(
+            {
+                "on_permission_request": object(),
+                "tools": [],
+                "model": "gpt-5.3-codex",
+                "streaming": True,
+                "skill_directories": [],
+                "reasoning_effort": "xhigh",
+                "working_directory": "/tmp/bench",
+                "excluded_tools": ["task"],
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
+    assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
+    assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
+    assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
 
 
 @pytest.mark.asyncio
