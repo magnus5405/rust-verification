@@ -135,7 +135,14 @@ class DummyRequestHandler(ToolRequestHandler):
 class FakeCopilotSession:
     """Minimal fake with Copilot session behavior used by adapter tests."""
 
-    def __init__(self, return_unsubscribe: bool = True) -> None:
+    def __init__(
+        self,
+        return_unsubscribe: bool = True,
+        session_id: str = "fake-copilot-session",
+        workspace_path: str | Path | None = None,
+    ) -> None:
+        self.session_id = session_id
+        self.workspace_path = workspace_path
         self._return_unsubscribe = return_unsubscribe
         self._callbacks: list[Any] = []
         self.send_only_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
@@ -180,7 +187,7 @@ class FakeCopilotImpl:
 
     async def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
         self.create_calls.append(config)
-        self.created_session = FakeCopilotSession()
+        self.created_session = FakeCopilotSession(workspace_path=config.get("working_directory"))
         return self.created_session
 
 
@@ -438,6 +445,8 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
+    assert wrapped_session.session_id == "fake-copilot-session"
+    assert wrapped_session.workspace_path == Path("/tmp/bench")
     assert fake_impl.create_calls[0]["config_dir"] == "/tmp/bench/agent"
     assert fake_impl.create_calls[0]["working_directory"] == "/tmp/bench"
     assert fake_impl.create_calls[0]["system_message"] == {
@@ -507,6 +516,46 @@ async def test_copilot_client_adapter_adapts_local_mcp_server_config() -> None:
             "timeout": 30_000,
         }
     }
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_rejects_session_without_session_id() -> None:
+    class MissingMetadataImpl(FakeCopilotImpl):
+        async def create_session(self, config: dict[str, Any]) -> Any:
+            self.create_calls.append(config)
+            return SimpleNamespace(workspace_path="/tmp/bench")
+
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, MissingMetadataImpl()),
+        permission_handler="allow-all",
+    )
+
+    cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
+
+    with pytest.raises(RuntimeError, match="session_id"):
+        await adapter.create_session(cast(SessionConfiguration, cfg))
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_uses_working_directory_when_sdk_workspace_missing() -> None:
+    class MissingWorkspaceImpl(FakeCopilotImpl):
+        async def create_session(self, config: dict[str, Any]) -> FakeCopilotSession:
+            self.create_calls.append(config)
+            self.created_session = FakeCopilotSession(workspace_path=None)
+            return self.created_session
+
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, MissingWorkspaceImpl()),
+        permission_handler="allow-all",
+    )
+
+    cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
+    cfg.set_working_directory(Path("/tmp/bench"))
+
+    wrapped_session = await adapter.create_session(cast(SessionConfiguration, cfg))
+
+    assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
+    assert wrapped_session.workspace_path == Path("/tmp/bench")
 
 
 def test_opencode_request_handler_returns_none() -> None:

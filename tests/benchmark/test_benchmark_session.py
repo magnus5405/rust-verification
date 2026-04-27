@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from src.benchmark.benchmark_session import (
@@ -8,6 +10,25 @@ from src.benchmark.benchmark_session import (
     run_copilot_benchmark_session,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
+
+
+def _make_lean_project(path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "lean-toolchain").write_text("leanprover/lean4:v4.29.0-rc1\n", encoding="utf-8")
+    (path / "lakefile.toml").write_text('name = "run_001"\nversion = "0.1.0"\n', encoding="utf-8")
+
+
+def test_aeneas_mcp_server_normalizes_project_path(tmp_path) -> None:
+    project = tmp_path / "workspace" / "proofs"
+    _make_lean_project(project)
+
+    config = aeneas_mcp_server("rust_code_aeneas", project / ".")
+    server = config["lean-lsp"]
+
+    assert server["command"] == sys.executable
+    assert server["args"][:2] == ["-m", "src.benchmark.benchmark_session"]
+    assert server["args"][-1] == str(project.resolve())
+    assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
 
 
 class _DummyPipeline:
@@ -54,6 +75,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
+    _make_lean_project(workspace / "proofs")
     pipeline = _DummyPipeline()
     model_manager = _StubModelManager()
 
@@ -83,8 +105,49 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
     assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
-    assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_server(pipeline_mode)
+    assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_server(
+        pipeline_mode,
+        str(workspace) + "/proofs",
+    )
     assert outcome.session_error == "session stopped for test"
+
+
+@pytest.mark.asyncio
+async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
+    workspace = workspace_mgr.create("run_001", overwrite=True)
+    pipeline = _DummyPipeline()
+    model_manager = _StubModelManager()
+
+    monkeypatch.setattr(
+        "src.benchmark.benchmark_session.create_benchmark_tools",
+        lambda *args, **kwargs: ([], pipeline),
+    )
+
+    outcome = await run_copilot_benchmark_session(
+        modelManager=model_manager,
+        sdk="copilot",
+        workspace=workspace,
+        workspace_mgr=workspace_mgr,
+        pipeline_mode="rust_code_aeneas",
+        system_prompt="system",
+        user_prompt="user",
+        model_id="gpt-5.3-codex",
+        reasoning="low",
+        task_definition_id="addition",
+        specialist_runner=lambda _tool, _prompt: None,
+        on_tool_output=lambda _line: None,
+        stream_bridge=HeadlessBenchmarkBridge(),
+        running_started_at=None,
+        bench_log_write=lambda _line: None,
+    )
+
+    assert outcome.session_error is not None
+    assert outcome.session_error.startswith("Lean workspace failed to load:")
+    assert model_manager.session_cfg is None
 
 
 @pytest.mark.parametrize("pipeline_mode", ["rust_code", "natural_language"])

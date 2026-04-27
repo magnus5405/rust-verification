@@ -31,6 +31,13 @@ class AllowAllRequestHandler(ToolRequestHandler):
         return result
 
 
+def _sdk_session(
+    session_id: str = "sdk-session",
+    workspace_path: str | Path | None = "/tmp/copilot-workspace",
+) -> Any:
+    return SimpleNamespace(session_id=session_id, workspace_path=workspace_path)
+
+
 class RejectingSessionFactory:
     """Fake Copilot client implementation that validates adapter parameter names."""
 
@@ -48,7 +55,7 @@ class RejectingSessionFactory:
             raise KeyError("system_message")
         if "config_dir" not in config:
             raise KeyError("config_dir")
-        return cast(SDKSession, SimpleNamespace())
+        return cast(SDKSession, _sdk_session())
 
 
 class ValidatingSdk:
@@ -70,7 +77,7 @@ class ValidatingSdk:
                     raise TypeError("t.asString is not a function (query)")
                 if not isinstance(server_config.get("args"), list):
                     raise TypeError("t.asString is not a function (query)")
-        return SimpleNamespace()
+        return _sdk_session()
 
 
 class KeywordOnlySessionSdk:
@@ -101,7 +108,40 @@ class KeywordOnlySessionSdk:
                 "excluded_tools": excluded_tools,
             }
         )
-        return SimpleNamespace()
+        return _sdk_session()
+
+
+class UninspectableKeywordSessionSdk:
+    """Fake current-style SDK whose create_session signature cannot be inspected."""
+
+    def __init__(self) -> None:
+        self.start = AsyncMock()
+        self.stop = AsyncMock()
+        self.list_models = AsyncMock(return_value=[])
+        self.get_auth_status = AsyncMock(return_value=MagicMock(isAuthenticated=True, login="ok"))
+        self.create_session_calls: list[dict[str, Any]] = []
+
+    async def create_session(self, *args: Any, **kwargs: Any) -> Any:
+        if args:
+            raise AssertionError("create_session must not receive a positional config")
+        self.create_session_calls.append(kwargs)
+        return _sdk_session()
+
+
+class MissingSessionIdSdk(ValidatingSdk):
+    """Fake SDK response missing the session identifier."""
+
+    async def create_session(self, **kwargs: Any) -> Any:
+        self.create_session_calls.append(kwargs)
+        return SimpleNamespace(workspace_path="/tmp/copilot-workspace")
+
+
+class MissingWorkspacePathSdk(ValidatingSdk):
+    """Fake SDK response missing the workspace path for a session that requires it."""
+
+    async def create_session(self, **kwargs: Any) -> Any:
+        self.create_session_calls.append(kwargs)
+        return _sdk_session(workspace_path=None)
 
 
 @pytest.mark.asyncio
@@ -206,6 +246,61 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk() -> None
     assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
     assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
     assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_starts_session_with_model_and_reasoning_when_signature_uninspectable() -> None:
+    """Regression: current SDK session creation must not receive a positional config."""
+    sdk = UninspectableKeywordSessionSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    signature_patch = patch(
+        "src.models.sdk.copilot.inspect.signature",
+        side_effect=ValueError("signature unavailable"),
+    )
+
+    with env_patch, sdk_patch, signature_patch:
+        client = CopilotClientImpl(model_name="gpt-4")
+        await client.create_session(
+            {
+                "on_permission_request": object(),
+                "model": "gpt-5.3-codex",
+                "reasoning_effort": "xhigh",
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
+    assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_rejects_sdk_session_without_session_id() -> None:
+    sdk = MissingSessionIdSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    with env_patch, sdk_patch:
+        client = CopilotClientImpl(model_name="gpt-4")
+        with pytest.raises(RuntimeError, match="session_id"):
+            await client.create_session({"on_permission_request": object()})
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_rejects_missing_required_workspace_path() -> None:
+    sdk = MissingWorkspacePathSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    with env_patch, sdk_patch:
+        client = CopilotClientImpl(model_name="gpt-4")
+        with pytest.raises(RuntimeError, match="workspace_path"):
+            await client.create_session(
+                {
+                    "on_permission_request": object(),
+                    "infinite_sessions": {"enabled": True},
+                }
+            )
 
 
 @pytest.mark.asyncio

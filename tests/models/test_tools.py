@@ -78,7 +78,14 @@ def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None
 
     pipeline.active_step = 2
     assert pipeline.current_stage_name() == "aeneas_proof"
+    assert pipeline.allows_tool("skill") is True
     assert pipeline.allows_tool("lake_build") is True
+    assert pipeline.current_step().skills == (
+        "aeneas-lean-core",
+        "aeneas-tactics-quickref",
+        "lean-lsp-mcp",
+        "proof-patterns",
+    )
     assert pipeline.allows_write_path("proofs/Properties/Foo.lean") is True
     assert pipeline.allows_write_path("src/lib.rs") is False
 

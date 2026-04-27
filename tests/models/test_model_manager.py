@@ -82,6 +82,20 @@ def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -
     assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
+def test_skill_tool_is_allowed_across_pipeline_stages(tmp_path: Path) -> None:
+    """Main-agent skill loading should not be blocked by stage tool gates."""
+    pipeline = Pipeline.load("rust_code_aeneas", tmp_path)
+    handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
+
+    result = handler.handle_request(
+        _request_with_args("skill", {"skill": "aeneas-lean-core"}),
+        logger=lambda _msg: None,
+    )
+
+    assert pipeline.current_stage_name() == "build"
+    assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
+
+
 def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
     """Subagent target params should be treated as write paths."""
     pipeline = Pipeline.load("rust_code", tmp_path)

@@ -28,6 +28,8 @@ def make_sdk_mock(response_text: str = "fn answer() -> i32 { 42 }") -> AsyncMock
 
     async def create_session(cfg):
         session = AsyncMock()
+        session.session_id = "test-session"
+        session.workspace_path = "/tmp/copilot-workspace"
         _handler = None
 
         def register(handler):
