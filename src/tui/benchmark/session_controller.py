@@ -300,10 +300,17 @@ class BenchmarkSessionController:
                 timeout=60,
             )
             if output["exit_code"] != 0:
-                self.bench_log(
-                    "Initial 'lake build' failed before creating the agent session:\n"
+                message = (
+                    "Initial 'lake build' failed during pre-session workspace initialization.\n"
+                    "Build error details:\n"
                     f"{output['stderr']}"
                 )
+                self.bench_log(message)
+                await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
+                if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
+                    self.app.state.bench_log_file.close()
+                self.app.state.bench_log_file = None
+                return
 
         session_cfg = SessionConfiguration(
             client=self.app.state.sdk_id,
