@@ -826,7 +826,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                         "lake", "build",
                         cwd=ws / "proofs",
                         on_output=logger.info,
-                        timeout=60,)
+                        timeout=600,)
                     if output["exit_code"] != 0:
                         logger.warning(
                             "[%s | %s] Initial 'lake build' failed; output:\n%s",

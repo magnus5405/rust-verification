@@ -502,7 +502,7 @@ class TestBenchmarkAppTui:
             "build",
             cwd=ws / "proofs",
             on_output=app.session_controller.on_tool_output,
-            timeout=60,
+            timeout=600,
         )
 
     @pytest.mark.asyncio

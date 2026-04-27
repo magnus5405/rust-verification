@@ -312,7 +312,7 @@ class BenchmarkSessionController:
                 "build",
                 cwd=workspace / "proofs",
                 on_output=self.on_tool_output,
-                timeout=60,
+                timeout=600,
             )
             if output["exit_code"] != 0:
                 message = (
