@@ -15,8 +15,19 @@ class _DummyModelManager:
     def __init__(self, base_dir: Path) -> None:
         self._workspace_mgr = BenchmarkWorkspace(base_dir=base_dir)
 
-    def create_workspace(self, name: str, input_type: str = "rust_code", overwrite: bool = False) -> Path:
-        return self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+    def create_workspace(
+        self,
+        name: str,
+        input_type: str = "rust_code",
+        verification_method: str = "aeneas",
+        overwrite: bool = False,
+    ) -> Path:
+        return self._workspace_mgr.create(
+            name,
+            input_type=input_type,
+            verification_method=verification_method,
+            overwrite=overwrite,
+        )
 
 
 def test_prepare_manual_benchmark_uses_aeneas_pipeline_mode(tmp_path: Path) -> None:

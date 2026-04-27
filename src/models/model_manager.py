@@ -311,9 +311,18 @@ class ModelManager:
         self._pipeline = pipeline
 
     def create_workspace(
-        self, name: str, input_type: str = "rust_code", overwrite: bool = False
+        self,
+        name: str,
+        input_type: str = "rust_code",
+        verification_method: str = "aeneas",
+        overwrite: bool = False,
     ) -> Path:
-        ws = self._workspace_mgr.create(name, input_type=input_type, overwrite=overwrite)
+        ws = self._workspace_mgr.create(
+            name,
+            input_type=input_type,
+            verification_method=verification_method,
+            overwrite=overwrite,
+        )
         self._active_workspace = ws
         if self._permission_handler is not None:
             self._permission_handler.bind_workspace(ws)
