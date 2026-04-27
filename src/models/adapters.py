@@ -92,6 +92,19 @@ def _adapt_copilot_session_event(event: CopilotSessionEvent) -> SDKSessionEvent 
     return SDKSessionEvent(type=event_type, data=getattr(event, "data", None))
 
 
+def _coerce_path(value: Any) -> Path | None:
+    if value is None:
+        return None
+    if isinstance(value, Path):
+        return value
+    if isinstance(value, str):
+        return Path(value) if value else None
+    try:
+        return Path(value)
+    except TypeError:
+        return None
+
+
 _COPILOT_NATIVE_TOOL_NAME_MAP: dict[str, str] = {
     "read": "view",
     "write": "write_file",
@@ -455,7 +468,11 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["system_message"] = system_message
 
         copilot_session = await self._impl.create_session(copilot_config_dict)
-        self._session = _CopilotSessionAdapterImpl(copilot_session)
+        self._session = _CopilotSessionAdapterImpl(
+            copilot_session,
+            workspace_path=working_directory,
+            require_workspace_path=working_directory is not None,
+        )
         return self._session
 
     async def stop_session(self) -> None:
@@ -477,9 +494,40 @@ class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
     _session: CopilotSession
 
-    def __init__(self, copilot_session: CopilotSession) -> None:
+    def __init__(
+        self,
+        copilot_session: CopilotSession,
+        *,
+        workspace_path: Path | str | None = None,
+        require_workspace_path: bool = False,
+    ) -> None:
         """Initialize adapter with a Copilot session instance."""
         self._session = copilot_session
+        session_id = getattr(copilot_session, "session_id", None)
+        if not isinstance(session_id, str) or not session_id:
+            raise RuntimeError(
+                "Invalid Copilot session: missing non-empty session_id "
+                f"on {type(copilot_session).__name__}."
+            )
+        self._session_id = session_id
+
+        sdk_workspace_path = _coerce_path(getattr(copilot_session, "workspace_path", None))
+        self._workspace_path = sdk_workspace_path or _coerce_path(workspace_path)
+        if require_workspace_path and self._workspace_path is None:
+            raise RuntimeError(
+                "Invalid Copilot session: missing workspace_path and no working_directory "
+                "fallback was available."
+            )
+
+    @property
+    def session_id(self) -> str:
+        """Return the SDK session ID for logging and follow-up operations."""
+        return self._session_id
+
+    @property
+    def workspace_path(self) -> Path | None:
+        """Return the SDK workspace path, or the configured working directory fallback."""
+        return self._workspace_path
 
     def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
         """Register a callback for streaming events from the Copilot session."""

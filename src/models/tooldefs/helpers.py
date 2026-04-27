@@ -13,10 +13,159 @@ import shutil
 import tomllib
 from typing import Any, Awaitable, Callable, Dict
 
+LEAN_LSP_INVALIDATION_FILE = ".rust-verification-lean-lsp-invalidated"
+_LAKEFILE_NAMES = ("lakefile.lean", "lakefile.toml")
+_LEAN_PROJECT_CONTROL_FILES = {
+    "lake-manifest.json",
+    "lakefile.lean",
+    "lakefile.toml",
+    "lean-toolchain",
+}
+
+
+def normalize_lean_project_path(project_path: str | Path) -> Path:
+    """Return a canonical Lean project root or raise a clear workspace error."""
+    candidate = Path(project_path).expanduser()
+    try:
+        resolved = candidate.resolve(strict=True)
+    except FileNotFoundError as exc:
+        raise ValueError(f"Lean workspace '{project_path}' does not exist.") from exc
+    except OSError as exc:
+        raise ValueError(f"Lean workspace '{project_path}' cannot be resolved: {exc}") from exc
+
+    if not resolved.is_dir():
+        raise ValueError(f"Lean workspace '{resolved}' is not a directory.")
+    if not (resolved / "lean-toolchain").is_file():
+        raise ValueError(f"Lean workspace '{resolved}' is missing lean-toolchain.")
+    if not any((resolved / name).is_file() for name in _LAKEFILE_NAMES):
+        raise ValueError(f"Lean workspace '{resolved}' is missing lakefile.lean or lakefile.toml.")
+    return resolved
+
+
+def lean_lsp_invalidation_path(lean_project_path: str | Path) -> Path:
+    """Return the marker path watched by the Lean LSP MCP shim."""
+    marker_name = os.environ.get("LEAN_LSP_MCP_INVALIDATION_FILE", LEAN_LSP_INVALIDATION_FILE)
+    return Path(lean_project_path) / marker_name
+
+
+def path_should_invalidate_lean_lsp(workspace: Path, target: Path) -> bool:
+    """Return True when a write can change Lean LSP project state."""
+    ws = workspace.resolve(strict=False)
+    resolved = target.resolve(strict=False)
+    try:
+        relative = resolved.relative_to(ws)
+    except ValueError:
+        return False
+
+    if not relative.parts or relative.parts[0] != "proofs":
+        return False
+    if relative.name in _LEAN_PROJECT_CONTROL_FILES:
+        return True
+    return resolved.suffix == ".lean"
+
+
+def bump_lean_lsp_invalidation(workspace: Path, target: Path) -> Path | None:
+    """Bump the marker consumed by the Lean LSP MCP shim after Lean writes."""
+    if not path_should_invalidate_lean_lsp(workspace, target):
+        return None
+
+    marker = lean_lsp_invalidation_path(workspace / "proofs")
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    reason = target.resolve(strict=False).relative_to(workspace.resolve(strict=False))
+    marker.write_text(f"{time.time_ns()} {reason.as_posix()}\n", encoding="utf-8")
+    return marker
+
+
+def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = None) -> None:
+    """Patch lean-lsp-mcp to normalize paths and honor write invalidations."""
+    import lean_lsp_mcp.client_utils as client_utils
+    import lean_lsp_mcp.server as server
+
+    if getattr(server, "_rust_verification_safety_hooks_installed", False):
+        return
+
+    original_setup_client_for_file = server.setup_client_for_file
+    original_resolve_file_path = server.resolve_file_path
+    original_infer_project_path = server.infer_project_path
+
+    def _log(message: str) -> None:
+        if logger is not None:
+            logger(message)
+
+    def _marker_token(project_root: Path) -> str:
+        marker = lean_lsp_invalidation_path(project_root)
+        try:
+            return marker.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return ""
+        except OSError as exc:
+            _log(f"Lean LSP invalidation marker could not be read: {exc}")
+            return ""
+
+    def _invalidate_if_needed(ctx: Any) -> None:
+        lifespan = ctx.request_context.lifespan_context
+        project_root = getattr(lifespan, "lean_project_path", None)
+        if project_root is None:
+            return
+        project_root = Path(project_root).resolve(strict=False)
+        token = _marker_token(project_root)
+        previous_token = getattr(lifespan, "_rust_verification_lsp_token", None)
+        if token == previous_token:
+            return
+
+        setattr(lifespan, "_rust_verification_lsp_token", token)
+        if previous_token is None:
+            return
+
+        with client_utils.CLIENT_LOCK:
+            previous_client = client_utils.replace_shared_client(project_root, None)
+            if getattr(lifespan, "client", None) is previous_client:
+                lifespan.client = None
+
+        if previous_client is not None:
+            try:
+                previous_client.close()
+            except Exception as exc:
+                _log(f"Lean LSP client close failed during invalidation: {exc}")
+        _log(f"Lean LSP client invalidated for {project_root}")
+
+    def _normalized_path(ctx: Any, file_path: str, *, require_exists: bool) -> str:
+        lifespan = ctx.request_context.lifespan_context
+        project_root = getattr(lifespan, "lean_project_path", None)
+        if project_root is None:
+            return file_path
+
+        path_obj = Path(file_path).expanduser()
+        candidate = path_obj if path_obj.is_absolute() else Path(project_root) / path_obj
+        try:
+            return str(candidate.resolve(strict=require_exists))
+        except (FileNotFoundError, OSError):
+            return file_path
+
+    def setup_client_for_file(ctx: Any, file_path: str) -> str | None:
+        _invalidate_if_needed(ctx)
+        normalized = _normalized_path(ctx, file_path, require_exists=True)
+        return original_setup_client_for_file(ctx, normalized)
+
+    def resolve_file_path(ctx: Any, file_path: str, *, require_exists: bool = True) -> Path:
+        normalized = _normalized_path(ctx, file_path, require_exists=require_exists)
+        return original_resolve_file_path(ctx, normalized, require_exists=require_exists)
+
+    def infer_project_path(file_path: str, ctx: Any | None = None) -> Path | None:
+        if ctx is None:
+            return original_infer_project_path(file_path, ctx=ctx)
+        normalized = _normalized_path(ctx, file_path, require_exists=False)
+        return original_infer_project_path(normalized, ctx=ctx)
+
+    server.setup_client_for_file = setup_client_for_file
+    server.resolve_file_path = resolve_file_path
+    server.infer_project_path = infer_project_path
+    server._rust_verification_safety_hooks_installed = True
+
+
 # ---------------------------------------------------------------------------
 # Subprocess helper
 # ---------------------------------------------------------------------------
-
 
 
 async def run_cmd(

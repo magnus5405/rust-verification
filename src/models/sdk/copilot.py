@@ -76,9 +76,49 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
             return await create_session(config)
 
     try:
-        return await create_session(config)
-    except TypeError:
         return await create_session(**config)
+    except TypeError as keyword_error:
+        try:
+            return await create_session(config)
+        except TypeError as positional_error:
+            raise keyword_error from positional_error
+
+
+def _validate_created_session(
+    session: Any,
+    *,
+    require_workspace_path: bool = False,
+) -> None:
+    """Validate the SDK returned a session object with the metadata we rely on."""
+    if session is None:
+        raise RuntimeError("Copilot SDK create_session returned None.")
+
+    session_id = getattr(session, "session_id", None)
+    if not isinstance(session_id, str) or not session_id:
+        raise RuntimeError(
+            "Invalid Copilot SDK create_session response: missing non-empty session_id "
+            f"on {type(session).__name__}."
+        )
+
+    if require_workspace_path:
+        workspace_path = getattr(session, "workspace_path", None)
+        if workspace_path is None or str(workspace_path) == "":
+            raise RuntimeError(
+                "Invalid Copilot SDK create_session response: missing workspace_path "
+                "for a session configuration that requires one."
+            )
+
+
+def _requires_sdk_workspace_path(config: CopilotSessionConfig) -> bool:
+    """Return whether the SDK response must include its own workspace path."""
+    if "infinite_sessions" not in config:
+        return False
+    infinite_sessions = config.get("infinite_sessions")
+    if infinite_sessions is None:
+        return False
+    if isinstance(infinite_sessions, dict):
+        return infinite_sessions.get("enabled", True) is not False
+    return bool(infinite_sessions)
 
 
 def _load_copilot_config() -> Dict[str, Any]:
@@ -211,12 +251,18 @@ class CopilotClientImpl:
             "available_tools": copilot_config.get("available_tools", None),
             "excluded_tools": copilot_config.get("excluded_tools", None),
         }
+        if "infinite_sessions" in copilot_config:
+            session_config["infinite_sessions"] = copilot_config.get("infinite_sessions")
         logger.info(
             "Creating Copilot session - model=%s reasoning=%s",
             session_config.get("model") or self.model_name,
             session_config.get("reasoning_effort") or self._reasoning_effort,
         )
         session = await _call_create_session(self._sdk, session_config)
+        _validate_created_session(
+            session,
+            require_workspace_path=_requires_sdk_workspace_path(session_config),
+        )
         return session
 
 

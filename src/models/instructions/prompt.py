@@ -80,8 +80,13 @@ RUST_PIPELINE_AENEAS = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 6 stages. Do NOT stop early or give up.
-- Use specialist tool for prerequisites:
-	- `subagent_aeneas_proof_generator` before `lake_build`
+- The main agent must load the Aeneas proof skills before doing any Lean proof work:
+	- `aeneas-lean-core`
+	- `aeneas-tactics-quickref`
+	- `lean-lsp-mcp`
+	- `proof-patterns`
+- Do NOT use a proof-writing subagent for Aeneas. The main agent writes Aeneas theorem/spec/proof files with `write_file`,
+  checks them with lean-lsp-mcp tools, and only runs `lake_build` as the final proof check.
 """
 
 ## Stage overview
@@ -107,7 +112,7 @@ RUST_CODE_STAGE_OVERVIEW_AENEAS = """\
 	1. Read `src/lib.rs` with `read_file`.
 	2. Run `cargo_build` to verify it that the code compiles.
 	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
-	4. Complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
+	4. Load the Aeneas skills (`aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, `proof-patterns`), then complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
 	5. Use lean-lsp-mcp to get the status of the missing proof goals as you iterate on the proofs.
 	6. After the MCP server reports that the proofs are complete, run `lake_build` (lean_dir="proofs") to verify the Lean proofs one final time, and summarise the results.
 """
@@ -115,7 +120,7 @@ NATURAL_LANGUAGE_STAGE_OVERVIEW_AENEAS = """\
 	1. Generate Rust code from the natural-language description and write it to `src/lib.rs` with `write_file`.
 	2. Run `cargo_build` to verify it compiles. If it fails, read errors, adjust code with `write_file`, and retry.
 	3. Generate unit and property tests with `subagent_generate_rust_tests` (parallel subagents) and review/improve them with `write_file`. Then run `cargo_test` so both suites pass. If it fails, fix code or tests and retry.
-	4. Complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
+	4. Load the Aeneas skills (`aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, `proof-patterns`), then complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications.
 	5. Use lean-lsp-mcp to get the status of the missing proof goals as you iterate on the proofs.
 	6. After the MCP server reports that the proofs are complete, run `lake_build` (lean_dir="proofs") to verify the Lean proofs one final time, and summarise the results.
 """
@@ -200,12 +205,15 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
+ - FIRST load the Aeneas skills in the main agent with the `skill` tool:
+   `aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, and `proof-patterns`.
  - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
    The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
    These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
+ - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
 """
 STAGE_HAX_TRANSLATION = """\
 STAGE {stage_number} — HAX TRANSLATION:
@@ -265,9 +273,9 @@ or similar — when something fails, fix it and retry. Do not ask. Do not presen
 
 """
 CONSTRAINTS_AENEAS = """\
-When a tool returns a BLOCKED error (e.g. "No tests found", "No Aeneas Lean therorems found"), that means you called a tool TOO EARLY — before its prerequisite.
+When a tool returns a BLOCKED error (e.g. "No tests found", "No Aeneas Lean theorems found"), that means you called a tool TOO EARLY — before its prerequisite.
 	- BLOCKED = you MUST continue working. NEVER treat BLOCKED as a reason to stop.
-	- BLOCKED = go back, complete the prerequisite (write tests, write therorems),
+	- BLOCKED = go back, complete the prerequisite (write tests, write theorems),
 		then retry the tool. Do NOT give up or summarise early.
 	- The tests gate is ONLY for the first `cargo_test` call: write tests once first.
 	- Once those first-run gates have been satisfied, later retries should NOT be treated
