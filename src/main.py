@@ -845,6 +845,16 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                             model,
                             output["stderr"],
                         )
+                    #Start the Lean MCP server in ws/proofs
+                    _lean_process = await asyncio.create_subprocess_exec(
+                        "uvx", "lean-lsp-mcp",
+                        "--host", "localhost",
+                        "--port", "3000",
+                        "--transport", "streamable-http",
+                        "--lean-project-path", str(ws / "proofs"),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
 
                 t0 = time.monotonic()
 
