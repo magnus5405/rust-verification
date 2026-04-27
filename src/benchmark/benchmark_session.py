@@ -9,7 +9,9 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import os
 import re
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +32,11 @@ from src.benchmark.lean_retry import (
     retry_prompt_after_failed_lean,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.tooldefs.helpers import (
+    LEAN_LSP_INVALIDATION_FILE,
+    install_lean_lsp_mcp_safety_hooks,
+    normalize_lean_project_path,
+)
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
     MCPLocalServerConfig,
@@ -43,7 +50,6 @@ from src.models.model_interface import (
 )
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
-
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BENCHMARK_SKILLS_ROOT = _REPO_ROOT / ".github" / "skills"
@@ -59,10 +65,14 @@ def benchmark_skill_directories(verification_method: str | None = None) -> list[
     return [str(_BENCHMARK_SKILLS_ROOT)]
 
 
-def aeneas_mcp_server(pipeline_mode: str, lean_project_path: str) -> dict[str, MCPLocalServerConfig]:
+def aeneas_mcp_server(
+    pipeline_mode: str, lean_project_path: str | Path
+) -> dict[str, MCPLocalServerConfig]:
     """Return Lean MCP tools for Aeneas benchmark sessions."""
     if "aeneas" not in pipeline_mode:
         return {}
+
+    project_path = normalize_lean_project_path(lean_project_path)
 
     return {
         "lean-lsp": {
@@ -83,9 +93,21 @@ def aeneas_mcp_server(pipeline_mode: str, lean_project_path: str) -> dict[str, M
                 "lean_verify",
                 "lean_local_search",
             ],
-            "command": "uvx",
-            "args": ["lean-lsp-mcp"],
-            "env": {"LEAN_PROJECT_PATH": lean_project_path}
+            "command": sys.executable,
+            "args": [
+                "-m",
+                "src.benchmark.benchmark_session",
+                "--lean-project-path",
+                str(project_path),
+            ],
+            "cwd": str(_REPO_ROOT),
+            "env": {
+                "LEAN_PROJECT_PATH": str(project_path),
+                "LEAN_LSP_MCP_INVALIDATION_FILE": LEAN_LSP_INVALIDATION_FILE,
+                "PYTHONPATH": os.pathsep.join(
+                    part for part in [str(_REPO_ROOT), os.environ.get("PYTHONPATH", "")] if part
+                ),
+            },
         }
     }
 
@@ -1117,6 +1139,13 @@ async def run_copilot_benchmark_session(
     _blog(f"Reasoning effort: {reasoning}")
     _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
+    try:
+        mcp_servers = aeneas_mcp_server(pipeline_mode, workspace / "proofs")
+    except ValueError as exc:
+        outcome.session_error = f"Lean workspace failed to load: {exc}"
+        _blog(f"Session error: {outcome.session_error}")
+        return outcome
+
     metrics_collector = BenchmarkMetricsCollector()
     tools, pipeline_state = create_benchmark_tools(
         workspace,
@@ -1137,9 +1166,9 @@ async def run_copilot_benchmark_session(
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
-        mcp_servers=aeneas_mcp_server(pipeline_mode, str(workspace)+"/proofs"),
+        mcp_servers=mcp_servers,
         working_directory=workspace,
-        excluded_tools=["task"]
+        excluded_tools=["task"],
     )
     session_cfg.set_config_directory(workspace / "agent")
 
@@ -1427,3 +1456,15 @@ def make_specialist_runner(
                     pass
 
     return _run
+
+
+def run_lean_lsp_mcp() -> int:
+    """Run lean-lsp-mcp with benchmark workspace safety hooks installed."""
+    from lean_lsp_mcp import main as lean_lsp_mcp_main
+
+    install_lean_lsp_mcp_safety_hooks()
+    return int(lean_lsp_mcp_main() or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(run_lean_lsp_mcp())
