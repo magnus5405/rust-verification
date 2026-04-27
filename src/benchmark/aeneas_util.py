@@ -22,6 +22,17 @@ def _tool_binary(name: str) -> str:
     return name
 
 
+def _copy_cached_aeneas_packages(project_root: Path) -> None:
+    """Copy cached Aeneas Lake packages into the generated proofs project when available."""
+    cache_packages_dir = project_root / ".cache" / "aeneas" / "packages"
+    if not cache_packages_dir.is_dir():
+        return
+
+    proofs_packages_dir = project_root / "proofs" / ".lake" / "packages"
+    proofs_packages_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(cache_packages_dir, proofs_packages_dir, dirs_exist_ok=True)
+
+
 async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict:
     crate_name = cargo_crate_name(project_root)
 
@@ -63,6 +74,8 @@ async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> di
         (project_root / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean").rename(
             project_root / "proofs" / crate_name / "Code" / "FunsExternal.lean"
         )
+
+    _copy_cached_aeneas_packages(project_root)
 
     # call the helper function to generate the Lean files
     create_file_structure_aeneas(crate_name=crate_name, workspace=project_root)

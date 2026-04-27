@@ -34,7 +34,7 @@ async def test_aeneas_toolchain_tool(tmp_path):
     [dependencies]
     hax-lib = { git = "https://github.com/hacspec/hax", branch = "main" }""", encoding="utf-8")
     
-    aeneas_init_output = await aeneas_init(ws_root)
+    aeneas_init_output = await aeneas_init(ws_root, lambda x: print(x))
     
     #Check if llbc is present in the workspace, if not print the contents of the workspace for debugging
     llbc_path = ws_root / "test_aeneas_toolchain.llbc"

@@ -14,7 +14,7 @@ from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.workspace import BenchmarkWorkspace
 
-workspace_manager = BenchmarkWorkspace(REPO_ROOT / ".aeneas")
+workspace_manager = BenchmarkWorkspace(REPO_ROOT / ".cache/aeneas")
 loader = PredefinedTaskLoader()
 task = loader.resolve("array-access")
 workspace = workspace_manager.create("cache", input_type="rust", overwrite=True)

@@ -25,7 +25,8 @@
     "postStartCommand": "sudo chown -R vscode:vscode /workspaces/rust-verification",
 
     // Warm up Lean/Lake Hax+Qq packages on first container create so benchmarks don't fetch/build per-run.
-    "postCreateCommand": "bash .devcontainer/scripts/lean-warmup.sh"
+    // Also run aeneas-cache to fetch the Aeneas dependencies so we can copy them when building Aeneas projects
+    "postCreateCommand": "bash .devcontainer/scripts/lean-warmup.sh && python .devcontainer/scripts/aeneas-cache.py"
 
     // Use 'mounts' to make the cargo cache persistent in a Docker Volume.
     // "mounts": [
