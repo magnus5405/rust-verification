@@ -1,12 +1,19 @@
-from pathlib import Path
+import os
 import shutil
-from typing import Callable, Any
+from pathlib import Path
+from typing import Any, Callable
 
 
 from src.benchmark.workspace import _REPO_ROOT
 from src.models.tooldefs.helpers import cargo_crate_name, format_result, run_cmd
 
 AENEAS_TOOLCHAIN_DIR = "/aeneas_workspace/aeneas/"
+# Keep the warmed Aeneas Lake package cache off /workspaces, which may be a
+# Docker Desktop bind mount on Windows.
+AENEAS_LAKE_CACHE_ROOT = Path(
+    os.environ.get("AENEAS_LAKE_CACHE_ROOT", "/tmp/rust-verification-aeneas-cache")
+).resolve()
+AENEAS_LAKE_PACKAGES_CACHE = AENEAS_LAKE_CACHE_ROOT / "packages"
 
 
 def _tool_binary(name: str) -> str:
@@ -30,6 +37,7 @@ def _copy_cached_aeneas_packages(
 ) -> None:
     """Copy cached Aeneas Lake packages into ``proofs/.lake/packages`` when available."""
     candidates = [
+        AENEAS_LAKE_PACKAGES_CACHE,
         project_root / ".cache" / "aeneas" / "packages",
         _REPO_ROOT / ".cache" / "aeneas" / "packages",
         _REPO_ROOT / ".cache" / "aeneas" / "cache" / "packages",
