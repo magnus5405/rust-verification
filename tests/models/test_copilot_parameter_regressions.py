@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.models.adapters import _CopilotClientAdapterImpl
+from src.models.adapters import _CopilotClientAdapterImpl, CopilotRequestHandler
 from src.models.model_interface import (
     SDKSession,
     SessionConfiguration,
@@ -19,7 +19,10 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 from src.models.sdk.copilot import CopilotClientImpl
+from tests.utils.test_helpers import AutoAllowToolRequestHandler, build_mock_pipeline_handler_runtime_runner
 
+def mock_logger(x: str) -> None:
+    print(x)
 
 class AllowAllRequestHandler(ToolRequestHandler):
     """Minimal permission handler used to satisfy session construction."""
@@ -191,12 +194,15 @@ async def test_copilot_client_propagates_malformed_mcp_server_payload_type_error
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
 
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         with pytest.raises(TypeError, match="t.asString is not a function"):
             await client.create_session(
                 {
-                    "on_permission_request": object(),
+                    "on_permission_request": adapted_mock_permission_handler,
                     "tools": [],
                     "model": "gpt-4",
                     "streaming": True,
@@ -207,7 +213,7 @@ async def test_copilot_client_propagates_malformed_mcp_server_payload_type_error
                         "lean-lsp": {
                             "tools": ["lean_goal"],
                             "command": "uvx",
-                            "args": "lean-lsp-mcp",
+                            "args": ["lean-lsp-mcp"],
                         }
                     },
                     "custom_agents": [],
@@ -226,11 +232,14 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk() -> None
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
 
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         await client.create_session(
             {
-                "on_permission_request": object(),
+                "on_permission_request": adapted_mock_permission_handler,
                 "tools": [],
                 "model": "gpt-5.3-codex",
                 "streaming": True,
@@ -259,11 +268,14 @@ async def test_copilot_client_starts_session_with_model_and_reasoning_when_signa
         side_effect=ValueError("signature unavailable"),
     )
 
+    mock_handler = AllowAllRequestHandler()
+    adapted_mock_handler = CopilotRequestHandler(mock_handler, mock_logger)
+
     with env_patch, sdk_patch, signature_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         await client.create_session(
             {
-                "on_permission_request": object(),
+                "on_permission_request": adapted_mock_handler,
                 "model": "gpt-5.3-codex",
                 "reasoning_effort": "xhigh",
             }
@@ -275,15 +287,18 @@ async def test_copilot_client_starts_session_with_model_and_reasoning_when_signa
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_rejects_sdk_session_without_session_id() -> None:
+async def test_copilot_client_rejects_sdk_session_without_session_id(tmp_path: Path) -> None:
     sdk = MissingSessionIdSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
 
+    _, handler, runtime, runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    adapted_handler = CopilotRequestHandler(handler, mock_logger)
+
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         with pytest.raises(RuntimeError, match="session_id"):
-            await client.create_session({"on_permission_request": object()})
+            await client.create_session({"on_permission_request": adapted_handler})
 
 
 @pytest.mark.asyncio

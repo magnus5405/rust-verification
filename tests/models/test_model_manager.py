@@ -4,9 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from src.models.model_interface import ToolRequest, ToolRequestResultKind
+from src.models.model_interface import ToolRequest, ToolRequestArgs, ToolRequestResultKind
 from src.benchmark.pipeline import Pipeline
 from src.models.model_manager import ModelManager, StateAwareToolRequestHandler
+
+def mock_logger(x: str):
+    print(x)
 
 def _setup(tmp_path: Path) -> tuple[ModelManager, Pipeline, StateAwareToolRequestHandler]:
     workspace = tmp_path
@@ -18,11 +21,12 @@ def _setup(tmp_path: Path) -> tuple[ModelManager, Pipeline, StateAwareToolReques
 
 
 def _request(tool_name: str) -> ToolRequest:
-    return ToolRequest(name=tool_name, tool_call_id="call-1")
+    arguments: ToolRequestArgs = ToolRequestArgs(paths=[], files=[])
+    return ToolRequest(name=tool_name, arguments=arguments, tool_call_id="call-1")
 
 
-def _request_with_args(tool_name: str, args: dict[str, str]) -> ToolRequest:
-    return ToolRequest(name=tool_name, tool_call_id="call-1", arguments=args)
+def _request_with_args(tool_name: str, arguments: ToolRequestArgs) -> ToolRequest:
+    return ToolRequest(name=tool_name, tool_call_id="call-1", arguments=arguments)
 
 
 def test_state_aware_handler_enforces_stage_relevant_tools(tmp_path: Path) -> None:
@@ -43,12 +47,16 @@ def test_state_aware_handler_blocks_file_access_outside_workspace(tmp_path: Path
     """Read/write/list requests must stay inside the active benchmark workspace."""
     model_manager, pipeline, handler = _setup(tmp_path)
 
+    arguments = ToolRequestArgs(paths=["../../src/models/model_manager.py"], files=[])
+
     read_outside = handler.handle_request(
-        _request_with_args("read_file", {"path": "../../src/models/model_manager.py"}),
-        logger=lambda _msg: None,
+        _request_with_args("read_file", arguments=arguments),
     )
+
+    arguments2 = ToolRequestArgs(paths=["../../"], files=["../../README.md"])
+
     write_outside = handler.handle_request(
-        _request_with_args("write_file", {"path": "../../README.md", "content": "x"}),
+        _request_with_args("write_file", arguments2),
         logger=lambda _msg: None,
     )
 
@@ -58,10 +66,12 @@ def test_state_aware_handler_blocks_file_access_outside_workspace(tmp_path: Path
 
 def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
     """Writable files should be constrained by pipeline stage."""
-    model_manager, pipeline, handler = _setup(tmp_path)
+    _model_manager, _pipeline, handler = _setup(tmp_path)
+
+    arguments = ToolRequestArgs(paths=["."], files=["./README.md"])
 
     rejected_write = handler.handle_request(
-        _request_with_args("write_file", {'path': 'README.md', 'content': 'x'}),
+        _request_with_args("write_file", arguments=arguments),
         logger=lambda _msg: None,
     )
 
