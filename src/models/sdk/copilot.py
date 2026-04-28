@@ -243,40 +243,31 @@ class CopilotClientImpl:
         on_permission_request = copilot_config.get("on_permission_request")
         assert on_permission_request is not None, "Permission handler is required in config"
 
-        tools = copilot_config.get("tools", None)
-        if tools is None:
-            raise ValueError("Tools configuration is required for creating a Copilot session.")
-
-        model = copilot_config.get("model", None)
-        if model is None:
-            raise ValueError("Model configuration is required for creating a Copilot session.")
-        
-        system_message = copilot_config.get("system_message", None)
-        if system_message is None:
-            raise ValueError("System message configuration is required for creating a Copilot session.")
-
-        config_dir = copilot_config.get("config_dir", None)
-        if config_dir is None:
-            raise ValueError("Config directory is required for creating a Copilot session.")
-
-        working_directory = copilot_config.get("working_directory", None)
-        if working_directory is None:
-            raise ValueError("Working directory is required for creating a Copilot session.")
-
         
         session_config: CopilotSessionConfig = {
             "on_permission_request": on_permission_request,
-            "tools": tools,
-            "model": model,
             "streaming": copilot_config.get("streaming", False),
             "skill_directories": copilot_config.get("skill_directories", []),
-            "system_message": system_message,
             "mcp_servers": copilot_config.get("mcp_servers", {}),
             "custom_agents": copilot_config.get("custom_agents", []),
-            "config_dir": config_dir,
-            "working_directory": working_directory,
             "excluded_tools": EXCLUDED_COPILOT_TOOLS,
         }
+
+        tools = copilot_config.get("tools", None)
+        if tools is not None:
+            session_config["tools"] = tools
+
+        model = copilot_config.get("model", None)
+        if model is not None:
+            session_config["model"] = model
+
+        config_dir = copilot_config.get("config_dir", None)
+        if config_dir is not None:
+            session_config["config_dir"] = config_dir
+
+        working_directory = copilot_config.get("working_directory", None)
+        if working_directory is not None:
+            session_config["working_directory"] = working_directory
 
         reasoning_effort = copilot_config.get("reasoning_effort")
         if reasoning_effort is not None:
@@ -285,6 +276,10 @@ class CopilotClientImpl:
         infinite_sessions = copilot_config.get("infinite_sessions")
         if infinite_sessions is not None:
             session_config["infinite_sessions"] = infinite_sessions
+
+        system_message = copilot_config.get("system_message", None)
+        if system_message is not None:
+            session_config["system_message"] = system_message
 
         logger.info(
             "Creating Copilot session - model=%s reasoning=%s",
