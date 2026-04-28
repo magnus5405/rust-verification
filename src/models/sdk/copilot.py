@@ -311,6 +311,26 @@ class CopilotClientImpl:
         if reasoning_effort is not None:
             session_config["reasoning_effort"] = reasoning_effort
 
+        tools = copilot_config.get("tools", None)
+        if tools is not None:
+            session_config["tools"] = tools
+
+        model = copilot_config.get("model", None)
+        if model is not None:
+            session_config["model"] = model
+
+        config_dir = copilot_config.get("config_dir", None)
+        if config_dir is not None:
+            session_config["config_dir"] = config_dir
+
+        working_directory = copilot_config.get("working_directory", None)
+        if working_directory is not None:
+            session_config["working_directory"] = working_directory
+
+        reasoning_effort = copilot_config.get("reasoning_effort")
+        if reasoning_effort is not None:
+            session_config["reasoning_effort"] = reasoning_effort
+
         infinite_sessions = copilot_config.get("infinite_sessions")
         if infinite_sessions is not None:
             session_config["infinite_sessions"] = infinite_sessions

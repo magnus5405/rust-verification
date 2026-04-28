@@ -281,6 +281,40 @@ class TestBenchmarkAppTui:
                 assert (app, "benchmark") in [call.args for call in cancel_group.call_args_list]
 
     @pytest.mark.asyncio
+    async def test_action_quit_stops_active_benchmark_before_exit(self):
+        """Quitting should stop the live benchmark session even when one is active."""
+
+        class StubModelManager:
+            def __init__(self) -> None:
+                self.stop_calls = 0
+
+            def get_active_session(self):
+                return object()
+
+            async def stop_session(self) -> None:
+                self.stop_calls += 1
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                stub_manager = StubModelManager()
+                app._modelManager = stub_manager  # type: ignore[assignment]
+                app.state.busy = True
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+
+                with (
+                    patch.object(app.workers, "cancel_group") as cancel_group,
+                    patch("src.tui.benchmark.screen.close_or_return_home", new=AsyncMock()) as close_mock,
+                ):
+                    await app.action_quit()
+
+                assert stub_manager.stop_calls == 1
+                assert (app, "benchmark") in [call.args for call in cancel_group.call_args_list]
+                close_mock.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_run_session_turn_keeps_followup_visible_after_completion(self):
         """A completed agent turn should not crash and should expose follow-up input."""
         from textual.containers import Horizontal
@@ -552,6 +586,8 @@ class TestBenchmarkAppTui:
                 app.state.active_workspace = ws
                 app.state.benchmark_turns_completed = 1
                 app._pipeline = MagicMock()
+                app._session = object()
+                app._set_benchmark_active(True, benchmark_name="increment-9")
 
                 with (
                     patch.object(app.session_controller, "run_session_turn", new=AsyncMock()),
@@ -565,6 +601,7 @@ class TestBenchmarkAppTui:
                 followup_input = app.query_one("#followup-input", Input)
                 assert app.state.benchmark_turns_completed == 2
                 assert followup_input.value == ""
+                assert not followup_input.disabled
 
     @pytest.mark.asyncio
     async def test_run_session_aeneas_runs_lake_build_before_creating_session(self, tmp_path: Path):

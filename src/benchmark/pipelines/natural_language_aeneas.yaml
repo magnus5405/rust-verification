@@ -3,7 +3,7 @@ steps:
   - stage_name: build
     title: Generate Rust and build
     prompts:
-      - Prepare the Aeneas workspace (charon/aeneas + initial lake build), then generate Rust code from description.
+      - Prepare the Aeneas workspace, then generate Rust code from description.
       - Build with cargo.
     tools:
       - read_file
