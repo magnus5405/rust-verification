@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+
+import pytest
 
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.instructions.prompt import RUST_CODE_PROMPT_AENEAS, RUST_CODE_PROMPT_HAX
+from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.workspace_service import (
     prepare_manual_benchmark,
     prepare_predefined_benchmark,
@@ -76,3 +80,46 @@ def test_prepare_predefined_benchmark_respects_verification_override(tmp_path: P
     assert prepared.verification_method == "hax"
     assert prepared.system_prompt == RUST_CODE_PROMPT_HAX.format(max_retries=3)
     assert cfg.verification_method == "hax"
+
+
+@pytest.mark.asyncio
+async def test_persist_benchmark_result_writes_reasoning_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_manager = BenchmarkWorkspace(base_dir=tmp_path / "workspaces")
+    workspace = workspace_manager.create("reasoning-run", verification_method="hax")
+
+    async def fake_coverage(*_args, **_kwargs):
+        return {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": None,
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+
+    monkeypatch.setattr(
+        "src.tui.benchmark.services.metrics_service.collect_llvm_cov_metrics",
+        fake_coverage,
+    )
+
+    await persist_benchmark_result(
+        workspace=workspace,
+        pipeline_state=None,
+        workspace_manager=workspace_manager,
+        bench_log=lambda _line: None,
+        model_id="chatgpt-5.3-codex",
+        running_started_at=None,
+        metrics_collector=None,
+        last_turn_elapsed_seconds=1.0,
+        input_tokens_run=10,
+        output_tokens_run=20,
+        response_length=30,
+        reasoning_effort="xhigh",
+        pipeline_summary={"tests_passed_once": False, "stages": []},
+        save_pipeline_log_state=None,
+    )
+
+    payload = json.loads((workspace / "results" / "metrics.json").read_text(encoding="utf-8"))
+    assert payload["meta"]["model"] == "chatgpt-5.3-codex"
+    assert payload["meta"]["reasoning_effort"] == "xhigh"

@@ -122,6 +122,7 @@ def test_build_metrics_payload_structure(tmp_path) -> None:
         benchmark_name="demo",
         input_type="rust_code",
         model="test-model",
+        reasoning_effort="xhigh",
         pipeline_summary=pl,
         collector=col,
         elapsed_seconds_total=10.0,
@@ -138,6 +139,7 @@ def test_build_metrics_payload_structure(tmp_path) -> None:
         },
     )
     assert payload["meta"]["benchmark_name"] == "demo"
+    assert payload["meta"]["reasoning_effort"] == "xhigh"
     assert payload["tokens"]["tokens_total"] == 150
     assert payload["tests"]["achievement"]["unit_pass"] == 2
     assert payload["lean"]["lean_valid"] is True
@@ -193,6 +195,7 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
     assert payload["scoring"]["quality_lean"] == pytest.approx(0.0)
     assert payload["scoring"]["quality_unit"] == pytest.approx(0.0)
     assert payload["scoring"]["quality_prop"] == pytest.approx(0.0)
+    assert "reasoning_effort" not in payload["meta"]
 
 
 @pytest.mark.asyncio

@@ -27,6 +27,7 @@ async def persist_benchmark_result(
     input_tokens_run: int,
     output_tokens_run: int,
     response_length: int,
+    reasoning_effort: str | None = None,
     pipeline_summary: Any | None = None,
     save_pipeline_log_state: Any | None = None,
 ) -> None:
@@ -60,6 +61,7 @@ async def persist_benchmark_result(
         benchmark_name=config.name,
         input_type=config.input_type,
         model=model_id or "gpt-4.1",
+        reasoning_effort=reasoning_effort,
         task_definition_id=config.task_id,
         pipeline_summary=summary_payload,
         collector=collector,

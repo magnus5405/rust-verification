@@ -471,6 +471,7 @@ def build_metrics_payload(
     benchmark_name: str,
     input_type: str,
     model: str,
+    reasoning_effort: Optional[str] = None,
     task_definition_id: Optional[str] = None,
     pipeline_summary: Dict[str, Any],
     collector: BenchmarkMetricsCollector,
@@ -547,6 +548,9 @@ def build_metrics_payload(
         "model": model,
         "timestamp": ts,
     }
+    reasoning = reasoning_effort.strip() if isinstance(reasoning_effort, str) else ""
+    if reasoning:
+        meta["reasoning_effort"] = reasoning
     if task_definition_id:
         meta["task_id"] = task_definition_id
 
