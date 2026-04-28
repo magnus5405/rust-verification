@@ -219,23 +219,52 @@ class CopilotClientImpl:
         assert self._sdk is not None
         on_permission_request = copilot_config.get("on_permission_request")
         assert on_permission_request is not None, "Permission handler is required in config"
+
+        tools = copilot_config.get("tools", None)
+        if tools is None:
+            raise ValueError("Tools configuration is required for creating a Copilot session.")
+
+        model = copilot_config.get("model", None)
+        if model is None:
+            raise ValueError("Model configuration is required for creating a Copilot session.")
+        
+        system_message = copilot_config.get("system_message", None)
+        if system_message is None:
+            raise ValueError("System message configuration is required for creating a Copilot session.")
+
+        reasoning_effort = copilot_config.get("reasoning_effort", None)
+        if reasoning_effort is None:
+            raise ValueError("Reasoning effort configuration is required for creating a Copilot session.")
+
+        config_dir = copilot_config.get("config_dir", None)
+        if config_dir is None:
+            raise ValueError("Config directory is required for creating a Copilot session.")
+
+        working_directory = copilot_config.get("working_directory", None)
+        if working_directory is None:
+            raise ValueError("Working directory is required for creating a Copilot session.")
+
+        
         session_config: CopilotSessionConfig = {
             "on_permission_request": on_permission_request,
-            "tools": copilot_config.get("tools", None),
-            "model": copilot_config.get("model", None),
+            "tools": tools,
+            "model": model,
             "streaming": copilot_config.get("streaming", False),
             "skill_directories": copilot_config.get("skill_directories", []),
-            "system_message": copilot_config.get("system_message", None),
-            "reasoning_effort": copilot_config.get("reasoning_effort", None),
+            "system_message": system_message,
+            "reasoning_effort": reasoning_effort,
             "mcp_servers": copilot_config.get("mcp_servers", {}),
             "custom_agents": copilot_config.get("custom_agents", []),
-            "config_dir": copilot_config.get("config_dir", None),
-            "working_directory": copilot_config.get("working_directory", None),
-            "available_tools": copilot_config.get("available_tools", None),
-            "excluded_tools": copilot_config.get("excluded_tools", None),
+            "config_dir": config_dir,
+            "working_directory": working_directory,
+            "available_tools": copilot_config.get("available_tools", []),
+            "excluded_tools": copilot_config.get("excluded_tools", []),
         }
-        if "infinite_sessions" in copilot_config:
-            session_config["infinite_sessions"] = copilot_config.get("infinite_sessions")
+
+        infinite_sessions = copilot_config.get("infinite_sessions")
+        if infinite_sessions is not None:
+            session_config["infinite_sessions"] = infinite_sessions
+
         logger.info(
             "Creating Copilot session - model=%s reasoning=%s",
             session_config.get("model") or self.model_name,

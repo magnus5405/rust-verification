@@ -5,24 +5,15 @@ from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
-try:
-    from copilot.types import (
-        CustomAgentConfig as CopilotCustomAgentConfig,
-        MCPLocalServerConfig as CopilotMCPLocalServerConfig,
-        MCPRemoteServerConfig,
-        PermissionRequestResult as CopilotPermissionRequestResult,
-        SessionConfig as CopilotSessionConfig,
-        SystemMessageReplaceConfig,
-    )
-except ImportError:
-    from copilot.session import (
-        CustomAgentConfig as CopilotCustomAgentConfig,
-        MCPLocalServerConfig as CopilotMCPLocalServerConfig,
-        MCPRemoteServerConfig,
-        PermissionRequestResult as CopilotPermissionRequestResult,
-        SessionConfig as CopilotSessionConfig,
-        SystemMessageReplaceConfig,
-    )
+
+from copilot.session import (
+    CustomAgentConfig as CopilotCustomAgentConfig,
+    MCPLocalServerConfig as CopilotMCPLocalServerConfig,
+    MCPRemoteServerConfig,
+    PermissionRequestResult as CopilotPermissionRequestResult,
+    SessionConfig as CopilotSessionConfig,
+    SystemMessageReplaceConfig,
+)
 from copilot.tools import Tool as CopilotTool
 
 from src.models.model_interface import (
