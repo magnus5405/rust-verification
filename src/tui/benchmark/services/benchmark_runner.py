@@ -70,6 +70,8 @@ async def run_followup(app: "BenchmarkApp", *, prompt: str, container) -> None:
         app.session_controller.bench_log(f"User: {prompt}")
     try:
         await app.session_controller.run_session_turn(prompt, container)
+        app.state.busy = False
+        app._update_run_button_state()
         if app.state.active_workspace is not None and app._pipeline is not None:
             await app.session_controller.persist_benchmark_result(
                 app.state.active_workspace, app._pipeline

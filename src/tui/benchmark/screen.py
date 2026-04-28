@@ -732,6 +732,10 @@ class BenchmarkView:
 
     async def action_quit(self) -> None:
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
+        if self.state.benchmark_active:
+            self.state.manual_end_requested = True
+            self.query_one("#followup-input", Input).value = ""
+            self.workers.cancel_group(self, "benchmark")
         if getattr(self, "_modelManager", None) is not None and self._modelManager.get_active_session() is not None:
             try:
                 await self._modelManager.stop_session()
