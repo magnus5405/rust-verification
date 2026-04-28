@@ -180,6 +180,7 @@ def CopilotRequestHandler(
         arguments: ToolRequestArgs = ToolRequestArgs(
             paths=args.get("paths", []),
             files=args.get("files", []),
+            skills=[],
         )
 
         tool_request = ToolRequest(

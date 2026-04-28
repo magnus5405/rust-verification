@@ -202,6 +202,7 @@ class ToolRequestArgs:
     """Typed dictionary for tool request arguments, with string keys and values."""
     paths: list[str]
     files: list[str]
+    skills: list[str]
 
 
 class ToolRequest:

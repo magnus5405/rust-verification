@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 import sys
 
 import pytest
@@ -10,6 +11,8 @@ from src.benchmark.benchmark_session import (
     run_copilot_benchmark_session,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.model_manager import ModelManager
+from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 def _make_lean_project(path) -> None:
@@ -39,16 +42,16 @@ class _DummyPipeline:
         self.logger = logger
 
 
-class _StubModelManager:
-    def __init__(self) -> None:
+class _StubModelManager(ModelManager):
+    def __init__(self, path: Path) -> None:
         self._logger = lambda _msg: None
-        self.pipeline = None
-        self.permission_handler = None
         self.session_cfg = None
+        pipeline, handler, _, _ = build_mock_pipeline_handler_runtime_runner(path)
+        self.pipeline=pipeline
+        self.permission_handler=handler
 
     def set_pipeline(self, pipeline) -> None:
         self.pipeline = pipeline
-        self.permission_handler = object()
 
     def get_permission_handler(self):
         if self.permission_handler is None:
@@ -77,7 +80,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     workspace = workspace_mgr.create("run_001", overwrite=True)
     _make_lean_project(workspace / "proofs")
     pipeline = _DummyPipeline()
-    model_manager = _StubModelManager()
+    model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
         "src.benchmark.benchmark_session.create_benchmark_tools",
@@ -120,7 +123,7 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     pipeline = _DummyPipeline()
-    model_manager = _StubModelManager()
+    model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
         "src.benchmark.benchmark_session.create_benchmark_tools",
@@ -160,7 +163,7 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     pipeline = _DummyPipeline()
-    model_manager = _StubModelManager()
+    model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
         "src.benchmark.benchmark_session.create_benchmark_tools",

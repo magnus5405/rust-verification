@@ -5,6 +5,7 @@ Tests for the benchmark TUI.
 import asyncio
 import os
 from pathlib import Path
+from typing import Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -241,6 +242,8 @@ class TestBenchmarkAppTui:
         from textual.widgets import Input
 
         class DummySession:
+            _handlers: list[Callable[[SimpleNamespace], None]]
+
             def __init__(self) -> None:
                 self._handlers = []
 
@@ -635,8 +638,10 @@ class TestBenchmarkAppTui:
         from textual.widgets import Input, TextArea
 
         class DummyPipeline:
+            log: Callable[[str], None]
+            
             def __init__(self) -> None:
-                self.log = []
+                self.log = lambda msg: print(msg)
 
             def summary(self) -> dict[str, object]:
                 return {"lake_passed": False, "stages": []}

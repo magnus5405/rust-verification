@@ -302,34 +302,40 @@ async def test_copilot_client_rejects_sdk_session_without_session_id(tmp_path: P
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_rejects_missing_required_workspace_path() -> None:
+async def test_copilot_client_rejects_missing_required_workspace_path(tmp_path: Path) -> None:
     sdk = MissingWorkspacePathSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    pipeline, handler, runtime, runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         with pytest.raises(RuntimeError, match="workspace_path"):
             await client.create_session(
                 {
-                    "on_permission_request": object(),
+                    "on_permission_request": adapted_handler,
                     "infinite_sessions": {"enabled": True},
                 }
             )
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_create_session_allows_missing_optional_mcp_servers() -> None:
+async def test_copilot_client_create_session_allows_missing_optional_mcp_servers(tmp_path) -> None:
     """Regression: create_session should not crash when mcp_servers is omitted."""
     sdk = ValidatingSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
 
+    _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    adapted_handler = CopilotRequestHandler(handler, mock_logger)
+
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
         await client.create_session(
             {
-                "on_permission_request": object(),
+                "on_permission_request": adapted_handler,
                 "tools": [],
                 "model": "gpt-4",
                 "streaming": True,

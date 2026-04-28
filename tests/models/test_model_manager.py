@@ -21,7 +21,7 @@ def _setup(tmp_path: Path) -> tuple[ModelManager, Pipeline, StateAwareToolReques
 
 
 def _request(tool_name: str) -> ToolRequest:
-    arguments: ToolRequestArgs = ToolRequestArgs(paths=[], files=[])
+    arguments: ToolRequestArgs = ToolRequestArgs(paths=[], files=[], skills=[])
     return ToolRequest(name=tool_name, arguments=arguments, tool_call_id="call-1")
 
 
@@ -47,13 +47,13 @@ def test_state_aware_handler_blocks_file_access_outside_workspace(tmp_path: Path
     """Read/write/list requests must stay inside the active benchmark workspace."""
     model_manager, pipeline, handler = _setup(tmp_path)
 
-    arguments = ToolRequestArgs(paths=["../../src/models/model_manager.py"], files=[])
+    arguments = ToolRequestArgs(paths=["../../src/models/model_manager.py"], files=[], skills=[])
 
     read_outside = handler.handle_request(
         _request_with_args("read_file", arguments=arguments),
     )
 
-    arguments2 = ToolRequestArgs(paths=["../../"], files=["../../README.md"])
+    arguments2 = ToolRequestArgs(paths=["../../"], files=["../../README.md"], skills=[])
 
     write_outside = handler.handle_request(
         _request_with_args("write_file", arguments2),
@@ -68,7 +68,7 @@ def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
     """Writable files should be constrained by pipeline stage."""
     _model_manager, _pipeline, handler = _setup(tmp_path)
 
-    arguments = ToolRequestArgs(paths=["."], files=["./README.md"])
+    arguments = ToolRequestArgs(paths=["."], files=["./README.md"], skills=[])
 
     rejected_write = handler.handle_request(
         _request_with_args("write_file", arguments=arguments),
@@ -83,8 +83,10 @@ def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -
     pipeline = Pipeline.load("rust_code", tmp_path)
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
+    arguments = ToolRequestArgs(paths=["src"], files=["src/lib.rs"],skills=[])
+
     rejected_write = handler.handle_request(
-        _request_with_args("write_file", {"path": "src/lib.rs", "content": "x"}),
+        _request_with_args("write_file", arguments=arguments),
         logger=lambda _msg: None,
     )
 
@@ -97,8 +99,10 @@ def test_skill_tool_is_allowed_across_pipeline_stages(tmp_path: Path) -> None:
     pipeline = Pipeline.load("rust_code_aeneas", tmp_path)
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
+    arguments = ToolRequestArgs(paths=[], files=[], skills=["aeneas-lean-core"])
+
     result = handler.handle_request(
-        _request_with_args("skill", {"skill": "aeneas-lean-core"}),
+        _request_with_args("skill", arguments=arguments),
         logger=lambda _msg: None,
     )
 
@@ -112,10 +116,15 @@ def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
     pipeline.active_step = 1
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
+    arguments = ToolRequestArgs(
+        paths = [],
+        files=["proofs/Bad.lean", "tests/test_prop.rs"],
+        skills=[],)
+
     rejected_subagent = handler.handle_request(
         _request_with_args(
             "subagent_generate_rust_tests",
-            {"unit_tests_path": "proofs/Bad.lean", "prop_tests_path": "tests/test_prop.rs"},
+            arguments,
         ),
         logger=lambda _msg: None,
     )
@@ -128,9 +137,10 @@ def test_state_aware_handler_allows_writes_for_allowed_files(tmp_path: Path) -> 
     """src/lib.rs should be writable during hax annotation/translation/lean verification."""
     model_manager, pipeline, handler = _setup(tmp_path)
 
+    arguments = ToolRequestArgs(paths=["src"], files=["src/lib.rs"], skills=[])
 
     cargo_toml_write = handler.handle_request(
-        _request_with_args("write_file", {'path': 'Cargo.toml'}),
+        _request_with_args("write_file", arguments=arguments),
         logger=lambda _msg: None,
     )
 
@@ -143,8 +153,10 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
 
     assert pipeline.current_stage_name() == "prepare"
 
+    arguments = ToolRequestArgs(paths=[], files=[], skills=[])
+
     rejected_write = handler.handle_request(
-        _request_with_args("cargo_build", {}),
+        _request_with_args("cargo_build", arguments),
         logger=lambda _msg: None,
     )
 
@@ -158,8 +170,10 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
     
     assert pipeline.current_stage_name() == "verify"
 
+    arguments = ToolRequestArgs(paths=[], files=[], skills=[])
+
     rejected_write = handler.handle_request(
-        _request_with_args("cargo_build", {}),
+        _request_with_args("cargo_build", arguments),
         logger=lambda _msg: None,
     )
 

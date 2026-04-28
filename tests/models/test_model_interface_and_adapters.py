@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Coroutine, Literal, cast
 import uuid
 
-from copilot.generated.session_events import Data
+from copilot import CopilotSession
+from copilot.generated.session_events import Attachment, Data
 from copilot.generated.session_events import PermissionRequest
 from copilot.generated.session_events import PermissionRequestKind
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
@@ -132,14 +133,14 @@ class DummyRequestHandler(ToolRequestHandler):
         return result
 
 
-class FakeCopilotSession:
+class FakeCopilotSession(CopilotSession):
     """Minimal fake with Copilot session behavior used by adapter tests."""
 
     def __init__(
         self,
         return_unsubscribe: bool = True,
         session_id: str = "fake-copilot-session",
-        workspace_path: str | Path | None = None,
+        workspace_path: Path | None = None,
     ) -> None:
         self.session_id = session_id
         self.workspace_path = workspace_path
