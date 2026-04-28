@@ -422,6 +422,7 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
+            "available_tools": [tool.name for tool in copilot_tools],
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
@@ -435,12 +436,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["config_dir"] = str(config_directory)
         if working_directory is not None:
             copilot_config_dict["working_directory"] = str(working_directory)
-        available_tools = getattr(session_cfg, "available_tools", None)
-        if available_tools is not None:
-            copilot_config_dict["available_tools"] = list(available_tools)
-        excluded_tools = getattr(session_cfg, "excluded_tools", None)
-        if excluded_tools is not None:
-            copilot_config_dict["excluded_tools"] = list(excluded_tools)
+
         if copilot_mcp_servers:
             copilot_config_dict["mcp_servers"] = copilot_mcp_servers
         if isinstance(permission_handler, ToolRequestHandler):
