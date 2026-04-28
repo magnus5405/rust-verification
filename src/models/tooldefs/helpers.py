@@ -79,6 +79,7 @@ def bump_lean_lsp_invalidation(workspace: Path, target: Path) -> Path | None:
 def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = None) -> None:
     """Patch lean-lsp-mcp to normalize paths and honor write invalidations."""
     import lean_lsp_mcp.client_utils as client_utils
+    from mcp.server.fastmcp import Context
     import lean_lsp_mcp.server as server
 
     if getattr(server, "_rust_verification_safety_hooks_installed", False):
@@ -102,7 +103,7 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
             _log(f"Lean LSP invalidation marker could not be read: {exc}")
             return ""
 
-    def _invalidate_if_needed(ctx: Any) -> None:
+    def _invalidate_if_needed(ctx: Context) -> None:
         lifespan = ctx.request_context.lifespan_context
         project_root = getattr(lifespan, "lean_project_path", None)
         if project_root is None:
@@ -129,7 +130,7 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
                 _log(f"Lean LSP client close failed during invalidation: {exc}")
         _log(f"Lean LSP client invalidated for {project_root}")
 
-    def _normalized_path(ctx: Any, file_path: str, *, require_exists: bool) -> str:
+    def _normalized_path(ctx: Context, file_path: str, *, require_exists: bool) -> str:
         lifespan = ctx.request_context.lifespan_context
         project_root = getattr(lifespan, "lean_project_path", None)
         if project_root is None:
@@ -142,20 +143,24 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
         except (FileNotFoundError, OSError):
             return file_path
 
-    def setup_client_for_file(ctx: Any, file_path: str) -> str | None:
+    def setup_client_for_file(ctx: Context, file_path: str) -> str | None:
         _invalidate_if_needed(ctx)
         normalized = _normalized_path(ctx, file_path, require_exists=True)
-        return original_setup_client_for_file(ctx, normalized)
+        result: str | None = original_setup_client_for_file(ctx, normalized)
+        return result
 
-    def resolve_file_path(ctx: Any, file_path: str, *, require_exists: bool = True) -> Path:
+    def resolve_file_path(ctx: Context, file_path: str, *, require_exists: bool = True) -> Path:
         normalized = _normalized_path(ctx, file_path, require_exists=require_exists)
-        return original_resolve_file_path(ctx, normalized, require_exists=require_exists)
+        result: Path = original_resolve_file_path(ctx, normalized, require_exists=require_exists)
+        return result
 
-    def infer_project_path(file_path: str, ctx: Any | None = None) -> Path | None:
+    def infer_project_path(file_path: str, ctx: Context | None = None) -> Path | None:
         if ctx is None:
-            return original_infer_project_path(file_path, ctx=ctx)
+            result: Path | None = original_infer_project_path(file_path, ctx=ctx)
+            return result
         normalized = _normalized_path(ctx, file_path, require_exists=False)
-        return original_infer_project_path(normalized, ctx=ctx)
+        result = original_infer_project_path(normalized, ctx=ctx)
+        return result
 
     server.setup_client_for_file = setup_client_for_file
     server.resolve_file_path = resolve_file_path
