@@ -432,18 +432,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _run_launcher() -> int:
-    while True:
-        selection = _run_root_tui()
-        if selection == "benchmark":
-            _run_benchmark_tui()
-            continue
-        if selection == "report":
-            _run_report_tui()
-            continue
-        if selection == "config":
-            _run_config_tui()
-            continue
-        return 0
+    _run_root_tui()
+    return 0
 
 
 @contextlib.contextmanager

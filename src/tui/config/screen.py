@@ -9,6 +9,7 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
+from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, Label, Select, Static
 
 from src.models.config.log import log_to_file as _log
@@ -18,6 +19,7 @@ from src.models.model_interface import (
     ConfigSessionEventKind,
 )
 from src.tui.common.boot_overlay import BootOverlay
+from src.tui.common.navigation import close_or_return_home
 from src.tui.config import actions
 from src.tui.config.services.config_loader import load_flat_runtime_config, load_screen_settings
 from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
@@ -32,12 +34,19 @@ from src.tui.config.widgets.settings_actions import SettingsActions
 from src.tui.config.widgets.test_chat_input import TestChatInput
 from src.tui.config.widgets.test_chat_log import TestChatLog
 
+_CONFIG_BINDINGS = [
+    Binding("q", "quit", "Menu", priority=True),
+    Binding("q", "quit", "Menu"),
+    Binding("ctrl+q", "quit", "Menu"),
+    Binding("enter", "send_message", "Send message", priority=True),
+]
 
-class SDKConfiguration(App):
+
+class SDKConfigurationView:
     """Interactive TUI for configuring SDK model settings and test chat."""
 
     TITLE = "Agent Configuration"
-    BINDINGS = [Binding("ctrl+q", "quit", "Quit")]
+    BINDINGS = _CONFIG_BINDINGS
 
     CSS = """
     #config-row {
@@ -272,6 +281,10 @@ class SDKConfiguration(App):
         self.query_one("#save-btn").disabled = True
         await self._activate_provider(sdk_id)
 
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "chat-input":
+            self.refresh_bindings()
+
     def on_button_pressed(self, event) -> None:
         if event.button.id != "save-btn":
             return
@@ -308,14 +321,22 @@ class SDKConfiguration(App):
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id != "chat-input":
             return
-        text = event.value.strip()
+        self._request_send_message(event.value)
+
+    def _request_send_message(self, value: str | None = None) -> None:
+        chat_input = self.query_one("#chat-input", Input)
+        text = (chat_input.value if value is None else value).strip()
         if not text or self.state.busy:
             return
         if not self.state.selected_model:
             self.notify("Select a model first.", severity="warning")
             return
-        event.input.value = ""
+        chat_input.value = ""
+        self.refresh_bindings()
         self._do_send(text)
+
+    def action_send_message(self) -> None:
+        self._request_send_message()
 
     @work(exclusive=True, group="chat")
     async def _do_send(self, prompt: str) -> None:
@@ -344,6 +365,7 @@ class SDKConfiguration(App):
                 container.scroll_end(animate=False)
                 self.state.busy = False
                 chat_input.disabled = False
+                self.refresh_bindings()
                 return
 
         widget = Static("[bold green]Agent:[/bold green] [dim].[/dim]", classes="assistant-msg")
@@ -378,6 +400,7 @@ class SDKConfiguration(App):
             self.state.busy = False
             chat_input.disabled = False
             chat_input.focus()
+            self.refresh_bindings()
             container.scroll_end(animate=False)
 
     def _animate_dots(self) -> None:
@@ -415,4 +438,30 @@ class SDKConfiguration(App):
                 await self._provider.stop()
             except Exception:
                 pass
-        self.exit()
+        await close_or_return_home(self)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "send_message":
+            focused = self.app.focused
+            if not isinstance(focused, Input) or focused.id != "chat-input":
+                return False
+            return (
+                bool(focused.value.strip())
+                and not self.state.busy
+                and self.state.selected_model is not None
+            )
+        return True
+
+
+class SDKConfigurationScreen(SDKConfigurationView, Screen[None]):
+    """Launcher-hosted configuration TUI screen."""
+
+    CSS = SDKConfigurationView.CSS
+    BINDINGS = _CONFIG_BINDINGS
+
+
+class SDKConfiguration(SDKConfigurationView, App[None]):
+    """Standalone configuration TUI app."""
+
+    CSS = SDKConfigurationView.CSS
+    BINDINGS = _CONFIG_BINDINGS

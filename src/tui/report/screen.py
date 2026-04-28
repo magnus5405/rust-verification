@@ -9,12 +9,14 @@ from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
+from textual.screen import Screen
 from textual.widgets import Checkbox, Footer, Header, Input, Label, Static
 from textual.worker import Worker, WorkerFailed
 
 from src.benchmark.reporting.report import ReportResult
 from src.benchmark.workspace import BENCHMARKS_ROOT
 from src.tui.common.boot_overlay import BootOverlay
+from src.tui.common.navigation import close_or_return_home
 from src.tui.report import actions
 from src.tui.report.services.batch_discovery import discover_batch_dirs
 from src.tui.report.services.report_runner import (
@@ -33,6 +35,11 @@ from src.tui.report.widgets.task_filter_input import TaskFilterInput
 
 _GENERATE_LABEL = "Generate report"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPORT_BINDINGS = [
+    Binding("q", "quit", "Menu", priority=True),
+    Binding("q", "quit", "Menu"),
+    Binding("ctrl+enter", "generate_report", "Generate report", priority=True),
+]
 
 
 def iter_report_result_messages(result: ReportResult) -> list[str]:
@@ -52,11 +59,11 @@ def format_batch_label(batch: Path, benchmarks_root: Path) -> str:
         return str(batch)
 
 
-class ReportApp(App[None]):
+class ReportView:
     """Select benchmark result folders and generate comparison reports."""
 
     TITLE = "Benchmark Reports"
-    BINDINGS = [Binding("q", "quit", "Quit")]
+    BINDINGS = _REPORT_BINDINGS
 
     CSS = """
     #report-body {
@@ -237,10 +244,7 @@ class ReportApp(App[None]):
         generate_button.disabled = False
         self._sync_batch_checkbox_enabled()
 
-    async def on_button_pressed(self, event) -> None:
-        if event.button.id != "generate":
-            return
-
+    async def _request_generate_report(self) -> None:
         log = self._generation_log()
         log.clear()
         selected_inputs = actions.selected_input_paths(self)
@@ -284,3 +288,38 @@ class ReportApp(App[None]):
             self.state.generating = False
             button.disabled = False
             button.label = _GENERATE_LABEL
+
+    async def on_button_pressed(self, event) -> None:
+        if event.button.id == "generate":
+            await self._request_generate_report()
+
+    async def action_generate_report(self) -> None:
+        if self.state.generating:
+            return
+        await self._request_generate_report()
+
+    async def action_quit(self) -> None:
+        await close_or_return_home(self)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "generate_report":
+            try:
+                generate_disabled = self.query_one("#generate", GenerateButton).disabled
+            except Exception:
+                generate_disabled = True
+            return not self.state.generating and not generate_disabled
+        return True
+
+
+class ReportScreen(ReportView, Screen[None]):
+    """Launcher-hosted reports TUI screen."""
+
+    CSS = ReportView.CSS
+    BINDINGS = _REPORT_BINDINGS
+
+
+class ReportApp(ReportView, App[None]):
+    """Standalone reports TUI app."""
+
+    CSS = ReportView.CSS
+    BINDINGS = _REPORT_BINDINGS

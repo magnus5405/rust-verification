@@ -13,6 +13,7 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
+from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, ProgressBar, RadioSet, Select, Static, TextArea
 from textual.worker import WorkerCancelled
 
@@ -35,8 +36,19 @@ from src.tui.benchmark.widgets.running_header import RunningHeader
 from src.tui.benchmark.widgets.rust_input import build_rust_input
 from src.tui.benchmark.widgets.verification_select import VerificationMethodSelect
 from src.tui.common.boot_overlay import BootOverlay
+from src.tui.common.navigation import close_or_return_home
 from src.tui.common.status_bar import StatusBar
 from src.benchmark.loader.predefined import PredefinedTaskLoader
+
+_BENCHMARK_BINDINGS = [
+    Binding("q", "quit", "Menu", priority=True),
+    Binding("q", "quit", "Menu"),
+    Binding("ctrl+q", "quit", "Menu", priority=True),
+    Binding("ctrl+n", "new_benchmark", "New benchmark"),
+    Binding("ctrl+enter", "run_benchmark", "Run benchmark"),
+    Binding("ctrl+enter", "stop_benchmark", "Stop benchmark"),
+    Binding("ctrl+a", "select_all", "Select All", show=False),
+]
 
 
 def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str | None:
@@ -64,16 +76,11 @@ def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str 
     return None
 
 
-class BenchmarkApp(App):
+class BenchmarkView:
     """Interactive TUI for running AI-driven benchmarks."""
 
     TITLE = "Benchmark Runner"
-    BINDINGS = [
-        Binding("ctrl+q", "quit", "Quit"),
-        Binding("ctrl+n", "new_benchmark", "New benchmark"),
-        Binding("ctrl+enter", "run_benchmark", "Run/stop benchmark"),
-        Binding("ctrl+a", "select_all", "Select All", show=False),
-    ]
+    BINDINGS = _BENCHMARK_BINDINGS
 
     CSS = """
     #mode-row {
@@ -380,6 +387,7 @@ class BenchmarkApp(App):
                 self.state.running_timer = None
             self.state.running_started_at = None
         self._update_run_button_state()
+        self.refresh_bindings()
 
     def _update_run_button_state(self) -> None:
         mode_row = self.query_one("#mode-row", Horizontal)
@@ -705,6 +713,9 @@ class BenchmarkApp(App):
         else:
             self._request_benchmark_start()
 
+    def action_stop_benchmark(self) -> None:
+        self._request_benchmark_end()
+
     def action_new_benchmark(self) -> None:
         if self.state.benchmark_active:
             self.notify(
@@ -721,9 +732,30 @@ class BenchmarkApp(App):
 
     async def action_quit(self) -> None:
         _log({"event": "benchmark_tui_quit"}, source="benchmark")
-        if self._modelManager.get_active_session() is not None:
+        if getattr(self, "_modelManager", None) is not None and self._modelManager.get_active_session() is not None:
             try:
                 await self._modelManager.stop_session()
             except Exception:
                 pass
-        self.exit()
+        await close_or_return_home(self)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "run_benchmark":
+            return not self.state.benchmark_active
+        if action == "stop_benchmark":
+            return self.state.benchmark_active
+        return True
+
+
+class BenchmarkScreen(BenchmarkView, Screen[None]):
+    """Launcher-hosted benchmark TUI screen."""
+
+    CSS = BenchmarkView.CSS
+    BINDINGS = _BENCHMARK_BINDINGS
+
+
+class BenchmarkApp(BenchmarkView, App[None]):
+    """Standalone benchmark TUI app."""
+
+    CSS = BenchmarkView.CSS
+    BINDINGS = _BENCHMARK_BINDINGS

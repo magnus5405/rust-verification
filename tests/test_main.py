@@ -4,7 +4,9 @@ import json
 import logging
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from src.main import (
     _benchmark_batch_dir,
@@ -48,24 +50,229 @@ def test_parse_args_supports_direct_config_tui() -> None:
     assert args.config_tui is True
 
 
-def test_launcher_benchmark_action_exits_with_benchmark_selection() -> None:
-    """The launcher should return the benchmark selection when requested."""
+@pytest.mark.asyncio
+async def test_launcher_home_screen_keeps_centered_card_styles() -> None:
+    """The launcher home screen should keep its centered bordered menu styling."""
     app = LauncherApp()
 
-    with patch.object(app, "exit") as exit_mock:
-        app.action_open_benchmark()
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause(0.1)
+        home = app.screen.query_one("#home")
 
-    exit_mock.assert_called_once_with("benchmark")
+        assert app.screen.styles.align_horizontal == "center"
+        assert app.screen.styles.align_vertical == "middle"
+        assert home.region.width == 72
+        assert home.styles.padding.top == 1
 
 
-def test_launcher_config_action_exits_with_config_selection() -> None:
-    """The launcher should return the config selection when requested."""
+@pytest.mark.asyncio
+async def test_launcher_benchmark_action_routes_without_exiting() -> None:
+    """The launcher should push the benchmark screen without closing the TUI."""
     app = LauncherApp()
 
-    with patch.object(app, "exit") as exit_mock:
-        app.action_open_config()
+    async with app.run_test() as pilot:
+        await pilot.pause(0.1)
+        home = app.screen
+        with (
+            patch.object(app, "open_route", new=AsyncMock()) as open_route,
+            patch.object(app, "exit") as exit_mock,
+        ):
+            await home.action_open_benchmark()
 
-    exit_mock.assert_called_once_with("config")
+    open_route.assert_awaited_once_with("benchmark")
+    exit_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_launcher_config_action_routes_without_exiting() -> None:
+    """The launcher should push the config screen without closing the TUI."""
+    app = LauncherApp()
+
+    async with app.run_test() as pilot:
+        await pilot.pause(0.1)
+        home = app.screen
+        with (
+            patch.object(app, "open_route", new=AsyncMock()) as open_route,
+            patch.object(app, "exit") as exit_mock,
+        ):
+            await home.action_open_config()
+
+    open_route.assert_awaited_once_with("config")
+    exit_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_launcher_report_action_routes_without_exiting() -> None:
+    """The launcher should push the reports screen without closing the TUI."""
+    app = LauncherApp()
+
+    async with app.run_test() as pilot:
+        await pilot.pause(0.1)
+        home = app.screen
+        with (
+            patch.object(app, "open_route", new=AsyncMock()) as open_route,
+            patch.object(app, "exit") as exit_mock,
+        ):
+            await home.action_open_report()
+
+    open_route.assert_awaited_once_with("report")
+    exit_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_launcher_hosted_benchmark_shortcuts_are_active() -> None:
+    """Benchmark shortcuts should still work when hosted by the launcher."""
+    from textual.widgets import Input, TextArea
+
+    fake_cfg = {
+        "selected_sdk": "copilot",
+        "copilot_model": "gpt-4o-mini",
+        "verification_method": "hax",
+    }
+    app = LauncherApp()
+
+    with patch("src.tui.benchmark.screen.load_flat_runtime_config", return_value=fake_cfg):
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await app.open_route("benchmark")
+            await pilot.pause(0.3)
+            screen = app.screen
+            screen.query_one("#bench-name", Input).value = "demo"
+            screen.query_one("#input-area", TextArea).text = "fn main() {}"
+
+            await pilot.press("ctrl+n")
+            await pilot.pause(0.1)
+
+            assert screen.query_one("#bench-name", Input).value == ""
+            assert screen.query_one("#input-area", TextArea).text == ""
+
+
+@pytest.mark.asyncio
+async def test_launcher_hosted_benchmark_run_shortcut_label_tracks_state() -> None:
+    """The benchmark footer should show run or stop based on the active state."""
+    fake_cfg = {
+        "selected_sdk": "copilot",
+        "copilot_model": "gpt-4o-mini",
+        "verification_method": "hax",
+    }
+    app = LauncherApp()
+
+    with patch("src.tui.benchmark.screen.load_flat_runtime_config", return_value=fake_cfg):
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await app.open_route("benchmark")
+            await pilot.pause(0.3)
+
+            assert app.screen.active_bindings["ctrl+enter"].binding.description == "Run benchmark"
+
+            app.screen._set_benchmark_active(True, benchmark_name="demo")
+            await pilot.pause(0.1)
+
+            assert app.screen.active_bindings["ctrl+enter"].binding.description == "Stop benchmark"
+
+
+@pytest.mark.asyncio
+async def test_launcher_hosted_report_ctrl_enter_generates_report() -> None:
+    """Reports should expose Ctrl+Enter for generation."""
+    app = LauncherApp()
+
+    with patch("src.tui.report.screen.discover_batch_dirs", return_value=[]):
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await app.open_route("report")
+            await pilot.pause(0.3)
+
+            with patch.object(app.screen, "_request_generate_report", new=AsyncMock()) as generate:
+                await pilot.press("ctrl+enter")
+                await pilot.pause(0.1)
+
+    generate.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_launcher_hosted_config_enter_sends_chat_message() -> None:
+    """Config should expose Enter as Send message when chat input has text."""
+    from unittest.mock import MagicMock
+
+    from src.models.model_interface import ModelSelectionOption
+    from textual.widgets import Input
+
+    mock_session = AsyncMock()
+    mock_session.send_and_wait.return_value = None
+    mock_session.on_event = lambda _callback: None
+    mock_provider = AsyncMock()
+    mock_provider.start.return_value = None
+    mock_provider.get_authenticated_user.return_value = "octocat"
+    mock_provider.list_models.return_value = [ModelSelectionOption(id="gpt-test", name="GPT Test")]
+    mock_provider.create_chat_session.return_value = mock_session
+    mock_registry = MagicMock()
+    mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+    mock_registry.create_provider.return_value = mock_provider
+    app = LauncherApp()
+
+    with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await app.open_route("config")
+            await pilot.pause(0.5)
+            chat_input = app.screen.query_one("#chat-input", Input)
+            chat_input.focus()
+            chat_input.value = "hello"
+            app.screen.refresh_bindings()
+            await pilot.pause(0.1)
+
+            assert app.screen.active_bindings["enter"].binding.description == "Send message"
+
+            await pilot.press("enter")
+            await pilot.pause(0.3)
+
+    mock_session.send_and_wait.assert_awaited_once_with("hello")
+
+
+@pytest.mark.asyncio
+async def test_launcher_hosted_pages_return_to_home_with_shortcuts() -> None:
+    """Hosted benchmark, config, and report pages should return to the main menu."""
+    from unittest.mock import MagicMock
+
+    fake_cfg = {
+        "selected_sdk": "copilot",
+        "copilot_model": "gpt-4o-mini",
+        "verification_method": "hax",
+    }
+    benchmark_app = LauncherApp()
+    with patch("src.tui.benchmark.screen.load_flat_runtime_config", return_value=fake_cfg):
+        async with benchmark_app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await benchmark_app.open_route("benchmark")
+            await pilot.pause(0.3)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(benchmark_app.screen).__name__ == "HomeScreen"
+
+    mock_provider = AsyncMock()
+    mock_provider.start.side_effect = EnvironmentError("missing token")
+    mock_registry = MagicMock()
+    mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+    mock_registry.create_provider.return_value = mock_provider
+    config_app = LauncherApp()
+    with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
+        async with config_app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await config_app.open_route("config")
+            await pilot.pause(0.3)
+            await pilot.press("escape")
+            await pilot.pause(0.1)
+            assert type(config_app.screen).__name__ == "HomeScreen"
+
+    report_app = LauncherApp()
+    with patch("src.tui.report.screen.discover_batch_dirs", return_value=[]):
+        async with report_app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.1)
+            await report_app.open_route("report")
+            await pilot.pause(0.3)
+            await pilot.press("q")
+            await pilot.pause(0.1)
+            assert type(report_app.screen).__name__ == "HomeScreen"
 
 
 def test_pick_highest_reasoning_effort_prefers_highest_supported() -> None:
