@@ -6,8 +6,7 @@ description: Lean LSP MCP tools for interactive Lean proof development — tool 
 # Lean LSP MCP — Skill File for AI Agents
 
 /- Adapted from the lean-lsp-mcp README (MIT License, (c) Oliver Dressler).
-   Source: https://github.com/oOo0oOo/lean-lsp-mcp
-   MIT License is compatible with this project's Apache-2.0 License. -/
+   Source: https://github.com/oOo0oOo/lean-lsp-mcp -/
 
 ## IMPORTANT: Always Use Lean MCP Tools for Lean Proofs
 
