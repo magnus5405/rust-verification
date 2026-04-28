@@ -29,7 +29,12 @@ from src.benchmark.benchmark_session import (
     send_prompt_and_wait_benchmark_turn,
     write_benchmark_session_trace,
 )
-from src.benchmark.lean_retry import MAX_LEAN_AGENT_TURNS, lean_build_success, load_run_metrics
+from src.benchmark.lean_retry import (
+    MAX_LEAN_AGENT_TURNS,
+    lean_build_success,
+    load_run_metrics,
+    retry_prompt_after_failed_lean,
+)
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
@@ -280,8 +285,15 @@ class BenchmarkSessionController:
             return self.app.state.benchmark_metrics_collector.lean_build_last_success
         return False
 
-    async def handle_post_turn_completion(self, workspace: Path, container) -> None:
-        self.app.state.benchmark_turns_completed += 1
+    async def handle_post_turn_completion(
+        self,
+        workspace: Path,
+        container,
+        *,
+        increment_turn_count: bool = True,
+    ) -> None:
+        if increment_turn_count:
+            self.app.state.benchmark_turns_completed += 1
         completed_turns = self.app.state.benchmark_turns_completed
 
         if self.app.state.last_turn_session_error:
@@ -310,6 +322,57 @@ class BenchmarkSessionController:
             )
         if container.is_attached:
             container.scroll_end(animate=False)
+
+    async def _run_benchmark_turns(
+        self,
+        *,
+        workspace: Path,
+        benchmark_pipeline: Any,
+        container,
+        user_prompt: str,
+    ) -> None:
+        current_prompt = user_prompt
+
+        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
+            if attempt > 1:
+                self.bench_log(f"\n=== Benchmark agent turn {attempt}/{MAX_LEAN_AGENT_TURNS} ===\n")
+                self.bench_log(
+                    "[session] [lean retry] same SDK session — "
+                    "follow-up user message (recovery prompt)."
+                )
+
+            await self.run_session_turn(current_prompt, container)
+            await self.persist_benchmark_result(workspace, benchmark_pipeline)
+            self.app.state.benchmark_turns_completed = attempt
+
+            if self.app.state.last_turn_session_error:
+                await self.handle_post_turn_completion(
+                    workspace,
+                    container,
+                    increment_turn_count=False,
+                )
+                return
+
+            if self._latest_lake_build_success(workspace):
+                return
+
+            if attempt >= MAX_LEAN_AGENT_TURNS:
+                await self.handle_post_turn_completion(
+                    workspace,
+                    container,
+                    increment_turn_count=False,
+                )
+                return
+
+            self.bench_log(
+                f"[session] [lean retry] scheduling turn {attempt + 1}/{MAX_LEAN_AGENT_TURNS} "
+                "with recovery prompt."
+            )
+            current_prompt = retry_prompt_after_failed_lean(
+                workspace,
+                attempt=attempt + 1,
+                max_attempts=MAX_LEAN_AGENT_TURNS,
+            )
 
     async def run_session(
         self,
@@ -452,9 +515,12 @@ class BenchmarkSessionController:
             f"workspace_path={getattr(self.app._modelManager.get_active_session(), 'workspace_path', None)!r}"
         )
 
-        await self.run_session_turn(user_prompt, container)
-        await self.persist_benchmark_result(workspace, benchmark_pipeline)
-        await self.handle_post_turn_completion(workspace, container)
+        await self._run_benchmark_turns(
+            workspace=workspace,
+            benchmark_pipeline=benchmark_pipeline,
+            container=container,
+            user_prompt=user_prompt,
+        )
 
         if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
             self.app.state.bench_log_file.close()

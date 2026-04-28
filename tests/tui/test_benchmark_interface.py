@@ -12,6 +12,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.tui.benchmark.screen import BenchmarkApp
+from src.tui.benchmark.session_controller import BenchmarkSessionController
 from src.models.model_interface import SDKSessionEventType
 from src.tui.benchmark.services.benchmark_runner import run_followup
 
@@ -334,6 +335,43 @@ class TestBenchmarkAppTui:
                 assert not followup_input.disabled
 
     @pytest.mark.asyncio
+    async def test_auto_retry_session_keeps_going_until_lake_succeeds(self):
+        """Automatic benchmark runs should continue with the recovery prompt after a failed turn."""
+
+        controller = BenchmarkSessionController(
+            SimpleNamespace(
+                state=SimpleNamespace(
+                    last_turn_session_error=None,
+                    benchmark_turns_completed=0,
+                    bench_log_file=None,
+                )
+            )
+        )
+        controller.run_session_turn = AsyncMock()  # type: ignore[assignment]
+        controller.persist_benchmark_result = AsyncMock()  # type: ignore[assignment]
+        controller._latest_lake_build_success = MagicMock(side_effect=[False, True])
+        controller.handle_post_turn_completion = AsyncMock()  # type: ignore[assignment]
+        controller.bench_log = MagicMock()
+
+        workspace = Path("/workspaces/rust-verification/benchmarks/increment-5")
+        container = SimpleNamespace(is_attached=False)
+
+        await controller._run_benchmark_turns(  # type: ignore[attr-defined]
+            workspace=workspace,
+            benchmark_pipeline=object(),
+            container=container,
+            user_prompt="start benchmark",
+        )
+
+        assert controller.run_session_turn.await_count == 2
+        first_prompt = controller.run_session_turn.await_args_list[0].args[0]
+        second_prompt = controller.run_session_turn.await_args_list[1].args[0]
+        assert first_prompt == "start benchmark"
+        assert "Previous turn ended with lake_build failure" in second_prompt
+        assert controller.persist_benchmark_result.await_count == 2
+        controller.handle_post_turn_completion.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_streaming_message_deltas_are_coalesced_before_render(self):
         """Streaming should keep only one pending UI update for the assistant widget."""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
@@ -486,8 +524,8 @@ class TestBenchmarkAppTui:
                 await pilot.pause(0.2)
 
                 followup_input = app.query_one("#followup-input", Input)
-                assert run_turn.await_count == 1
-                assert app.state.benchmark_turns_completed == 1
+                assert run_turn.await_count == 3
+                assert app.state.benchmark_turns_completed == 3
                 assert followup_input.value == ""
 
     @pytest.mark.asyncio
