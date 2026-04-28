@@ -197,17 +197,19 @@ class SDKSessionEvent:
     type: SDKSessionEventType
     data: Any = None
 
-class ToolRequestArgs(TypedDict):
+@dataclass(frozen=True)
+class ToolRequestArgs:
     """Typed dictionary for tool request arguments, with string keys and values."""
+    paths: list[str]
+    files: list[str]
+
 
 class ToolRequest:
     name: str
 
     tool_call_id: str
 
-    paths: list[Path]
-
-    files: list[Path]
+    arguments: ToolRequestArgs
 
     intention_summary: str | None = None
 
@@ -217,7 +219,7 @@ class ToolRequest:
         self,
         name: str,
         tool_call_id: str,
-        arguments: dict[str, str] = {},
+        arguments: ToolRequestArgs,
         intention_summary: str | None = None,
         tool_title: str | None = None,
     ):
@@ -234,7 +236,7 @@ class ToolRequest:
         """Unique identifier for the tool call"""
         return self.tool_call_id
 
-    def get_arguments(self) -> dict[str, str]:
+    def get_arguments(self) -> ToolRequestArgs:
         """Arguments to pass to the tool, format depends on the tool used"""
         return self.arguments
 

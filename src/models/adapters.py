@@ -24,6 +24,7 @@ from src.models.model_interface import (
     SessionConfiguration,
     MCPLocalServerConfig,
     ToolFactoryInterface,
+    ToolRequestArgs,
     ToolRequestHandler,
     ToolRequest,
     ToolRequestResult,
@@ -176,10 +177,15 @@ def CopilotRequestHandler(
                 value_string = repr(value)
             logger(f"Request key: {key}, value: {value_string}")
 
+        arguments: ToolRequestArgs = ToolRequestArgs(
+            paths=args.get("paths", []),
+            files=args.get("files", []),
+        )
+
         tool_request = ToolRequest(
             name=tool_name,
             tool_call_id=tool_call_id,
-            arguments=args,
+            arguments=arguments,
             intention_summary=description,
             tool_title=tool_title,
         )
