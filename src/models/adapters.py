@@ -31,7 +31,6 @@ from src.models.model_interface import (
     SDKClient,
 )
 from src.models.sdk.copilot import CopilotClientImpl
-from src.models.sdk.opencode import OpencodeClientImpl
 from src.models.tools import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
@@ -234,15 +233,6 @@ def CopilotRequestHandler(
     return _handler
 
 
-def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Any], Any]:
-    # TODO: implement adapter for tool use requests in OpenCode
-    def _handler(request: Any) -> Any:
-        del request
-        return None
-
-    return _handler
-
-
 class ClientLoader:
     """Helper class to load and adapt clients from different SDKs into a common interface."""
 
@@ -255,27 +245,12 @@ class ClientLoader:
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
-        try:
-            opencodeSDKClient = self.load_opencode_client(logger)
-        except NotImplementedError:
-            opencodeSDKClient = None
-        if opencodeSDKClient is not None:
-            self.initializedClients["opencode"] = opencodeSDKClient
-
     def get_clients(self) -> dict[str, SDKClient]:
         return self.initializedClients
 
     def load_copilot_client(self, logger: Callable[[str], None]) -> SDKClient:
         copilotClientImpl = CopilotClientImpl()
         return self.CopilotClientAdapter(copilotClientImpl, logger)
-
-    def load_opencode_client(self, logger: Callable[[str], None]) -> SDKClient:
-        """Load the OpenCode client and adapt it to our SDKClient interface."""
-        raise NotImplementedError("Opencode client is not implemented.")
-
-    def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
-        # TODO: OpenCode adapter to SDKClient class
-        raise NotImplementedError("Opencode client is not implemented")
 
     def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""

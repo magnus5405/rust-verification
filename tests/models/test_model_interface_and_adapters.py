@@ -20,7 +20,6 @@ from src.benchmark.pipeline import Pipeline
 from src.models.adapters import (
     ClientLoader,
     CopilotRequestHandler,
-    OpencodeRequestHandler,
     _CopilotClientAdapterImpl,
     _CopilotSessionAdapterImpl,
     _adapt_copilot_session_event,
@@ -590,25 +589,14 @@ async def test_copilot_client_adapter_uses_working_directory_when_sdk_workspace_
     assert wrapped_session.workspace_path == Path("/tmp/bench")
 
 
-def test_opencode_request_handler_returns_none() -> None:
-    """OpenCode request handler placeholder should currently no-op."""
-    request_handler = DummyRequestHandler()
-    handler = OpencodeRequestHandler(request_handler)
-
-    assert handler({"tool": "x"}) is None
-
-
 def test_client_loader_initializes_clients_from_loader_methods(monkeypatch: pytest.MonkeyPatch) -> None:
     """ClientLoader should register whichever clients its loader methods return."""
     sentinel_copilot = object()
-    sentinel_opencode = object()
 
     monkeypatch.setattr(ClientLoader, "load_copilot_client", lambda self, _rh: sentinel_copilot)
-    monkeypatch.setattr(ClientLoader, "load_opencode_client", lambda self, _rh: sentinel_opencode)
 
     loader = ClientLoader(logger=lambda _msg: None, requestHandler=DummyRequestHandler())
 
     assert loader.get_clients() == {
         "copilot": sentinel_copilot,
-        "opencode": sentinel_opencode,
     }

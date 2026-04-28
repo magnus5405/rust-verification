@@ -58,7 +58,7 @@ def test_legacy_yaml_is_still_readable(tmp_path, monkeypatch):
 
 def test_update_sdk_settings_preserves_other_sdk_entries(tmp_path, monkeypatch):
     settings = TuiSettings()
-    settings.get_sdk("opencode").model = "ocode-1"
+    settings.get_sdk("custom").model = "custom-1"
     monkeypatch.setattr("src.tui.settings.SETTINGS_PATH", tmp_path / "missing.json")
     updated = update_sdk_settings(
         "copilot",
@@ -69,7 +69,7 @@ def test_update_sdk_settings_preserves_other_sdk_entries(tmp_path, monkeypatch):
         settings=settings,
     )
     assert updated.get_sdk("copilot").model == "gpt-5"
-    assert updated.get_sdk("opencode").model == "ocode-1"
+    assert updated.get_sdk("custom").model == "custom-1"
 
 
 def test_clear_reasoning_effort_overrides_legacy_config(tmp_path, monkeypatch):

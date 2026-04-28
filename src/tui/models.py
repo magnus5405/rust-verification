@@ -9,7 +9,6 @@ from typing import Any
 def _default_sdk_map() -> dict[str, "SdkSettings"]:
     return {
         "copilot": SdkSettings(),
-        "opencode": SdkSettings(),
     }
 
 

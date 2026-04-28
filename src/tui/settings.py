@@ -51,11 +51,6 @@ SDK_ENV_KEYS: dict[str, dict[str, str]] = {
         "model": "COPILOT_MODEL",
         "reasoning_effort": "COPILOT_REASONING_EFFORT",
     },
-    "opencode": {
-        "api_key": "OPENCODE_API_KEY",
-        "model": "OPENCODE_MODEL",
-        "reasoning_effort": "OPENCODE_REASONING_EFFORT",
-    },
 }
 
 GLOBAL_ENV_KEYS: dict[str, str] = {
@@ -147,7 +142,6 @@ def _normalize_legacy_config(data: dict[str, Any]) -> TuiSettings:
     copilot = settings.get_sdk("copilot")
     copilot_provider = settings.get_provider(DEFAULT_PROVIDER_ID)
     copilot_provider.type = "copilot"
-    opencode = settings.get_sdk("opencode")
 
     copilot_model = data.get("copilot_model")
     if not isinstance(copilot_model, str) or not copilot_model:
@@ -168,11 +162,6 @@ def _normalize_legacy_config(data: dict[str, Any]) -> TuiSettings:
     if isinstance(copilot_reasoning, str) and copilot_reasoning:
         copilot.reasoning_effort = copilot_reasoning
         copilot_provider.reasoning_effort = copilot_reasoning
-
-    opencode_model = data.get("opencode_model")
-    if isinstance(opencode_model, str) and opencode_model:
-        opencode.model = opencode_model
-        opencode.enabled = True
 
     return settings
 
@@ -341,8 +330,7 @@ def resolve_runtime_settings(
         GLOBAL_ENV_KEYS["selected_sdk"],
         "copilot",
     )
-    if selected_provider != "opencode":
-        selected_sdk = "copilot"
+    selected_sdk = "copilot"
     verification_method = _resolve_global_value(
         persisted.verification_method,
         GLOBAL_ENV_KEYS["verification_method"],
@@ -470,9 +458,6 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
         if resolved.sdks["copilot"].reasoning_effort:
             flat["copilot_reasoning_effort"] = resolved.sdks["copilot"].reasoning_effort
         flat["copilot_api_key"] = resolved.sdks["copilot"].api_key
-    if "opencode" in resolved.sdks:
-        flat["opencode_model"] = resolved.sdks["opencode"].model
-        flat["opencode_api_key"] = resolved.sdks["opencode"].api_key
     for provider_id, provider in resolved.providers.items():
         flat[f"{provider_id}_model"] = provider.model
         if provider.reasoning_effort:

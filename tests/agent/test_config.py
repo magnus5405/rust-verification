@@ -35,7 +35,6 @@ class TestConfigFileHelpers:
                             "reasoning_effort": "low",
                             "api_key": "ghp_saved",
                         },
-                        "opencode": {"model": "ocode-1"},
                     },
                 }
             ),
@@ -50,7 +49,6 @@ class TestConfigFileHelpers:
         assert cfg["copilot_model"] == "gpt-4"
         assert cfg["copilot_reasoning_effort"] == "low"
         assert cfg["copilot_api_key"] == "ghp_saved"
-        assert cfg["opencode_model"] == "ocode-1"
 
     def test_save_config_writes_json_store(self, tmp_path, monkeypatch):
         settings_path = tmp_path / "agent_settings.json"
@@ -61,7 +59,6 @@ class TestConfigFileHelpers:
         saved = json.loads(settings_path.read_text(encoding="utf-8"))
         assert saved["selected_sdk"] == "copilot"
         assert saved["sdks"]["copilot"]["model"] == "claude-3-5-sonnet"
-        assert "opencode" in saved["sdks"]
 
     def test_save_config_includes_reasoning_effort_when_provided(self, tmp_path, monkeypatch):
         settings_path = tmp_path / "agent_settings.json"

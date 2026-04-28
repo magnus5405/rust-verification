@@ -95,7 +95,7 @@ def test_new_provider_settings_save_round_trips(tmp_path, monkeypatch) -> None:
     assert loaded.providers["ollama"].model == "gpt-oss:20b"
 
 
-def test_config_registry_lists_provider_profiles_not_opencode(tmp_path, monkeypatch) -> None:
+def test_config_registry_lists_only_saved_provider_profiles(tmp_path, monkeypatch) -> None:
     from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
 
     monkeypatch.setattr("src.tui.settings.SETTINGS_PATH", tmp_path / "missing.json")
@@ -105,4 +105,3 @@ def test_config_registry_lists_provider_profiles_not_opencode(tmp_path, monkeypa
     option_ids = {option.id for option in options}
 
     assert option_ids == {"default"}
-    assert "opencode" not in option_ids
