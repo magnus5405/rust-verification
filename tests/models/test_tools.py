@@ -53,8 +53,14 @@ def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
 
     assert prompts["rust_code"][0] == "Read the provided Rust source."
     assert prompts["natural_language"][0] == "Generate Rust code from description."
-    assert prompts["rust_code_aeneas"][0] == "Read the provided Rust source."
-    assert prompts["natural_language_aeneas"][0] == "Generate Rust code from description."
+    assert (
+        prompts["rust_code_aeneas"][0]
+        == "Prepare the Aeneas workspace (charon/aeneas + initial lake build), then read the Rust source."
+    )
+    assert (
+        prompts["natural_language_aeneas"][0]
+        == "Prepare the Aeneas workspace (charon/aeneas + initial lake build), then generate Rust code from description."
+    )
 
 
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
@@ -261,8 +267,6 @@ async def test_run_cmd_output_to_file_preserves_zero_exit_code(tmp_path: Path) -
     assert "success" in result["stdout"]
 
 
-
-
 # ---------------------------------------------------------------------------
 # Tool stage enforcement tests
 # ---------------------------------------------------------------------------
@@ -293,7 +297,9 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, _ = create_benchmark_tools(workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code")
+        tools, _ = create_benchmark_tools(
+            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code"
+        )
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",
             "subagent_write_rust_tests",
@@ -307,6 +313,7 @@ class TestToolStageEnforcement:
             "read_file",
             "list_files",
         }
+
 
 def test_run_cmd_includes_duration_seconds() -> None:
     async def _go():

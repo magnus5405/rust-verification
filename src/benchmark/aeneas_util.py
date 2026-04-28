@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -128,12 +129,62 @@ def _copy_cached_aeneas_packages(
         mode_counts: dict[str, int] = {}
         for mode in status["package_modes"].values():
             mode_counts[mode] = mode_counts.get(mode, 0) + 1
-        summary = ", ".join(
-            f"{mode}={count}" for mode, count in sorted(mode_counts.items())
-        )
+        summary = ", ".join(f"{mode}={count}" for mode, count in sorted(mode_counts.items()))
         on_output(f"Aeneas package cache ready ({summary or 'no packages'}).")
 
     return status
+
+
+def _aeneas_lean_dir() -> Path:
+    """Return the Lean package directory from the configured Aeneas toolchain."""
+    return Path(AENEAS_TOOLCHAIN_DIR) / "backends" / "lean"
+
+
+def _aeneas_lake_manifest(crate_name: str) -> dict[str, Any]:
+    """Build a benchmark root manifest matching the generated Aeneas lakefile."""
+    aeneas_lean_dir = _aeneas_lean_dir().resolve(strict=False)
+    packages: list[dict[str, Any]] = [
+        {
+            "type": "path",
+            "scope": "",
+            "name": "aeneas",
+            "manifestFile": "lake-manifest.json",
+            "inherited": False,
+            "dir": str(aeneas_lean_dir),
+            "configFile": "lakefile.lean",
+        }
+    ]
+
+    source_manifest = aeneas_lean_dir / "lake-manifest.json"
+    if source_manifest.is_file():
+        try:
+            manifest = json.loads(source_manifest.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            manifest = {}
+        for package in manifest.get("packages", []):
+            if not isinstance(package, dict):
+                continue
+            inherited_package = dict(package)
+            inherited_package["inherited"] = True
+            packages.append(inherited_package)
+
+    return {
+        "version": "1.1.0",
+        "packagesDir": ".lake/packages",
+        "packages": packages,
+        "name": crate_name,
+        "lakeDir": ".lake",
+    }
+
+
+def write_aeneas_lake_manifest(crate_name: str, proofs_dir: Path) -> None:
+    """Write lake-manifest.json for the generated benchmark Aeneas project."""
+    manifest = _aeneas_lake_manifest(crate_name)
+    proofs_dir.mkdir(parents=True, exist_ok=True)
+    (proofs_dir / "lake-manifest.json").write_text(
+        json.dumps(manifest, indent=1, sort_keys=False) + "\n",
+        encoding="utf-8",
+    )
 
 
 async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict:
@@ -178,12 +229,13 @@ async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> di
             project_root / "proofs" / crate_name / "Code" / "FunsExternal.lean"
         )
 
-    _copy_cached_aeneas_packages(project_root, on_output)
-
     # call the helper function to generate the Lean files
     create_file_structure_aeneas(crate_name=crate_name, workspace=project_root)
 
+    _copy_cached_aeneas_packages(project_root, on_output)
+
     return format_result(aeneas_raw)
+
 
 def create_file_structure_aeneas(crate_name: str, workspace: Path) -> None:
     """Create an Aeneas-style Lean project scaffold."""
@@ -250,7 +302,7 @@ import {crate_name}.Code.Types
     root.mkdir(parents=True, exist_ok=True)
 
     # copy /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
-    aeneas_lean_toolchain_src = Path(f"{AENEAS_TOOLCHAIN_DIR}backends/lean/lean-toolchain")
+    aeneas_lean_toolchain_src = _aeneas_lean_dir() / "lean-toolchain"
     aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
     aeneas_lean_toolchain_dest.parent.mkdir(parents=True, exist_ok=True)
     if aeneas_lean_toolchain_dest.is_symlink() or aeneas_lean_toolchain_dest.is_file():
@@ -261,6 +313,7 @@ import {crate_name}.Code.Types
 
     # create ./crate_name/lakefile.lean
     (root / "proofs" / "lakefile.lean").write_text(lakefile_text, encoding="utf-8")
+    write_aeneas_lake_manifest(crate_name, root / "proofs")
 
     # create ./proofs/crate_name.lean
     (root / "proofs" / f"{crate_name}.lean").write_text(crate_lean_text, encoding="utf-8")

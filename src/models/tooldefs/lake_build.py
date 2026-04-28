@@ -7,7 +7,7 @@ import time
 
 from pydantic import BaseModel, Field
 
-
+from src.benchmark.aeneas_util import write_aeneas_lake_manifest
 from src.models.tooldefs.helpers import (
     _LEAN_LAKE_ARTIFACT_CACHE_DIR,
     _LEAN_SHARED_BUILD_CACHE_ROOT,
@@ -15,6 +15,8 @@ from src.models.tooldefs.helpers import (
     detect_hax_lake_target,
     ensure_lake_packages_from_warm_cache,
     ensure_lakefile_artifact_cache_enabled,
+    lake_project_requires_aeneas,
+    lake_project_requires_hax,
     lean_package_name,
     run_cmd,
     seed_root_build_from_shared_cache,
@@ -54,26 +56,42 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
 
     total_t0 = time.monotonic()
     _debug("lake_build: start")
-    # Populate .lake/packages and lake-manifest from warm cache so Lake skips clone/build.
-    # Use symlinks when possible (instant); fallback to copytree in thread (blocks event loop).
-    if runtime.on_output:
-        runtime.on_output("Preparing Lean cache (linking Hax/Qq)...")
-    await asyncio.sleep(0)  # Yield so TUI can refresh
-    cache_t0 = time.monotonic()
-    cache_status = await asyncio.to_thread(
-        ensure_lake_packages_from_warm_cache, lean_dir, lean_package_name(runtime.ws)
-    )
-    cache_elapsed = time.monotonic() - cache_t0
-    artifact_cache_config_state = await asyncio.to_thread(
-        ensure_lakefile_artifact_cache_enabled, lean_dir
-    )
+    if lake_project_requires_aeneas(lean_dir):
+        await asyncio.to_thread(write_aeneas_lake_manifest, lean_package_name(runtime.ws), lean_dir)
+        _debug("lake_build: refreshed Aeneas lake-manifest.json")
+    hax_lake_project = lake_project_requires_hax(lean_dir)
+    cache_elapsed = 0.0
+    artifact_cache_config_state = "skipped"
+    cache_status = {
+        "warm_cache_available": False,
+        "package_modes": {"Hax": "skipped", "Qq": "skipped"},
+        "manifest_state": "skipped",
+        "toolchain_state": "skipped",
+        "artifact_cache_dir": str(_LEAN_LAKE_ARTIFACT_CACHE_DIR),
+    }
+    # Populate .lake/packages and lake-manifest from the Hax warm cache only for
+    # Hax-generated Lake projects. Aeneas projects carry a path dependency named
+    # "aeneas"; copying the Hax manifest here makes Lake reject the project.
+    if hax_lake_project:
+        if runtime.on_output:
+            runtime.on_output("Preparing Lean cache (linking Hax/Qq)...")
+        await asyncio.sleep(0)  # Yield so TUI can refresh
+        cache_t0 = time.monotonic()
+        cache_status = await asyncio.to_thread(
+            ensure_lake_packages_from_warm_cache, lean_dir, lean_package_name(runtime.ws)
+        )
+        cache_elapsed = time.monotonic() - cache_t0
+        artifact_cache_config_state = await asyncio.to_thread(
+            ensure_lakefile_artifact_cache_enabled, lean_dir
+        )
     toolchain_text = (
         (lean_dir / "lean-toolchain").read_text(encoding="utf-8").strip()
         if (lean_dir / "lean-toolchain").is_file()
         else "missing"
     )
     _debug(
-        "lake_build: warm cache applied "
+        f"lake_build: hax_lake_project={hax_lake_project} "
+        "warm cache applied "
         f"in {cache_elapsed:.3f}s "
         f"Hax={cache_status['package_modes']['Hax']} "
         f"Qq={cache_status['package_modes']['Qq']} "
@@ -84,7 +102,10 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     _debug(f"lake_build: lean_toolchain={toolchain_text}")
     _debug(f"lake_build: artifact_cache_dir={cache_status['artifact_cache_dir']}")
     if runtime.on_output:
-        runtime.on_output("Cache ready.\n\nRunning lake build...")
+        message = (
+            "Cache ready.\n\nRunning lake build..." if hax_lake_project else "Running lake build..."
+        )
+        runtime.on_output(message)
     # CRITICAL: Redirect ALL lake output to file. Never pipe to Python/terminal.
     # Output can crash VS Code terminal (escape sequences, binary, etc). Using
     # output_to_file + exec redirect ensures nothing reaches our process.

@@ -881,6 +881,34 @@ def ensure_lakefile_artifact_cache_enabled(lean_dir: Path) -> str:
     return "written" if write_text_if_changed(lakefile_toml, updated) else "unchanged"
 
 
+def lake_project_requires_hax(lean_dir: Path) -> bool:
+    """Return True when a Lake project declares the Hax Lean dependency."""
+    lakefile_toml = lean_dir / "lakefile.toml"
+    if not lakefile_toml.is_file():
+        return False
+    try:
+        content = lakefile_toml.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return (
+        'name = "Hax"' in content
+        or 'git.url = "https://github.com/cryspen/hax"' in content
+        or 'git.url = "https://github.com/hacspec/hax"' in content
+    )
+
+
+def lake_project_requires_aeneas(lean_dir: Path) -> bool:
+    """Return True when a Lake project declares the Aeneas Lean dependency."""
+    lakefile_lean = lean_dir / "lakefile.lean"
+    if not lakefile_lean.is_file():
+        return False
+    try:
+        content = lakefile_lean.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "require aeneas" in content
+
+
 def copy_file_if_changed(src: Path, dst: Path) -> bool:
     """Copy *src* to *dst* only when the destination differs."""
     try:

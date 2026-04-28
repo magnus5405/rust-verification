@@ -1,8 +1,13 @@
 import asyncio
+import json
 from pathlib import Path
 from unittest.mock import patch
 
-from src.benchmark.aeneas_util import _copy_cached_aeneas_packages, aeneas_init
+from src.benchmark.aeneas_util import (
+    _copy_cached_aeneas_packages,
+    aeneas_init,
+    create_file_structure_aeneas,
+)
 
 
 def _make_aeneas_cache(root: Path, *packages: str) -> Path:
@@ -30,8 +35,7 @@ def test_copy_cached_aeneas_packages_links_package_dirs(tmp_path: Path) -> None:
     assert status["cache_available"] is True
     assert set(status["package_modes"]) == {"mathlib", "Qq"}
     assert all(
-        mode in {"symlinked", "junction", "copied"}
-        for mode in status["package_modes"].values()
+        mode in {"symlinked", "junction", "copied"} for mode in status["package_modes"].values()
     )
     assert any("Aeneas package cache ready" in line for line in output)
 
@@ -72,3 +76,56 @@ def test_aeneas_init_populates_cached_packages(tmp_path: Path) -> None:
 
     assert (tmp_path / "proofs" / ".lake" / "packages" / "mathlib").exists()
     assert (tmp_path / "proofs" / "lean-toolchain").exists()
+    manifest = json.loads((tmp_path / "proofs" / "lake-manifest.json").read_text())
+    assert manifest["name"] == "Prime"
+    assert manifest["packages"][0]["name"] == "aeneas"
+    assert manifest["packages"][0]["type"] == "path"
+
+
+def test_create_file_structure_aeneas_writes_matching_path_manifest(tmp_path: Path) -> None:
+    toolchain = tmp_path / "toolchain"
+    lean_dir = toolchain / "backends" / "lean"
+    lean_dir.mkdir(parents=True)
+    (lean_dir / "lean-toolchain").write_text("leanprover/lean4:v4.28.0-rc1\n", encoding="utf-8")
+    (lean_dir / "lake-manifest.json").write_text(
+        json.dumps(
+            {
+                "version": "1.1.0",
+                "packagesDir": ".lake/packages",
+                "packages": [
+                    {
+                        "url": "https://github.com/leanprover-community/mathlib4.git",
+                        "type": "git",
+                        "subDir": None,
+                        "scope": "",
+                        "rev": "abc123",
+                        "name": "mathlib",
+                        "manifestFile": "lake-manifest.json",
+                        "inputRev": "v4.28.0-rc1",
+                        "inherited": False,
+                        "configFile": "lakefile.lean",
+                    }
+                ],
+                "name": "aeneas",
+                "lakeDir": ".lake",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with patch("src.benchmark.aeneas_util.AENEAS_TOOLCHAIN_DIR", str(toolchain) + "/"):
+        create_file_structure_aeneas("demo_crate", tmp_path)
+
+    manifest = json.loads((tmp_path / "proofs" / "lake-manifest.json").read_text())
+    assert manifest["name"] == "demo_crate"
+    assert manifest["packages"][0] == {
+        "type": "path",
+        "scope": "",
+        "name": "aeneas",
+        "manifestFile": "lake-manifest.json",
+        "inherited": False,
+        "dir": str(lean_dir.resolve(strict=False)),
+        "configFile": "lakefile.lean",
+    }
+    assert manifest["packages"][1]["name"] == "mathlib"
+    assert manifest["packages"][1]["inherited"] is True
