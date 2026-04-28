@@ -32,46 +32,39 @@ def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
 
 
 async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig) -> CopilotSession:
+    permission_handler = config.get("on_permission_request")
+    if permission_handler is None:
+        raise ValueError("on_permission_request handler is required in session config.")
+
     """Call create_session across SDK releases that accept either config or kwargs."""
-    create_session = sdk.create_session
-    try:
-        signature = inspect.signature(create_session)
-    except (TypeError, ValueError):
-        signature = None
+    return await sdk.create_session(
+        session_id = config.get("session_id", None),
+        client_name = config.get("client_name", None),
+        model = config.get("model", None),
+        reasoning_effort = config.get("reasoning_effort", None),
+        tools = config.get("tools", None),
+        system_message = config.get("system_message", None),
+        available_tools = config.get("available_tools", None),
+        excluded_tools = config.get("excluded_tools", None),
+        on_permission_request = permission_handler,
+        on_user_input_request = config.get("on_user_input_request", None),
+        hooks = config.get("hooks", None),
+        working_directory = config.get("working_directory", None),
+        provider = config.get("provider", None),
+        streaming = config.get("streaming", False),
+        mcp_servers = config.get("mcp_servers", {}),
+        custom_agents = config.get("custom_agents", []),
+        agent = config.get("agent", None),
+        config_dir = config.get("config_dir", None),
+        skill_directories = config.get("skill_directories", []),
+        disabled_skills = config.get("disabled_skills", []),
+        infinite_sessions = config.get("infinite_sessions", None),
+        on_event = config.get("on_event", None),
+        commands = config.get("commands", None),
+        on_elicitation_request = config.get("on_elicitation_request", None),
+        create_session_fs_handler = config.get("create_session_fs_handler", None),
+    )
 
-    if signature is not None:
-        parameters = list(signature.parameters.values())
-        if any(param.kind is inspect.Parameter.VAR_KEYWORD for param in parameters):
-            return await create_session(**config)
-        positional = [
-            param
-            for param in parameters
-            if param.kind
-            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-        ]
-        keyword_names = {
-            param.name
-            for param in parameters
-            if param.kind
-            in (
-                inspect.Parameter.KEYWORD_ONLY,
-                inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            )
-        }
-        if not positional:
-            return await create_session(
-                **{key: value for key, value in config.items() if key in keyword_names}
-            )
-        if len(positional) == 1 and positional[0].name not in config:
-            return await create_session(config)
-
-    try:
-        return await create_session(**config)
-    except TypeError as keyword_error:
-        try:
-            return await create_session(config)
-        except TypeError as positional_error:
-            raise keyword_error from positional_error
 
 
 def _validate_created_session(
