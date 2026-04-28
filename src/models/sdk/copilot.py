@@ -23,18 +23,12 @@ logger = logging.getLogger(__name__)
 SdkClient = CopilotClient
 
 
-def _copilot_client_config(token: str) -> Any:
+def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
     """Build the SDK client config across Copilot SDK releases."""
-    config = {
-        "use_logged_in_user": False,
-        "github_token": token,
-    }
-    if CopilotSubprocessConfig is None:
-        return config
-    try:
-        return CopilotSubprocessConfig(**config)
-    except TypeError:
-        return config
+    return CopilotSubprocessConfig(
+        use_logged_in_user = False,
+        github_token = token,
+    )
 
 
 async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig) -> CopilotSession:
