@@ -11,7 +11,6 @@ from src.models.tools import ToolRuntime
 
 class ReadFileParams(BaseModel):
     """Parameters for reading a file inside the workspace."""
-
     path: str = Field(description="Relative path within the workspace (e.g. src/lib.rs)")
 
 

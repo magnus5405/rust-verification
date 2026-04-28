@@ -29,7 +29,7 @@ from src.models.tooldefs.helpers import format_result
 class LakeBuildParams(BaseModel):
     """Parameters for lake build tool."""
 
-    lean_dir: str = Field(
+    path: str = Field(
         default="proofs",
         description="Sub-directory (relative to workspace) containing the Lake project",
     )
@@ -39,7 +39,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     lake_t0 = time.monotonic()
     if runtime.metrics is not None:
         runtime.metrics.lean_attempts += 1
-    lean_dir = default_lake_dir(runtime.ws, params.lean_dir)
+    lean_dir = default_lake_dir(runtime.ws, params.path)
     log_path = runtime.ws / "results" / "lake-build.log"
     debug_path = runtime.ws / "results" / "lake-build-debug.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)

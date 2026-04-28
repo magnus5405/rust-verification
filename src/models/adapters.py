@@ -177,10 +177,14 @@ def CopilotRequestHandler(
                 value_string = repr(value)
             logger(f"Request key: {key}, value: {value_string}")
 
+        paths = args.get("paths", [])
+        path = args.get("path", None)
+        if path is not None:
+            paths.append(path)
+
         arguments: ToolRequestArgs = ToolRequestArgs(
-            paths=args.get("paths", []),
-            files=args.get("files", []),
-            skills=[],
+            paths=paths,
+            skills=args.get("skills", []),
         )
 
         tool_request = ToolRequest(
