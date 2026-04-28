@@ -40,6 +40,8 @@ from src.models.tools import ToolDef
 # Copilot model config written by the config TUI.
 COPILOT_CFG_PATH = (Path(__file__).resolve().parent / "config" / "config.yaml").resolve()
 
+from src.models.sdk.copilot import EXCLUDED_COPILOT_TOOLS
+
 
 def _copilot_event_token_to_sdk_value() -> dict[str, str]:
     """Underscore Copilot tokens (``assistant_message_delta``) -> dotted enum values."""
@@ -422,7 +424,7 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
-            "available_tools": [tool.name for tool in copilot_tools],
+            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
             "model": getattr(session_cfg, "model", None) or "",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],

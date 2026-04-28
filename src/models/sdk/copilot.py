@@ -16,11 +16,28 @@ from src.models.config import _get_github_token as _shared_get_github_token, loa
 from src.models.config.log import log_to_file as _log_to_file
 from src.models.model_interface import ModelSelectionOption
 
+# Built-in tools for Copilot SDK that should be disabled in the verification system
+EXCLUDED_COPILOT_TOOLS = ["apply_patch",
+                                   "bash",
+                                   "glob",
+                                   "list_agents", 
+                                   "list_bash",
+                                   "read_agent",
+                                   "read_bash",
+                                   #"report_intent",
+                                   #"rg",
+                                   #"skill",
+                                   #"sql",
+                                   "stop_bash",
+                                   #"task",
+                                   #"view",
+                                   "web_fetch",
+                                   "write_bash"]
+
 logger = logging.getLogger(__name__)
 
 # Backward-compatible name used by tests and older call sites.
 SdkClient = CopilotClient
-
 
 def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
     """Build the SDK client config across Copilot SDK releases."""
@@ -256,8 +273,7 @@ class CopilotClientImpl:
             "custom_agents": copilot_config.get("custom_agents", []),
             "config_dir": config_dir,
             "working_directory": working_directory,
-            "available_tools": copilot_config.get("available_tools", []),
-            "excluded_tools": copilot_config.get("excluded_tools", []),
+            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
         }
 
         infinite_sessions = copilot_config.get("infinite_sessions")
