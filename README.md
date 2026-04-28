@@ -18,17 +18,11 @@ This project builds on the excellent work of the following languages, tools, and
 - **Lake** – https://github.com/leanprover/lake  
   The Lean 4 build system and package manager.
 
-- ~~**Verus** – https://verus-lang.github.io/verus/guide/~~ <br>
-  ~~A verification tool for Rust that allows proving correctness properties of Rust programs.~~
-
 - **hax** – https://hax.cryspen.com  
   A verification toolchain translating Rust programs to multiple proof backends.
 
-- **Aeneas** – https://github.com/AeneasVerif/aeneas <br>
+- **Aeneas** – https://github.com/AeneasVerif/aeneas
   A Rust verification tool that extracts a verification-friendly intermediate representation.
-
-- ~~**F\*** – https://fstar-lang.org~~ <br>
-  ~~A proof-oriented functional programming language aimed at program verification.~~
 
 - **OCaml** – https://ocaml.org  
   A functional programming language widely used in compilers, formal methods, and verification tooling.
