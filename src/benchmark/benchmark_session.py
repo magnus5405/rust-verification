@@ -1117,7 +1117,7 @@ async def run_copilot_benchmark_session(
     stream_bridge: BenchmarkSessionBridge,
     running_started_at: Optional[float],
     bench_log_write: Callable[[str], None],
-    send_timeout: float = 1200.0,
+    send_timeout: float = 2400.0,
     lean_retry_max_turns: int = 1,
     on_lean_retry: Callable[[int, int], None] | None = None,
 ) -> BenchmarkSessionOutcome:
