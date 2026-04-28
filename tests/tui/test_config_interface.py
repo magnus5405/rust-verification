@@ -6,9 +6,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.models.model_interface import ModelSelectionOption
+from src.models.model_interface import ModelSelectionOption, SdkSelectionOption
 from src.tui.config.screen import SDKConfiguration
-from src.tui.models import ResolvedAppConfig, ResolvedSdkConfig, SdkSettings, TuiSettings
+from src.tui.models import (
+    ProviderSettings,
+    ResolvedAppConfig,
+    ResolvedProviderConfig,
+    ResolvedSdkConfig,
+    SdkSettings,
+    TuiSettings,
+)
 
 
 class TestSDKConfigurationTui:
@@ -24,7 +31,7 @@ class TestSDKConfigurationTui:
             "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
         )
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
         with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
@@ -44,7 +51,7 @@ class TestSDKConfigurationTui:
             "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
         )
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
         with patch("src.tui.config.screen.AgentConfigProviderRegistry", return_value=mock_registry):
@@ -62,9 +69,11 @@ class TestSDKConfigurationTui:
         mock_provider = AsyncMock()
         mock_provider.start.return_value = None
         mock_provider.get_authenticated_user.return_value = "octocat"
-        mock_provider.list_models.return_value = []
+        mock_provider.list_models.return_value = [
+            ModelSelectionOption(id="gpt-test", name="GPT Test"),
+        ]
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
         with (
@@ -87,9 +96,11 @@ class TestSDKConfigurationTui:
         mock_provider = AsyncMock()
         mock_provider.start.return_value = None
         mock_provider.get_authenticated_user.return_value = "octocat"
-        mock_provider.list_models.return_value = []
+        mock_provider.list_models.return_value = [
+            ModelSelectionOption(id="gpt-test", name="GPT Test"),
+        ]
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
         with (
@@ -109,18 +120,29 @@ class TestSDKConfigurationTui:
         """The credential form should show the resolved Copilot token when available."""
         from textual.widgets import Input
 
-        persisted = TuiSettings(sdks={"copilot": SdkSettings(api_key="ghp_saved")})
+        persisted = TuiSettings(
+            sdks={"copilot": SdkSettings(api_key="ghp_saved")},
+            providers={"default": ProviderSettings(type="copilot", api_key="ghp_saved")},
+        )
         resolved = ResolvedAppConfig(
             selected_sdk="copilot",
+            selected_provider="default",
             verification_method="aeneas",
             sdks={"copilot": ResolvedSdkConfig(sdk_id="copilot", api_key="ghp_saved")},
+            providers={
+                "default": ResolvedProviderConfig(
+                    provider_id="default",
+                    type="copilot",
+                    api_key="ghp_saved",
+                )
+            },
         )
         mock_provider = AsyncMock()
         mock_provider.start.return_value = None
         mock_provider.get_authenticated_user.return_value = "octocat"
         mock_provider.list_models.return_value = []
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
         with (
@@ -143,14 +165,27 @@ class TestSDKConfigurationTui:
             ModelSelectionOption(id="gpt-4.1", name="GPT 4.1"),
         ]
         mock_registry = MagicMock()
-        mock_registry.list_sdks.return_value = [MagicMock(id="copilot", name="GitHub Copilot")]
+        mock_registry.list_sdks.return_value = [SdkSelectionOption(id="default", name="Default")]
         mock_registry.create_provider.return_value = mock_provider
 
-        persisted = TuiSettings(sdks={"copilot": SdkSettings(reasoning_effort="high")})
+        persisted = TuiSettings(
+            sdks={"copilot": SdkSettings(reasoning_effort="high")},
+            providers={
+                "default": ProviderSettings(type="copilot", reasoning_effort="high")
+            },
+        )
         resolved = ResolvedAppConfig(
             selected_sdk="copilot",
+            selected_provider="default",
             verification_method="aeneas",
             sdks={"copilot": ResolvedSdkConfig(sdk_id="copilot", reasoning_effort="high")},
+            providers={
+                "default": ResolvedProviderConfig(
+                    provider_id="default",
+                    type="copilot",
+                    reasoning_effort="high",
+                )
+            },
         )
 
         with (
@@ -160,7 +195,10 @@ class TestSDKConfigurationTui:
                 "src.tui.config.screen.load_flat_runtime_config",
                 return_value={"verification_method": "aeneas"},
             ),
-            patch("src.tui.config.screen.save_sdk_preferences", return_value=persisted) as save_mock,
+            patch(
+                "src.tui.config.screen.save_provider_preferences",
+                return_value=persisted,
+            ) as save_mock,
         ):
             app = SDKConfiguration()
             async with app.run_test() as pilot:

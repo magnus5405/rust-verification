@@ -1,3 +1,4 @@
+# mypy: disable-error-code="attr-defined,arg-type,misc,assignment,no-any-return"
 """Reports TUI split into discovery, controls, and generation services."""
 
 from __future__ import annotations

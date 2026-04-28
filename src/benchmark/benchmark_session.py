@@ -1119,6 +1119,9 @@ async def run_copilot_benchmark_session(
     stream_bridge: BenchmarkSessionBridge,
     running_started_at: Optional[float],
     bench_log_write: Callable[[str], None],
+    provider_id: str = "copilot",
+    provider_config: dict[str, Any] | None = None,
+    model_capabilities: Any | None = None,
     send_timeout: float = 2400.0,
     lean_retry_max_turns: int = 1,
     on_lean_retry: Callable[[int, int], None] | None = None,
@@ -1137,6 +1140,7 @@ async def run_copilot_benchmark_session(
     _blog(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===")
     _blog(f"Workspace: {workspace}")
     _blog(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    _blog(f"Provider: {provider_id}")
     _blog(f"Model: {model_id}")
     _blog(f"Reasoning effort: {reasoning}")
     _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
@@ -1163,6 +1167,9 @@ async def run_copilot_benchmark_session(
 
     session_cfg = SessionConfiguration(
         client=sdk,
+        provider_id=provider_id,
+        provider_config=provider_config,
+        model_capabilities=model_capabilities,
         tools=tools,
         model=model_id,
         streaming=True,
@@ -1382,6 +1389,9 @@ def make_specialist_runner(
     model_manager: ModelManager,
     model_id: str,
     reasoning: Optional[str],
+    provider_id: str = "copilot",
+    provider_config: dict[str, Any] | None = None,
+    model_capabilities: Any | None = None,
     bench_log: Callable[[str], None] | None = None,
     workspace: Path | None = None,
 ) -> Callable[[str, str], Any]:
@@ -1395,6 +1405,9 @@ def make_specialist_runner(
     async def _run(agent_name: str, prompt: str) -> Dict[str, Any]:
         session_cfg = SessionConfiguration(
             client=client_id,
+            provider_id=provider_id,
+            provider_config=provider_config,
+            model_capabilities=model_capabilities,
             model=model_id,
             streaming=True,
             permission_handler=model_manager.get_permission_handler(),

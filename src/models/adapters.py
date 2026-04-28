@@ -11,8 +11,6 @@ from copilot.session import (
     MCPLocalServerConfig as CopilotMCPLocalServerConfig,
     MCPRemoteServerConfig,
     PermissionRequestResult as CopilotPermissionRequestResult,
-    ProviderConfig,
-    SessionConfig as CopilotSessionConfig,
     SystemMessageReplaceConfig,
 )
 from copilot.tools import Tool as CopilotTool
@@ -423,20 +421,32 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
-        """Configuration for a custom API provider"""
-    
-
-        copilot_config_dict: CopilotSessionConfig = {
+        copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
-            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
-            "provider": {"wire_api": "completions", "base_url": "http://ollama-crustbucket:11434/v1", "type": "openai"},
-            "model": "gemma4:26b",
+            "excluded_tools": getattr(session_cfg, "excluded_tools", None)
+            or EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
             "config_dir": config_directory,
         }
+        model = getattr(session_cfg, "model", None)
+        if model:
+            copilot_config_dict["model"] = model
+
+        provider_config = getattr(session_cfg, "provider_config", None)
+        if provider_config:
+            copilot_config_dict["provider"] = provider_config
+
+        model_capabilities = getattr(session_cfg, "model_capabilities", None)
+        if model_capabilities is not None:
+            copilot_config_dict["model_capabilities"] = model_capabilities
+
+        available_tools = getattr(session_cfg, "available_tools", None)
+        if available_tools is not None:
+            copilot_config_dict["available_tools"] = available_tools
+
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
         if config_directory is not None:
@@ -465,7 +475,7 @@ class _CopilotClientAdapterImpl(SDKClient):
                     raise ValueError(
                         f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}"
                     )
-            #copilot_config_dict["reasoning_effort"] = reasoning_effort
+            copilot_config_dict["reasoning_effort"] = reasoning_effort
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         if system_prompt != "":

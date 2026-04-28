@@ -18,7 +18,7 @@ class ConfigScreenState:
 
     persisted_settings: TuiSettings = field(default_factory=TuiSettings)
     resolved_settings: ResolvedAppConfig = field(default_factory=ResolvedAppConfig)
-    selected_sdk: str = "copilot"
+    selected_sdk: str = "default"
     models_by_id: dict[str, ModelSelectionOption] = field(default_factory=dict)
     selected_model: ModelSelectionOption | None = None
     selected_reasoning: str | None = None

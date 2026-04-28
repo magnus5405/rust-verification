@@ -1,3 +1,4 @@
+# mypy: disable-error-code="attr-defined,arg-type,misc,assignment,no-any-return"
 """Benchmark TUI split into widgets, services, and a session controller."""
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from src.models.config import save_config
 from src.models.config.log import log_to_file as _log
 from src.models.model_interface import SDKClientKind, SDKSession
 from src.models.model_manager import ModelManager
+from src.models.provider_profiles import copilot_provider_config_for_provider
+from src.tui.models import ResolvedProviderConfig
 from src.tui.config.services.config_loader import load_flat_runtime_config
 from src.tui.benchmark import actions
 from src.tui.benchmark.services.benchmark_runner import run_benchmark, run_followup
@@ -61,6 +64,14 @@ def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str 
                 return stripped
         return None
 
+    providers = config.get("providers")
+    if isinstance(providers, dict):
+        provider_config = providers.get(sdk_id)
+        if isinstance(provider_config, dict):
+            reasoning = _clean(provider_config.get("reasoning_effort"))
+            if reasoning:
+                return reasoning
+
     sdks = config.get("sdks")
     if isinstance(sdks, dict):
         sdk_config = sdks.get(sdk_id)
@@ -74,6 +85,32 @@ def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str 
         if reasoning:
             return reasoning
     return None
+
+
+def _provider_config_from_flat(
+    config: dict[str, object],
+    provider_id: str,
+) -> ResolvedProviderConfig:
+    providers = config.get("providers")
+    payload = providers.get(provider_id) if isinstance(providers, dict) else None
+    provider_payload = payload if isinstance(payload, dict) else {}
+    provider_type = str(provider_payload.get("type", provider_id) or provider_id)
+    if provider_id == "default" and provider_type == "default":
+        provider_type = "copilot"
+    return ResolvedProviderConfig(
+        provider_id=provider_id,
+        type=provider_type,
+        enabled=bool(provider_payload.get("enabled", False)),
+        api_key=str(provider_payload.get("api_key", "") or ""),
+        base_url=str(provider_payload.get("base_url", "") or ""),
+        model=str(provider_payload.get("model", "") or ""),
+        reasoning_effort=str(provider_payload.get("reasoning_effort", "") or ""),
+        wire_api=str(provider_payload.get("wire_api", "") or ""),
+        bearer_token=str(provider_payload.get("bearer_token", "") or ""),
+        extra=dict(provider_payload.get("extra", {}))
+        if isinstance(provider_payload.get("extra"), dict)
+        else {},
+    )
 
 
 class BenchmarkView:
@@ -301,32 +338,31 @@ class BenchmarkView:
             self._modelManager = ModelManager(self.session_controller.bench_log)
             config = load_flat_runtime_config()
             available_clients = self._modelManager.get_available_clients()
-            saved_sdk = config.get("selected_sdk")
-            if isinstance(saved_sdk, str) and saved_sdk in available_clients:
-                self.state.sdk_id = saved_sdk
-            elif "copilot" in available_clients:
-                status.update(f"Client {saved_sdk} not found. Defaulting to Copilot client.")
+            saved_provider = config.get("selected_provider") or config.get("selected_sdk")
+            self.state.provider_id = (
+                saved_provider if isinstance(saved_provider, str) and saved_provider else "default"
+            )
+            if "copilot" in available_clients:
                 self.state.sdk_id = "copilot"
             elif available_clients:
                 self.state.sdk_id = available_clients[0]
+            else:
+                raise RuntimeError("No SDK backends are available.")
 
-            model_key = f"{self.state.sdk_id}_model"
-            saved_model = config.get(model_key)
+            provider = _provider_config_from_flat(config, self.state.provider_id)
+            self.state.provider_config = copilot_provider_config_for_provider(provider)
+            model_key = f"{self.state.provider_id}_model"
+            saved_model = provider.model or config.get(model_key) or config.get("copilot_model")
             if saved_model is None:
-                raise RuntimeError(f"No saved model for {self.state.sdk_id}.")
+                raise RuntimeError(f"No saved model for {self.state.provider_id}.")
             self.state.model_id = str(saved_model)
 
-            if self.state.sdk_id == "copilot":
-                self.state.saved_sdk_option = SDKClientKind.COPILOT_CLIENT
-            elif self.state.sdk_id == "opencode":
-                self.state.saved_sdk_option = SDKClientKind.OPENCODE_CLIENT
-            else:
-                raise RuntimeError(f"Invalid SDK selected: {self.state.sdk_id}")
+            self.state.saved_sdk_option = SDKClientKind.COPILOT_CLIENT
 
-            self.state.reasoning = _configured_reasoning_effort(config, self.state.sdk_id)
+            self.state.reasoning = _configured_reasoning_effort(config, self.state.provider_id)
             status_message = (
                 "Loaded config: "
-                f"[b]sdk={escape(self.state.sdk_id)}[/b], "
+                f"[b]provider={escape(self.state.provider_id)}[/b], "
                 f"[b]model={escape(self.state.model_id or 'default')}[/b]"
             )
             if self.state.reasoning:

@@ -22,6 +22,8 @@ from typing import Any, TextIO
 from src.benchmark.aeneas_util import aeneas_init
 from src.models.config import load_config
 from src.models.model_manager import ModelManager
+from src.models.provider_profiles import copilot_provider_config_for_provider
+from src.tui.models import ResolvedProviderConfig
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -109,6 +111,53 @@ def _load_selected_sdk_runtime() -> tuple[str, str | None]:
         return selected_sdk, reasoning
     except Exception:
         return "copilot", None
+
+
+def _provider_config_from_flat_config(
+    data: dict[str, Any],
+    provider_id: str,
+) -> ResolvedProviderConfig:
+    providers = data.get("providers")
+    payload = providers.get(provider_id) if isinstance(providers, dict) else None
+    provider_payload = payload if isinstance(payload, dict) else {}
+    provider_type = str(provider_payload.get("type", provider_id) or provider_id)
+    if provider_id == "default" and provider_type == "default":
+        provider_type = "copilot"
+    is_hosted_copilot = provider_type == "copilot"
+    fallback_model = data.get(f"{provider_id}_model") or (
+        data.get("copilot_model") if is_hosted_copilot else ""
+    )
+    fallback_reasoning = data.get(f"{provider_id}_reasoning_effort") or (
+        data.get("copilot_reasoning_effort") if is_hosted_copilot else ""
+    )
+    return ResolvedProviderConfig(
+        provider_id=provider_id,
+        type=provider_type,
+        enabled=bool(provider_payload.get("enabled", False)),
+        api_key=str(provider_payload.get("api_key", "") or ""),
+        base_url=str(provider_payload.get("base_url", "") or ""),
+        model=str(provider_payload.get("model", fallback_model) or ""),
+        reasoning_effort=str(provider_payload.get("reasoning_effort", fallback_reasoning) or ""),
+        wire_api=str(provider_payload.get("wire_api", "") or ""),
+        bearer_token=str(provider_payload.get("bearer_token", "") or ""),
+        extra=dict(provider_payload.get("extra", {}))
+        if isinstance(provider_payload.get("extra"), dict)
+        else {},
+    )
+
+
+def _load_selected_provider_runtime() -> tuple[str, ResolvedProviderConfig, str | None]:
+    try:
+        data = load_config()
+        provider_raw = data.get("selected_provider") or data.get("selected_sdk")
+        provider_id = str(provider_raw) if isinstance(provider_raw, str) and provider_raw else "default"
+        provider = _provider_config_from_flat_config(data, provider_id)
+        reasoning = provider.reasoning_effort or None
+        if reasoning is None:
+            _, reasoning = _load_selected_sdk_runtime()
+        return provider_id, provider, reasoning
+    except Exception:
+        return "default", ResolvedProviderConfig(provider_id="default", type="copilot"), None
 
 
 def _sanitize_model_slug(model: str) -> str:
@@ -672,7 +721,11 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     pretty_mode = args.repeat > 1 and sys.stdout.isatty()
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
-    configured_sdk, _configured_reasoning = _load_selected_sdk_runtime()
+    configured_provider_id, configured_provider, _configured_reasoning = (
+        _load_selected_provider_runtime()
+    )
+    configured_sdk = "copilot"
+    configured_provider_payload = copilot_provider_config_for_provider(configured_provider)
     pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
 
     exit_code = 0
@@ -813,6 +866,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     model_manager,
                     model_id=model,
                     reasoning=reasoning,
+                    provider_id=configured_provider_id,
+                    provider_config=configured_provider_payload,
                     bench_log=_specialist_bench_line,
                     workspace=ws,
                 )
@@ -856,6 +911,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 bench_coro = run_copilot_benchmark_session(
                     modelManager=model_manager,
                     sdk=sdk_id,
+                    provider_id=configured_provider_id,
+                    provider_config=configured_provider_payload,
                     workspace=ws,
                     workspace_mgr=ws_mgr,
                     pipeline_mode=pipeline_mode,

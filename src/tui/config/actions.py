@@ -14,7 +14,9 @@ def update_reasoning_widget(app: "SDKConfiguration") -> None:
         efforts = list(model.supported_reasoning_efforts)
         reasoning_select.set_options([(effort, effort) for effort in efforts])
         reasoning_select.disabled = False
-        saved = app.state.resolved_settings.sdks.get(app.state.selected_sdk)
+        saved = app.state.resolved_settings.providers.get(
+            app.state.selected_sdk
+        ) or app.state.resolved_settings.sdks.get(app.state.selected_sdk)
         if saved and saved.reasoning_effort in efforts:
             reasoning_select.value = saved.reasoning_effort
             app.state.selected_reasoning = saved.reasoning_effort

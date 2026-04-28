@@ -63,6 +63,11 @@ target-version = "py311"
 # E402: allow imports after sys.path modification (needed in benchmark.py)
 ignore = ["E402"]
 
+[tool.pytest.ini_options]
+markers = [
+    "live_ollama: opt-in tests that call the shared live Ollama server",
+]
+
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true

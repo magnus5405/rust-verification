@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Coroutine, Literal, cast
+from typing import Any, cast
 import uuid
 
 from copilot import CopilotSession
-from copilot.generated.session_events import Attachment, Data
+from copilot.generated.session_events import Data
 from copilot.generated.session_events import PermissionRequest
 from copilot.generated.session_events import PermissionRequestKind
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
@@ -483,6 +483,37 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
     assert fake_impl.create_calls[0]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+
+    provider_config = {
+        "type": "openai",
+        "wire_api": "completions",
+        "base_url": "http://100.90.196.94:11434/v1",
+    }
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        client="copilot",
+        provider_id="ollama",
+        provider_config=provider_config,
+        model="gpt-oss:20b",
+        streaming=True,
+        excluded_tools=["task"],
+    )
+
+    await adapter.create_session(cfg)
+
+    forwarded = fake_impl.create_calls[0]
+    assert forwarded["provider"] == provider_config
+    assert forwarded["model"] == "gpt-oss:20b"
+    assert forwarded["excluded_tools"] == ["task"]
 
 
 @pytest.mark.asyncio
