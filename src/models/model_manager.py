@@ -196,7 +196,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             )
             return result
 
-        tool_paths = self._paths_from_request(request)
+        tool_paths = request.get_arguments().paths
+
         if tool_paths:
             self._logger(f"Validating {len(tool_paths)} request path(s) for tool={tool_name}")
         else:
