@@ -197,13 +197,17 @@ class SDKSessionEvent:
     type: SDKSessionEventType
     data: Any = None
 
+class ToolRequestArgs(TypedDict):
+    """Typed dictionary for tool request arguments, with string keys and values."""
 
 class ToolRequest:
     name: str
 
     tool_call_id: str
 
-    arguments: dict[str, str] = {}
+    paths: list[Path]
+
+    files: list[Path]
 
     intention_summary: str | None = None
 
