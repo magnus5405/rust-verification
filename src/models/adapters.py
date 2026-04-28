@@ -11,6 +11,7 @@ from copilot.session import (
     MCPLocalServerConfig as CopilotMCPLocalServerConfig,
     MCPRemoteServerConfig,
     PermissionRequestResult as CopilotPermissionRequestResult,
+    ProviderConfig,
     SessionConfig as CopilotSessionConfig,
     SystemMessageReplaceConfig,
 )
@@ -422,10 +423,14 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
+        """Configuration for a custom API provider"""
+    
+
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "excluded_tools": EXCLUDED_COPILOT_TOOLS,
-            "model": getattr(session_cfg, "model", None) or "",
+            "provider": {"wire_api": "completions", "base_url": "http://ollama-crustbucket:11434/v1", "type": "openai"},
+            "model": "gemma4:26b",
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
@@ -460,7 +465,7 @@ class _CopilotClientAdapterImpl(SDKClient):
                     raise ValueError(
                         f"Invalid reasoning_effort value for Copilot SDK: {reasoning_effort_raw}"
                     )
-            copilot_config_dict["reasoning_effort"] = reasoning_effort
+            #copilot_config_dict["reasoning_effort"] = reasoning_effort
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         if system_prompt != "":
