@@ -7,15 +7,11 @@ from dataclasses import dataclass
 import inspect
 from typing import Any, Dict, List, Optional
 
-try:
-    from copilot.types import SessionConfig as CopilotSessionConfig
-except ImportError:
-    from copilot.session import SessionConfig as CopilotSessionConfig
+
+from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot import CopilotClient, CopilotSession
-try:
-    from copilot.client import SubprocessConfig as CopilotSubprocessConfig
-except ImportError:
-    CopilotSubprocessConfig = None
+from copilot.client import SubprocessConfig as CopilotSubprocessConfig
+
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
