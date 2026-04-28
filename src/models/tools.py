@@ -26,6 +26,15 @@ from src.models.tooldefs.helpers import (
     safe_resolve,
 )
 
+GLOBAL_ALLOWED_TOOLS: set[str] = {
+    "skill",
+    "sql",
+    "report_intent",
+    "rg",
+    "skill",
+    "sql",
+    "task",
+    "view",}
 
 class ToolDef:
     def __init__(

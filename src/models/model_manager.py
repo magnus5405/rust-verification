@@ -21,7 +21,8 @@ from src.models.model_interface import (
 )
 from src.benchmark.pipeline import Pipeline
 
-_GLOBAL_ALLOWED_TOOLS: set[str] = {"skill", "sql"}
+from src.models.tools import GLOBAL_ALLOWED_TOOLS
+
 _WRITE_TOOL_NAMES: set[str] = {
     "write_file",
     "write",
@@ -167,7 +168,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         tool_name = request.get_tool_name()
         state_name = self._pipeline.current_stage_name()
         tool_is_allowed = (tool_name in self._allowed_tools_for_state()) or (
-            tool_name in _GLOBAL_ALLOWED_TOOLS
+            tool_name in GLOBAL_ALLOWED_TOOLS
         )
         result = ToolRequestResult()
 
