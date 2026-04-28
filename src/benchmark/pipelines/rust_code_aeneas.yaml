@@ -3,7 +3,7 @@ steps:
   - stage_name: build
     title: Build with cargo
     prompts:
-      - Prepare the Aeneas workspace (charon/aeneas + initial lake build), then read the Rust source.
+      - Prepare the Aeneas workspace, then read the Rust source.
       - Build with cargo.
     tools:
       - view
