@@ -255,10 +255,6 @@ class CopilotClientImpl:
         if system_message is None:
             raise ValueError("System message configuration is required for creating a Copilot session.")
 
-        reasoning_effort = copilot_config.get("reasoning_effort", None)
-        if reasoning_effort is None:
-            raise ValueError("Reasoning effort configuration is required for creating a Copilot session.")
-
         config_dir = copilot_config.get("config_dir", None)
         if config_dir is None:
             raise ValueError("Config directory is required for creating a Copilot session.")
@@ -275,13 +271,16 @@ class CopilotClientImpl:
             "streaming": copilot_config.get("streaming", False),
             "skill_directories": copilot_config.get("skill_directories", []),
             "system_message": system_message,
-            "reasoning_effort": reasoning_effort,
             "mcp_servers": copilot_config.get("mcp_servers", {}),
             "custom_agents": copilot_config.get("custom_agents", []),
             "config_dir": config_dir,
             "working_directory": working_directory,
             "excluded_tools": EXCLUDED_COPILOT_TOOLS,
         }
+
+        reasoning_effort = copilot_config.get("reasoning_effort")
+        if reasoning_effort is not None:
+            session_config["reasoning_effort"] = reasoning_effort
 
         infinite_sessions = copilot_config.get("infinite_sessions")
         if infinite_sessions is not None:
