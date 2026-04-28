@@ -39,6 +39,31 @@ from src.tui.common.status_bar import StatusBar
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 
 
+def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str | None:
+    """Return the selected SDK's reasoning effort when one is configured."""
+
+    def _clean(value: object) -> str | None:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped:
+                return stripped
+        return None
+
+    sdks = config.get("sdks")
+    if isinstance(sdks, dict):
+        sdk_config = sdks.get(sdk_id)
+        if isinstance(sdk_config, dict):
+            reasoning = _clean(sdk_config.get("reasoning_effort"))
+            if reasoning:
+                return reasoning
+
+    for key in (f"{sdk_id}_reasoning_effort", "reasoning_effort"):
+        reasoning = _clean(config.get(key))
+        if reasoning:
+            return reasoning
+    return None
+
+
 class BenchmarkApp(App):
     """Interactive TUI for running AI-driven benchmarks."""
 
@@ -46,7 +71,7 @@ class BenchmarkApp(App):
     BINDINGS = [
         Binding("ctrl+q", "quit", "Quit"),
         Binding("ctrl+n", "new_benchmark", "New benchmark"),
-        Binding("ctrl+enter", "run_benchmark", "Run benchmark"),
+        Binding("ctrl+enter", "run_benchmark", "Run/stop benchmark"),
         Binding("ctrl+a", "select_all", "Select All", show=False),
     ]
 
@@ -291,15 +316,15 @@ class BenchmarkApp(App):
             else:
                 raise RuntimeError(f"Invalid SDK selected: {self.state.sdk_id}")
 
-            saved_reasoning = config.get("copilot_reasoning_effort")
-            self.state.reasoning = (
-                saved_reasoning if isinstance(saved_reasoning, str) and saved_reasoning else None
-            )
-            status.update(
+            self.state.reasoning = _configured_reasoning_effort(config, self.state.sdk_id)
+            status_message = (
                 "Loaded config: "
                 f"[b]sdk={escape(self.state.sdk_id)}[/b], "
                 f"[b]model={escape(self.state.model_id or 'default')}[/b]"
             )
+            if self.state.reasoning:
+                status_message += f", [b]reasoning={escape(self.state.reasoning)}[/b]"
+            status.update(status_message)
 
             verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
             verification_select = self.query_one("#verification-method-select", Select)
@@ -676,13 +701,18 @@ class BenchmarkApp(App):
 
     def action_run_benchmark(self) -> None:
         if self.state.benchmark_active:
-            self._request_followup_send()
+            self._request_benchmark_end()
         else:
             self._request_benchmark_start()
 
     def action_new_benchmark(self) -> None:
         if self.state.benchmark_active:
-            self._request_benchmark_end()
+            self.notify(
+                "End the current benchmark before starting another one.", severity="warning"
+            )
+            return
+        if self.state.busy:
+            self.notify("A benchmark is still running.", severity="warning")
             return
         self.query_one("#bench-name", Input).value = ""
         self.query_one("#input-area", TextArea).clear()

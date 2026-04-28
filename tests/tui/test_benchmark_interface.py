@@ -95,6 +95,50 @@ class TestBenchmarkAppTui:
                 start_mock.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_keyboard_run_stops_active_benchmark(self):
+        """Ctrl+Enter should follow the active End button state."""
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+
+                with (
+                    patch.object(app, "_request_benchmark_end") as end_mock,
+                    patch.object(app, "_request_followup_send") as followup_mock,
+                    patch.object(app, "_request_benchmark_start") as start_mock,
+                ):
+                    app.action_run_benchmark()
+
+                end_mock.assert_called_once_with()
+                followup_mock.assert_not_called()
+                start_mock.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_keyboard_new_benchmark_is_blocked_while_active(self):
+        """Ctrl+N should not end or replace an active benchmark session."""
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+
+                with (
+                    patch.object(app, "notify") as notify_mock,
+                    patch.object(app, "_request_benchmark_end") as end_mock,
+                ):
+                    app.action_new_benchmark()
+
+                notify_mock.assert_called_once_with(
+                    "End the current benchmark before starting another one.",
+                    severity="warning",
+                )
+                end_mock.assert_not_called()
+                assert app.state.benchmark_active
+
+    @pytest.mark.asyncio
     async def test_active_benchmark_shows_end_button_running_title_and_followup(self):
         """Active benchmarks should swap setup controls for end/follow-up controls."""
         from textual.containers import Horizontal
@@ -288,6 +332,43 @@ class TestBenchmarkAppTui:
 
                 assert followup_row.display
                 assert not followup_input.disabled
+
+    @pytest.mark.asyncio
+    async def test_streaming_message_deltas_are_coalesced_before_render(self):
+        """Streaming should keep only one pending UI update for the assistant widget."""
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._container = app.query_one("#output-container")
+                app.session_controller.UI_UPDATE_INTERVAL_SECONDS = 60.0
+                app.session_controller.on_stream_event(
+                    SimpleNamespace(
+                        type=SDKSessionEventType.ASSISTANT_TURN_START,
+                        data=SimpleNamespace(),
+                    )
+                )
+                app.session_controller.on_stream_event(
+                    SimpleNamespace(
+                        type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+                        data=SimpleNamespace(delta_content="hello"),
+                    )
+                )
+
+                for _ in range(100):
+                    app.session_controller.on_stream_event(
+                        SimpleNamespace(
+                            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+                            data=SimpleNamespace(delta_content="!"),
+                        )
+                    )
+
+                assert len(app.session_controller._pending_widget_updates) == 1
+                assert app.session_controller._ui_flush_scheduled
+                app.session_controller.flush_pending_ui_updates()
+                assert app.session_controller._pending_widget_updates == {}
+                assert "".join(app.state.response_buffer) == "hello" + ("!" * 100)
 
     @pytest.mark.asyncio
     async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self):

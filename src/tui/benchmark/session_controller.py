@@ -11,6 +11,7 @@ from typing import Any, Awaitable, Callable
 
 from rich.markup import escape
 from rich.markdown import Markdown as RichMarkdown
+from textual.timer import Timer
 from textual.widgets import ProgressBar, Static
 from textual.worker import WorkerCancelled
 
@@ -43,10 +44,16 @@ from src.tui.benchmark.widgets.session_messages import assistant_message, sessio
 class BenchmarkSessionController:
     """Owns benchmark session lifecycle, streaming adaptation, and persistence."""
 
+    UI_UPDATE_INTERVAL_SECONDS = 0.08
+
     def __init__(self, app: "BenchmarkApp") -> None:
         self.app = app
         self._stream_state = StreamEventState()
         self._persist_lock = asyncio.Lock()
+        self._pending_widget_updates: dict[Static, tuple[Any | Callable[[], Any], bool]] = {}
+        self._pending_output_scroll = False
+        self._ui_flush_scheduled = False
+        self._ui_flush_timer: Timer | None = None
 
     @staticmethod
     def strip_markup(text: str) -> str:
@@ -96,8 +103,55 @@ class BenchmarkSessionController:
 
         self.app.call_later(_do_mount)
 
-    def update_widget(self, widget: Static, content: Any) -> None:
-        self.app.call_later(lambda: widget.update(content))
+    def _arm_pending_ui_flush(self) -> None:
+        if not self._pending_widget_updates:
+            self._ui_flush_scheduled = False
+            return
+        self._ui_flush_timer = self.app.set_timer(
+            self.UI_UPDATE_INTERVAL_SECONDS,
+            self.flush_pending_ui_updates,
+            name="benchmark-stream-ui-flush",
+        )
+
+    def queue_widget_update(
+        self,
+        widget: Static,
+        content: Any | Callable[[], Any],
+        *,
+        layout: bool = True,
+        scroll: bool = True,
+    ) -> None:
+        self._pending_widget_updates[widget] = (content, layout)
+        self._pending_output_scroll = self._pending_output_scroll or scroll
+        if self._ui_flush_scheduled:
+            return
+        self._ui_flush_scheduled = True
+        self.app.call_later(self._arm_pending_ui_flush)
+
+    def flush_pending_ui_updates(self) -> None:
+        if self._ui_flush_timer is not None:
+            self._ui_flush_timer.stop()
+            self._ui_flush_timer = None
+        self._ui_flush_scheduled = False
+        updates = self._pending_widget_updates
+        should_scroll = self._pending_output_scroll
+        self._pending_widget_updates = {}
+        self._pending_output_scroll = False
+        for widget, (content, layout) in updates.items():
+            rendered = content() if callable(content) else content
+            widget.update(rendered, layout=layout)
+        if should_scroll:
+            self.scroll_output()
+
+    def update_widget(
+        self,
+        widget: Static,
+        content: Any | Callable[[], Any],
+        *,
+        layout: bool = True,
+        scroll: bool = True,
+    ) -> None:
+        self.queue_widget_update(widget, content, layout=layout, scroll=scroll)
 
     def scroll_output(self) -> None:
         try:
@@ -111,19 +165,22 @@ class BenchmarkSessionController:
             return
 
         self.app.state.live_output_lines.append(line)
-        display_lines = self.app.state.live_output_lines[-50:]
-        prefix = ""
-        if len(self.app.state.live_output_lines) > 50:
-            prefix = f"... ({len(self.app.state.live_output_lines) - 50} lines above)\n"
-        text = prefix + "\n".join(display_lines)
-        markup = f"[dim]{escape(text)}[/dim]"
+        output_lines = self.app.state.live_output_lines
+
+        def _live_output_markup() -> str:
+            display_lines = output_lines[-50:]
+            prefix = ""
+            if len(output_lines) > 50:
+                prefix = f"... ({len(output_lines) - 50} lines above)\n"
+            text = prefix + "\n".join(display_lines)
+            return f"[dim]{escape(text)}[/dim]"
 
         if self.app.state.live_output_widget is not None:
             widget = self.app.state.live_output_widget
-            self.update_widget(widget, markup)
+            self.update_widget(widget, _live_output_markup)
             return
 
-        self.app.state.live_output_widget = Static(markup, classes="tool-result-msg")
+        self.app.state.live_output_widget = Static(_live_output_markup(), classes="tool-result-msg")
         self.mount_widget(self.app.state.live_output_widget)
 
     def _set_progress_completed_steps(self) -> None:
@@ -167,6 +224,7 @@ class BenchmarkSessionController:
         input_tokens_run = self.app.state.run_input_tokens_total
         output_tokens_run = self.app.state.run_output_tokens_total
         response_length = len(self.app.state.response_buffer)
+        reasoning_effort = self.app.state.reasoning
 
         async def _persist_snapshot() -> None:
             async with self._persist_lock:
@@ -186,6 +244,7 @@ class BenchmarkSessionController:
                             workspace_manager=self.app._modelManager._workspace_mgr,
                             bench_log=_blog,
                             model_id=model_id,
+                            reasoning_effort=reasoning_effort,
                             running_started_at=running_started_at,
                             metrics_collector=collector_snapshot,
                             last_turn_elapsed_seconds=last_turn_elapsed_seconds,
@@ -467,6 +526,7 @@ class BenchmarkSessionController:
                 source="benchmark",
             )
 
+            self.flush_pending_ui_updates()
             self.app.state.streaming_widget = None
             self.app.state.reasoning_widget = None
             self.app.state.reasoning_buffer = []
@@ -518,25 +578,26 @@ class BenchmarkSessionController:
                 self.bench_log(f"Thinking: {''.join(self.app.state.reasoning_buffer)}")
             if self.app.state.response_buffer:
                 self.bench_log(f"Agent: {''.join(self.app.state.response_buffer)}")
+            self.flush_pending_ui_updates()
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             text = getattr(data, "reasoning_text", "") or ""
             if text:
                 self.app.state.reasoning_buffer.append(text)
-                full = "".join(self.app.state.reasoning_buffer)
                 if self.app.state.reasoning_widget:
                     self.update_widget(
                         self.app.state.reasoning_widget,
-                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
+                        lambda: "[bold magenta]Thinking:[/bold magenta] "
+                        f"[dim]{escape(''.join(self.app.state.reasoning_buffer))}[/dim]",
                     )
                 else:
+                    full = "".join(self.app.state.reasoning_buffer)
                     self.app.state.reasoning_widget = Static(
                         f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
                         classes="reasoning-msg",
                     )
                     self.mount_widget(self.app.state.reasoning_widget)
-                self.scroll_output()
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_REASONING:
@@ -665,13 +726,13 @@ class BenchmarkSessionController:
                     self.app.call_later(_do_mount_msg)
                 return
             self.app.state.response_buffer.append(delta)
-            full = "".join(self.app.state.response_buffer)
             if self.app.state.streaming_widget:
                 self.update_widget(
                     self.app.state.streaming_widget,
-                    self.render_assistant_content(full),
+                    lambda: self.render_assistant_content(
+                        "".join(self.app.state.response_buffer)
+                    ),
                 )
-            self.scroll_output()
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_STARTED:
