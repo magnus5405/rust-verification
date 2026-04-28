@@ -527,7 +527,7 @@ def format_command_result(tool_name: str, parsed: dict[str, Any], raw: str) -> s
             return f"[bold green]✔ {escape(label)} succeeded[/bold green]"
         stdout = parsed.get("stdout", "").strip()
         if stdout:
-            preview = truncate(stdout, 1200)
+            preview = truncate(stdout, 2400)
             return (
                 f"[bold green]✔ {escape(label)} succeeded[/bold green]\n"
                 f"[dim]{escape(preview)}[/dim]"

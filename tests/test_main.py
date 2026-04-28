@@ -101,7 +101,7 @@ def test_next_run_index_continues_after_existing_runs(tmp_path: Path) -> None:
 
 
 def test_status_label_detects_timeout() -> None:
-    assert _status_label("Timeout after 1200.0s waiting for session.idle") == "timeout"
+    assert _status_label("Timeout after 40m of waiting for session.idle") == "timeout"
 
 
 def test_format_run_summary_reads_compact_metrics(tmp_path: Path) -> None:
@@ -142,12 +142,12 @@ def test_format_run_summary_without_metrics_includes_error(tmp_path: Path) -> No
     summary = _format_run_summary(
         ws,
         elapsed_seconds=45.6,
-        session_error="Timeout after 1200.0s waiting for session.idle",
+        session_error="Timeout after 40m of waiting for session.idle",
     )
 
     assert "status=timeout" in summary
     assert "metrics=missing" in summary
-    assert "Timeout after 1200.0s waiting for session.idle" in summary
+    assert "Timeout after 40m of waiting for session.idle" in summary
 
 def test_verification_method_in_predefined_task(tmp_path: Path) -> None:
     """Verification method from task.yaml is parsed into PredefinedTask."""

@@ -237,12 +237,12 @@ async def test_sdksession_test_double_supports_send_and_wait() -> None:
     unsubscribe = session.on(received.append)
     await session.send_message("hello")
     await session.send({"prompt": "hello-0", "timeout": 60})
-    await session.send_and_wait({"prompt": "hello", "timeout": 1200})
+    await session.send_and_wait({"prompt": "hello", "timeout": 2400})
     await session.abort()
 
     assert session.sent_messages == ["hello"]
     assert session.sent_only_payloads == [{"prompt": "hello-0", "timeout": 60}]
-    assert session.sent_payloads == [({"prompt": "hello", "timeout": 1200})]
+    assert session.sent_payloads == [({"prompt": "hello", "timeout": 2400})]
     assert session.abort_calls == 1
     assert await session.receive_message() == "ok"
 
