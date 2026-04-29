@@ -109,6 +109,33 @@ async def _call_create_session(sdk: CopilotClient, config: Mapping[str, Any]) ->
         }
     result = await cast(Any, sdk.create_session)(**kwargs)
     return cast(CopilotSession, result)
+    return await sdk.create_session(
+        session_id = config.get("session_id", None),
+        client_name = config.get("client_name", None),
+        model = config.get("model", None),
+        reasoning_effort = config.get("reasoning_effort", None),
+        tools = config.get("tools", None),
+        system_message = config.get("system_message", None),
+        available_tools = config.get("available_tools", None),
+        excluded_tools = EXCLUDED_COPILOT_TOOLS,
+        on_permission_request = permission_handler,
+        on_user_input_request = config.get("on_user_input_request", None),
+        hooks = config.get("hooks", None),
+        working_directory = config.get("working_directory", None),
+        provider = config.get("provider", None),
+        streaming = config.get("streaming", False),
+        mcp_servers = config.get("mcp_servers", {}),
+        custom_agents = config.get("custom_agents", []),
+        agent = config.get("agent", None),
+        config_dir = config.get("config_dir", None),
+        skill_directories = config.get("skill_directories", []),
+        disabled_skills = config.get("disabled_skills", []),
+        infinite_sessions = config.get("infinite_sessions", None),
+        on_event = config.get("on_event", None),
+        commands = config.get("commands", None),
+        on_elicitation_request = config.get("on_elicitation_request", None),
+        create_session_fs_handler = config.get("create_session_fs_handler", None),
+    )
 
 
 
