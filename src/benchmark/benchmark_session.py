@@ -224,7 +224,7 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
     prefix = "[session]"
     et = event.type
     eid = getattr(event, "id", None)
-    eid_s = (str(eid)[:12] + "…") if eid else "?"
+    eid_s = (repr(eid)[:12] + "…") if eid else "?"
 
     if et in (
         SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
