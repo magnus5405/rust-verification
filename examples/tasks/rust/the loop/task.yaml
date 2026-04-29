@@ -1,0 +1,6 @@
+task_id: the loop
+name: A hard difficult loop
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, loops]
+difficulty: legendary
