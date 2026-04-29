@@ -105,11 +105,11 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
     assert "prepare" in result.feedback
 
 @pytest.mark.asyncio
-async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
+async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
     """
-    Test that write_file is rejected when trying to write to a path
-    not allowed in the current pipeline stage.
-    
+    Test that write_file is accepted when trying to write to a path
+    allowed in the current pipeline stage.
+
     Uses the mock_pipeline which has two stages:
     - prepare: allows writes to src/ and Cargo.toml
     - verify: allows writes to tests/ only
