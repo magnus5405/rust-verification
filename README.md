@@ -232,6 +232,7 @@ For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/b
 - `benchmarks/` holds generated workspaces and metrics, not framework source.
 - `examples/` holds predefined tasks; it is not only loose JSON task files.
 - `src/models/model_interface.py` remains the shared contract between the benchmark runner and Copilot-backed tooling where applicable.
+- The configuration TUI persists provider profiles to `.project-config/agent_settings.json` by default. Set `RUST_VERIFICATION_SETTINGS=/path/to/agent_settings.json` to store it somewhere else.
 
 ## Development
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any, cast
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -91,7 +92,7 @@ class HomeScreen(Screen[None]):
         await self.mount(overlay)
         await asyncio.sleep(0)
         try:
-            await self.app.open_route(route)
+            await cast(Any, self.app).open_route(route)
         finally:
             if overlay.is_mounted:
                 await overlay.remove()

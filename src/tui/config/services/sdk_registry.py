@@ -8,32 +8,49 @@ from src.models.model_interface import (
     ConfigProviderRegistryInterface,
     SdkSelectionOption,
 )
+from src.models.provider_profiles import provider_display_name
 from src.tui.config.services.auth import (
     SdkConfigModelProvider,
     UnavailableConfigModelProvider,
 )
+from src.tui.models import ResolvedProviderConfig
+from src.tui.settings import resolve_runtime_settings
 
 
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
-    """Registry exposing available SDK-backed config providers."""
-
-    _SDK_OPTIONS = [
-        SdkSelectionOption(id="copilot", name="GitHub Copilot SDK"),
-        SdkSelectionOption(id="opencode", name="OpenCode SDK"),
-    ]
+    """Registry exposing Copilot SDK-backed provider profiles."""
 
     def __init__(self) -> None:
         self._client_loader = ClientLoader(logger=lambda _msg: None)
 
     def list_sdks(self) -> list[SdkSelectionOption]:
-        return list(self._SDK_OPTIONS)
+        resolved = resolve_runtime_settings()
+        return [
+            SdkSelectionOption(
+                id=provider_id,
+                name=provider_display_name(provider_id, provider.type),
+            )
+            for provider_id, provider in sorted(resolved.providers.items())
+        ]
 
     def create_provider(self, sdk_id: str) -> ConfigModelInterface:
-        client = self._client_loader.get_clients().get(sdk_id)
-        if client is not None:
-            return SdkConfigModelProvider(sdk_id, client)
-        if sdk_id == "opencode":
-            return UnavailableConfigModelProvider(
-                "OpenCode settings are reserved in the schema, but this config flow is not wired yet."
-            )
-        return UnavailableConfigModelProvider(f"Unsupported SDK: {sdk_id}")
+        resolved = resolve_runtime_settings()
+        provider = resolved.providers.get(sdk_id)
+        if provider is None:
+            provider = ResolvedProviderConfig(provider_id=sdk_id, type=sdk_id)
+        return self.create_provider_from_config(sdk_id, provider)
+
+    def create_provider_from_config(
+        self,
+        provider_id: str,
+        provider: ResolvedProviderConfig,
+    ) -> ConfigModelInterface:
+        client = self._client_loader.get_clients().get("copilot")
+        if client is None:
+            return UnavailableConfigModelProvider("GitHub Copilot SDK client is not available.")
+        return SdkConfigModelProvider(
+            "copilot",
+            client,
+            provider_id=provider_id,
+            provider=provider,
+        )

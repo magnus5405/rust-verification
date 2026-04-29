@@ -55,11 +55,11 @@ def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
     assert prompts["natural_language"][0] == "Generate Rust code from description."
     assert (
         prompts["rust_code_aeneas"][0]
-        == "Prepare the Aeneas workspace (charon/aeneas + initial lake build), then read the Rust source."
+        == "Prepare the Aeneas workspace, then read the Rust source."
     )
     assert (
         prompts["natural_language_aeneas"][0]
-        == "Prepare the Aeneas workspace (charon/aeneas + initial lake build), then generate Rust code from description."
+        == "Prepare the Aeneas workspace, then generate Rust code from description."
     )
 
 

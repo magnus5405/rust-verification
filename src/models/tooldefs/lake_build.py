@@ -4,6 +4,7 @@ import asyncio
 import os
 import shlex
 import time
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -62,7 +63,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     hax_lake_project = lake_project_requires_hax(lean_dir)
     cache_elapsed = 0.0
     artifact_cache_config_state = "skipped"
-    cache_status = {
+    cache_status: dict[str, Any] = {
         "warm_cache_available": False,
         "package_modes": {"Hax": "skipped", "Qq": "skipped"},
         "manifest_state": "skipped",

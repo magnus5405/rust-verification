@@ -210,12 +210,18 @@ class BenchmarkSessionController:
             client=self.app.state.saved_sdk_option,
             model_id=self.app.state.model_id,
             reasoning=self.app.state.reasoning,
+            provider_id=self.app.state.provider_id,
+            provider_config=self.app.state.provider_config,
+            model_capabilities=self.app.state.model_capabilities,
             bench_log=self.bench_log,
             workspace=workspace,
         )
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
-        BenchmarkWorkspace.save_pipeline_log(workspace, pipeline_state)
+        try:
+            BenchmarkWorkspace.save_pipeline_log(workspace, pipeline_state)
+        except TypeError:
+            self.bench_log("Skipping pipeline stage log: pipeline state is not iterable.")
 
         collector_snapshot = (
             copy.deepcopy(self.app.state.benchmark_metrics_collector)
@@ -394,6 +400,7 @@ class BenchmarkSessionController:
         self.bench_log(f"Workspace: {workspace}")
         self.bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
         self.bench_log(f"SDK: {self.app.state.sdk_id}")
+        self.bench_log(f"Provider: {self.app.state.provider_id}")
         self.bench_log(f"Verification method: {verification_method}")
         self.bench_log(f"Model: {self.app.state.model_id}")
         self.bench_log(f"Reasoning effort: {self.app.state.reasoning}")
@@ -477,6 +484,9 @@ class BenchmarkSessionController:
 
         session_cfg = SessionConfiguration(
             client=self.app.state.sdk_id,
+            provider_id=self.app.state.provider_id,
+            provider_config=self.app.state.provider_config,
+            model_capabilities=self.app.state.model_capabilities,
             model=self.app.state.model_id,
             streaming=True,
             system_prompt=system_prompt,

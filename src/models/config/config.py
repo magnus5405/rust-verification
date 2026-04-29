@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -70,9 +71,15 @@ def save_config(
 def _get_github_token() -> str:
     """Resolve the configured GitHub token through the shared settings layer."""
 
+    env_token = os.environ.get("GITHUB_TOKEN", "")
+    if env_token:
+        return env_token
     token = resolve_runtime_settings().sdks.get("copilot")
     if token and token.api_key:
         return token.api_key
+    provider = resolve_runtime_settings().providers.get("copilot")
+    if provider and provider.api_key:
+        return provider.api_key
     raise EnvironmentError(
         "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
     )

@@ -22,6 +22,9 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
+from src.models.provider_profiles import copilot_provider_config_for_provider
+from src.tui.config.services.provider_models import discover_provider_models
+from src.tui.models import ResolvedProviderConfig
 from src.tui.settings import resolve_runtime_settings
 
 
@@ -32,6 +35,9 @@ def _get_sdk_api_key(sdk_id: str) -> str:
     token = resolved.sdks.get(sdk_id, None)
     if token and token.api_key:
         return token.api_key
+    provider = resolved.providers.get(sdk_id, None)
+    if provider and provider.api_key:
+        return provider.api_key
     if sdk_id == "copilot":
         raise EnvironmentError(
             "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
@@ -107,11 +113,20 @@ class _SdkConfigChatSession(ConfigChatSessionInterface):
 
 
 class SdkConfigModelProvider(ConfigModelInterface):
-    """SDK-agnostic provider used by the configuration screen."""
+    """Copilot SDK-backed provider profile used by the configuration screen."""
 
-    def __init__(self, sdk_id: str, client: SDKClient) -> None:
+    def __init__(
+        self,
+        sdk_id: str,
+        client: SDKClient,
+        *,
+        provider_id: str,
+        provider: ResolvedProviderConfig,
+    ) -> None:
         self._sdk_id = sdk_id
         self._client = client
+        self._provider_id = provider_id
+        self._provider = provider
         self._started = False
 
     async def start(self) -> None:
@@ -141,7 +156,10 @@ class SdkConfigModelProvider(ConfigModelInterface):
     async def list_models(self) -> list[ModelSelectionOption]:
         if not self._started:
             await self.start()
-        return await self._client.list_models()
+        return await discover_provider_models(
+            self._provider,
+            hosted_model_discovery=self._client.list_models,
+        )
 
     async def create_chat_session(
         self,
@@ -158,6 +176,8 @@ class SdkConfigModelProvider(ConfigModelInterface):
             streaming=True,
             permission_handler=_AllowAllToolRequestHandler(),
             reasoning_effort=reasoning_effort or "",
+            provider_id=self._provider_id,
+            provider_config=copilot_provider_config_for_provider(self._provider),
         )
         session = await self._client.create_session(session_cfg)
         if session is None:

@@ -21,6 +21,9 @@ class BenchmarkUiState:
     """Mutable benchmark TUI state."""
 
     sdk_id: str = "copilot"
+    provider_id: str = "default"
+    provider_config: dict[str, Any] | None = None
+    model_capabilities: Any | None = None
     saved_sdk_option: SDKClientKind = SDKClientKind.COPILOT_CLIENT
     model_id: str = ""
     reasoning: str | None = None

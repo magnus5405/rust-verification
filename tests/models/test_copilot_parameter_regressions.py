@@ -19,7 +19,7 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 from src.models.sdk.copilot import CopilotClientImpl
-from tests.utils.test_helpers import AutoAllowToolRequestHandler, build_mock_pipeline_handler_runtime_runner
+from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 def mock_logger(x: str) -> None:
     print(x)
@@ -188,8 +188,8 @@ async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_propagates_malformed_mcp_server_payload_type_error() -> None:
-    """Malformed MCP payloads should reproduce the underlying SDK's type error."""
+async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
+    """Structured MCP payloads should reach the SDK without string coercion."""
     sdk = ValidatingSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
     sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
@@ -199,30 +199,29 @@ async def test_copilot_client_propagates_malformed_mcp_server_payload_type_error
 
     with env_patch, sdk_patch:
         client = CopilotClientImpl(model_name="gpt-4")
-        with pytest.raises(TypeError, match="t.asString is not a function"):
-            await client.create_session(
-                {
-                    "on_permission_request": adapted_mock_permission_handler,
-                    "tools": [],
-                    "model": "gpt-4",
-                    "streaming": True,
-                    "skill_directories": [],
-                    "system_message": {"mode": "append", "content": "system prompt text"},
-                    "reasoning_effort": "high",
-                    "mcp_servers": {
-                        "lean-lsp": {
-                            "tools": ["lean_goal"],
-                            "command": "uvx",
-                            "args": ["lean-lsp-mcp"],
-                        }
-                    },
-                    "custom_agents": [],
-                    "config_dir": "/tmp/copilot-agent",
-                }
-            )
+        await client.create_session(
+            {
+                "on_permission_request": adapted_mock_permission_handler,
+                "tools": [],
+                "model": "gpt-4",
+                "streaming": True,
+                "skill_directories": [],
+                "system_message": {"mode": "append", "content": "system prompt text"},
+                "reasoning_effort": "high",
+                "mcp_servers": {
+                    "lean-lsp": {
+                        "tools": ["lean_goal"],
+                        "command": "uvx",
+                        "args": ["lean-lsp-mcp"],
+                    }
+                },
+                "custom_agents": [],
+                "config_dir": "/tmp/copilot-agent",
+            }
+        )
 
     assert sdk.create_session_calls
-    assert sdk.create_session_calls[0]["mcp_servers"]["lean-lsp"]["args"] == "lean-lsp-mcp"
+    assert sdk.create_session_calls[0]["mcp_servers"]["lean-lsp"]["args"] == ["lean-lsp-mcp"]
 
 
 @pytest.mark.asyncio

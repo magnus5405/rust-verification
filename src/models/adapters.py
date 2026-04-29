@@ -11,7 +11,6 @@ from copilot.session import (
     MCPLocalServerConfig as CopilotMCPLocalServerConfig,
     MCPRemoteServerConfig,
     PermissionRequestResult as CopilotPermissionRequestResult,
-    SessionConfig as CopilotSessionConfig,
     SystemMessageReplaceConfig,
 )
 from copilot.tools import Tool as CopilotTool
@@ -32,7 +31,6 @@ from src.models.model_interface import (
     SDKClient,
 )
 from src.models.sdk.copilot import CopilotClientImpl
-from src.models.sdk.opencode import OpencodeClientImpl
 from src.models.tools import ToolDef
 
 """Classes adapting the Copilot SDK to our internal model interface."""
@@ -235,15 +233,6 @@ def CopilotRequestHandler(
     return _handler
 
 
-def OpencodeRequestHandler(requestHandler: ToolRequestHandler) -> Callable[[Any], Any]:
-    # TODO: implement adapter for tool use requests in OpenCode
-    def _handler(request: Any) -> Any:
-        del request
-        return None
-
-    return _handler
-
-
 class ClientLoader:
     """Helper class to load and adapt clients from different SDKs into a common interface."""
 
@@ -256,27 +245,12 @@ class ClientLoader:
         if copilotSDKClient is not None:
             self.initializedClients["copilot"] = copilotSDKClient
 
-        try:
-            opencodeSDKClient = self.load_opencode_client(logger)
-        except NotImplementedError:
-            opencodeSDKClient = None
-        if opencodeSDKClient is not None:
-            self.initializedClients["opencode"] = opencodeSDKClient
-
     def get_clients(self) -> dict[str, SDKClient]:
         return self.initializedClients
 
     def load_copilot_client(self, logger: Callable[[str], None]) -> SDKClient:
         copilotClientImpl = CopilotClientImpl()
         return self.CopilotClientAdapter(copilotClientImpl, logger)
-
-    def load_opencode_client(self, logger: Callable[[str], None]) -> SDKClient:
-        """Load the OpenCode client and adapt it to our SDKClient interface."""
-        raise NotImplementedError("Opencode client is not implemented.")
-
-    def OpencodeClientAdapter(self, client: OpencodeClientImpl) -> SDKClient:
-        # TODO: OpenCode adapter to SDKClient class
-        raise NotImplementedError("Opencode client is not implemented")
 
     def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
@@ -422,16 +396,32 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
-        copilot_config_dict: CopilotSessionConfig = {
+        copilot_config_dict: dict[str, Any] = {
             "tools": copilot_tools,
-            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
-            "model": getattr(session_cfg, "model", None) or "",
+            "excluded_tools": getattr(session_cfg, "excluded_tools", None)
+            or EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
             "config_dir": config_directory,
         }
+        model = getattr(session_cfg, "model", None)
+        if model:
+            copilot_config_dict["model"] = model
+
+        provider_config = getattr(session_cfg, "provider_config", None)
+        if provider_config:
+            copilot_config_dict["provider"] = provider_config
+
+        model_capabilities = getattr(session_cfg, "model_capabilities", None)
+        if model_capabilities is not None:
+            copilot_config_dict["model_capabilities"] = model_capabilities
+
+        available_tools = getattr(session_cfg, "available_tools", None)
+        if available_tools is not None:
+            copilot_config_dict["available_tools"] = available_tools
+
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
         if config_directory is not None:

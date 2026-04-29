@@ -258,7 +258,6 @@ class ToolRequestResultKind(str, Enum):
 
 class SDKClientKind(str, Enum):
     COPILOT_CLIENT = "copilot"
-    OPENCODE_CLIENT = "opencode"
 
 
 def normalize_sdk_client_id(client: Any) -> str:
@@ -376,6 +375,9 @@ class SessionConfiguration:
         working_directory: Path | None = None,
         available_tools: list[str] | None = None,
         excluded_tools: list[str] | None = None,
+        provider_id: str = "",
+        provider_config: dict[str, Any] | None = None,
+        model_capabilities: Any | None = None,
     ) -> None:
         self.permission_handler = permission_handler
         self.client = normalize_sdk_client_id(client)
@@ -391,6 +393,9 @@ class SessionConfiguration:
         self.working_directory = working_directory
         self.available_tools = available_tools
         self.excluded_tools = excluded_tools
+        self.provider_id = provider_id
+        self.provider_config = provider_config
+        self.model_capabilities = model_capabilities
 
     def get_client_id(self) -> str:
         """Return the identifier of the client/backend to use for the session."""
@@ -399,6 +404,14 @@ class SessionConfiguration:
     def get_model_id(self) -> str:
         """Return the identifier of the model to use."""
         return self.model
+
+    def get_provider_id(self) -> str:
+        """Return the selected provider profile identifier."""
+        return self.provider_id
+
+    def get_provider_config(self) -> dict[str, Any] | None:
+        """Return Copilot SDK custom provider configuration, if any."""
+        return self.provider_config
 
     def get_streaming_enabled(self) -> bool:
         """Return whether streaming mode is enabled for the model."""

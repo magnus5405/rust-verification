@@ -1,3 +1,4 @@
+# mypy: disable-error-code="attr-defined,arg-type,misc,assignment,no-any-return"
 """Configuration TUI for SDK/model selection and connection checks."""
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Footer, Header, Input, Label, Select, Static
 
 from src.models.config.log import log_to_file as _log
 from src.models.model_interface import (
@@ -23,7 +24,10 @@ from src.tui.common.navigation import close_or_return_home
 from src.tui.config import actions
 from src.tui.config.services.config_loader import load_flat_runtime_config, load_screen_settings
 from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
-from src.tui.config.services.settings_persistence import save_sdk_preferences
+from src.tui.config.services.settings_persistence import (
+    delete_provider_preferences,
+    save_provider_preferences,
+)
 from src.tui.config.state import ConfigScreenState
 from src.tui.config.widgets.connection_status import ConnectionStatus
 from src.tui.config.widgets.model_select import ModelSelect
@@ -33,13 +37,18 @@ from src.tui.config.widgets.sdk_select import SdkSelect
 from src.tui.config.widgets.settings_actions import SettingsActions
 from src.tui.config.widgets.test_chat_input import TestChatInput
 from src.tui.config.widgets.test_chat_log import TestChatLog
+from src.tui.models import ResolvedProviderConfig
 
 _CONFIG_BINDINGS = [
     Binding("q", "quit", "Menu", priority=True),
-    Binding("q", "quit", "Menu"),
-    Binding("ctrl+q", "quit", "Menu"),
+    Binding("ctrl+s", "save_profile", "Save", priority=True),
+    Binding("ctrl+delete", "delete_profile", "Delete profile", priority=True),
     Binding("enter", "send_message", "Send message", priority=True),
 ]
+
+_PROVIDER_TYPES = {"copilot", "ollama", "openai", "anthropic", "openai-compatible"}
+_BASE_URL_PROVIDER_TYPES = {"ollama", "openai-compatible"}
+_DEFAULT_PROVIDER_ID = "default"
 
 
 class SDKConfigurationView:
@@ -69,24 +78,94 @@ class SDKConfigurationView:
         padding: 0 2;
         height: auto;
     }
-    #sdk-api-key-label {
+    #provider-token-base-url-row, #provider-profile-row {
+        height: auto;
+    }
+    #provider-token-base-url-row {
+        align: center middle;
+    }
+    #provider-profile-row {
+        align: center middle;
+    }
+    #api-key-field, #base-url-field {
+        width: 1fr;
+        height: auto;
+    }
+    #api-key-field {
+        margin-right: 1;
+    }
+    #credentials-form.base-url-hidden #api-key-field {
+        margin-right: 0;
+    }
+    #base-url-field {
+        margin-left: 1;
+    }
+    #credentials-form.base-url-hidden #base-url-field {
+        display: none;
+    }
+    #provider-id-field {
+        width: 2fr;
+        height: auto;
+        margin-right: 1;
+    }
+    #provider-type-field {
+        width: 1fr;
+        height: auto;
+        margin: 0 1;
+    }
+    #provider-wire-api-field {
+        width: 1fr;
+        height: auto;
+        margin-left: 1;
+    }
+    #provider-id-label, #provider-type-label, #provider-wire-api-label,
+    #sdk-api-key-label, #provider-base-url-label {
         width: 1fr;
         padding-top: 1;
         content-align: center middle;
         text-align: center;
     }
+    #provider-id {
+        width: 1fr;
+    }
+    #provider-type {
+        width: 1fr;
+    }
     #sdk-api-key {
         margin-top: 0;
+    }
+    #provider-base-url {
+        width: 1fr;
+        margin-top: 0;
+    }
+    #load-models-btn {
+        width: 16;
+        margin-left: 1;
+        margin-top: 2;
+    }
+    #provider-wire-api {
+        width: 1fr;
     }
     #actions-row {
         padding: 1 2 0 2;
         height: auto;
-        align: left middle;
+        align: center middle;
+    }
+    #actions-buttons-row {
+        height: auto;
+        align: center middle;
+    }
+    #save-btn {
+        margin-right: 1;
+    }
+    #delete-provider-btn {
+        margin-left: 1;
     }
     #save-hint {
         width: 1fr;
-        padding: 1;
-        content-align: left middle;
+        padding: 1 0 0 0;
+        content-align: center middle;
+        text-align: center;
     }
     #chat-container {
         height: 1fr;
@@ -112,6 +191,7 @@ class SDKConfigurationView:
         self._provider_registry = AgentConfigProviderRegistry()
         self._provider: ConfigModelInterface | None = None
         self.state = ConfigScreenState()
+        self._syncing_credentials = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -143,17 +223,57 @@ class SDKConfigurationView:
         self._boot_overlay().hide()
 
     def _current_api_label(self) -> str:
-        if self.state.selected_sdk == "copilot":
+        active = self.state.resolved_settings.providers.get(self.state.selected_sdk)
+        legacy = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
+        provider_type = active.type if active else self.state.selected_sdk
+        if active is None and legacy is not None:
+            provider_type = "copilot"
+        return self._api_label_for_provider_type(provider_type)
+
+    def _api_label_for_provider_type(self, provider_type: str) -> str:
+        if provider_type == "copilot":
             return "GitHub Copilot token"
-        if self.state.selected_sdk == "opencode":
-            return "OpenCode API key"
-        return "SDK credential"
+        if provider_type == "ollama":
+            return "Ollama API key"
+        if provider_type == "openai":
+            return "OpenAI API key"
+        if provider_type == "anthropic":
+            return "Anthropic API key"
+        return "Provider API key"
+
+    def _provider_type_needs_base_url(self, provider_type: str) -> bool:
+        return provider_type in _BASE_URL_PROVIDER_TYPES
+
+    def _sync_provider_field_visibility(self) -> None:
+        provider_type = self._current_provider_type()
+        show_base_url = self._provider_type_needs_base_url(provider_type)
+        form = self.query_one("#credentials-form", SdkCredentialsForm)
+        form.set_class(not show_base_url, "base-url-hidden")
+        self.query_one("#provider-base-url", Input).disabled = not show_base_url
 
     def _sync_credentials_form(self) -> None:
-        self.query_one("#sdk-api-key-label", Label).update(self._current_api_label())
-        active = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
-        api_key_input = self.query_one("#sdk-api-key", Input)
-        api_key_input.value = active.api_key if active else ""
+        self._syncing_credentials = True
+        try:
+            active = self.state.resolved_settings.providers.get(self.state.selected_sdk)
+            legacy = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
+            self.query_one("#sdk-api-key-label", Label).update(self._current_api_label())
+            self.query_one("#provider-id", Input).value = self.state.selected_sdk
+            provider_type_select = self.query_one("#provider-type", Select)
+            provider_type = active.type if active else self.state.selected_sdk
+            if provider_type not in _PROVIDER_TYPES:
+                provider_type = "openai-compatible"
+            provider_type_select.value = provider_type
+            api_key_input = self.query_one("#sdk-api-key", Input)
+            api_key_input.value = active.api_key if active else (legacy.api_key if legacy else "")
+            self.query_one("#provider-base-url", Input).value = active.base_url if active else ""
+            wire_api_select = self.query_one("#provider-wire-api", Select)
+            wire_api_select.value = (active.wire_api if active and active.wire_api else "completions")
+            self._sync_provider_field_visibility()
+            self.query_one("#delete-provider-btn").disabled = (
+                len(self.state.resolved_settings.providers) <= 1
+            )
+        finally:
+            self._syncing_credentials = False
 
     def _refresh_sdk_select(self) -> None:
         sdk_select = self.query_one("#sdk-select", Select)
@@ -161,26 +281,47 @@ class SDKConfigurationView:
         sdk_select.set_options([(str(sdk.name), str(sdk.id)) for sdk in sdk_options])
         sdk_select.disabled = False
         valid = {sdk.id for sdk in sdk_options}
-        selected = self.state.resolved_settings.selected_sdk
-        self.state.selected_sdk = selected if selected in valid else "copilot"
+        selected = self.state.resolved_settings.selected_provider
+        if selected in valid:
+            self.state.selected_sdk = selected
+        elif _DEFAULT_PROVIDER_ID in valid:
+            self.state.selected_sdk = _DEFAULT_PROVIDER_ID
+        elif sdk_options:
+            self.state.selected_sdk = str(sdk_options[0].id)
+        else:
+            self.state.selected_sdk = _DEFAULT_PROVIDER_ID
         sdk_select.value = self.state.selected_sdk
 
-    async def _load_models(self) -> None:
+    def _clear_model_choices(self) -> None:
+        self.state.models_by_id = {}
+        self.state.selected_model = None
+        self.state.selected_reasoning = None
+        model_select = self.query_one("#model-select", Select)
+        model_select.set_options([])
+        model_select.disabled = True
+        self.query_one("#reasoning-select", Select).set_options([])
+        self.query_one("#reasoning-select", Select).disabled = True
+        self.query_one("#chat-input", Input).disabled = True
+        self.query_one("#save-btn", Button).disabled = True
+
+    async def _load_models(self, active_config: ResolvedProviderConfig | None = None) -> None:
         assert self._provider is not None
-        active_sdk = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
+        active_sdk = active_config or self.state.resolved_settings.providers.get(self.state.selected_sdk)
+        legacy_sdk = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
         models = await self._provider.list_models()
+        if not models:
+            raise RuntimeError("No models were returned for this provider configuration.")
         self.state.models_by_id = {model.id: model for model in models}
         model_select = self.query_one("#model-select", Select)
         model_select.set_options([(str(model.name), str(model.id)) for model in models])
-        model_select.disabled = not bool(models)
-        self.query_one("#save-btn").disabled = False
-        self.query_one("#chat-input", Input).disabled = (
-            not bool(models) and self.state.selected_sdk != "copilot"
-        )
+        model_select.disabled = False
+        self.query_one("#save-btn", Button).disabled = False
+        self.query_one("#chat-input", Input).disabled = False
 
-        if active_sdk and active_sdk.model and active_sdk.model in self.state.models_by_id:
-            model_select.value = active_sdk.model
-            self.state.selected_model = self.state.models_by_id[active_sdk.model]
+        active_model = active_sdk.model if active_sdk else (legacy_sdk.model if legacy_sdk else "")
+        if active_model and active_model in self.state.models_by_id:
+            model_select.value = active_model
+            self.state.selected_model = self.state.models_by_id[active_model]
             actions.update_reasoning_widget(self)
         elif models:
             first_model = models[0]
@@ -202,6 +343,7 @@ class SDKConfigurationView:
         self._set_boot_message("Checking authentication...")
         status = self._status()
         old_provider = self._provider
+        active = self.state.resolved_settings.providers.get(sdk_id)
         self._provider = self._provider_registry.create_provider(sdk_id)
         self.state.selected_sdk = sdk_id
         self.state.models_by_id = {}
@@ -237,7 +379,12 @@ class SDKConfigurationView:
         )
         _log({"event": "tui_authenticated", "user": user_display, "sdk": sdk_id}, source="config")
         self._set_boot_message("Loading available models...")
-        await self._load_models()
+        try:
+            await self._load_models(active)
+        except Exception as exc:
+            self._clear_model_choices()
+            status.update(f"[red]✘ Model loading failed: {escape(str(exc))}[/red]")
+            self.query_one("#load-models-btn", Button).disabled = False
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "sdk-select":
@@ -272,6 +419,26 @@ class SDKConfigurationView:
                 },
                 source="config",
             )
+            return
+
+        if event.select.id == "provider-type":
+            if self._syncing_credentials or not event.select.has_focus:
+                return
+            provider_type = self._current_provider_type()
+            self.query_one("#sdk-api-key-label", Label).update(
+                self._api_label_for_provider_type(provider_type)
+            )
+            self._sync_provider_field_visibility()
+            self._clear_model_choices()
+            self.state.session = None
+            return
+
+        if event.select.id == "provider-wire-api":
+            if self._syncing_credentials or not event.select.has_focus:
+                return
+            self._clear_model_choices()
+            self.state.session = None
+            return
 
     @work(exclusive=True, group="sdk")
     async def _switch_sdk(self, sdk_id: str) -> None:
@@ -279,56 +446,185 @@ class SDKConfigurationView:
         self.query_one("#reasoning-select", Select).disabled = True
         self.query_one("#chat-input", Input).disabled = True
         self.query_one("#save-btn").disabled = True
+        self.query_one("#delete-provider-btn").disabled = True
         await self._activate_provider(sdk_id)
+
+    @work(exclusive=True, group="sdk")
+    async def _load_models_for_current_form(self) -> None:
+        status = self._status()
+        provider_id = self._current_provider_id()
+        provider_config = self._current_provider_config()
+        old_provider = self._provider
+        self._provider = self._provider_registry.create_provider_from_config(
+            provider_id,
+            provider_config,
+        )
+        self.state.selected_sdk = provider_id
+        self.state.session = None
+        self._clear_model_choices()
+        self.query_one("#load-models-btn", Button).disabled = True
+
+        if old_provider is not None:
+            try:
+                await old_provider.stop()
+            except Exception:
+                pass
+
+        try:
+            await self._provider.start()
+            await self._load_models(provider_config)
+        except Exception as exc:
+            self._clear_model_choices()
+            status.update(f"[red]✘ Model loading failed: {escape(str(exc))}[/red]")
+            self.notify(f"Model loading failed: {exc}", severity="error")
+            return
+        finally:
+            self.query_one("#load-models-btn", Button).disabled = False
+
+        status.update(
+            f"[green]✓[/green] Loaded models for [b]{escape(provider_id)}[/b]"
+        )
+        self.notify("Loaded provider models")
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "chat-input":
             self.refresh_bindings()
+        if event.input.id in {"provider-id", "sdk-api-key", "provider-base-url"}:
+            if self._syncing_credentials or self._input_change_matches_loaded_profile(
+                event.input.id or "",
+                event.value,
+            ):
+                return
+            self._clear_model_choices()
+            self.state.session = None
+            self.refresh_bindings()
 
-    def on_button_pressed(self, event) -> None:
-        if event.button.id != "save-btn":
+    def _current_model_id(self) -> str:
+        return self.state.selected_model.id if self.state.selected_model else ""
+
+    def _current_provider_id(self) -> str:
+        raw = self.query_one("#provider-id", Input).value.strip()
+        return raw or self.state.selected_sdk or _DEFAULT_PROVIDER_ID
+
+    def _current_provider_type(self) -> str:
+        value = self.query_one("#provider-type", Select).value
+        return value if isinstance(value, str) and value else "copilot"
+
+    def _current_wire_api(self) -> str:
+        value = self.query_one("#provider-wire-api", Select).value
+        return value if isinstance(value, str) and value else "completions"
+
+    def _current_base_url(self) -> str:
+        if not self._provider_type_needs_base_url(self._current_provider_type()):
+            return ""
+        return self.query_one("#provider-base-url", Input).value.strip()
+
+    def _current_provider_config(self) -> ResolvedProviderConfig:
+        return ResolvedProviderConfig(
+            provider_id=self._current_provider_id(),
+            type=self._current_provider_type(),
+            enabled=True,
+            api_key=actions.current_api_key(self),
+            base_url=self._current_base_url(),
+            model=self._current_model_id(),
+            reasoning_effort=self.state.selected_reasoning or "",
+            wire_api=self._current_wire_api(),
+        )
+
+    def _input_change_matches_loaded_profile(self, input_id: str, value: str) -> bool:
+        active = self.state.resolved_settings.providers.get(self.state.selected_sdk)
+        legacy = self.state.resolved_settings.sdks.get(self.state.selected_sdk)
+        if input_id == "provider-id":
+            return value == self.state.selected_sdk
+        if input_id == "sdk-api-key":
+            return value == (active.api_key if active else (legacy.api_key if legacy else ""))
+        if input_id == "provider-base-url":
+            return value == (active.base_url if active else "")
+        return False
+
+    def _delete_current_profile(self) -> None:
+        if len(self.state.resolved_settings.providers) <= 1:
+            self.notify("At least one provider profile is required.", severity="warning")
             return
-        if not self.state.selected_model:
+        self.state.persisted_settings = delete_provider_preferences(
+            self.state.selected_sdk,
+            settings=self.state.persisted_settings,
+        )
+        self.state.persisted_settings, self.state.resolved_settings = load_screen_settings()
+        self.notify("Deleted provider profile")
+        self._refresh_sdk_select()
+        self._switch_sdk(self.state.resolved_settings.selected_provider)
+
+    def _save_current_profile(self) -> None:
+        model_id = self._current_model_id()
+        if not model_id:
             self.notify("Select a model first.", severity="warning")
             return
 
         active_config = load_flat_runtime_config()
-        supports_reasoning = bool(self.state.selected_model.supported_reasoning_efforts)
+        supports_reasoning = bool(
+            self.state.selected_model and self.state.selected_model.supported_reasoning_efforts
+        )
         reasoning_to_save = self.state.selected_reasoning if supports_reasoning else None
-        self.state.persisted_settings = save_sdk_preferences(
-            self.state.selected_sdk,
-            model_id=self.state.selected_model.id,
+        provider_id = self._current_provider_id()
+        self.state.persisted_settings = save_provider_preferences(
+            provider_id,
+            provider_type=self._current_provider_type(),
+            model_id=model_id,
             reasoning_effort=reasoning_to_save,
             clear_reasoning_effort=not supports_reasoning,
             api_key=actions.current_api_key(self),
+            base_url=self._current_base_url(),
+            wire_api=self._current_wire_api(),
             verification_method=str(active_config.get("verification_method", "aeneas")),
-            selected_sdk=self.state.selected_sdk,
+            selected_provider=provider_id,
             settings=self.state.persisted_settings,
         )
         self.state.persisted_settings, self.state.resolved_settings = load_screen_settings()
-        self.notify("Saved configuration")
+        self.notify("Saved provider profile")
+        self._refresh_sdk_select()
         _log(
             {
                 "event": "config_saved",
-                "sdk": self.state.selected_sdk,
-                "model": self.state.selected_model.id,
+                "provider": provider_id,
+                "model": model_id,
                 "reasoning_effort": reasoning_to_save,
             },
             source="config",
         )
-        self._switch_sdk(self.state.selected_sdk)
+        self._switch_sdk(provider_id)
+
+    def on_button_pressed(self, event) -> None:
+        if event.button.id == "load-models-btn":
+            self._load_models_for_current_form()
+            return
+
+        if event.button.id == "delete-provider-btn":
+            self._delete_current_profile()
+            return
+
+        if event.button.id != "save-btn":
+            return
+
+        self._save_current_profile()
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id != "chat-input":
             return
         self._request_send_message(event.value)
 
+    async def on_key(self, event) -> None:
+        if event.key != "q":
+            return
+        event.stop()
+        await self.action_quit()
+
     def _request_send_message(self, value: str | None = None) -> None:
         chat_input = self.query_one("#chat-input", Input)
         text = (chat_input.value if value is None else value).strip()
         if not text or self.state.busy:
             return
-        if not self.state.selected_model:
+        if not self._current_model_id():
             self.notify("Select a model first.", severity="warning")
             return
         chat_input.value = ""
@@ -337,6 +633,12 @@ class SDKConfigurationView:
 
     def action_send_message(self) -> None:
         self._request_send_message()
+
+    def action_save_profile(self) -> None:
+        self._save_current_profile()
+
+    def action_delete_profile(self) -> None:
+        self._delete_current_profile()
 
     @work(exclusive=True, group="chat")
     async def _do_send(self, prompt: str) -> None:
@@ -354,7 +656,7 @@ class SDKConfigurationView:
                 if self._provider is None:
                     raise RuntimeError("No SDK provider is active")
                 self.state.session = await self._provider.create_chat_session(
-                    self.state.selected_model.id if self.state.selected_model else "",
+                    self._current_model_id(),
                     self.state.selected_reasoning,
                 )
                 self.state.session.on_event(self._on_stream_event)
@@ -448,7 +750,7 @@ class SDKConfigurationView:
             return (
                 bool(focused.value.strip())
                 and not self.state.busy
-                and self.state.selected_model is not None
+                and bool(self._current_model_id())
             )
         return True
 
