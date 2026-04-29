@@ -1,6 +1,0 @@
-task_id: modulo
-name: Compute the modulo of two unsigned bytes
-input_type: rust_code
-rust_input_file: input.rs
-tags: [arithmetic]
-difficulty: easy

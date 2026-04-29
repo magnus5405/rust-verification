@@ -1,6 +1,0 @@
-task_id: option_unwrap
-name: Unwrap an Option value or panic
-input_type: rust_code
-rust_input_file: input.rs
-tags: [option]
-difficulty: easy

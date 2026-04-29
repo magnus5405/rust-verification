@@ -1,6 +1,0 @@
-task_id: option_expect
-name: Unwrap an Option value with a message or panic
-input_type: rust_code
-rust_input_file: input.rs
-tags: [option]
-difficulty: easy
