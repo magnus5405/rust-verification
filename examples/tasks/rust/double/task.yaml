@@ -1,5 +1,5 @@
-task_id: prime
-name: Prime number
+task_id: double
+name: Double a number
 input_type: rust_code
 rust_input_file: input.rs
 tags: [arithmetic]
