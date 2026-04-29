@@ -3,6 +3,7 @@ from typing import Any, Callable, Dict, List, Optional, Literal
 
 from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
+from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 
@@ -396,7 +397,7 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
-        copilot_config_dict: dict[str, Any] = {
+        copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "excluded_tools": getattr(session_cfg, "excluded_tools", None)
             or EXCLUDED_COPILOT_TOOLS,
@@ -413,10 +414,6 @@ class _CopilotClientAdapterImpl(SDKClient):
         provider_config = getattr(session_cfg, "provider_config", None)
         if provider_config:
             copilot_config_dict["provider"] = provider_config
-
-        model_capabilities = getattr(session_cfg, "model_capabilities", None)
-        if model_capabilities is not None:
-            copilot_config_dict["model_capabilities"] = model_capabilities
 
         available_tools = getattr(session_cfg, "available_tools", None)
         if available_tools is not None:

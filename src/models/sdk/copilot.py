@@ -1,20 +1,19 @@
 """GitHub Copilot SDK client wrapper backed by shared TUI settings resolution."""
 
 from __future__ import annotations
-
-import inspect
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Dict, List, Optional
 
 from copilot import CopilotClient, CopilotSession
+from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot.client import SubprocessConfig as CopilotSubprocessConfig
 
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
-from src.models.model_interface import ModelSelectionOption
+from src.models.model_interface import ModelSelectionOption, SessionConfiguration
 
 # Built-in tools for Copilot SDK
 BUILTIN_COPILOT_TOOLS = ["apply_patch",
@@ -54,61 +53,11 @@ def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
     )
 
 
-async def _call_create_session(sdk: CopilotClient, config: Mapping[str, Any]) -> CopilotSession:
+async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig) -> CopilotSession:
     permission_handler = config.get("on_permission_request")
     if permission_handler is None:
         raise ValueError("on_permission_request handler is required in session config.")
 
-    """Call create_session across SDK releases that accept either config or kwargs."""
-    kwargs: dict[str, Any] = {
-        "session_id": config.get("session_id", None),
-        "client_name": config.get("client_name", None),
-        "model": config.get("model", None),
-        "reasoning_effort": config.get("reasoning_effort", None),
-        "tools": config.get("tools", None),
-        "system_message": config.get("system_message", None),
-        "available_tools": config.get("available_tools", None),
-        "excluded_tools": config.get("excluded_tools", None),
-        "on_permission_request": permission_handler,
-        "on_user_input_request": config.get("on_user_input_request", None),
-        "hooks": config.get("hooks", None),
-        "working_directory": config.get("working_directory", None),
-        "provider": config.get("provider", None),
-        "model_capabilities": config.get("model_capabilities", None),
-        "streaming": config.get("streaming", False),
-        "mcp_servers": config.get("mcp_servers", {}),
-        "custom_agents": config.get("custom_agents", []),
-        "agent": config.get("agent", None),
-        "config_dir": config.get("config_dir", None),
-        "enable_config_discovery": config.get("enable_config_discovery", None),
-        "skill_directories": config.get("skill_directories", []),
-        "disabled_skills": config.get("disabled_skills", []),
-        "infinite_sessions": config.get("infinite_sessions", None),
-        "on_event": config.get("on_event", None),
-        "commands": config.get("commands", None),
-        "on_elicitation_request": config.get("on_elicitation_request", None),
-        "create_session_fs_handler": config.get("create_session_fs_handler", None),
-    }
-    kwargs = {
-        key: value
-        for key, value in kwargs.items()
-        if value is not None and value != [] and value != {}
-    }
-    try:
-        signature = inspect.signature(sdk.create_session)
-    except (TypeError, ValueError):
-        result = await cast(Any, sdk.create_session)(**kwargs)
-        return cast(CopilotSession, result)
-    accepts_kwargs = any(
-        param.kind == inspect.Parameter.VAR_KEYWORD
-        for param in signature.parameters.values()
-    )
-    if not accepts_kwargs:
-        kwargs = {
-            key: value for key, value in kwargs.items() if key in signature.parameters
-        }
-    result = await cast(Any, sdk.create_session)(**kwargs)
-    return cast(CopilotSession, result)
     return await sdk.create_session(
         session_id = config.get("session_id", None),
         client_name = config.get("client_name", None),
@@ -140,7 +89,7 @@ async def _call_create_session(sdk: CopilotClient, config: Mapping[str, Any]) ->
 
 
 def _validate_created_session(
-    session: Any,
+    session: CopilotSession,
     *,
     require_workspace_path: bool = False,
 ) -> None:
@@ -284,7 +233,7 @@ class CopilotClientImpl:
 
     async def create_session(
         self,
-        copilot_config: Mapping[str, Any]
+        copilot_config: CopilotSessionConfig
     ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
         await self._ensure_started()
@@ -293,7 +242,7 @@ class CopilotClientImpl:
         assert on_permission_request is not None, "Permission handler is required in config"
 
         
-        session_config: dict[str, Any] = {
+        session_config: CopilotSessionConfig = {
             "on_permission_request": on_permission_request,
             "streaming": copilot_config.get("streaming", False),
             "skill_directories": copilot_config.get("skill_directories", []),
@@ -314,17 +263,9 @@ class CopilotClientImpl:
         if provider is not None:
             session_config["provider"] = provider
 
-        model_capabilities = copilot_config.get("model_capabilities", None)
-        if model_capabilities is not None:
-            session_config["model_capabilities"] = model_capabilities
-
         available_tools = copilot_config.get("available_tools", None)
         if available_tools is not None:
             session_config["available_tools"] = available_tools
-
-        enable_config_discovery = copilot_config.get("enable_config_discovery", None)
-        if enable_config_discovery is not None:
-            session_config["enable_config_discovery"] = enable_config_discovery
 
         config_dir = copilot_config.get("config_dir", None)
         if config_dir is not None:
