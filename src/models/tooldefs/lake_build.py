@@ -149,6 +149,12 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
         on_output=runtime.on_output,
         env=lake_env,
     )
+
+    for line in raw["stdout"].splitlines():
+        if "declaration uses `sorry`" in line:
+            _debug("lake_build: detected sorry declaration.")
+            raw["exit_code"] = 1  # Force failure if `sorry` is present in output
+
     build_elapsed = time.monotonic() - build_t0
     _debug("lake_build: process exited")
     if target and raw["exit_code"] != 0:
@@ -168,6 +174,9 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
                 on_output=runtime.on_output,
                 env=lake_env,
             )
+
+    raw["stdout"]
+
     if target and shared_cache_dir is not None and raw["exit_code"] == 0:
         stored = await asyncio.to_thread(
             store_root_build_in_shared_cache, shared_cache_dir, lean_dir, target

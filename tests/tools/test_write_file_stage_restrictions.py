@@ -136,7 +136,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
         name="write_file",
         tool_call_id="test-call-1",
         arguments=ToolRequestArgs(
-            paths=["tests/Cargo.toml"],
+            paths=["Cargo.toml"],
             skills=[],
         ),
     )
