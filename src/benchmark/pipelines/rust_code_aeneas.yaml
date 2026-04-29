@@ -28,6 +28,7 @@ steps:
       - report_intent
       - write_file
       - cargo_test
+      - cargo_build
       - subagent_generate_rust_tests
     skills:
       - subagent_write_rust_tests
