@@ -1,0 +1,6 @@
+task_id: divisor_while_loop
+name: Repeatedly divide x by y until x < y
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops, arithmetic]
+difficulty: medium

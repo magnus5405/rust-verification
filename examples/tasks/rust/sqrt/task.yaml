@@ -1,0 +1,6 @@
+task_id: sqrt
+name: Integer square root via binary search
+input_type: rust_code
+rust_input_file: input.rs
+tags: [math]
+difficulty: hard

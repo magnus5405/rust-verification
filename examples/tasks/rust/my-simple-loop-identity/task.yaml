@@ -1,0 +1,6 @@
+task_id: my_simple_loop_identity
+name: Count up to x using a while loop
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops]
+difficulty: easy

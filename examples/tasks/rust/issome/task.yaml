@@ -1,0 +1,6 @@
+task_id: issome
+name: Check if an Option value is Some
+input_type: rust_code
+rust_input_file: input.rs
+tags: [option]
+difficulty: easy

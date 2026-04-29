@@ -1,0 +1,6 @@
+task_id: option_and_then
+name: Chain an Option-returning function over an Option value
+input_type: rust_code
+rust_input_file: input.rs
+tags: [option]
+difficulty: medium

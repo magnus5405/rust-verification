@@ -1,0 +1,6 @@
+task_id: mul
+name: Multiply two unsigned bytes
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: easy

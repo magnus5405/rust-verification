@@ -1,0 +1,6 @@
+task_id: array_scale_mul
+name: Multiply each array element by a scalar
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arrays, arithmetic]
+difficulty: medium

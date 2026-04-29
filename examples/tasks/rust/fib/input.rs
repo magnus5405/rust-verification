@@ -1,0 +1,7 @@
+pub fn fib(n: u8) -> u8 {
+    if n < 2 {
+        n
+    } else {
+        fib(n - 1) + fib(n - 2) // panic: overflow
+    }
+}

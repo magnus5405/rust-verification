@@ -1,0 +1,6 @@
+task_id: my_pow
+name: Raise a signed byte to a power recursively
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, recursive]
+difficulty: medium

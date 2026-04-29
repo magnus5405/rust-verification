@@ -1,0 +1,6 @@
+task_id: countdown
+name: Count down from n to 0
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops]
+difficulty: easy
