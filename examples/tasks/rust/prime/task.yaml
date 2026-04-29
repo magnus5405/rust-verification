@@ -1,5 +1,5 @@
 task_id: prime
-name: Magnus and alexsanders favorite
+name: Magnus and Alexanders favorite
 input_type: rust_code
 rust_input_file: input.rs
 tags: [arithmetic, loop]
