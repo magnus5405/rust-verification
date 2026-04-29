@@ -68,6 +68,7 @@ RUST_PIPELINE_HAX = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
+- You are ONLY allowed to add hax annotations to the source code `src/lib.rs`, NEVER directly edit the provided code, such changing regular multiplication to `wrapping_mul` to avoid panic, this should be handled by strong hax annotations and tests.
 - Use specialist tools for prerequisites:
 	- `subagent_generate_rust_tests` before `cargo_test`
 	- `subagent_add_hax_annotations` before `cargo_hax_into_lean`
@@ -80,7 +81,8 @@ RUST_PIPELINE_AENEAS = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 6 stages. Do NOT stop early or give up.
-- The main agent must load the Aeneas proof skills before doing any Lean proof work:
+- Youy MUST NEVER edit the `src/lib.rs` to fix the code, you must be able to prove the existing code, so never replace regular multiplication with `wrapping_mul` to avoid overflow, this should be handled by strong Aeneas theorems and specifications that rule out invalid inputs.
+- You must load the Aeneas proof skills before doing any Lean proof work:
 	- `aeneas-lean-core`
 	- `aeneas-tactics-quickref`
 	- `lean-lsp-mcp`
