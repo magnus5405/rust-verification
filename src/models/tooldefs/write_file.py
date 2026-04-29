@@ -37,15 +37,14 @@ def relative_path_is_src_lib_rs(path: str) -> bool:
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(params.content, encoding="utf-8")
-    bump_lean_lsp_invalidation(runtime.ws, target)
-
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
 
-    if relative_path_is_src_lib_rs(params.path):
+    if relative_path_is_src_lib_rs(normalized_path):
         # If the file being written is src/lib.rs, check if any added lines are Hax annotations
-        existing_file = runtime.ws / "src" /"lib.rs"
-        existing_content = existing_file.read_text(encoding="utf-8")
+        existing_file = runtime.ws / "src" / "lib.rs"
+        existing_content = (
+            existing_file.read_text(encoding="utf-8") if existing_file.exists() else ""
+        )
         existing_lines = existing_content.splitlines()
         new_lines = params.content.splitlines()
         no_added_code: bool = True
@@ -68,6 +67,9 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
                 "        Hax-annotation should only be done by inserting new lines containing the annotations.",
             )
             return {"status": "error", "path": normalized_path}
+
+    target.write_text(params.content, encoding="utf-8")
+    bump_lean_lsp_invalidation(runtime.ws, target)
 
     if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
         runtime.pipeline.on_src_written()
