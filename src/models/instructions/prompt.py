@@ -52,7 +52,7 @@ By generating Rust code, writing unit and property-based tests, adding hax annot
 """
 RUST_CODE_TASK_AENEAS = """\
 The file `src/lib.rs` contains Rust code. Your job is to ensure the code is correct and fully verified by completing the benchmark pipeline stages.
-By writing unit and property-based tests, adding Aeneas theorems, and fixing code as needed, you will ensure the Rust code compiles, passes tests, and verifies with lake build.
+By writing unit and property-based tests, adding Aeneas theorems, you will ensure the Rust passes tests and verifies with lake build.
 """
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
@@ -144,6 +144,11 @@ STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, fix the code with `write_file` and retry.
  - Do NOT proceed until cargo_build returns exit_code 0.
 """
+STAGE_CARGO_BUILD_AENEAS = """\
+STAGE {stage_number} — CARGO BUILD:
+ - Run `cargo_build`.
+ - Do NOT proceed until cargo_build returns exit_code 0.
+"""
 STAGE_GENERATE_UNIT_TESTS = """\
 STAGE {stage_number} — GENERATE AND RUN TESTS:
  - FIRST run `subagent_generate_rust_tests` to generate baseline tests in parallel:
@@ -160,7 +165,7 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
 	- Cover ALL public functions in the crate
- - Then run `cargo_test`. If tests fail, fix code or tests and retry.
+ - Then run `cargo_test`. If tests fail, fix tests and retry.
  - Do NOT proceed until both unit and property test suites return exit_code 0.
  - Once cargo_test has succeeded once, you do NOT need to regenerate tests just because a later stage failed.
 """
@@ -235,7 +240,7 @@ STAGE_LEAN_VERIFICATION_AENEAS = """\
 STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
  - If it fails: ALWAYS go back to stage AENEAS PROOF stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
- - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, justdo it.
+ - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
  - NEVER edit generated Lean files under proofs/Code/ (including extraction/*.lean), only edit proofs/Properties.
 """
 STAGE_SUMMARY = """\
@@ -411,7 +416,7 @@ STAGES:
 
 {_with_stage_number(STAGE_READ_CODE, 1)}
 
-{_with_stage_number(STAGE_CARGO_BUILD, 2)}
+{_with_stage_number(STAGE_CARGO_BUILD_AENEAS, 2)}
 
 {_with_stage_number(STAGE_GENERATE_UNIT_TESTS, 3)}
 
