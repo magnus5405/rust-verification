@@ -17,9 +17,9 @@ from src.models.instructions.examples import (
     HAX_ANNOTATIONS_ARRAY,
     HAX_ANNOTATIONS_SQUARE,
     HAX_ANNOTATIONS_INVARIANT,
-    PROP_TEST_INVARIANT,
-    TESTS_ARRAY,
-    TESTS_SQUARE,
+    PROP_TESTS_INVARIANT_HAX,
+    UNIT_TESTS_ARRAY,
+    UNIT_TESTS_SQUARE,
 )
 
 
@@ -86,7 +86,7 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
         "Rust test file containing #[test] functions with concrete assertions and no markdown formatting for .rs files.",
         "Tests prerequisite marked complete for pipeline progression.",
     ),
-    example_snippets=(TESTS_ARRAY, TESTS_SQUARE),
+    example_snippets=(UNIT_TESTS_ARRAY, UNIT_TESTS_SQUARE),
 )
 
 _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
@@ -116,7 +116,7 @@ _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
         "Rust property-test file containing proptest-based assertions, with no markdown syntax and valid .rs file.",
         "Tests prerequisite marked complete for pipeline progression.",
     ),
-    example_snippets=(PROP_TEST_INVARIANT,),
+    example_snippets=(PROP_TESTS_INVARIANT_HAX,),
 )
 
 _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
