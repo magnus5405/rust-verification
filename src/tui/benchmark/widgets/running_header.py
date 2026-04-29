@@ -13,4 +13,5 @@ class RunningHeader(Horizontal):
             yield Static("", id="running-title")
         with Horizontal(id="progress-wrap"):
             yield ProgressDisplay()
+            yield Static("Context: -- / --", id="context-usage")
         yield Static("0% · 00:00", id="run-meta")

@@ -202,6 +202,48 @@ class BenchmarkSessionController:
         percent = (clamped / total) * 100
         self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
 
+    @staticmethod
+    def _event_data_field(data: Any, *names: str) -> Any:
+        if isinstance(data, dict):
+            for name in names:
+                if name in data:
+                    return data[name]
+        for name in names:
+            if hasattr(data, name):
+                return getattr(data, name)
+        return None
+
+    @staticmethod
+    def _nonnegative_int(value: Any) -> int | None:
+        if value in (None, ""):
+            return None
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return None
+        return number if number >= 0 else None
+
+    def _update_session_usage_info(self, data: Any) -> None:
+        token_limit = self._nonnegative_int(
+            self._event_data_field(data, "tokenLimit", "token_limit")
+        )
+        current_tokens = self._nonnegative_int(
+            self._event_data_field(data, "currentTokens", "current_tokens")
+        )
+        messages_length = self._nonnegative_int(
+            self._event_data_field(data, "messagesLength", "messages_length")
+        )
+
+        if token_limit is not None:
+            self.app.state.session_context_token_limit = token_limit
+        if current_tokens is not None:
+            self.app.state.session_context_current_tokens = current_tokens
+        if messages_length is not None:
+            self.app.state.session_context_messages_length = messages_length
+
+        if token_limit is not None or current_tokens is not None or messages_length is not None:
+            self.app._update_context_usage_label()
+
     def make_specialist_runner(
         self, workspace: Path
     ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
@@ -636,6 +678,11 @@ class BenchmarkSessionController:
         if event_type == SDKSessionEventType.ASSISTANT_USAGE:
             self.app.state.input_tokens += int(getattr(data, "input_tokens", 0))
             self.app.state.output_tokens += int(getattr(data, "output_tokens", 0))
+            write_benchmark_session_trace(self.bench_log, event)
+            return
+
+        if event_type == SDKSessionEventType.SESSION_USAGE_INFO:
+            self._update_session_usage_info(data)
             write_benchmark_session_trace(self.bench_log, event)
             return
 

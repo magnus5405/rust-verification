@@ -57,6 +57,9 @@ class BenchmarkUiState:
     benchmark_pipeline_state: Any = None
     run_input_tokens_total: int = 0
     run_output_tokens_total: int = 0
+    session_context_token_limit: int | None = None
+    session_context_current_tokens: int | None = None
+    session_context_messages_length: int | None = None
     last_llm_turn_elapsed_seconds: float = 0.0
     last_turn_session_error: str | None = None
     benchmark_turns_completed: int = 0

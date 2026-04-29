@@ -168,6 +168,37 @@ class TestBenchmarkAppTui:
                 assert not idle_panel.display
 
     @pytest.mark.asyncio
+    async def test_session_usage_info_updates_running_context_label(self):
+        """Running benchmarks should show session context usage beside the progress bar."""
+        from textual.widgets import Static
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+                await pilot.pause(0.2)
+
+                context_usage = app.query_one("#context-usage", Static)
+                assert context_usage.display
+                assert "Context: -- / --" in str(context_usage.render())
+
+                app.session_controller.on_stream_event(
+                    SimpleNamespace(
+                        type=SDKSessionEventType.SESSION_USAGE_INFO,
+                        data=SimpleNamespace(
+                            tokenLimit=256000,
+                            currentTokens=200000,
+                            messagesLength=12,
+                        ),
+                    )
+                )
+
+                assert "Context: 200K / 256K" in str(context_usage.render())
+                assert app.state.session_context_messages_length == 12
+
+    @pytest.mark.asyncio
     async def test_active_busy_benchmark_keeps_followup_visible_but_disabled(self):
         """The follow-up row should stay visible during active runs, but disabled while busy."""
         from textual.containers import Horizontal
