@@ -1,6 +1,10 @@
 import pytest
 
-from src.models.tooldefs.write_file import WriteFileParams, write_file_tool
+from src.models.tooldefs.write_file import (
+    WriteFileParams,
+    write_file_tool,
+    relative_path_is_src_lib_rs,
+)
 from src.models.tooldefs.helpers import LEAN_LSP_INVALIDATION_FILE
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
@@ -10,6 +14,42 @@ def _baseline_lib_rs_source() -> str:
     a + b
 }
 """
+
+
+def test_relative_path_is_src_lib_rs_positive_cases():
+    """Test that relative_path_is_src_lib_rs returns True for valid src/lib.rs paths."""
+    # Standard forward-slash path
+    assert relative_path_is_src_lib_rs("src/lib.rs") is True
+    
+    # Windows-style backslash path (should be normalized)
+    assert relative_path_is_src_lib_rs("src\\lib.rs") is True
+
+
+def test_relative_path_is_src_lib_rs_negative_cases():
+    """Test that relative_path_is_src_lib_rs returns False for invalid paths."""
+    # Similar but different filenames
+    assert relative_path_is_src_lib_rs("src/library.rs") is False
+    assert relative_path_is_src_lib_rs("src/lib.rs.bak") is False
+    assert relative_path_is_src_lib_rs("src/Main.rs") is False
+    
+    # Missing src/ prefix
+    assert relative_path_is_src_lib_rs("lib.rs") is False
+    
+    # Nested path
+    assert relative_path_is_src_lib_rs("src/lib/mod.rs") is False
+    
+    # Empty and edge cases
+    assert relative_path_is_src_lib_rs("") is False
+    assert relative_path_is_src_lib_rs("src/") is False
+    assert relative_path_is_src_lib_rs("src") is False
+    
+    # Different casing (case-sensitive)
+    assert relative_path_is_src_lib_rs("SRC/lib.rs") is False
+    assert relative_path_is_src_lib_rs("src/LIB.rs") is False
+    assert relative_path_is_src_lib_rs("SRC/LIB.RS") is False
+
+
+
 
 
 @pytest.mark.asyncio
