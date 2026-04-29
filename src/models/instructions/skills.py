@@ -74,6 +74,7 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
     quality_gates=(
         "Tests compile with cargo test.",
         "Tests are deterministic (same input, same output).",
+        "Do not emit tests that are wrapped in markdown code blocks or otherwise not executable characters for Rust code.",
         "No smoke-only suite: avoid only assert!(true) or no-op tests.",
     ),
     forbidden_actions=(
@@ -82,7 +83,7 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
         "Do not bypass pipeline ordering (tests come before first cargo_test).",
     ),
     expected_outputs=(
-        "Rust test file containing #[test] functions with concrete assertions.",
+        "Rust test file containing #[test] functions with concrete assertions and no markdown formatting for .rs files.",
         "Tests prerequisite marked complete for pipeline progression.",
     ),
     example_snippets=(TESTS_ARRAY, TESTS_SQUARE),
@@ -102,6 +103,7 @@ _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
     quality_gates=(
         "Property tests compile and run with cargo test --test test_prop.",
         "Each property includes at least one meaningful assertion (prop_assert! or prop_assert_eq!).",
+        "Do not emit tests that are wrapped in markdown code blocks or otherwise not executable characters for Rust code.",
         "No smoke-only suite.",
     ),
     forbidden_actions=(
@@ -111,7 +113,7 @@ _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
         "Do not use #[path] or include!(../src/lib.rs) in tests; use use <crate>::* so llvm-cov measures the library.",
     ),
     expected_outputs=(
-        "Rust property-test file containing proptest-based assertions.",
+        "Rust property-test file containing proptest-based assertions, with no markdown syntax and valid .rs file.",
         "Tests prerequisite marked complete for pipeline progression.",
     ),
     example_snippets=(PROP_TEST_INVARIANT,),
@@ -130,6 +132,7 @@ _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
     quality_gates=(
         "Annotated Rust still compiles with cargo_build after refinement.",
         "Every newly annotated function has both requires and ensures baseline contracts.",
+        "Do not emit annotations that are wrapped in markdown code blocks or otherwise not executable characters for Rust code.",
         "Existing explicit hax contracts are respected and not weakened.",
     ),
     forbidden_actions=(
@@ -138,7 +141,7 @@ _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
         "Do not proceed to hax translation before annotations exist at least once.",
     ),
     expected_outputs=(
-        "Updated src/lib.rs with baseline hax annotations where needed.",
+        "Updated src/lib.rs with baseline hax annotations where needed, without markdown syntax and without changing actual source code of the function..",
         "Updated specs/hax_annotations.txt describing inserted baseline contracts.",
     ),
     example_snippets=(HAX_ANNOTATIONS_ARRAY, HAX_ANNOTATIONS_SQUARE, HAX_ANNOTATIONS_INVARIANT),
