@@ -1,0 +1,6 @@
+task_id: ecludian-distance
+name: Euclidean distance between two 2D points
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, geometry]
+difficulty: medium
