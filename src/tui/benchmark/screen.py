@@ -251,6 +251,7 @@ class BenchmarkView:
         text-align: center;
     }
     #progress-meta {
+        padding-left: 1;
         width: auto;
         min-width: 16;
         color: $text;
@@ -272,6 +273,7 @@ class BenchmarkView:
         color: $text;
         content-align: right middle;
         text-align: right;
+        padding-right: 1;
     }
     #output-container {
         height: 1fr;
