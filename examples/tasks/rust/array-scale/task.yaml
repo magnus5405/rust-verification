@@ -1,4 +1,4 @@
-task_id: my_array_scale
+task_id: array_scale
 name: Scale array elements by squaring
 input_type: rust_code
 rust_input_file: input.rs

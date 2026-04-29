@@ -1,4 +1,4 @@
-task_id: my_pow
+task_id: pow
 name: Raise a signed byte to a power recursively
 input_type: rust_code
 rust_input_file: input.rs

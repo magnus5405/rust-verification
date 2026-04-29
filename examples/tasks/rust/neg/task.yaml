@@ -1,4 +1,4 @@
-task_id: my_neg
+task_id: neg
 name: Negate a signed byte
 input_type: rust_code
 rust_input_file: input.rs

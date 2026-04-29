@@ -1,4 +1,4 @@
-task_id: my_abs
+task_id: abs
 name: Absolute value of a signed byte
 input_type: rust_code
 rust_input_file: input.rs
