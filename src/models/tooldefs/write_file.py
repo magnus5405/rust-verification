@@ -44,7 +44,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
 
     if relative_path_is_src_lib_rs(params.path):
         # If the file being written is src/lib.rs, check if any added lines are Hax annotations
-        existing_file = runtime.ws / "input.rs"
+        existing_file = runtime.ws / "src" /"lib.rs"
         existing_content = existing_file.read_text(encoding="utf-8")
         existing_lines = existing_content.splitlines()
         new_lines = params.content.splitlines()
@@ -67,7 +67,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
                 stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n"
                 "        Hax-annotation should only be done by inserting new lines containing the annotations.",
             )
-            return {"status": "ok", "path": normalized_path}
+            return {"status": "error", "path": normalized_path}
 
     if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
         runtime.pipeline.on_src_written()

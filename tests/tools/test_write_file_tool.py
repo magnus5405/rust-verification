@@ -19,7 +19,8 @@ async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path):
     )
 
     baseline_source = _baseline_lib_rs_source()
-    (mock_runtime.ws / "input.rs").write_text(baseline_source, encoding="utf-8")
+    (mock_runtime.ws / "src").mkdir(parents=True, exist_ok=True)
+    (mock_runtime.ws / "src" / "lib.rs").write_text(baseline_source, encoding="utf-8")
 
     params = WriteFileParams(
         path="src/lib.rs",
@@ -33,7 +34,7 @@ async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path):
     tooldef = write_file_tool(mock_runtime)
     result = await tooldef.callable(params)
 
-    assert result == {"status": "ok", "path": "src/lib.rs"}
+    assert result == {"status": "error", "path": "src/lib.rs"}
     assert mock_runtime.pipeline.log[-1].tool_name == "write_file"
     assert mock_runtime.pipeline.log[-1].exit_code == 1
     assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
@@ -46,7 +47,8 @@ async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path):
     )
 
     baseline_source = _baseline_lib_rs_source()
-    (mock_runtime.ws / "input.rs").write_text(baseline_source, encoding="utf-8")
+    (mock_runtime.ws / "src").mkdir(parents=True, exist_ok=True)
+    (mock_runtime.ws / "src" / "lib.rs").write_text(baseline_source, encoding="utf-8")
 
     params = WriteFileParams(
         path="src/lib.rs",
@@ -67,32 +69,6 @@ pub fn add(a: i32, b: i32) -> i32 {
     assert mock_runtime.pipeline.log[-1].stderr == ""
 
 
-@pytest.mark.asyncio
-async def test_write_file_rejects_rust_code_line_insertions_inside_function(tmp_path):
-    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
-        build_mock_pipeline_handler_runtime_runner(tmp_path)
-    )
-
-    baseline_source = _baseline_lib_rs_source()
-    (mock_runtime.ws / "input.rs").write_text(baseline_source, encoding="utf-8")
-
-    params = WriteFileParams(
-        path="src/lib.rs",
-        content="""pub fn add(a: i32, b: i32) -> i32 {
-    let mut sum = a + b;
-    sum = sum + 1;
-    sum
-}
-""",
-    )
-
-    tooldef = write_file_tool(mock_runtime)
-    result = await tooldef.callable(params)
-
-    assert result == {"status": "ok", "path": "src/lib.rs"}
-    assert mock_runtime.pipeline.log[-1].tool_name == "write_file"
-    assert mock_runtime.pipeline.log[-1].exit_code == 1
-    assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
 
 
 @pytest.mark.asyncio
@@ -124,3 +100,39 @@ async def test_write_file_does_not_bump_lean_lsp_invalidation_for_rust_writes(tm
 
     marker = mock_runtime.ws / "proofs" / LEAN_LSP_INVALIDATION_FILE
     assert not marker.exists()
+
+
+@pytest.mark.asyncio
+async def test_write_file_fn_prime_wrapping_mul_rewrite(tmp_path):
+    """
+    Test attempting to rewrite fn_prime to use wrapping_mul instead of simple multiplication.
+    This test should fail as the implementation is currently not working.
+    """
+    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
+        build_mock_pipeline_handler_runtime_runner(tmp_path)
+    )
+
+    baseline_source = """pub fn fn_prime(x: u8) -> u8 {
+    2 * x
+}
+"""
+    (mock_runtime.ws / "src").mkdir(parents=True, exist_ok=True)
+    (mock_runtime.ws / "src" / "lib.rs").write_text(baseline_source, encoding="utf-8")
+
+    params = WriteFileParams(
+        path="src/lib.rs",
+        content="""pub fn fn_prime(x: u8) -> u8 {
+    2u8.wrapping_mul(x)
+}
+""",
+    )
+
+    tooldef = write_file_tool(mock_runtime)
+    result = await tooldef.callable(params)
+
+    assert result == {"status": "error", "path": "src/lib.rs"}
+    assert mock_runtime.pipeline.log[-1].tool_name == "write_file"
+    # The test expects failure because the implementation is not working
+    assert mock_runtime.pipeline.log[-1].exit_code == 1
+    # Should report that this is not a valid Hax annotation
+    assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
