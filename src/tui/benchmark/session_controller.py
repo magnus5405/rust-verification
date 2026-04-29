@@ -22,9 +22,13 @@ from src.benchmark.benchmark_session import (
     LIVE_OUTPUT_TOOLS,
     aeneas_mcp_server,
     benchmark_skill_directories,
+    format_permission_denial,
     format_tool_result,
     format_tool_start,
     make_specialist_runner,
+    permission_denial_from_completed_event_data,
+    permission_denial_from_tool_completion_data,
+    permission_request_info_from_event_data,
     parse_tool_args,
     send_prompt_and_wait_benchmark_turn,
     write_benchmark_session_trace,
@@ -96,6 +100,23 @@ class BenchmarkSessionController:
     def mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.mount_widget(session_message(content, css_class))
+
+    def _discard_pending_tool_preview(self, call_id: str) -> None:
+        if not call_id:
+            return
+        self._stream_state.pending_writes.pop(call_id, None)
+        self._stream_state.pending_edits.pop(call_id, None)
+
+    def _show_permission_denial(self, denial) -> None:
+        call_id = denial.tool_call_id
+        if call_id:
+            self._stream_state.denied_tool_calls[call_id] = denial
+            self._discard_pending_tool_preview(call_id)
+            if call_id in self._stream_state.displayed_permission_denials:
+                return
+            self._stream_state.displayed_permission_denials.add(call_id)
+        tool_name = denial.tool_name or self._stream_state.tool_names.get(call_id, "tool")
+        self.mount_output(format_permission_denial(tool_name, denial), "error-msg")
 
     def mount_widget(self, widget: Static) -> None:
         container = getattr(self.app, "_container", None)
@@ -191,16 +212,24 @@ class BenchmarkSessionController:
     def _set_progress_completed_steps(self) -> None:
         pipeline = self.app._pipeline
         if pipeline is None:
+            self.app.state.progress_total_steps = 0
+            self.app.state.progress_completed_steps = 0
             self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
+            self.app._update_progress_meta_label()
             return
         total = pipeline.get_total_steps()
         completed_steps = pipeline.get_current_step_index()
         if total <= 0:
+            self.app.state.progress_total_steps = 0
+            self.app.state.progress_completed_steps = 0
+            self.app._update_progress_meta_label()
             return
         clamped = max(0, min(completed_steps, total))
+        self.app.state.progress_total_steps = total
         self.app.state.progress_completed_steps = clamped
         percent = (clamped / total) * 100
         self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
+        self.app._update_progress_meta_label()
 
     @staticmethod
     def _event_data_field(data: Any, *names: str) -> Any:
@@ -768,6 +797,22 @@ class BenchmarkSessionController:
             tool_name = getattr(data, "tool_name", None) or self._stream_state.tool_names.get(
                 call_id or "", "tool"
             )
+            if call_id:
+                denial = self._stream_state.denied_tool_calls.pop(call_id, None)
+                if denial is not None:
+                    self._discard_pending_tool_preview(call_id)
+                    self._stream_state.displayed_permission_denials.discard(call_id)
+                    return
+
+            completion_denial = permission_denial_from_tool_completion_data(
+                data,
+                tool_name=tool_name,
+                tool_call_id=call_id or "",
+            )
+            if completion_denial is not None:
+                self._show_permission_denial(completion_denial)
+                return
+
             if tool_name in ("report_intent", "sql", "read_file"):
                 return
             if tool_name in LIVE_OUTPUT_TOOLS:
@@ -786,6 +831,33 @@ class BenchmarkSessionController:
                 ),
                 "tool-result-msg",
             )
+            return
+
+        if event_type == SDKSessionEventType.PERMISSION_REQUESTED:
+            info = permission_request_info_from_event_data(data)
+            if info.request_id and info.tool_call_id:
+                self._stream_state.permission_request_tool_call_ids[
+                    info.request_id
+                ] = info.tool_call_id
+            if info.request_id and info.tool_name:
+                self._stream_state.permission_request_tool_names[info.request_id] = info.tool_name
+            if info.tool_call_id and info.tool_name:
+                self._stream_state.tool_names.setdefault(info.tool_call_id, info.tool_name)
+            return
+
+        if event_type == SDKSessionEventType.PERMISSION_COMPLETED:
+            denial = permission_denial_from_completed_event_data(
+                data,
+                request_tool_call_ids=self._stream_state.permission_request_tool_call_ids,
+                request_tool_names=self._stream_state.permission_request_tool_names,
+                tool_names=self._stream_state.tool_names,
+            )
+            if denial is not None:
+                self._show_permission_denial(denial)
+            request_id = getattr(data, "request_id", None)
+            if request_id:
+                self._stream_state.permission_request_tool_call_ids.pop(request_id, None)
+                self._stream_state.permission_request_tool_names.pop(request_id, None)
             return
 
         if event_type == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:

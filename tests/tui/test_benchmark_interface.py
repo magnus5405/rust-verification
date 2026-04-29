@@ -172,6 +172,13 @@ class TestBenchmarkAppTui:
         """Running benchmarks should show session context usage beside the progress bar."""
         from textual.widgets import Static
 
+        class StagePipeline:
+            def get_total_steps(self) -> int:
+                return 4
+
+            def get_current_step_index(self) -> int:
+                return 1
+
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
             app = BenchmarkApp()
@@ -183,6 +190,14 @@ class TestBenchmarkAppTui:
                 context_usage = app.query_one("#context-usage", Static)
                 assert context_usage.display
                 assert "Context: -- / --" in str(context_usage.render())
+
+                progress_meta = app.query_one("#progress-meta", Static)
+                assert progress_meta.display
+                assert "0% ⋅ Stage 0/0" in str(progress_meta.render())
+
+                app._pipeline = StagePipeline()
+                app.session_controller._set_progress_completed_steps()
+                assert "25% ⋅ Stage 1/4" in str(progress_meta.render())
 
                 app.session_controller.on_stream_event(
                     SimpleNamespace(
@@ -472,6 +487,71 @@ class TestBenchmarkAppTui:
                 app.session_controller.flush_pending_ui_updates()
                 assert app.session_controller._pending_widget_updates == {}
                 assert "".join(app.state.response_buffer) == "hello" + ("!" * 100)
+
+    def test_stream_event_permission_denial_suppresses_write_success(self):
+        """Denied writes should render as permission failures, not successful writes."""
+        controller = BenchmarkSessionController(
+            SimpleNamespace(
+                state=SimpleNamespace(
+                    bench_log_file=None,
+                    live_output_lines=[],
+                    live_output_widget=None,
+                )
+            )
+        )
+        controller.mount_output = MagicMock()  # type: ignore[method-assign]
+        controller._set_progress_completed_steps = MagicMock()  # type: ignore[method-assign]
+
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.TOOL_EXECUTION_START,
+                data=SimpleNamespace(
+                    tool_name="write_file",
+                    tool_call_id="call_1",
+                    arguments={"path": "src/lib.rs", "content": "pub fn f() {}\n"},
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.PERMISSION_REQUESTED,
+                data=SimpleNamespace(
+                    request_id="perm_1",
+                    permission_request=SimpleNamespace(
+                        tool_call_id="call_1",
+                        tool_name="write_file",
+                        kind="custom-tool",
+                    ),
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.PERMISSION_COMPLETED,
+                data=SimpleNamespace(
+                    request_id="perm_1",
+                    result=SimpleNamespace(
+                        kind="denied-by-rules",
+                        feedback="Denied write to 'src/lib.rs' during stage 'aeneas_proof'.",
+                        message="Requested write target is not allowed in the current stage.",
+                        rules=["Writes are restricted by pipeline stage: aeneas_proof"],
+                        path="/",
+                    ),
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+                data=SimpleNamespace(tool_call_id="call_1", tool_name=None, result=None),
+            )
+        )
+
+        rendered = "\n".join(call.args[0] for call in controller.mount_output.call_args_list)
+        assert "write_file request denied by permission handler" in rendered
+        assert "Denied write to 'src/lib.rs'" in rendered
+        assert "[green]✔" not in rendered
+        assert "pub fn f()" not in rendered
 
     @pytest.mark.asyncio
     async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self):
