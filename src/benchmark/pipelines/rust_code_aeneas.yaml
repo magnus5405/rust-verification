@@ -12,8 +12,8 @@ steps:
       - report_intent
       - cargo_build
     skills: []
-    allowed_paths:
-      - src/
+    allowed_paths: []
+    allowed_files: []
     return_on_fail: build
     goal: cargo_build
   - stage_name: testing
@@ -33,9 +33,7 @@ steps:
     skills:
       - subagent_write_rust_tests
       - subagent_write_rust_property_tests
-    allowed_paths:
-      - src/
-      - tests/
+    allowed_paths: []
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
@@ -82,6 +80,7 @@ steps:
       - proof-patterns
     allowed_paths:
       - proofs/
+    allowed_files: []
     return_on_fail: aeneas_proof
     goal: lake_build
   - stage_name: completed

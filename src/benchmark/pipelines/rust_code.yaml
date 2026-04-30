@@ -12,8 +12,6 @@ steps:
       - report_intent
       - cargo_build
     skills: []
-    allowed_paths:
-      - src/
     return_on_fail: build
     goal: cargo_build
   - stage_name: testing
@@ -32,9 +30,7 @@ steps:
     skills:
       - subagent_write_rust_tests
       - subagent_write_rust_property_tests
-    allowed_paths:
-      - src/
-      - tests/
+    allowed_paths: []
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
@@ -56,9 +52,7 @@ steps:
       - lake_build
     skills:
       - subagent_add_hax_annotations
-    allowed_paths:
-      - src/
-      - specs/
+    allowed_paths: []
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
