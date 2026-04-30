@@ -12,7 +12,14 @@ class AdvanceToNextTaskParams(BaseModel):
 
 async def advance_to_next_task(_runtime: ToolRuntime, _params: AdvanceToNextTaskParams) -> dict:
     """Advance to the next task in the benchmark workflow."""
-    raise NotImplementedError("advance_to_next_task is not implemented yet")
+    _runtime.record(
+        "advance_to_next_task",
+        0,
+        "",
+        "",
+        duration_seconds=0.0,
+    )
+    return {}
 
 
 def advance_to_next_task_tool(runtime: ToolRuntime) -> ToolDef:

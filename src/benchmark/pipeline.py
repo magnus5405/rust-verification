@@ -102,6 +102,7 @@ class Pipeline:
     """This object tracks the steps and state of a verification pipeline run."""
 
     name: str
+    current_stage_passed: bool = False
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     active_step: int = 0
@@ -233,8 +234,7 @@ class Pipeline:
         else:
             goal_tool = self._current_goal()
             if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
-                self.active_step += 1
-                advanced = True
+                self.current_stage_passed = True
                 reason = "goal_completed_advanced"
             elif goal_tool and tool_name == goal_tool:
                 reason = "goal_completed_terminal"
@@ -249,6 +249,13 @@ class Pipeline:
             f"goal={goal_tool or '<none>'} advanced={advanced} "
             f"next_stage={self.current_stage_name() or '<none>'} reason={reason}"
         )
+
+        if self.current_stage_passed and tool_name == "advance_to_next_task":
+            self.active_step += 1
+            if self._current_goal() == "NONE":
+                self.current_stage_passed = True
+            else:
+                self.current_stage_passed = False
 
         success = exit_code == 0
         if tool_name == "cargo_build":
