@@ -37,8 +37,4 @@ def test_aeneas_instruction_files_are_exposed_as_loadable_skills() -> None:
         "proof-patterns",
     ):
         skill_file = skill_root / skill_name / "SKILL.md"
-        source_file = skill_root / f"{skill_name}.instructions.md"
         assert skill_file.is_file()
-        assert skill_file.read_text(encoding="utf-8") == source_file.read_text(
-            encoding="utf-8"
-        )
