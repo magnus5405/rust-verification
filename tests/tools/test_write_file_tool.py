@@ -210,3 +210,41 @@ async def test_write_file_fn_prime_wrapping_mul_rewrite(tmp_path):
     assert mock_runtime.pipeline.log[-1].exit_code == 1
     # Should report that this is not a valid Hax annotation
     assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
+
+
+# ---------------------------------------------------------------------------
+# Bug 2: write_file validation is bypassed when src/lib.rs does not exist.
+#
+# When the file is absent, existing_lines == [] and the while-loop in
+# write_file() never executes, so no_added_code stays True and any content
+# (including wrapping_sub / wrapping_mul rewrites) is silently accepted.
+#
+# The tests below assert the *correct* behaviour; they currently FAIL because
+# the bug is present.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_write_file_rejects_wrapping_sub_when_src_lib_rs_absent(tmp_path):
+    """Bug 2: wrapping_sub is incorrectly allowed when src/lib.rs does not exist."""
+    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
+        build_mock_pipeline_handler_runtime_runner(tmp_path)
+    )
+
+    assert not (mock_runtime.ws / "src" / "lib.rs").exists()
+
+    params = WriteFileParams(
+        path="src/lib.rs",
+        content="""pub fn sub(x: u8, y: u8) -> u8 {
+    x.wrapping_sub(y)
+}
+""",
+    )
+
+    tooldef = write_file_tool(mock_runtime)
+    result = await tooldef.callable(params)
+
+    assert result == {"status": "error", "path": "src/lib.rs"}
+    assert mock_runtime.pipeline.log[-1].exit_code == 1
+    assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
+
