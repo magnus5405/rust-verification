@@ -204,6 +204,14 @@ class Pipeline:
             return False
         return self.current_step().allows_write_path(normalized)
 
+    def change_task(self, relative_step_index: int) -> None:
+        self.active_step += relative_step_index
+        if self._current_goal() == "NONE":
+            self.current_stage_passed = True
+        else:
+            self.current_stage_passed = False
+
+
     def record(
         self,
         tool_name: str,
@@ -251,11 +259,10 @@ class Pipeline:
         )
 
         if self.current_stage_passed and tool_name == "advance_to_next_task":
-            self.active_step += 1
-            if self._current_goal() == "NONE":
-                self.current_stage_passed = True
-            else:
-                self.current_stage_passed = False
+            self.change_task(1)
+
+        if tool_name == "return_to_previous_task" and self.active_step > 0:
+            self.change_task(-1)
 
         success = exit_code == 0
         if tool_name == "cargo_build":

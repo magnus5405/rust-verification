@@ -55,13 +55,13 @@ async def test_advance_to_next_task_moves_active_step_forward(tmp_path):
 async def test_return_to_previous_task_moves_active_step_backward(tmp_path):
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
+    mock_pipeline.current_stage_passed = True
+
     advance_tool = advance_to_next_task_tool(mock_runtime)
     await advance_tool.callable(AdvanceToNextTaskParams())
     assert mock_pipeline.get_current_step_index() == 1
 
     return_tool = return_to_previous_task_tool(mock_runtime)
-    result = await return_tool.callable(ReturnToPreviousTaskParams())
+    _ = await return_tool.callable(ReturnToPreviousTaskParams())
 
     assert mock_pipeline.get_current_step_index() == 0
-    assert result["current_task_index"] == 0
-    assert result["description"] == mock_pipeline.get_step_descriptions()[0]

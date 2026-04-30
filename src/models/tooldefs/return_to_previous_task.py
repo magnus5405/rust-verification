@@ -15,7 +15,14 @@ async def return_to_previous_task(
     _params: ReturnToPreviousTaskParams,
 ) -> dict:
     """Return to the previous task in the benchmark workflow."""
-    raise NotImplementedError("return_to_previous_task is not implemented yet")
+    _runtime.record(
+        "return_to_previous_task",
+        0,
+        "",
+        "",
+        duration_seconds=0.0,
+    )
+    return {}
 
 
 def return_to_previous_task_tool(runtime: ToolRuntime) -> ToolDef:
