@@ -8,6 +8,8 @@ from typing import Any, Callable
 
 import yaml
 
+from src.benchmark.instructions.prompt import construct_system_prompt
+
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
     "build_passed",
@@ -102,7 +104,7 @@ class PipelineStep:
 class Pipeline:
     """This object tracks the steps and state of a verification pipeline run."""
 
-    name: str = ""
+    name: str
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     active_step: int = 0
@@ -316,6 +318,9 @@ class Pipeline:
                 for record in self.log
             ],
         }
+
+    def get_system_prompt(self) -> str:
+        return construct_system_prompt(self.name)
 
     @classmethod
     def _from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
