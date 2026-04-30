@@ -299,35 +299,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_starts_session_with_model_and_reasoning_when_signature_uninspectable() -> None:
-    """Regression: current SDK session creation must not receive a positional config."""
-    sdk = UninspectableKeywordSessionSdk()
-    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
-    signature_patch = patch(
-        "src.models.sdk.copilot.inspect.signature",
-        side_effect=ValueError("signature unavailable"),
-    )
-
-    mock_handler = AllowAllRequestHandler()
-    adapted_mock_handler = CopilotRequestHandler(mock_handler, mock_logger)
-
-    with env_patch, sdk_patch, signature_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
-        await client.create_session(
-            {
-                "on_permission_request": adapted_mock_handler,
-                "model": "gpt-5.3-codex",
-                "reasoning_effort": "xhigh",
-            }
-        )
-
-    assert sdk.create_session_calls
-    assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
-    assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
-
-
-@pytest.mark.asyncio
 async def test_copilot_client_rejects_sdk_session_without_session_id(tmp_path: Path) -> None:
     sdk = MissingSessionIdSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})

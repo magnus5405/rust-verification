@@ -149,8 +149,11 @@ class _DummyPipeline:
     def set_logger(self, logger) -> None:
         self.logger = logger
 
-    get_system_prompt = lambda self: "system"
-    get_user_prompt = lambda self: "user"
+    def get_system_prompt(self) -> str:
+        return "system"
+
+    def get_user_prompt(self) -> str:
+        return "user"
 
 
 class _StubModelManager(ModelManager):

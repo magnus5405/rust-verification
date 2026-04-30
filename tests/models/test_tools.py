@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.benchmark.pipeline import Pipeline, load_pipeline_prompt_steps
+from src.benchmark.pipeline import Pipeline
 from src.models.tools import (
     PipelineState,
     _annotate_hax_subagent_content,
@@ -269,7 +269,7 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code")
+        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax")
         assert isinstance(tools, list)
         assert len(tools) == 11
         assert isinstance(state, PipelineState)

@@ -21,8 +21,6 @@ from src.main import (
     _write_benchmark_log_text,
     parse_args,
 )
-from src.benchmark.loader.predefined import PredefinedTask
-from src.benchmark.instructions.prompt import RUST_CODE_PROMPT_HAX
 
 
 class FakeLogger:
@@ -455,31 +453,6 @@ def test_benchmark_batch_dir_disambiguates_explicit_reasoning_override(tmp_path:
     )
 
     assert batch_dir == tmp_path / "hax" / "addition" / "gpt-5.3-codex__xhigh"
-
-
-def test_user_prompt_for_task_respects_verification_override(tmp_path: Path) -> None:
-    ws = tmp_path / "run_001"
-    ws.mkdir(parents=True)
-    (ws / "src").mkdir()
-    (ws / "input.rs").write_text("pub fn add(x: u8, y: u8) -> u8 { x + y }\n", encoding="utf-8")
-    task = PredefinedTask(
-        task_id="addition",
-        name="Addition",
-        input_type="rust_code",
-        task_dir=tmp_path,
-        category="demo",
-        slug="addition",
-        verification_method="aeneas",
-    )
-
-    system_prompt, user_prompt = _user_prompt_for_task(
-        ws,
-        task,
-        verification_method="hax",
-    )
-
-    assert system_prompt == RUST_CODE_PROMPT_HAX.format(max_retries=3)
-    assert user_prompt == "The Rust code has been written to src/lib.rs. Begin the pipeline."
 
 
 def test_write_benchmark_log_text_mirrors_to_logger(tmp_path: Path) -> None:

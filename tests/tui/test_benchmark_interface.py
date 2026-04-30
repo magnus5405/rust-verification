@@ -17,9 +17,12 @@ from src.models.model_interface import SDKSessionEventType
 from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
-class _DummyPipeline:
+class DummyPipeline:
     def set_logger(self, _logger) -> None:
         return None
+
+    def get_step_descriptions(self) -> list[str]:
+        return ["Generate proof", "Run lake build"]
 
     def get_total_steps(self) -> int:
         return 2
@@ -619,16 +622,6 @@ class TestBenchmarkAppTui:
         """A failed turn should return control to the TUI with a simple empty follow-up box."""
         from textual.widgets import Input
 
-        class DummyPipeline:
-            def set_logger(self, _logger) -> None:
-                return None
-
-            def get_total_steps(self) -> int:
-                return 2
-
-            def get_current_step_index(self) -> int:
-                return 1
-
         ws = tmp_path / "increment-8"
         (ws / "results").mkdir(parents=True)
         (ws / "results" / "metrics.json").write_text(
@@ -744,7 +737,7 @@ class TestBenchmarkAppTui:
                 with (
                     patch(
                         "src.tui.benchmark.session_controller.create_benchmark_tools",
-                        return_value=([], _DummyPipeline()),
+                        return_value=([], DummyPipeline()),
                     ),
                     patch.object(app._modelManager, "set_pipeline"),
                     patch.object(app._modelManager, "get_permission_handler", return_value=object()),
@@ -802,7 +795,7 @@ class TestBenchmarkAppTui:
                 with (
                     patch(
                         "src.tui.benchmark.session_controller.create_benchmark_tools",
-                        return_value=([], _DummyPipeline()),
+                        return_value=([], DummyPipeline()),
                     ),
                     patch.object(app._modelManager, "set_pipeline"),
                     patch.object(app._modelManager, "get_permission_handler", return_value=object()),
