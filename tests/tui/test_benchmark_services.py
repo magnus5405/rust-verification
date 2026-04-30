@@ -47,7 +47,7 @@ def test_prepare_manual_benchmark_uses_aeneas_pipeline_mode(tmp_path: Path) -> N
 
     assert prepared.pipeline_mode == "rust_code_aeneas"
     assert prepared.verification_method == "aeneas"
-    assert prepared.system_prompt == RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
+    assert prepared.system_prompt == RUST_CODE_PROMPT_AENEAS
 
 
 def test_prepare_predefined_benchmark_respects_verification_override(tmp_path: Path) -> None:

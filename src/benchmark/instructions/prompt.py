@@ -226,7 +226,6 @@ AENEAS_EVALUATION = """\
 - If lake_build has not yet succeeded with exit_code 0, you MUST keep trying.
 - If you see BLOCKED, fix the prerequisite and retry — do NOT terminate.
 - You MUST complete ALL stages. Do NOT stop at any stage, unless proof is verified.
-- Your final summary MUST NOT mention HAX, hax annotations, `subagent_add_hax_annotations`, or `cargo_hax_into_lean`.
 - NEVER ask the user questions. Fix failures autonomously and retry.
 - Always use `write_file` and `read_file` to interact with workspace files.
 - Never output raw code in your message — write it to files via tools.

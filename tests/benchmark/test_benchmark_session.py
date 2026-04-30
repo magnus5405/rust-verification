@@ -149,6 +149,9 @@ class _DummyPipeline:
     def set_logger(self, logger) -> None:
         self.logger = logger
 
+    get_system_prompt = lambda self: "system"
+    get_user_prompt = lambda self: "user"
+
 
 class _StubModelManager(ModelManager):
     def __init__(self, path: Path) -> None:
@@ -200,8 +203,6 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode=pipeline_mode,
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",
@@ -244,8 +245,6 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode="rust_code_aeneas",
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",
@@ -288,8 +287,6 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode=pipeline_mode,
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",

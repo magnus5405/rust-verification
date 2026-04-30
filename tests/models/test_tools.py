@@ -47,31 +47,17 @@ def test_default_lake_dir_rejects_symlink_escape(tmp_path: Path) -> None:
         _default_lake_dir(tmp_path, "proofs")
 
 
-def test_pipeline_yaml_definitions_load_prompt_steps() -> None:
-    """Pipeline prompts should be loaded from the YAML definitions."""
-    prompts = load_pipeline_prompt_steps()
-
-    assert prompts["rust_code"][0] == "Read the provided Rust source."
-    assert prompts["natural_language"][0] == "Generate Rust code from description."
-    assert (
-        prompts["rust_code_aeneas"][0]
-        == "Prepare the Aeneas workspace, then read the Rust source."
-    )
-    assert (
-        prompts["natural_language_aeneas"][0]
-        == "Prepare the Aeneas workspace, then generate Rust code from description."
-    )
-
 
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
     """A loaded Pipeline should carry workspace-root metadata and step permissions."""
-    pipeline = Pipeline.load("rust_code", tmp_path)
+    pipeline = Pipeline.load("rust_code_hax", tmp_path)
+    pipeline.active_step = 2
 
     assert pipeline.workspace_root == tmp_path.resolve()
-    assert pipeline.current_stage_name() == "build"
-    assert pipeline.allows_tool("cargo_build") is True
-    assert pipeline.allows_write_path("src/lib.rs") is True
-    assert pipeline.allows_write_path("tests/test_unit.rs") is False
+    assert pipeline.current_stage_name() == "test_writing"
+    assert pipeline.allows_tool("subagent_generate_rust_tests") is True
+    assert pipeline.allows_write_path("src/lib.rs") is False
+    assert pipeline.allows_write_path("tests/test_unit.rs") is True
 
 
 def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
@@ -79,13 +65,13 @@ def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None
     pipeline = Pipeline.load("rust_code_aeneas", tmp_path)
 
     assert pipeline.workspace_root == tmp_path.resolve()
-    assert pipeline.current_stage_name() == "build"
-    assert pipeline.allows_tool("cargo_build") is True
+    assert pipeline.current_stage_name() == "read_code"
+    assert pipeline.allows_tool("cargo_build") is False
 
-    pipeline.active_step = 2
+    pipeline.active_step = 4
     assert pipeline.current_stage_name() == "aeneas_proof"
     assert pipeline.allows_tool("skill") is True
-    assert pipeline.allows_tool("lake_build") is True
+    assert pipeline.allows_tool("lean-lsp-lean_run_code") is True
     assert pipeline.current_step().skills == (
         "aeneas-lean-core",
         "aeneas-tactics-quickref",
@@ -298,7 +284,7 @@ class TestToolStageEnforcement:
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
         tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code"
+            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax"
         )
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",
