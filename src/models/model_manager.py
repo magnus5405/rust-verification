@@ -54,8 +54,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
     def _path_is_in_workspace(self, relative: str) -> bool:
         """Check whether a path is inside the workspace"""
-        if self._workspace_root is None:
-            raise ValueError("Workspace root is not set for path resolution.")
+
         resolved = (self._workspace_root / relative).resolve(strict=False)
         ws_resolved = self._workspace_root.resolve(strict=False)
         try:
