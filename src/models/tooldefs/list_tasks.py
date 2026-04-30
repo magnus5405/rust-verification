@@ -12,7 +12,8 @@ class ListTasksParams(BaseModel):
 
 async def list_tasks(_runtime: ToolRuntime, _params: ListTasksParams) -> dict:
     """List available tasks in the benchmark workspace."""
-    raise NotImplementedError("list_tasks is not implemented yet")
+    tasks = "\n".join(_runtime.pipeline.get_step_descriptions())
+    return {"tasks": tasks}
 
 
 def list_tasks_tool(runtime: ToolRuntime) -> ToolDef:

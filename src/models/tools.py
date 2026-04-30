@@ -13,7 +13,6 @@ from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.models.tooldefs import helpers as tool_helpers
-from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
     annotate_hax_subagent_content,
@@ -26,6 +25,7 @@ from src.models.tooldefs.helpers import (
     rust_tests_bypass_library_coverage,
     safe_resolve,
 )
+
 
 GLOBAL_ALLOWED_TOOLS: set[str] = {
     "skill",
@@ -115,6 +115,8 @@ def create_benchmark_tools(
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
+    from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
+    from src.models.tooldefs.list_tasks import list_tasks_tool
     from src.models.tooldefs.subagent_write_rust_tests import (
         subagent_generate_rust_tests,
         subagent_write_rust_property_tests_tool,
@@ -135,6 +137,7 @@ def create_benchmark_tools(
         read_file_tool(runtime),
         list_files_tool(runtime),
         get_current_task_description_tool(runtime),
+        list_tasks_tool(runtime),
     ]
 
     return tool_defs, pipeline

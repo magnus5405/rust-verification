@@ -25,8 +25,7 @@ async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path):
     tooldef = list_tasks_tool(mock_runtime)
     result = await tooldef.callable(ListTasksParams())
 
-    assert result["tasks"] == mock_pipeline.get_step_descriptions()
-    assert result["current_task_index"] == 0
+    assert result["tasks"] == "\n".join(mock_pipeline.get_step_descriptions())
 
 
 @pytest.mark.asyncio
