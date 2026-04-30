@@ -162,11 +162,21 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
     assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
 
     pipeline.record(
-            tool_name="view",
-            exit_code=0,
-            stdout="",
-            stderr="",)
-    
+        tool_name="view",
+        exit_code=0,
+        stdout="",
+        stderr="",
+    )
+
+    assert pipeline.current_stage_name() == "prepare"
+
+    pipeline.record(
+        tool_name="advance_to_next_task",
+        exit_code=0,
+        stdout="",
+        stderr="",
+    )
+
     assert pipeline.current_stage_name() == "verify"
 
     arguments = ToolRequestArgs(paths=[], skills=[])

@@ -271,7 +271,7 @@ class TestToolStageEnforcement:
         )
         tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax")
         assert isinstance(tools, list)
-        assert len(tools) == 14
+        assert len(tools) == 15
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
