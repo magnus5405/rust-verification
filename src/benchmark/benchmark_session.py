@@ -37,7 +37,6 @@ from src.models.tooldefs.helpers import (
     install_lean_lsp_mcp_safety_hooks,
     normalize_lean_project_path,
 )
-from src.benchmark.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClientKind,
@@ -982,15 +981,6 @@ class BenchmarkStreamHandler:
         self.state.reasoning_widget = None
         self.state.streaming_widget = None
 
-    def _set_step(self, step_index: int) -> None:
-        steps = BENCHMARK_PIPELINE_STEPS.get(self.step_mode, [])
-        if not steps:
-            return
-        if step_index <= self.state.step_index or step_index > len(steps):
-            return
-        self.state.step_index = step_index
-        self.bridge.set_pipeline_step(step_index)
-
     def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.bridge.emit_user_visible(content, css_class)
@@ -1024,9 +1014,6 @@ class BenchmarkStreamHandler:
         if etype == SDKSessionEventType.ASSISTANT_USAGE:
             return
 
-        step = step_from_tool_event(self.step_mode, event, self.state.step_index)
-        if step:
-            self._set_step(step)
 
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self.state.streaming_widget = None

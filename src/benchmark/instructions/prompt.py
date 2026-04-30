@@ -13,12 +13,10 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
 
-
 from src.benchmark.instructions.task_descriptions.natural_language_aeneas import NATURAL_LANGUAGE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_hax import RUST_CODE_HAX_TASKS
-from src.benchmark.pipeline import load_pipeline_prompt_steps
 
 def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
 	"""Generate a concise overview of the pipeline stages from the task list."""
@@ -35,8 +33,6 @@ def full_task_list_without_summaries(tasks: list[ tuple[str, str]]) -> str:
 	return "\n".join(task_lines)
 
 # Metadata for benchmark pipelines and prompts
-
-BENCHMARK_PIPELINE_STEPS: dict[str, list[str]] = load_pipeline_prompt_steps()
 
 BENCHMARK_PROMPT_BRIEFS: dict[str, str] = {
     "rust_code_hax": "Validate the provided Rust code via build, tests, hax translation, and Lean proof checks.",
@@ -350,7 +346,6 @@ EXAMPLES:
 ################################################################
 
 __all__ = [
-    "BENCHMARK_PIPELINE_STEPS",
     "BENCHMARK_PROMPT_BRIEFS",
     "NATURAL_LANGUAGE_PROMPT_HAX",
     "RUST_CODE_PROMPT_HAX",

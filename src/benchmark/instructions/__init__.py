@@ -21,7 +21,6 @@ from src.benchmark.instructions.examples import (
     double_curly_braces,
 )
 from src.benchmark.instructions.prompt import (
-    BENCHMARK_PIPELINE_STEPS,
     BENCHMARK_PROMPT_BRIEFS,
     NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_HAX,

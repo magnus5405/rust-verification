@@ -164,6 +164,10 @@ class Pipeline:
         """Return the current active step index."""
         return self.active_step
 
+    def get_step_descriptions(self) -> list[str]:
+        """Return the list of stage descriptions for this pipeline."""
+        return [step.prompt for step in self.steps]
+
     def get_total_steps(self) -> int:
         """Return the total number of steps in this pipeline."""
         return len(self.steps)
