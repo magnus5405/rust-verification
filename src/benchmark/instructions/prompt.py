@@ -28,8 +28,9 @@ def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
 def full_task_list_without_summaries(tasks: list[ tuple[str, str]]) -> str:
 	"""Generate a full list of tasks without summaries."""
 	task_lines = []
-	for _, task_description in tasks:
-		task_lines.append(f"- {task_description}")
+	for i, (_, task_description) in enumerate(tasks, start=1):
+		formatted = task_description.format(stage_number=i) if task_description else ""
+		task_lines.append(f"- {formatted}")
 	return "\n".join(task_lines)
 
 # Metadata for benchmark pipelines and prompts
