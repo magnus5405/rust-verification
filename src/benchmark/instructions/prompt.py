@@ -487,3 +487,16 @@ __all__ = [
     "NATURAL_LANGUAGE_PROMPT_AENEAS",
     "RUST_CODE_PROMPT_AENEAS",
 ]
+
+def construct_system_prompt(name: str) -> str:
+	"""Construct the system prompt for a given benchmark workflow."""
+	if name == "rust_code_hax":
+		return RUST_CODE_PROMPT_HAX
+	elif name == "natural_language_hax":
+		return NATURAL_LANGUAGE_PROMPT_HAX
+	elif name == "rust_code_aeneas":
+		return RUST_CODE_PROMPT_AENEAS
+	elif name == "natural_language_aeneas":
+		return NATURAL_LANGUAGE_PROMPT_AENEAS
+	else:
+		raise ValueError(f"Unknown benchmark workflow name: {name}")
