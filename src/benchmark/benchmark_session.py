@@ -1411,6 +1411,8 @@ async def run_copilot_benchmark_session(
     modelManager.set_permission_logger(_blog)
 
     system_prompt = pipeline.get_system_prompt()
+    user_prompt = pipeline.get_user_prompt()
+
     _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     session_cfg = SessionConfiguration(
@@ -1536,7 +1538,7 @@ async def run_copilot_benchmark_session(
             await persist_benchmark_metrics(
                 workspace=workspace,
                 workspace_mgr=workspace_mgr,
-                pipeline_state=pipeline_state,
+                pipeline_state=pipeline,
                 collector=metrics_collector,
                 model_id=model_id,
                 reasoning_effort=reasoning,

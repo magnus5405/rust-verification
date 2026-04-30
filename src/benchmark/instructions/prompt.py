@@ -1,5 +1,7 @@
 """Prompt templates and prompt metadata for benchmark workflows."""
 
+from pathlib import Path
+
 from src.benchmark.instructions.examples import (
     NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX,
     NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX,
@@ -490,16 +492,27 @@ __all__ = [
 
 def construct_system_prompt(name: str) -> str:
 	"""Construct the system prompt for a given benchmark workflow."""
-	if name == "rust_code_hax":
-		return RUST_CODE_PROMPT_HAX
-	elif name == "natural_language_hax":
-		return NATURAL_LANGUAGE_PROMPT_HAX
-	elif name == "rust_code_aeneas":
-		return RUST_CODE_PROMPT_AENEAS
-	elif name == "natural_language_aeneas":
-		return NATURAL_LANGUAGE_PROMPT_AENEAS
-	elif name == "mock_pipeline":
-		# Minimal prompt used for tests and lightweight mock pipelines
-		return """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
-	else:
-		raise ValueError(f"Unknown benchmark workflow name: {name}")
+	match (name):
+		case "rust_code_hax":
+			return RUST_CODE_PROMPT_HAX
+		case "natural_language_hax":
+			return NATURAL_LANGUAGE_PROMPT_HAX
+		case "rust_code_aeneas":
+			return RUST_CODE_PROMPT_AENEAS
+		case "natural_language_aeneas":
+			return NATURAL_LANGUAGE_PROMPT_AENEAS
+		case "mock_pipeline":
+			# Minimal prompt used for tests and lightweight mock pipelines
+			return """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
+def construct_user_prompt(name: str, workspace: Path) -> str:
+	match (name):
+		case "rust_code_hax" | "rust_code_aeneas":
+			return "The Rust code has been written to src/lib.rs. Begin the pipeline."
+		case "natural_language_hax" | "natural_language_aeneas":
+			body = (workspace / "input.rs").read_text(encoding="utf-8")
+			return f"Problem description:\n\n{body}"
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")

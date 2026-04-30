@@ -869,8 +869,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     workspace=ws,
                     workspace_mgr=ws_mgr,
                     pipeline_mode=pipeline_mode,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
                     model_id=model,
                     reasoning=reasoning,
                     task_definition_id=task.task_id,

@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import yaml
 
-from src.benchmark.instructions.prompt import construct_system_prompt
+from src.benchmark.instructions.prompt import construct_system_prompt, construct_user_prompt
 
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
@@ -321,6 +321,9 @@ class Pipeline:
 
     def get_system_prompt(self) -> str:
         return construct_system_prompt(self.name)
+    
+    def get_user_prompt(self) -> str:
+        return construct_user_prompt(self.name, self.workspace_root)
 
     @classmethod
     def _from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
