@@ -18,7 +18,6 @@ from src.main import (
     _pick_highest_reasoning_effort,
     _resolve_reasoning_effort,
     _status_label,
-    _user_prompt_for_task,
     _write_benchmark_log_text,
     parse_args,
 )
