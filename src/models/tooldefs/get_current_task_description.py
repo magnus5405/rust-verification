@@ -15,7 +15,8 @@ async def get_current_task_description(
     _params: GetCurrentTaskDescriptionParams,
 ) -> dict:
     """Get the description of the current task in the benchmark workflow."""
-    raise NotImplementedError("get_current_task_description is not implemented yet")
+    description = _runtime.pipeline.get_current_task_description()
+    return {"description": description}
 
 
 def get_current_task_description_tool(runtime: ToolRuntime) -> ToolDef:

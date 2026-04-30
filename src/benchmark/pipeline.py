@@ -157,6 +157,10 @@ class Pipeline:
             f"Active step index {self.active_step} is out of range for pipeline '{self.name}'"
         )
 
+    def get_current_task_description(self) -> str:
+        """Return the current stage's prompt as the task description."""
+        return self.current_step().prompt
+
     def get_current_step_index(self) -> int:
         """Return the current active step index."""
         return self.active_step

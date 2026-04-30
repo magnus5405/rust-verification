@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.models.tooldefs import helpers as tool_helpers
+from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
     annotate_hax_subagent_content,
@@ -133,6 +134,7 @@ def create_benchmark_tools(
         write_file_tool(runtime),
         read_file_tool(runtime),
         list_files_tool(runtime),
+        get_current_task_description_tool(runtime),
     ]
 
     return tool_defs, pipeline

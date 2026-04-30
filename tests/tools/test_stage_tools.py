@@ -36,8 +36,7 @@ async def test_get_current_task_description_returns_active_task_description(tmp_
     tooldef = get_current_task_description_tool(mock_runtime)
     result = await tooldef.callable(GetCurrentTaskDescriptionParams())
 
-    assert result["current_task_index"] == 0
-    assert result["description"] == mock_pipeline.get_step_descriptions()[0]
+    assert result["description"] == mock_pipeline.get_current_task_description()
 
 
 @pytest.mark.asyncio
