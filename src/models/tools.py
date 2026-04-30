@@ -39,7 +39,11 @@ GLOBAL_ALLOWED_TOOLS: set[str] = {
     "skill",
     "sql",
     "task",
-    "view",}
+    "view",
+    "list_tasks",
+    "get_current_task_description",
+    "advance_to_next_task",
+    "return_to_previous_task",}
 
 class ToolDef:
     def __init__(
