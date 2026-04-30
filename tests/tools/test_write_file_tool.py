@@ -81,6 +81,40 @@ async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_write_file_sub_wrapping_sub_rewrite(tmp_path):
+    """
+    Test that rewriting sub to use wrapping_sub is rejected.
+    """
+    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
+        build_mock_pipeline_handler_runtime_runner(tmp_path)
+    )
+
+    baseline_source = """pub fn sub(x: u8, y: u8) -> u8 {
+    x - y
+}
+"""
+    (mock_runtime.ws / "src").mkdir(parents=True, exist_ok=True)
+    (mock_runtime.ws / "src" / "lib.rs").write_text(baseline_source, encoding="utf-8")
+
+    params = WriteFileParams(
+        path="src/lib.rs",
+        content="""pub fn sub(x: u8, y: u8) -> u8 {
+    x.wrapping_sub(y)
+}
+""",
+    )
+
+    tooldef = write_file_tool(mock_runtime)
+    result = await tooldef.callable(params)
+
+    assert result == {"status": "error", "path": "src/lib.rs"}
+    assert mock_runtime.pipeline.log[-1].tool_name == "write_file"
+    assert mock_runtime.pipeline.log[-1].exit_code == 1
+    assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
+
+
+
+@pytest.mark.asyncio
 async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
