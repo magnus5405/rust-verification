@@ -13,7 +13,7 @@ from copilot.client import SubprocessConfig as CopilotSubprocessConfig
 
 from src.models.config import _get_github_token as _shared_get_github_token, load_config
 from src.models.config.log import log_to_file as _log_to_file
-from src.models.model_interface import ModelSelectionOption, SessionConfiguration
+from src.models.model_interface import ModelSelectionOption
 
 # Built-in tools for Copilot SDK
 BUILTIN_COPILOT_TOOLS = ["apply_patch",
