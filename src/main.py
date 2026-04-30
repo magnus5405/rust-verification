@@ -642,41 +642,6 @@ def _benchmark_batch_dir(
     return out_root / verification_method / task_id / model_slug
 
 
-def _user_prompt_for_task(
-    workspace: Path,
-    task,
-    verification_method: str | None = None,
-) -> tuple[str, str]:
-    effective_method = verification_method or task.verification_method
-    if task.input_type in ("rust_code", "cargo_crate"):
-        if effective_method == "hax":
-            system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
-        elif effective_method == "aeneas":
-            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-        else:
-            logger.warning(
-                "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                effective_method,
-            )
-            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-        user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        return system_prompt, user_prompt
-    if task.input_type == "natural_language":
-        if effective_method == "hax":
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
-        elif effective_method == "aeneas":
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
-        else:
-            logger.warning(
-                "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                effective_method,
-            )
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
-    body = (workspace / "input.rs").read_text(encoding="utf-8")
-    user_prompt = f"Problem description:\n\n{body}"
-    return system_prompt, user_prompt
-
-
 def _write_benchmark_log_text(log_file: TextIO, text: str, live_logger: logging.Logger | None) -> None:
     """Write benchmark log text and optionally mirror non-empty lines to live CLI output."""
     log_file.write(text)
