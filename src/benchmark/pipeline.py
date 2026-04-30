@@ -318,7 +318,7 @@ class Pipeline:
         }
 
     @classmethod
-    def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
+    def _from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
         """Construct a pipeline from a YAML definition file."""
         raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
         steps_raw = raw.get("steps") or []

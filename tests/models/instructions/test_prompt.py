@@ -4,7 +4,7 @@ Tests tha dynamic prompts are generated correctly for each specific benchmarking
 
 from pathlib import Path
 
-from src.models.instructions.prompt import (
+from src.benchmark.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS,
 )

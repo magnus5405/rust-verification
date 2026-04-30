@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.benchmark.loader.predefined import pipeline_mode_for_input, pipeline_mode_for_predefined
-from src.models.instructions.prompt import (
+from src.benchmark.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_AENEAS,

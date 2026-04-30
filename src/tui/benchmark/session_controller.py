@@ -40,7 +40,7 @@ from src.benchmark.lean_retry import (
     retry_prompt_after_failed_lean,
 )
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
-from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
+from src.benchmark.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
 from src.models.tooldefs.helpers import run_cmd
 from src.benchmark.workspace import BenchmarkWorkspace

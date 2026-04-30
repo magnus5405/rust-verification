@@ -37,7 +37,7 @@ from src.models.tooldefs.helpers import (
     install_lean_lsp_mcp_safety_hooks,
     normalize_lean_project_path,
 )
-from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
+from src.benchmark.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClientKind,
@@ -1596,7 +1596,7 @@ async def run_copilot_benchmark_session(
 
 def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     return [
         SubagentConfiguration(
@@ -1622,7 +1622,7 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 def _specialist_system_prompt(agent_name: str) -> str:
     """Return the skill prompt for a direct specialist session."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     skill_name_by_agent = {
         "rust-test-writer": "subagent_write_rust_tests",

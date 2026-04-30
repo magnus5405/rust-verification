@@ -49,7 +49,7 @@ from src.benchmark.loader.predefined import (
     pipeline_mode_for_predefined,
 )
 from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
-from src.models.instructions.prompt import (
+from src.benchmark.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_HAX as _NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_HAX as _RUST_CODE_PROMPT_HAX,
     NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,

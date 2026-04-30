@@ -23,7 +23,7 @@ from src.main import (
     parse_args,
 )
 from src.benchmark.loader.predefined import PredefinedTask
-from src.models.instructions.prompt import RUST_CODE_PROMPT_HAX
+from src.benchmark.instructions.prompt import RUST_CODE_PROMPT_HAX
 
 
 class FakeLogger:

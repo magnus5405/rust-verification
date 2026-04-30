@@ -1,6 +1,6 @@
 """Prompt templates and prompt metadata for benchmark workflows."""
 
-from src.models.instructions.examples import (
+from src.benchmark.instructions.examples import (
     NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX,
     NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX,
     RUST_CODE_EXAMPLE_ARRAY_HAX,

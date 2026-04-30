@@ -2,7 +2,7 @@
 Tests that example snippets are correctly included in the rendered instruction blocks for each relevant SKILL.    
 """
 
-from src.models.instructions.skills import SUBAGENT_SKILLS
+from src.benchmark.instructions.skills import SUBAGENT_SKILLS
 
 
 def test_aeneas_proof_work_is_not_registered_as_specialist_subagent() -> None:

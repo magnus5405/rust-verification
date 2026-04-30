@@ -7,7 +7,7 @@ import pytest
 
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.instructions.prompt import RUST_CODE_PROMPT_AENEAS, RUST_CODE_PROMPT_HAX
+from src.benchmark.instructions.prompt import RUST_CODE_PROMPT_AENEAS, RUST_CODE_PROMPT_HAX
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.workspace_service import (
     prepare_manual_benchmark,
