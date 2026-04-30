@@ -113,7 +113,7 @@ class KeywordOnlySessionSdk:
                 "session_id": session_id,
                 "client_name": client_name,
                 "tools": tools,
-                "system_message": system_message
+                "system_message": system_message,
                 "on_permission_request": on_permission_request,
                 "model": model,
                 "reasoning_effort": reasoning_effort,
