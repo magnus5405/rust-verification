@@ -102,11 +102,13 @@ class Pipeline:
     """This object tracks the steps and state of a verification pipeline run."""
 
     name: str
+    logger: Callable[[str], None]
     current_stage_passed: bool = False
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     active_step: int = 0
     log: list[PipelineStageRecord] = []
+    
 
     def __init__(
         self,
@@ -351,7 +353,8 @@ class Pipeline:
         if not definition_path.is_file():
             raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
 
-        raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
+        raw: dict[str, list[dict[str, str]]] = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
+
         steps_raw: list[dict[str, str]] = raw.get("steps") or []
         steps: list[PipelineStep] = []
 
@@ -369,9 +372,6 @@ class Pipeline:
             )
 
         for index, row in enumerate(steps_raw, start=1):
-            if not isinstance(row, dict):
-                raise ValueError(f"Invalid step #{index} in {definition_path}: expected mapping")
-            
             prompt = task_summary_list[index - 1]
 
             tools = __safe_read_row(row, "tools")
@@ -408,30 +408,6 @@ class Pipeline:
         """Return the current stage's explicit write targets for convenience."""
         step = self.current_step()
         return (*step.allowed_paths, *step.allowed_files)
-
-
-def load_pipeline_prompt_steps(definitions_dir: Path | None = None) -> dict[str, list[str]]:
-    """Load prompt text for each pipeline from the YAML definitions."""
-    base_dir = definitions_dir or Path(__file__).resolve().parent / "pipelines"
-    prompts_by_mode: dict[str, list[str]] = {}
-    if not base_dir.is_dir():
-        return prompts_by_mode
-
-    for definition_path in sorted(base_dir.glob("*.yaml")):
-        raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
-        name = str(raw.get("name") or definition_path.stem)
-        steps_raw = raw.get("steps") or []
-        prompts: list[str] = []
-        for row in steps_raw:
-            if not isinstance(row, dict):
-                continue
-            row_prompts = row.get("prompts") or []
-            if isinstance(row_prompts, str):
-                row_prompts = [row_prompts]
-            prompts.extend(str(item) for item in row_prompts)
-        prompts_by_mode[name] = prompts
-
-    return prompts_by_mode
 
 
 __all__ = [
