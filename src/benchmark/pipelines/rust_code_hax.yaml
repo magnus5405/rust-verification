@@ -2,39 +2,21 @@ name: rust_code_hax
 system_prompt: RUST_CODE_HAX
 steps:
   - stage_name: read_code
-    title: Read Rust source
-    tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
+    tools: []
     skills: []
     allowed_paths: []
     allowed_files: []
-    return_on_fail: read_code
-    goal: read_file
-  - stage_name: build
-    title: Build with cargo
+    goal: NONE
+  - stage_name: cargo_build
     tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
       - cargo_build
     skills: []
     allowed_paths: []
     allowed_files: []
-    return_on_fail: build
     goal: cargo_build
-  - stage_name: testing
-    title: Generate and run tests
+  - stage_name: test_writing
     tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
       - write_file
-      - cargo_test
       - subagent_generate_rust_tests
     skills:
       - subagent_write_rust_tests
@@ -43,70 +25,48 @@ steps:
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
-    return_on_fail: testing
-    goal: cargo_test
-  - stage_name: hax_annotation
-    title: Add hax annotations
-    tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
-      - cargo_build
-      - subagent_add_hax_annotations
-    skills:
-      - subagent_add_hax_annotations
-    allowed_paths: []
-    allowed_files:
-      - src/lib.rs
-      - specs/hax_annotations.txt
-    return_on_fail: hax_annotation
-    goal: subagent_add_hax_annotations
-  - stage_name: hax_translation
-    title: Translate Rust plus hax to Lean
-    tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
-      - cargo_build
-      - cargo_hax_into_lean
-      - subagent_add_hax_annotations
-    skills:
-      - subagent_add_hax_annotations
-    allowed_paths: []
-    allowed_files:
-      - src/lib.rs
-      - specs/hax_annotations.txt
-    return_on_fail: hax_annotation
-    goal: cargo_hax_into_lean
-  - stage_name: lean_verification
-    title: Verify Lean proofs
-    tools:
-      - view
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
-      - cargo_build
-      - cargo_hax_into_lean
-      - lake_build
-    skills: []
-    allowed_paths: []
-    allowed_files:
-      - src/lib.rs
-      - specs/hax_annotations.txt
-    return_on_fail: hax_annotation
-    goal: lake_build
-  - stage_name: completed
-    title: Summarise result
-    tools:
-      - read_file
-      - list_files
-      - report_intent
+    goal: NONE
+  - stage_name: cargo_test
+    tools: []
     skills: []
     allowed_paths: []
     allowed_files: []
-    return_on_fail: completed
+    goal: cargo_test
+  - stage_name: hax_annotation
+    tools:
+      - write_file
+      - subagent_add_hax_annotations
+    skills:
+      - subagent_add_hax_annotations
+    allowed_paths: []
+    allowed_files:
+      - src/lib.rs
+      - specs/hax_annotations.txt
+    goal: NONE
+  - stage_name: cargo_build_with_hax
+    tools: []
+    skills: []
+    allowed_paths: []
+    allowed_files:
+    goal: cargo_build
+    goal: lake_build
+  - stage_name: hax_translation
+    tools:
+      - cargo_hax_into_lean
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: cargo_hax_into_lean
+  - stage_name: lean_verification
+    tools:
+      - lake_build
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: lake_build
+  - stage_name: completed
+    tools: []
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: NONE

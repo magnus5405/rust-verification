@@ -1,4 +1,4 @@
-from src.benchmark.instructions.task_descriptions.common import STAGE_ADD_AENEAS_PROOF, STAGE_CARGO_BUILD_RUST_CODE, STAGE_CARGO_TEST, STAGE_GENERATE_UNIT_TESTS, STAGE_LEAN_VERIFICATION_AENEAS, STAGE_READ_CODE
+from src.benchmark.instructions.task_descriptions.common import STAGE_ADD_AENEAS_PROOF, STAGE_AENEAS_INIT, STAGE_CARGO_BUILD_RUST_CODE, STAGE_CARGO_TEST, STAGE_GENERATE_UNIT_TESTS, STAGE_LEAN_VERIFICATION_AENEAS, STAGE_READ_CODE
 
 RUST_CODE_AENEAS_TASKS: list[ tuple[str, str]] = [
 	("Read `src/lib.rs` with `read_file`.",

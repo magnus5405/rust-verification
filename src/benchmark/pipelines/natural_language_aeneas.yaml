@@ -1,160 +1,92 @@
 name: natural_language_aeneas
 steps:
   - stage_name: generate_code
-    title: Generate Rust code
     tools:
-      - read_file
-      - list_files
-      - report_intent
       - write_file
     skills: []
     allowed_paths:
       - src/
     allowed_files:
       - src/lib.rs
-    return_on_fail: generate_code
     goal: write_file
-  - stage_name: build
-    title: Build with cargo
+  - stage_name: cargo_build
     tools:
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
       - cargo_build
     skills: []
-    allowed_paths:
-      - src/
-    allowed_files:
-      - src/lib.rs
-    return_on_fail: build
+    allowed_paths: []
+    allowed_files: []
     goal: cargo_build
-  - stage_name: generate_tests
-    title: Generate tests
+  - stage_name: test_writing
+    prompt: 
     tools:
-      - read_file
-      - list_files
-      - report_intent
       - write_file
-      - cargo_build
       - subagent_generate_rust_tests
       - subagent_write_rust_tests
       - subagent_write_rust_property_tests
     skills:
       - subagent_write_rust_tests
       - subagent_write_rust_property_tests
-    allowed_paths:
-      - tests/
+    allowed_paths: []
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
-    return_on_fail: generate_tests
-    goal: subagent_generate_rust_tests
-  - stage_name: testing
-    title: Run tests
-    tools:
-      - read_file
-      - list_files
-      - report_intent
-      - write_file
-      - cargo_build
-      - cargo_test
-      - subagent_generate_rust_tests
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
-    skills:
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
-    allowed_paths: []
-    allowed_files: []
-    return_on_fail: testing
-    goal: cargo_test
-  - stage_name: aeneas_proof
-    title: Write Aeneas proofs
-    tools:
-      - read_file
-      - list_files
-      - report_intent
-      - skill
-      - write_file
-      - lean-lsp-lean_run_code
-      - lean-lsp-lean_file_outline
-      - lean-lsp-lean_diagnostic_messages
-      - lean-lsp-lean_goal
-      - lean-lsp-lean_term_goal
-      - lean-lsp-lean_hover_info
-      - lean-lsp-lean_declaration_info
-      - lean-lsp-lean_references
-      - lean-lsp-lean_completions
-      - lean-lsp-lean_multi_attempt
-      - lean-lsp-lean_code_actions
-      - lean-lsp-lean_get_widgets
-      - lean-lsp-lean_get_widget_source
-      - lean-lsp-lean_profile_proof
-      - lean-lsp-lean_verify
-      - lean-lsp-lean_local_search
-      - lean-lsp-lean_leansearch
-      - lean-lsp-lean_loogle
-      - lean-lsp-lean_leanfinder
-      - lean-lsp-lean_state_search
-      - lean-lsp-lean_hammer_premise
-    skills:
-      - aeneas-lean-core
-      - aeneas-tactics-quickref
-      - lean-lsp-mcp
-      - proof-patterns
-    allowed_paths:
-      - proofs/
-    allowed_files: []
-    return_on_fail: aeneas_proof
     goal: write_file
-  - stage_name: lean_verification
-    title: Verify Lean proofs
+  - stage_name: cargo_test
+    prompt: 
     tools:
-      - read_file
-      - list_files
-      - report_intent
-      - skill
-      - write_file
-      - lake_build
-      - lean-lsp-lean_run_code
-      - lean-lsp-lean_file_outline
-      - lean-lsp-lean_diagnostic_messages
-      - lean-lsp-lean_goal
-      - lean-lsp-lean_term_goal
-      - lean-lsp-lean_hover_info
-      - lean-lsp-lean_declaration_info
-      - lean-lsp-lean_references
-      - lean-lsp-lean_completions
-      - lean-lsp-lean_multi_attempt
-      - lean-lsp-lean_code_actions
-      - lean-lsp-lean_get_widgets
-      - lean-lsp-lean_get_widget_source
-      - lean-lsp-lean_profile_proof
-      - lean-lsp-lean_verify
-      - lean-lsp-lean_local_search
-      - lean-lsp-lean_leansearch
-      - lean-lsp-lean_loogle
-      - lean-lsp-lean_leanfinder
-      - lean-lsp-lean_state_search
-      - lean-lsp-lean_hammer_premise
-    skills:
-      - aeneas-lean-core
-      - aeneas-tactics-quickref
-      - lean-lsp-mcp
-      - proof-patterns
-    allowed_paths:
-      - proofs/
-    allowed_files: []
-    return_on_fail: aeneas_proof
-    goal: lake_build
-  - stage_name: completed
-    title: Summarise result
-    tools:
-      - read_file
-      - list_files
-      - report_intent
+      - cargo_test
     skills: []
     allowed_paths: []
     allowed_files: []
-    return_on_fail: completed
+    goal: cargo_test
+  - stage_name: aeneas_init
+    tools: aeneas_init
+    skills: []
+    allowed_paths: []
+    goal: aeneas_init
+  - stage_name: aeneas_proof
+    tools:
+      - skill
+      - write_file
+      - lean-lsp-lean_run_code
+      - lean-lsp-lean_file_outline
+      - lean-lsp-lean_diagnostic_messages
+      - lean-lsp-lean_goal
+      - lean-lsp-lean_term_goal
+      - lean-lsp-lean_hover_info
+      - lean-lsp-lean_declaration_info
+      - lean-lsp-lean_references
+      - lean-lsp-lean_completions
+      - lean-lsp-lean_multi_attempt
+      - lean-lsp-lean_code_actions
+      - lean-lsp-lean_get_widgets
+      - lean-lsp-lean_get_widget_source
+      - lean-lsp-lean_profile_proof
+      - lean-lsp-lean_verify
+      - lean-lsp-lean_local_search
+      - lean-lsp-lean_leansearch
+      - lean-lsp-lean_loogle
+      - lean-lsp-lean_leanfinder
+      - lean-lsp-lean_state_search
+      - lean-lsp-lean_hammer_premise
+    skills:
+      - aeneas-lean-core
+      - aeneas-tactics-quickref
+      - lean-lsp-mcp
+      - proof-patterns
+    allowed_paths:
+      - proofs/
+    goal: NONE
+  - stage_name: lean_verification
+    tools:
+      - lake_build
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: lake_build
+  - stage_name: completed
+    tools: []
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: NONE

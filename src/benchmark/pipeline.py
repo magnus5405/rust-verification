@@ -65,7 +65,6 @@ class PipelineStep:
     allowed_paths: tuple[str] = ("",)
     allowed_files: tuple[str] = ("",)
     goal: str = ""
-    return_on_fail: str = ""
 
     def __init__(
         self,
@@ -77,7 +76,6 @@ class PipelineStep:
         allowed_paths: tuple[str] | list[str],
         allowed_files: tuple[str] | list[str],
         goal: str,
-        return_on_fail: str,
     ) -> None:
         object.__setattr__(self, "stage_name", stage_name)
         object.__setattr__(self, "title", title)
@@ -87,7 +85,6 @@ class PipelineStep:
         object.__setattr__(self, "allowed_paths", tuple(allowed_paths))
         object.__setattr__(self, "allowed_files", tuple(allowed_files))
         object.__setattr__(self, "goal", goal)
-        object.__setattr__(self, "return_on_fail", return_on_fail)
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is enabled for this step."""
@@ -366,12 +363,7 @@ class Pipeline:
             stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
             goal = str(row.get("goal") or "")
 
-            # Name of the stage we should return to if the stage fails.
-            return_on_fail: str = str(row.get("return_on_fail") or "")
-            if return_on_fail == "":
-                raise ValueError(
-                    f"No return_on_fail specified for stage {stage_name} in {definition_path}"
-                )
+
             title = str(row.get("title") or stage_name.replace("_", " ").title())
             steps.append(
                 PipelineStep(
@@ -383,7 +375,6 @@ class Pipeline:
                     allowed_paths=allowed_paths,
                     allowed_files=allowed_files,
                     goal=goal,
-                    return_on_fail=return_on_fail,
                 )
             )
 

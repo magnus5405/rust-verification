@@ -52,6 +52,10 @@ STAGE {stage_number} — CARGO TEST:
  - Do NOT proceed until cargo_test returns exit_code 0.
  """
 
+STAGE_AENEAS_INIT = """\
+STAGE {stage_number} — AENEAS PROOF SKELETON GENERATION:
+ - Run the aeneas_init tool to generate Aeneas proof skeletons based on the Rust code in src/lib.rs. This will create corresponding Lean files under proofs/lean/src/aeneas/"""
+
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - FIRST load the Aeneas skills in the main agent with the `skill` tool:

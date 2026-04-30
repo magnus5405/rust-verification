@@ -29,8 +29,12 @@ from src.models.tooldefs.helpers import (
 GLOBAL_ALLOWED_TOOLS: set[str] = {
     "skill",
     "sql",
-    "report_intent",
+    "report_intent"
+    "view"
+    "read_file"
+    "glob",
     "rg",
+    "list_files",
     "skill",
     "sql",
     "task",
