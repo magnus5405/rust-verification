@@ -1,0 +1,17 @@
+## Stage instructions
+
+
+STAGE_READ_PROOF = """\
+STAGE {stage_number} — READ PROOF:
+ - Use `read_file` (path="proofs/lean_code.lean") to read the provided Lean proof.
+"""
+
+STAGE_CARGO_BUILD_AENEAS = """\
+STAGE {stage_number} — CARGO BUILD:
+ - Run `cargo_build`.
+ - Do NOT proceed until cargo_build returns exit_code 0.
+"""
+
+
+
+

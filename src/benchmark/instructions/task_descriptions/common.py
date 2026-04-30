@@ -1,0 +1,126 @@
+STAGE_READ_CODE = """\
+STAGE {stage_number} — READ CODE:
+ - Use `read_file` (path="src/lib.rs") to read the provided code.
+"""
+
+STAGE_GENERATE_CODE = """\
+STAGE {stage_number} — GENERATE CODE:
+ - Generate correct, idiomatic, safe Rust code that solves the problem defined by the natural-language description.
+ - Write it to `src/lib.rs` using `write_file`.
+"""
+
+STAGE_CARGO_BUILD = """\
+STAGE {stage_number} — CARGO BUILD:
+ - Run `cargo_build`. If exit_code != 0, fix the code with `write_file` and retry.
+"""
+
+STAGE_CARGO_BUILD_RUST_CODE = """\
+STAGE {stage_number} — CARGO BUILD:
+ - Run `cargo_build`. If exit_code != 0, abort the session and summarise the results.
+"""
+
+STAGE_GENERATE_UNIT_TESTS = """\
+STAGE {stage_number} — GENERATE AND RUN TESTS:
+ - FIRST run `subagent_generate_rust_tests` to generate baseline tests in parallel:
+	- unit tests in `tests/test_unit.rs`
+	- property tests in `tests/test_prop.rs`
+ - Then review and improve tests with `write_file` if needed.
+ - NEVER write smoke tests, trivial pass-through tests, or tests that just
+	call a function without asserting on the result.
+	- VERIFY that tests returned by the subagents are not smoke tests,
+	trivial pass-through tests, and fix them if they are.
+ - Include `use <crate_name>::*;` and multiple test functions that:
+	- Assert specific expected return values with `assert_eq!`
+	- Assert properties with `prop_assert!` and `prop_assert_eq!`
+	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
+	- Test failure modes or invalid inputs where applicable
+	- Cover ALL public functions in the crate
+ - Then run `cargo_test`. If tests fail, fix tests and retry.
+ - Do NOT proceed until both unit and property test suites return exit_code 0.
+ - Once cargo_test has succeeded once, you do NOT need to regenerate tests just because a later stage failed.
+"""
+
+STAGE_CARGO_TEST = """\
+STAGE {stage_number} — CARGO TEST:
+ - Run `cargo_test`. If exit_code != 0, fix code or tests and retry.
+ - Do NOT proceed until cargo_test returns exit_code 0.
+ """
+
+STAGE_CARGO_TEST_RUST_CODE = """\
+STAGE {stage_number} — CARGO TEST:
+ - Run `cargo_test`. If exit_code != 0, fix tests and retry.
+ - Do NOT proceed until cargo_test returns exit_code 0.
+ """
+
+STAGE_ADD_AENEAS_PROOF = """\
+STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
+ - FIRST load the Aeneas skills in the main agent with the `skill` tool:
+   `aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, and `proof-patterns`.
+ - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
+   The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
+   These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
+ - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
+ - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
+  refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
+ - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
+"""
+
+STAGE_LEAN_VERIFICATION_AENEAS = """\
+STAGE {stage_number} — LEAN VERIFICATION:
+ - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
+ - If it fails: ALWAYS go back to stage AENEAS PROOF stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
+ - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
+"""
+
+STAGE_LEAN_VERIFICATION_HAX = """\
+STAGE {stage_number} — LEAN VERIFICATION:
+ - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
+ - If it fails: ALWAYS go back to stage HAX ANNOTATION stage. Strengthen hax preconditions in src/lib.rs
+	(e.g. `#[hax_lib::requires(x < 255)]` for u8 overflow). Then cargo_build,
+	cargo_hax_into_lean, lake_build. Do NOT summarise. Do NOT present options.
+ - Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
+ - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
+"""
+
+STAGE_CARGO_HAX_INTO_LEAN = """\
+STAGE {stage_number} — CARGO HAX INTO LEAN:
+ - Run `cargo_hax_into_lean` to translate Rust+hax to Lean.
+ - If it fails, adjust hax annotations and retry."""
+
+STAGE_ADD_HAX_ANNOTATIONS = """\
+STAGE {stage_number} — ADD HAX ANNOTATIONS:
+ - This stage is REQUIRED. You MUST add hax annotations before proceeding.
+ - FIRST run `subagent_add_hax_annotations` to apply baseline hax contracts and
+	write `specs/hax_annotations.txt`.
+ - Then read the current `src/lib.rs`, and strengthen annotations as needed:
+	- `#[hax_lib::requires(true)]` can be used when the goal is only to assert panic freedom for all inputs.
+	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
+	- `#[hax_lib::ensures(|result| ...)]` is used to specify the postcondition, so What must hold about the returned value after a successful execution of the function.
+    -  #[hax_lib::ensures(|_| true)] is used when you do not want to constrain the result, and only care about properties like panic freedom.
+    - You should use at most one `#[hax_lib::requires(...)]` and one
+		  `#[hax_lib::ensures(...)]` per function.
+		- If multiple preconditions are needed, combine them using `&&`:
+		  #[hax_lib::requires(conditon1 && conditon2 && conditon3)]
+		- If multiple postconditions are needed, combine them using `&&`:
+		  #[hax_lib::ensures(|result| conditon1 && conditon2 && conditon3)]
+	-   hax_lib::loop_decreases!(...) must be used to prove termination of while loops (or recursion) when applicable. 
+         It takes a usize expression that strictly decreases at each iteration. 
+ 	     This macro must be placed inside the loop, immediately after loop_invariant or as the first statement if no invariant is present. This must be the vert first statement in the loop body
+    - `#[hax_lib::loop_invariant!(|closure|...)]` 
+    	is used to specify a loop invariant when applicable. It must be placed as the very first statement in the loop.
+		For for loops, the invariant is written as a closure (|i| ...) that takes the loop index and returns a proposition, 
+  		and it must not refer to variables introduced within the loop body. This is only supported for specific loop patterns so for i in start..end, stepped ranges.
+		For while loops, the invariant is written directly as a proposition (not a closure).
+    -  #[hax_lib::lean::proof_method::grind] wil use the grind tatic to resolve the goals in the proof. Use grind for general arithmetic and logical reasoning, and bv_decide for goals involving bit-vector operations.
+	- Avoid using Rust associated constants like `u8::MAX` in specifications
+	if they are not supported by the backend. Prefer equivalent literals
+	(e.g., 255) to avoid extraction errors in Lean
+	-  Write the updated file with `write_file`.
+	 - Also update annotation descriptions in `specs/hax_annotations.txt`.
+	 - Then run `cargo_build` to verify the annotated code still compiles.
+	 - Do NOT proceed until cargo_build returns exit_code 0.
+	 - If the annotated code fails to compile, This often means the prover found a counter example. strengthen the `requires`
+	  clause rather than weakening the `ensures` clause (unless correctness
+	  does not depend on the exact result)
+ - Do NOT re-run `cargo_test` just because you added or refined hax annotations.
+"""

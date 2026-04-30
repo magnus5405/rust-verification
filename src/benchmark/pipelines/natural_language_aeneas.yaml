@@ -20,9 +20,7 @@ steps:
     goal: cargo_build
   - stage_name: testing
     title: Generate and run tests
-    prompts:
-      - Generate unit and property-based tests.
-      - Run cargo test and fix failing code or tests.
+    prompt: 
     tools:
       - read_file
       - list_files

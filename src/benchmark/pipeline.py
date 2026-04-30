@@ -379,7 +379,7 @@ class Pipeline:
         definition_path = PIPELINE_DIR / f"{name}.yaml"
         if not definition_path.is_file():
             raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
-        return cls.from_yaml(definition_path, workspace_root=workspace_root)
+        return cls._from_yaml(definition_path, workspace_root=workspace_root)
 
     def write_targets(self) -> tuple[str, ...]:
         """Return the current stage's explicit write targets for convenience."""
