@@ -13,6 +13,6 @@ RUST_CODE_AENEAS_TASKS: list[ tuple[str, str]] = [
 	   STAGE_ADD_AENEAS_PROOF),
 	("After the MCP server reports that the proofs are complete, run `lake_build` (lean_dir=\"proofs\") to verify the Lean proofs one final time.",
 	   STAGE_LEAN_VERIFICATION_AENEAS),
-	("Summarise the results of the entire process, including any remaining proof obligations or limitations of the verification.", "Summarise the results of the entire process, including any remaining proof obligations or limitations of the verification. Then end the session.",
+	("Summarise the results of the entire process, including any remaining proof obligations or limitations of the verification. Then end the session.",
       "")
 ]
