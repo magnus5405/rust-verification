@@ -22,7 +22,7 @@ def test_from_yaml_loads_mock_pipeline_definition(tmp_path: Path) -> None:
     assert pipeline.steps[0].prompts == ("Read the input file.",)
     assert pipeline.steps[0].tools == ("view", "write_file")
     assert pipeline.steps[0].allowed_paths == ("src/",)
-    assert pipeline.steps[0].allowed_files == ("Cargo.toml",)
+    assert pipeline.steps[0].allowed_files == ("Cargo.toml", "src/lib.rs",)
     assert pipeline.steps[1].prompts == ("Generate a result summary.",)
     assert pipeline.steps[1].tools == ("write_file", "cargo_build",)
     assert pipeline.steps[1].skills == ("subagent_write_rust_tests",)

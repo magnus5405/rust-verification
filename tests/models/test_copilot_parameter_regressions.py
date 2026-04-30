@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from copilot.session import SystemMessageConfig
+from copilot.tools import Tool
 import pytest
 
 from src.models.adapters import _CopilotClientAdapterImpl, CopilotRequestHandler
@@ -96,7 +98,11 @@ class KeywordOnlySessionSdk:
     async def create_session(
         self,
         *,
-        on_permission_request: object,
+        session_id: str,
+        client_name: str,
+        tools: list[Tool],
+        system_message: SystemMessageConfig,
+        on_permission_request: Any,
         model: str | None = None,
         reasoning_effort: str | None = None,
         working_directory: str | None = None,
@@ -104,6 +110,10 @@ class KeywordOnlySessionSdk:
     ) -> Any:
         self.create_session_calls.append(
             {
+                "session_id": session_id,
+                "client_name": client_name,
+                "tools": tools,
+                "system_message": system_message
                 "on_permission_request": on_permission_request,
                 "model": model,
                 "reasoning_effort": reasoning_effort,
