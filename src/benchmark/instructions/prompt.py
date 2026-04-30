@@ -498,5 +498,8 @@ def construct_system_prompt(name: str) -> str:
 		return RUST_CODE_PROMPT_AENEAS
 	elif name == "natural_language_aeneas":
 		return NATURAL_LANGUAGE_PROMPT_AENEAS
+	elif name == "mock_pipeline":
+		# Minimal prompt used for tests and lightweight mock pipelines
+		return """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
 	else:
 		raise ValueError(f"Unknown benchmark workflow name: {name}")

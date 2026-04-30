@@ -1357,8 +1357,6 @@ async def run_copilot_benchmark_session(
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
-    system_prompt: str,
-    user_prompt: str,
     model_id: str,
     reasoning: Optional[str],
     task_definition_id: Optional[str],
@@ -1391,7 +1389,6 @@ async def run_copilot_benchmark_session(
     _blog(f"Provider: {provider_id}")
     _blog(f"Model: {model_id}")
     _blog(f"Reasoning effort: {reasoning}")
-    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     try:
         mcp_servers = aeneas_mcp_server(pipeline_mode, workspace / "proofs")
@@ -1401,7 +1398,7 @@ async def run_copilot_benchmark_session(
         return outcome
 
     metrics_collector = BenchmarkMetricsCollector()
-    tools, pipeline_state = create_benchmark_tools(
+    tools, pipeline = create_benchmark_tools(
         workspace,
         logger=modelManager._logger,
         on_output=on_tool_output,
@@ -1409,9 +1406,12 @@ async def run_copilot_benchmark_session(
         metrics=metrics_collector,
         pipeline_mode=pipeline_mode,
     )
-    pipeline_state.set_logger(_blog)
-    modelManager.set_pipeline(pipeline_state)
+    pipeline.set_logger(_blog)
+    modelManager.set_pipeline(pipeline)
     modelManager.set_permission_logger(_blog)
+
+    system_prompt = pipeline.get_system_prompt()
+    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     session_cfg = SessionConfiguration(
         client=sdk,
