@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import yaml
 
-from src.benchmark.instructions.prompt import construct_system_prompt, construct_user_prompt
+from src.benchmark.instructions.prompt import construct_stage_summary_list, construct_system_prompt, construct_user_prompt
 
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
@@ -58,7 +58,7 @@ class PipelineStep:
 
     stage_name: str = ""
     title: str = ""
-    prompts: tuple[str] = ("",)
+    prompt: str = ""
     tools: tuple[str] = ("",)
     skills: tuple[str] = ("",)
     # Allowed relative paths for the current pipeline stage.
@@ -71,7 +71,7 @@ class PipelineStep:
         self,
         stage_name: str,
         title: str,
-        prompts: tuple[str] | list[str],
+        prompt: str,
         tools: tuple[str] | list[str],
         skills: tuple[str] | list[str],
         allowed_paths: tuple[str] | list[str],
@@ -81,7 +81,7 @@ class PipelineStep:
     ) -> None:
         object.__setattr__(self, "stage_name", stage_name)
         object.__setattr__(self, "title", title)
-        object.__setattr__(self, "prompts", tuple(prompts))
+        object.__setattr__(self, "prompt", prompt)
         object.__setattr__(self, "tools", tuple(tools))
         object.__setattr__(self, "skills", tuple(skills))
         object.__setattr__(self, "allowed_paths", tuple(allowed_paths))
@@ -326,10 +326,14 @@ class Pipeline:
         return construct_user_prompt(self.name, self.workspace_root)
 
     @classmethod
-    def _from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
+    def _from_yaml(cls, name: str, workspace_root: Path) -> Pipeline:
         """Construct a pipeline from a YAML definition file."""
+        definition_path = PIPELINE_DIR / f"{name}.yaml"
+        if not definition_path.is_file():
+            raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
+
         raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
-        steps_raw = raw.get("steps") or []
+        steps_raw: list[dict[str, str]] = raw.get("steps") or []
         steps: list[PipelineStep] = []
 
         def __safe_read_row(row: dict[str, str], key: str) -> list[str]:
@@ -338,10 +342,19 @@ class Pipeline:
                 return [value]
             return list(value)
 
+        task_summary_list: list[str] = construct_stage_summary_list(name)
+
+        if len(task_summary_list) != len(steps_raw):
+            raise ValueError(
+                f"Pipeline definition {definition_path} has {len(steps_raw)} steps but expected {len(task_summary_list)} based on prompt construction"
+            )
+
         for index, row in enumerate(steps_raw, start=1):
             if not isinstance(row, dict):
                 raise ValueError(f"Invalid step #{index} in {definition_path}: expected mapping")
-            prompts = __safe_read_row(row, "prompts")
+            
+            prompt = task_summary_list[index - 1]
+
             tools = __safe_read_row(row, "tools")
             skills = __safe_read_row(row, "skills")
             allowed_paths = __safe_read_row(row, "allowed_paths")
@@ -360,7 +373,7 @@ class Pipeline:
                 PipelineStep(
                     stage_name=stage_name,
                     title=title,
-                    prompts=prompts,
+                    prompt=prompt,
                     tools=tools,
                     skills=skills,
                     allowed_paths=allowed_paths,
@@ -376,10 +389,7 @@ class Pipeline:
     @classmethod
     def load(cls, name: str, workspace_root: Path) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
-        definition_path = PIPELINE_DIR / f"{name}.yaml"
-        if not definition_path.is_file():
-            raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
-        return cls._from_yaml(definition_path, workspace_root=workspace_root)
+        return cls._from_yaml(name, workspace_root=workspace_root)
 
     def write_targets(self) -> tuple[str, ...]:
         """Return the current stage's explicit write targets for convenience."""

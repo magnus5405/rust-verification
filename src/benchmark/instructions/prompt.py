@@ -20,11 +20,6 @@ from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_C
 from src.benchmark.instructions.task_descriptions.rust_code_hax import RUST_CODE_HAX_TASKS
 from src.benchmark.pipeline import load_pipeline_prompt_steps
 
-
-def _with_stage_number(template: str, stage_number: int) -> str:
-    """Substitute stage number without invoking str.format on brace-heavy content."""
-    return template.replace("{stage_number}", str(stage_number))
-
 def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
 	"""Generate a concise overview of the pipeline stages from the task list."""
 	overview_lines = []
@@ -389,3 +384,17 @@ def construct_user_prompt(name: str, workspace: Path) -> str:
 			return f"Problem description:\n\n{body}"
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
+def construct_stage_summary_list(name: str) -> list[str]:
+	match (name):
+		case "rust_code_hax":
+			return [task_summary for task_summary, _ in RUST_CODE_HAX_TASKS]
+		case "natural_language_hax":
+			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_HAX_TASKS]
+		case "rust_code_aeneas":
+			return [task_summary for task_summary, _ in RUST_CODE_AENEAS_TASKS]
+		case "natural_language_aeneas":
+			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
