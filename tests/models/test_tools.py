@@ -271,7 +271,7 @@ class TestToolStageEnforcement:
         )
         tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax")
         assert isinstance(tools, list)
-        assert len(tools) == 11
+        assert len(tools) == 14
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
@@ -298,6 +298,10 @@ class TestToolStageEnforcement:
             "write_file",
             "read_file",
             "list_files",
+            "list_tasks",
+            "advance_to_next_task",
+            "return_to_previous_task",
+            "get_current_task_description",
         }
 
 

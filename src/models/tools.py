@@ -118,6 +118,7 @@ def create_benchmark_tools(
     from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
     from src.models.tooldefs.advance_to_next_task import advance_to_next_task_tool
     from src.models.tooldefs.list_tasks import list_tasks_tool
+    from src.models.tooldefs.return_to_previous_task import return_to_previous_task_tool
     from src.models.tooldefs.subagent_write_rust_tests import (
         subagent_generate_rust_tests,
         subagent_write_rust_property_tests_tool,
@@ -140,6 +141,7 @@ def create_benchmark_tools(
         get_current_task_description_tool(runtime),
         list_tasks_tool(runtime),
         advance_to_next_task_tool(runtime),
+        return_to_previous_task_tool(runtime),
     ]
 
     return tool_defs, pipeline
