@@ -1,4 +1,5 @@
-name: rust_code
+name: rust_code_hax
+system_prompt: RUST_CODE_HAX
 steps:
   - stage_name: build
     title: Build with cargo

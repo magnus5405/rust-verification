@@ -1,4 +1,5 @@
-name: natural_language
+name: natural_language_hax
+system_prompt: NATURAL_LANGUAGE_HAX
 steps:
   - stage_name: build
     title: Generate Rust and build

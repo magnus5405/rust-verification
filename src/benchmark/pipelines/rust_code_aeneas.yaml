@@ -1,4 +1,5 @@
 name: rust_code_aeneas
+system_prompt: RUST_CODE_AENEAS
 steps:
   - stage_name: build
     title: Build with cargo
