@@ -159,8 +159,8 @@ def test_ensure_lake_packages_from_warm_cache_copies_when_cache_exists(tmp_path:
     lean_dir.mkdir(parents=True)
 
     with (
-        patch("src.models.tools._LEAN_HAX_WARMUP_ROOT", warm_root),
-        patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm_packages),
+        patch("src.models.tools.LEAN_HAX_WARMUP_ROOT", warm_root),
+        patch("src.models.tools.LEAN_HAX_WARMUP_PACKAGES", warm_packages),
     ):
         status = _ensure_lake_packages_from_warm_cache(lean_dir, "bench_crate")
 
@@ -191,8 +191,8 @@ def test_ensure_lake_packages_from_warm_cache_copies_manifest(tmp_path: Path) ->
     lean_dir.mkdir(parents=True)
 
     with (
-        patch("src.models.tools._LEAN_HAX_WARMUP_ROOT", warm_root),
-        patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", warm_packages),
+        patch("src.models.tools.LEAN_HAX_WARMUP_ROOT", warm_root),
+        patch("src.models.tools.LEAN_HAX_WARMUP_PACKAGES", warm_packages),
     ):
         status = _ensure_lake_packages_from_warm_cache(lean_dir, "my_benchmark")
 
@@ -210,7 +210,7 @@ def test_ensure_lake_packages_from_warm_cache_noops_when_cache_missing(tmp_path:
     lean_dir.mkdir(parents=True)
     nonexistent = tmp_path / "nonexistent" / ".lake" / "packages"
 
-    with patch("src.models.tools._LEAN_HAX_WARMUP_PACKAGES", nonexistent):
+    with patch("src.models.tools.LEAN_HAX_WARMUP_PACKAGES", nonexistent):
         status = _ensure_lake_packages_from_warm_cache(lean_dir, "bench_crate")
 
     assert not (lean_dir / ".lake").exists()

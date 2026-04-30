@@ -155,8 +155,8 @@ def create_benchmark_tools(
 PipelineState = Pipeline
 _default_lake_dir = default_lake_dir
 _ensure_hax_lakefile = ensure_hax_lakefile
-_LEAN_HAX_WARMUP_ROOT: Path = tool_helpers._LEAN_HAX_WARMUP_ROOT
-_LEAN_HAX_WARMUP_PACKAGES: Path = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
+LEAN_HAX_WARMUP_ROOT: Path = tool_helpers.LEAN_HAX_WARMUP_ROOT
+LEAN_HAX_WARMUP_PACKAGES: Path = tool_helpers.LEAN_HAX_WARMUP_PACKAGES
 _ensure_lakefile_artifact_cache_enabled = ensure_lakefile_artifact_cache_enabled
 _annotate_hax_subagent_content = annotate_hax_subagent_content
 _is_generated_lean_path = is_generated_lean_path
@@ -166,8 +166,8 @@ _safe_resolve = safe_resolve
 
 
 def _ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> dict[str, Any]:
-    tool_helpers._LEAN_HAX_WARMUP_ROOT = _LEAN_HAX_WARMUP_ROOT
-    tool_helpers._LEAN_HAX_WARMUP_PACKAGES = _LEAN_HAX_WARMUP_PACKAGES
+    tool_helpers.LEAN_HAX_WARMUP_ROOT = LEAN_HAX_WARMUP_ROOT
+    tool_helpers.LEAN_HAX_WARMUP_PACKAGES = LEAN_HAX_WARMUP_PACKAGES
     return ensure_lake_packages_from_warm_cache(lean_dir, package_name)
 
 
