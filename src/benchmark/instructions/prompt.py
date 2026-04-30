@@ -247,11 +247,39 @@ STAGE {stage_number} — LEAN VERIFICATION:
  - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
  - NEVER edit generated Lean files under proofs/Code/ (including extraction/*.lean), only edit proofs/Properties.
 """
-STAGE_SUMMARY = """\
+STAGE_SUMMARY_HAX = """\
 STAGE {stage_number} — SUMMARY:
- - Summarise the final status of each stage: PASSED or FAILED.
+ - Summarise the final status of the HAX pipeline using exactly these stage labels:
+   1. Read `src/lib.rs`
+   2. `cargo_build`
+   3. Generate & run tests
+   4. Add HAX annotations
+   5. `cargo_hax_into_lean`
+   6. Proof verification (`lake_build`)
+   7. Summary
  - Every stage must have a conclusive result. Do NOT end early.
  - Only reach this final stage when lake_build has succeeded. If lake_build failed, you are NOT done — fix and retry.
+ - Do NOT mention Aeneas stages in this HAX summary.
+ - Output the summary as a markdown table with columns: Stage, Result.
+ - If a stage failed, include the tool name and exit code or concise error in the Result cell.
+ - Use the exact stage labels above; do not invent, rename, remove, or reorder stages.
+ - NEVER end with a question (e.g. "What would you like to do?"). Just output the summary.
+"""
+STAGE_SUMMARY_AENEAS = """\
+STAGE {stage_number} — SUMMARY:
+ - Summarise the final status of the Aeneas pipeline using exactly these stage labels:
+   1. Read or generate `src/lib.rs`
+   2. `cargo_build`
+   3. Generate & run tests
+   4. Write Aeneas proofs
+   5. Proof verification (`lake_build`)
+   6. Summary
+ - Every stage must have a conclusive result. Do NOT end early.
+ - Only reach this final stage when lake_build has succeeded. If lake_build failed, you are NOT done — fix and retry.
+ - Do NOT mention HAX, hax annotations, `subagent_add_hax_annotations`, or `cargo_hax_into_lean` in this Aeneas summary.
+ - Output the summary as a markdown table with columns: Stage, Result.
+ - If a stage failed, include the tool name and exit code or concise error in the Result cell.
+ - Use the exact stage labels above; do not invent, rename, remove, or reorder stages.
  - NEVER end with a question (e.g. "What would you like to do?"). Just output the summary.
 """
 
@@ -305,18 +333,48 @@ or similar — when something fails, fix it and retry. Do not ask. Do not presen
 """
 
 ## Performance / Evaluation
-EVALUATION = """\
+EVALUATION_HAX = """\
 - You may ONLY end the task when BOTH conditions are met:
 	(1) lake_build (LEAN VERIFICATION stage) has returned exit_code 0 — i.e. the proof is verified and sound.
-	(2) You have output a SUMMARY stage with pass/fail status for each stage.
+	(2) You have output a HAX SUMMARY stage with pass/fail status for exactly these stages:
+		1. Read `src/lib.rs`
+		2. `cargo_build`
+		3. Generate & run tests
+		4. Add HAX annotations
+		5. `cargo_hax_into_lean`
+		6. Proof verification (`lake_build`)
+		7. Summary
 - If lake_build has not yet succeeded with exit_code 0, you MUST keep trying.
 - If you see BLOCKED, fix the prerequisite and retry — do NOT terminate.
 - You MUST complete ALL stages. Do NOT stop at any stage, unless proof is verified.
+- Your final summary MUST NOT mention Aeneas proofs.
 - NEVER ask the user questions. Fix failures autonomously and retry.
 - Always use `write_file` and `read_file` to interact with workspace files.
 - Never output raw code in your message — write it to files via tools.
 - Execute ONE tool call at a time and wait for its result.
 - Generated Lean files are read-only for this workflow; fix root causes in Rust/hax code.
+"""
+
+AENEAS_EVALUATION = """\
+- You may ONLY end the task when BOTH conditions are met:
+	(1) lake_build (LEAN VERIFICATION stage) has returned exit_code 0 —
+		i.e. the proof is verified and sound.
+	(2) You have output an Aeneas SUMMARY stage with pass/fail status for exactly these stages:
+		1. Read or generate `src/lib.rs`
+		2. `cargo_build`
+		3. Generate & run tests
+		4. Write Aeneas proofs
+		5. Proof verification (`lake_build`)
+		6. Summary
+- If lake_build has not yet succeeded with exit_code 0, you MUST keep trying.
+- If you see BLOCKED, fix the prerequisite and retry — do NOT terminate.
+- You MUST complete ALL stages. Do NOT stop at any stage, unless proof is verified.
+- Your final summary MUST NOT mention HAX, hax annotations, `subagent_add_hax_annotations`, or `cargo_hax_into_lean`.
+- NEVER ask the user questions. Fix failures autonomously and retry.
+- Always use `write_file` and `read_file` to interact with workspace files.
+- Never output raw code in your message — write it to files via tools.
+- Execute ONE tool call at a time and wait for its result.
+- Generated Lean files under proofs/Code/ are read-only for this workflow; fix Aeneas specs/proofs under proofs/Properties/.
 """
 
 # Examples are sourced from src.models.instructions.examples.
@@ -351,13 +409,13 @@ STAGES:
 
 {_with_stage_number(STAGE_LEAN_VERIFICATION_HAX, 6)}
 
-{_with_stage_number(STAGE_SUMMARY, 7)}
+{_with_stage_number(STAGE_SUMMARY_HAX, 7)}
 
 CONSTRAINTS:
 {CONSTRAINTS_HAX}
 
 EVALUATION:
-{EVALUATION}
+{EVALUATION_HAX}
 
 EXAMPLES:
 {RUST_CODE_EXAMPLE_ARRAY_HAX}
@@ -390,13 +448,13 @@ STAGES:
 
 {_with_stage_number(STAGE_LEAN_VERIFICATION_HAX, 6)}
 
-{_with_stage_number(STAGE_SUMMARY, 7)}
+{_with_stage_number(STAGE_SUMMARY_HAX, 7)}
 
 CONSTRAINTS:
 {CONSTRAINTS_HAX}
 
 EVALUATION:
-{EVALUATION}
+{EVALUATION_HAX}
 
 EXAMPLES:
 {NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX}
@@ -428,13 +486,13 @@ STAGES:
 
 {_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 5)}
 
-{_with_stage_number(STAGE_SUMMARY, 6)}
+{_with_stage_number(STAGE_SUMMARY_AENEAS, 6)}
 
 CONSTRAINTS:
 {CONSTRAINTS_AENEAS}
 
 EVALUATION:
-{EVALUATION}
+{AENEAS_EVALUATION}
 
 EXAMPLES:
 {RUST_CODE_EXAMPLE_ARRAY_AENEAS}
@@ -465,14 +523,14 @@ STAGES:
 
 {_with_stage_number(STAGE_LEAN_VERIFICATION_AENEAS, 5)}
 
-{_with_stage_number(STAGE_SUMMARY, 6)}
+{_with_stage_number(STAGE_SUMMARY_AENEAS, 6)}
 
 
 CONSTRAINTS:
 {CONSTRAINTS_AENEAS}
 
 EVALUATION:
-{EVALUATION}
+{AENEAS_EVALUATION}
 
 EXAMPLES:
 {NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS}
