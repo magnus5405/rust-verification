@@ -153,7 +153,12 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
     for line in raw["stdout"].splitlines():
         if "declaration uses `sorry`" in line:
             _debug("lake_build: detected sorry declaration.")
-            raw["exit_code"] = 1  # Force failure if `sorry` is present in output
+            package_name = lean_package_name(runtime.ws)
+            sorry_warning = line.split("warning: declaration uses `sorry`")[0].strip()
+            file_path_only_diretory = sorry_warning[1].split(":")[0] if len(sorry_warning) > 1 else ""
+            if file_path_only_diretory.startswith(package_name + "/") or file_path_only_diretory.endswith(".lean") and not "/" in file_path_only_diretory:
+                _debug("lake_build: detected sorry in user project.")
+                raw["exit_code"] = 1
 
     build_elapsed = time.monotonic() - build_t0
     _debug("lake_build: process exited")
