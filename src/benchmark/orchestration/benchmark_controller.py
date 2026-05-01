@@ -40,7 +40,7 @@ class BenchmarkController:
 
         self.modelManager.set_pipeline(self.pipeline)
 
-        self.modelManager.create_workspace(benchmark_dir)
+        self.modelManager.create_workspace(str(benchmark_dir), overwrite=True)
 
         return BenchmarkView()
         
