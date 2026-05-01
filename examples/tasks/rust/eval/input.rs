@@ -4,23 +4,20 @@ pub enum Expr {
     Sub(Box<Expr>, Box<Expr>),
     Mul(Box<Expr>, Box<Expr>),
     Div(Box<Expr>, Box<Expr>),
-    Neg(Box<Expr>),
 }
 
 pub fn eval(expression: &Expr) -> i32 {
     match expression {
         Expr::Val(x) => *x,
 
-        Expr::Add(a, b) => eval(a) + eval(b), // overflow
-        Expr::Sub(a, b) => eval(a) - eval(b), // overflow
-        Expr::Mul(a, b) => eval(a) * eval(b), // overflow
+        Expr::Add(a, b) => eval(a) + eval(b),
+        Expr::Sub(a, b) => eval(a) - eval(b),
+        Expr::Mul(a, b) => eval(a) * eval(b),
 
         Expr::Div(a, b) => {
-            let denom = eval(b);
             let numer = eval(a);
-            numer / denom // panic: denom == 0 OR i32::MIN / -1
+            let denom = eval(b);
+            numer / denom
         }
-
-        Expr::Neg(a) => -eval(a), // overflow if i32::MIN
     }
 }
