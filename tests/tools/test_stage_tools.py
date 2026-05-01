@@ -1,4 +1,5 @@
 from __future__ import annotations
+from pathlib import Path
 
 import pytest
 
@@ -74,7 +75,7 @@ async def test_return_to_previous_task_moves_active_step_backward(tmp_path):
     assert mock_pipeline.get_current_step_index() == 0
 
 
-def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path):
+def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path: Path):
     """
     Test that read_file is allowed to be used in the first stage of the mock pipeline.
     
@@ -116,3 +117,23 @@ def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path):
     assert result.message == ""
     assert "prepare" in result.feedback
     assert "Approved" in result.feedback
+
+def test_advance_to_next_task_is_allowed_initially_when_goal_is_NONE(tmp_path: Path):
+    # Load mock pipeline
+    pipeline, _, runtime, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    
+    # Ensure we're in the "prepare" stage (active_step=0)
+    assert pipeline.current_stage_name() == "prepare"
+    assert pipeline.get_current_step_index() == 0
+    
+    # Create a advance_to_next_task request for a file in the workspace
+    runtime.record(
+        tool_name="advance_to_next_task",
+        exit_code=0,
+        stdout="",
+        stderr="",
+    )
+    
+    # Assert that we advance to the next stage
+    assert pipeline.current_stage_name() == "verify"
+    assert pipeline.get_current_step_index() == 1

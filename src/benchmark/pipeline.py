@@ -115,11 +115,13 @@ class Pipeline:
         name: str = "rust_code",
         workspace_root: Path = Path("."),
         pipeline_steps: list[PipelineStep] | None = None,
+        current_stage_passed: bool = False,
     ) -> None:
         self.name = name
         self.workspace_root = workspace_root.resolve()
         self.steps = list(pipeline_steps or [])
         self.active_step = 0
+        self.current_stage_passed = current_stage_passed
         self.log = []
         self.logger = lambda message: None
         self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
@@ -262,9 +264,11 @@ class Pipeline:
 
         if self.current_stage_passed and tool_name == "advance_to_next_task":
             self.change_task(1)
+            self.logger(f"Advanced to next task: {self.current_stage_name() or '<none>'}")
 
         if tool_name == "return_to_previous_task" and self.active_step > 0:
             self.change_task(-1)
+            self.logger(f"Returned to previous task: {self.current_stage_name() or '<none>'}")
 
         success = exit_code == 0
         if tool_name == "cargo_build":
@@ -396,8 +400,13 @@ class Pipeline:
                 )
             )
 
+        if steps[0].goal == "NONE":
+            first_stage_passed = True
+        else:
+            first_stage_passed = False
+
         name = str(raw.get("name") or definition_path.stem)
-        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps)
+        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps, current_stage_passed=first_stage_passed)
 
     @classmethod
     def load(cls, name: str, workspace_root: Path) -> "Pipeline":
