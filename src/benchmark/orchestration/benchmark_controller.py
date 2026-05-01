@@ -1,0 +1,49 @@
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
+from typing import Callable
+
+from src.benchmark.orchestration.benchmark_view import BenchmarkView
+from src.benchmark.pipeline import Pipeline
+from src.models.model_manager import ModelManager
+from src.models.tools import ToolRuntime
+
+
+class BenchmarkController:
+    modelManager: ModelManager
+    pipeline: Pipeline
+    runtime: ToolRuntime
+    callback: Callable[[str], None]
+
+    def __init__(self, callback: Callable[[str], None]):
+        self.callback = callback
+
+
+    def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
+        #TODO: Add specific objects for managing the log output from 
+        # each of the benchmark-related classes (such as a model-manager log handler)
+        self.modelManager = ModelManager( lambda _msg: None )
+
+        pipeline_type = config.task.task_type
+
+        benchmark_name = config.task.benchmark_name
+
+        benchmark_dir = config.benchmark_root / benchmark_name
+        benchmark_dir.mkdir(parents=True, exist_ok=True)
+
+        self.pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir)
+
+        self.runtime = ToolRuntime(workspace=benchmark_dir,
+                                   logger=lambda _msg: None,
+                                   pipeline=self.pipeline,
+                                   specialist_runner=None,
+                                   metrics=None,
+                                   on_output=None)
+
+        return BenchmarkView()
+        
+    
+
+    def register_callback(self, callback: Callable[[str], None]) -> None:
+        raise NotImplementedError("Callback registration not implemented yet.")
+    
+
+

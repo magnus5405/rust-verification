@@ -112,10 +112,10 @@ class Pipeline:
 
     def __init__(
         self,
-        name: str = "rust_code",
-        workspace_root: Path = Path("."),
-        pipeline_steps: list[PipelineStep] | None = None,
-        current_stage_passed: bool = False,
+        name: str,
+        workspace_root: Path,
+        pipeline_steps: list[PipelineStep],
+        current_stage_passed: bool,
     ) -> None:
         self.name = name
         self.workspace_root = workspace_root.resolve()
