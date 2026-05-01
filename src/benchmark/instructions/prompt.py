@@ -84,7 +84,6 @@ TASK NAVIGATION:
 
 ## Instructions / Steps
 RUST_PIPELINE_HAX = """\
-- Each stage MUST complete with exit_code 0 before the next stage can run.
 - Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7). NEVER skip to a later stage.
 - When BLOCKED, call `return_to_previous_task` to go back ONLY to the prerequisite stage
 	(e.g. BLOCKED at HAX TRANSLATION stage -> fix HAX ANNOTATION stage),
@@ -92,13 +91,12 @@ RUST_PIPELINE_HAX = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
-- You are ONLY allowed to add hax annotations to the source code `src/lib.rs`, NEVER directly edit the provided code, such changing regular multiplication to `wrapping_mul` to avoid panic, this should be handled by strong hax annotations and tests.
 - Use specialist tools for prerequisites:
 	- `subagent_generate_rust_tests` before `cargo_test`
 	- `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 """
+
 RUST_PIPELINE_AENEAS = """\
-- Each stage MUST complete with exit_code 0 before the next stage can run.
 - Execute stages IN ORDER (1, 2, 3, 4, 5, 6). NEVER skip to a later stage.
 - When BLOCKED, call `return_to_previous_task` to go back ONLY to the prerequisite stage
 	(e.g. BLOCKED at LAKE BUILD stage -> fix AENEAS THEOREMS AND PROOF stage),
@@ -106,7 +104,6 @@ RUST_PIPELINE_AENEAS = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 6 stages. Do NOT stop early or give up.
-- Youy MUST NEVER edit the `src/lib.rs` to fix the code, you must be able to prove the existing code, so never replace regular multiplication with `wrapping_mul` to avoid overflow, this should be handled by strong Aeneas theorems and specifications that rule out invalid inputs.
 - You must load the Aeneas proof skills before doing any Lean proof work:
 	- `aeneas-lean-core`
 	- `aeneas-tactics-quickref`
@@ -181,9 +178,6 @@ or similar — when something fails, fix it and retry. Do not ask. Do not presen
 """
 CONSTRAINTS_AENEAS = """\
 When a tool returns a BLOCKED error (e.g. "No tests found", "No Aeneas Lean theorems found"), that means you called a tool TOO EARLY — before its prerequisite.
-	- BLOCKED = you MUST continue working. NEVER treat BLOCKED as a reason to stop.
-	- BLOCKED = go back, complete the prerequisite (write tests, write theorems),
-		then retry the tool. Do NOT give up or summarise early.
 	- The tests gate is ONLY for the first `cargo_test` call: write tests once first.
 	- Once those first-run gates have been satisfied, later retries should NOT be treated
 		as blocked just because another step failed or `src/lib.rs` changed.
@@ -192,14 +186,11 @@ or similar — when something fails, fix it and retry. Do not ask. Do not presen
 	- NEVER ask the user questions. NEVER end with "What would you like to do?",
 		"How would you like to proceed?", or similar. You operate autonomously.
 	- FORBIDDEN: outputting a summary then asking "What would you like to do?". When
-		lake_build fails, your next action MUST be a tool call (e.g. write_file) to change refactor the Aeneas Lean theorems, specifications and or proof.
-	- When lake_build fails (counterexample, proof error, etc.), ALWAYS go back to AENEAS PROOF stage
+		lake_build fails, your next action MUST be a tool call to `return_to_previous_task` followed by the appropriate fixes to the Lean proof.
+	- When lake_build fails (counterexample, proof error, etc.), ALWAYS go back to the aeneas proof stage
 		and strengthen the proof, specification and theorems. Do NOT present options like
 		"1. Fix implementation 2. Strengthen precondition 3. Accept wrapping"—the fix IS
-		preconditions. Do it. Then lake_build.
-	- The task completes ONLY when lake_build succeeds or you have exhausted retries.
-		Until then, keep fixing and retrying. Do NOT summarise early and do NOT ask.
-
+		preconditions. Do it. Then use `advance_to_next_task` to return to the lake build stage and run `lake_build`.
 """
 
 ## Performance / Evaluation
