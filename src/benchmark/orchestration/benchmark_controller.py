@@ -38,6 +38,10 @@ class BenchmarkController:
                                    metrics=None,
                                    on_output=None)
 
+        self.modelManager.set_pipeline(self.pipeline)
+
+        self.modelManager.create_workspace(benchmark_dir)
+
         return BenchmarkView()
         
     
