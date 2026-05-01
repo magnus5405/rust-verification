@@ -8,8 +8,8 @@ from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 
 from copilot.session import (
     CustomAgentConfig as CopilotCustomAgentConfig,
-    MCPLocalServerConfig as CopilotMCPLocalServerConfig,
-    MCPRemoteServerConfig,
+    MCPHTTPServerConfig as CopilotMCPHTTPServerConfig,
+    MCPStdioServerConfig as CopilotMCPStdioServerConfig,
     PermissionRequestResult as CopilotPermissionRequestResult,
     SystemMessageReplaceConfig,
 )
@@ -207,26 +207,22 @@ def CopilotRequestHandler(
             if not attr.startswith("_") and not callable(getattr(result, attr)):
                 logger(f"ToolRequestResult attribute: {attr} = {getattr(result, attr)}")
 
-        copilot_kind: Literal["approved", "denied-by-rules"]
+        copilot_kind: Literal["approve-once", "reject"]
 
         match result.kind:
             case ToolRequestResultKind.ALLOWED_REQUEST:
-                copilot_kind = "approved"
+                copilot_kind = "approve-once"
             case ToolRequestResultKind.REJECTED_REQUEST:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
             case ToolRequestResultKind.NONEXISTENT_TOOL:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
             case ToolRequestResultKind.NULL_REQUEST_RESULT:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
             case _:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
 
         copilot_result = CopilotPermissionRequestResult(
             kind=copilot_kind,
-            rules=result.get_rules(),
-            feedback=result.get_feedback(),
-            message=result.get_message(),
-            path=result.get_path(),
         )
         return copilot_result
 
@@ -278,8 +274,8 @@ class CopilotMCPLocalServerConfigAdapter:
     """Adapter for translating SDK-agnostic MCP local-server config to Copilot config."""
 
     @staticmethod
-    def adapt(config: MCPLocalServerConfig) -> CopilotMCPLocalServerConfig:
-        adapted: CopilotMCPLocalServerConfig = {
+    def adapt(config: MCPLocalServerConfig) -> CopilotMCPStdioServerConfig:
+        adapted: CopilotMCPStdioServerConfig = {
             "tools": list(config.get("tools", [])),
             "command": config["command"],
             "args": list(config["args"]),
@@ -298,7 +294,7 @@ class CopilotMCPLocalServerConfigAdapter:
     def adapt_mapping(
         cls,
         configs: dict[str, MCPLocalServerConfig] | None,
-    ) -> dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig]:
+    ) -> dict[str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig]:
         if not configs:
             return {}
         return {
@@ -391,7 +387,9 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             working_directory = getattr(session_cfg, "working_directory", None)
 
-        copilot_mcp_servers: dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig] = {}
+        copilot_mcp_servers: dict[
+            str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig
+        ] = {}
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )

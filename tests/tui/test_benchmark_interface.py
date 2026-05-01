@@ -5,7 +5,7 @@ Tests for the benchmark TUI.
 import asyncio
 import os
 from pathlib import Path
-from typing import Callable
+from typing import Callable, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from src.tui.benchmark.screen import BenchmarkApp
 from src.tui.benchmark.session_controller import BenchmarkSessionController
-from src.models.model_interface import SDKSessionEventType
+from src.models.model_interface import SDKSession, SDKSessionEventType
 from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
@@ -150,7 +150,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app._set_benchmark_active(True, benchmark_name="increment-3")
                 await pilot.pause(0.2)
 
@@ -178,7 +178,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app.state.busy = True
                 app._set_benchmark_active(True, benchmark_name="increment-3")
                 await pilot.pause(0.2)
@@ -222,7 +222,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app._set_benchmark_active(True, benchmark_name="increment-3")
                 container = app.query_one("#output-container")
                 await container.mount(Static("old output", id="test-output"))
@@ -450,7 +450,7 @@ class TestBenchmarkAppTui:
 
         async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
             del name, container, text, predefined_task_id
-            app._session = object()
+            app._session = cast(SDKSession, object())
 
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -489,7 +489,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app._set_benchmark_active(True, benchmark_name="increment-7")
                 app.query_one("#followup-input", Input).value = "Why is the proof accepted?"
 
@@ -586,7 +586,7 @@ class TestBenchmarkAppTui:
                 app.state.active_workspace = ws
                 app.state.benchmark_turns_completed = 1
                 app._pipeline = MagicMock()
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app._set_benchmark_active(True, benchmark_name="increment-9")
 
                 with (
@@ -775,7 +775,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = object()
+                app._session = cast(SDKSession, object())
                 app._set_benchmark_active(True, benchmark_name="increment-11")
                 app.query_one("#followup-input", Input).value = "Please retry\nwith one more pass"
 
@@ -814,7 +814,7 @@ class TestBenchmarkAppTui:
             ws = tmp_path / "increment-10"
             (ws / "results").mkdir(parents=True, exist_ok=True)
             app.state.active_workspace = ws
-            app._session = object()
+            app._session = cast(SDKSession, object())
             app._pipeline = DummyPipeline()
             await app.session_controller.persist_benchmark_result(ws, app._pipeline)
 

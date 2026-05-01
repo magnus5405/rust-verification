@@ -159,11 +159,42 @@ class FakeCopilotSession(CopilotSession):
 
         return _unsubscribe
 
-    async def send(self, *args: Any, **kwargs: Any) -> None:
-        self.send_only_calls.append((args, kwargs))
+    async def send(
+        self,
+        prompt: str,
+        *,
+        attachments: Any = None,
+        mode: Any = None,
+        request_headers: dict[str, str] | None = None,
+    ) -> str:
+        kwargs: dict[str, Any] = {}
+        if attachments is not None:
+            kwargs["attachments"] = attachments
+        if mode is not None:
+            kwargs["mode"] = mode
+        if request_headers is not None:
+            kwargs["request_headers"] = request_headers
+        self.send_only_calls.append(((prompt,), kwargs))
+        return "fake-message-id"
 
-    async def send_and_wait(self, *args: Any, **kwargs: Any) -> None:
-        self.send_calls.append((args, kwargs))
+    async def send_and_wait(
+        self,
+        prompt: str,
+        *,
+        attachments: Any = None,
+        mode: Any = None,
+        request_headers: dict[str, str] | None = None,
+        timeout: float = 60.0,
+    ) -> Any | None:
+        kwargs: dict[str, Any] = {"timeout": timeout}
+        if attachments is not None:
+            kwargs["attachments"] = attachments
+        if mode is not None:
+            kwargs["mode"] = mode
+        if request_headers is not None:
+            kwargs["request_headers"] = request_headers
+        self.send_calls.append(((prompt,), kwargs))
+        return None
 
     async def abort(self) -> None:
         self.abort_calls += 1
@@ -330,7 +361,7 @@ def test_copilot_permission_handler_rejects_native_read_outside_workspace(
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_extracts_native_write_file_name(
@@ -348,7 +379,7 @@ def test_copilot_permission_handler_extracts_native_write_file_name(
         {},
     )
 
-    assert result.kind == "approved"
+    assert result.kind == "approve-once"
 
 
 def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> None:
@@ -364,7 +395,7 @@ def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> 
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_extracts_custom_tool_args_path(
@@ -383,7 +414,7 @@ def test_copilot_permission_handler_extracts_custom_tool_args_path(
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 

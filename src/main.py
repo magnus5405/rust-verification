@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from src.benchmark.aeneas_util import aeneas_init
 from src.models.config import load_config
@@ -366,13 +366,17 @@ def _format_run_summary(
     return summary
 
 
-class LauncherApp:
-    """Lazy proxy for the root launcher app used by tests and legacy imports."""
+if TYPE_CHECKING:
+    from src.tui.app import RootTuiApp as LauncherApp
+else:
 
-    def __new__(cls, *args, **kwargs):
-        from src.tui.app import RootTuiApp
+    class LauncherApp:
+        """Lazy proxy for the root launcher app used by tests and legacy imports."""
 
-        return RootTuiApp(*args, **kwargs)
+        def __new__(cls, *args, **kwargs):
+            from src.tui.app import RootTuiApp
+
+            return RootTuiApp(*args, **kwargs)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
