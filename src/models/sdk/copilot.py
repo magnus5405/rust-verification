@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from copilot import CopilotClient, CopilotSession
 from copilot.session import SessionConfig as CopilotSessionConfig
@@ -50,6 +50,7 @@ def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
     return CopilotSubprocessConfig(
         use_logged_in_user = False,
         github_token = token,
+        session_idle_timeout_seconds = 60,
     )
 
 
@@ -57,6 +58,7 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
     permission_handler = config.get("on_permission_request")
     if permission_handler is None:
         raise ValueError("on_permission_request handler is required in session config.")
+    config_any = cast(Mapping[str, Any], config)
 
     return await sdk.create_session(
         session_id = config.get("session_id", None),
@@ -75,11 +77,17 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
         streaming = config.get("streaming", False),
         mcp_servers = config.get("mcp_servers", {}),
         custom_agents = config.get("custom_agents", []),
+        default_agent = config.get("default_agent", None),
+        include_sub_agent_streaming_events = config.get(
+            "include_sub_agent_streaming_events",
+            None,
+        ),
         agent = config.get("agent", None),
         config_dir = config.get("config_dir", None),
         skill_directories = config.get("skill_directories", []),
         disabled_skills = config.get("disabled_skills", []),
         infinite_sessions = config.get("infinite_sessions", None),
+        github_token = config_any.get("github_token", None),
         on_event = config.get("on_event", None),
         commands = config.get("commands", None),
         on_elicitation_request = config.get("on_elicitation_request", None),
@@ -248,6 +256,10 @@ class CopilotClientImpl:
             "skill_directories": copilot_config.get("skill_directories", []),
             "mcp_servers": copilot_config.get("mcp_servers", {}),
             "custom_agents": copilot_config.get("custom_agents", []),
+            "include_sub_agent_streaming_events": copilot_config.get(
+                "include_sub_agent_streaming_events",
+                True,
+            ),
             "excluded_tools": copilot_config.get("excluded_tools", EXCLUDED_COPILOT_TOOLS),
         }
 
@@ -262,6 +274,14 @@ class CopilotClientImpl:
         provider = copilot_config.get("provider", None)
         if provider is not None:
             session_config["provider"] = provider
+
+        default_agent = copilot_config.get("default_agent", None)
+        if default_agent is not None:
+            session_config["default_agent"] = default_agent
+
+        github_token = copilot_config.get("github_token", None)
+        if github_token is not None:
+            cast(dict[str, Any], session_config)["github_token"] = github_token
 
         available_tools = copilot_config.get("available_tools", None)
         if available_tools is not None:

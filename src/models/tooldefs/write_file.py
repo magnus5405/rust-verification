@@ -34,6 +34,36 @@ def relative_path_is_src_lib_rs(path: str) -> bool:
     return path.replace("\\", "/") == "src/lib.rs"
 
 
+def current_pipeline_stage_name(runtime: ToolRuntime) -> str:
+    pipeline = getattr(runtime, "pipeline", None)
+    if pipeline is None or not hasattr(pipeline, "current_stage_name"):
+        return ""
+    stage_name = pipeline.current_stage_name()
+    return stage_name if isinstance(stage_name, str) else ""
+
+
+def only_adds_hax_annotations(existing_lines: list[str], new_lines: list[str]) -> bool:
+    if not existing_lines:
+        return False
+
+    existing_index = 0
+    new_index = 0
+    while new_index < len(new_lines):
+        if (
+            existing_index < len(existing_lines)
+            and existing_lines[existing_index] == new_lines[new_index]
+        ):
+            existing_index += 1
+            new_index += 1
+            continue
+        if line_is_hax_annotation(new_lines[new_index]):
+            new_index += 1
+            continue
+        return False
+
+    return existing_index == len(existing_lines)
+
+
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -47,18 +77,14 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
         )
         existing_lines = existing_content.splitlines()
         new_lines = params.content.splitlines()
-        no_added_code: bool = True
-        index: int = 0
-        while index < len(existing_lines):
-            if existing_lines[index] == new_lines[index]:
-                index += 1
-                continue
-            if not line_is_hax_annotation(new_lines[index]):
-                no_added_code = False
-                break
-            new_lines.pop(index)
+        generating_initial_code = (
+            current_pipeline_stage_name(runtime) == "generate_code" and not existing_lines
+        )
 
-        if not no_added_code:
+        if not generating_initial_code and not only_adds_hax_annotations(
+            existing_lines,
+            new_lines,
+        ):
             runtime.record(
                 tool_name="write_file",
                 exit_code=1,

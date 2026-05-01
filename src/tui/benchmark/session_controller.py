@@ -7,7 +7,7 @@ import copy
 import re
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, cast
 
 from rich.markup import escape
 from rich.markdown import Markdown as RichMarkdown
@@ -19,9 +19,11 @@ from src.models.config.log import log_to_file as _log
 from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.benchmark_session import (
+    DEFAULT_AGENT_EXCLUDED_TOOLS,
     LIVE_OUTPUT_TOOLS,
     aeneas_mcp_server,
     benchmark_skill_directories,
+    custom_agents_config,
     format_permission_denial,
     format_tool_result,
     format_tool_start,
@@ -30,7 +32,12 @@ from src.benchmark.benchmark_session import (
     permission_denial_from_tool_completion_data,
     permission_request_info_from_event_data,
     parse_tool_args,
+    record_native_subagent_event,
     send_prompt_and_wait_benchmark_turn,
+    subagent_agent_id_from_event_data,
+    subagent_delta_text_from_event_data,
+    subagent_name_from_event_data,
+    subagent_tool_call_id_from_event_data,
     write_benchmark_session_trace,
 )
 from src.benchmark.lean_retry import (
@@ -271,6 +278,80 @@ class BenchmarkSessionController:
 
         if token_limit is not None or current_tokens is not None or messages_length is not None:
             self.app._update_context_usage_label()
+
+    def _remember_subagent(self, data: Any) -> str:
+        name = subagent_name_from_event_data(data)
+        call_id = subagent_tool_call_id_from_event_data(data)
+        agent_id = subagent_agent_id_from_event_data(data)
+        if not name:
+            name = agent_id or call_id
+        if name and call_id:
+            self._stream_state.subagent_names_by_call_id[call_id] = name
+        if name and agent_id:
+            self._stream_state.subagent_names_by_agent_id[agent_id] = name
+        return name
+
+    def _subagent_name_for_delta(self, data: Any) -> str:
+        direct_name = subagent_name_from_event_data(data)
+        if direct_name:
+            return direct_name
+        agent_id = subagent_agent_id_from_event_data(data)
+        if agent_id and agent_id in self._stream_state.subagent_names_by_agent_id:
+            return self._stream_state.subagent_names_by_agent_id[agent_id]
+        call_id = subagent_tool_call_id_from_event_data(data)
+        if call_id and call_id in self._stream_state.subagent_names_by_call_id:
+            return self._stream_state.subagent_names_by_call_id[call_id]
+        if agent_id:
+            return agent_id
+        if call_id:
+            return call_id
+        return ""
+
+    @staticmethod
+    def _render_subagent_message(name: str, content: str) -> str:
+        return f"\n[bold blue]Subagent {escape(name)}:[/bold blue] {escape(content)}"
+
+    @staticmethod
+    def _render_subagent_reasoning(name: str, content: str) -> str:
+        return (
+            f"[bold magenta]Subagent {escape(name)} thinking:[/bold magenta] "
+            f"[dim]{escape(content)}[/dim]"
+        )
+
+    def _handle_subagent_delta(self, event_type: SDKSessionEventType, data: Any) -> bool:
+        name = self._subagent_name_for_delta(data)
+        if not name:
+            return False
+        text = subagent_delta_text_from_event_data(data)
+        if not text:
+            return True
+        if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
+            buffers = self._stream_state.subagent_reasoning_buffers
+            buffers.setdefault(name, []).append(text)
+            full = "".join(buffers[name])
+            self.bench_log(f"Subagent {name} thinking: {text}")
+            widget = cast(Static | None, self._stream_state.subagent_reasoning_widgets.get(name))
+            markup = self._render_subagent_reasoning(name, full)
+            if widget is None:
+                widget = Static(markup, classes="reasoning-msg")
+                self._stream_state.subagent_reasoning_widgets[name] = widget
+                self.mount_widget(widget)
+            else:
+                self.update_widget(widget, markup)
+            return True
+        buffers = self._stream_state.subagent_message_buffers
+        buffers.setdefault(name, []).append(text)
+        full = "".join(buffers[name])
+        self.bench_log(f"Subagent {name}: {text}")
+        widget = cast(Static | None, self._stream_state.subagent_message_widgets.get(name))
+        markup = self._render_subagent_message(name, full)
+        if widget is None:
+            widget = Static(markup, classes="assistant-msg")
+            self._stream_state.subagent_message_widgets[name] = widget
+            self.mount_widget(widget)
+        else:
+            self.update_widget(widget, markup)
+        return True
 
     def make_specialist_runner(
         self, workspace: Path
@@ -564,7 +645,9 @@ class BenchmarkSessionController:
             permission_handler=self.app._modelManager.get_permission_handler(),
             mcp_servers=mcp_servers,
             working_directory=workspace,
-            excluded_tools=["task"],
+            subagent_configurations=custom_agents_config(),
+            default_agent_excluded_tools=DEFAULT_AGENT_EXCLUDED_TOOLS,
+            include_sub_agent_streaming_events=True,
         )
         session_cfg.set_config_directory(workspace / "agent")
         session_cfg.skill_directories = benchmark_skill_directories(verification_method)
@@ -722,6 +805,10 @@ class BenchmarkSessionController:
             self.app.state.got_first_token = False
             self.app.state.reasoning_widget = None
             self.app.state.reasoning_buffer = []
+            self._stream_state.subagent_message_widgets.clear()
+            self._stream_state.subagent_message_buffers.clear()
+            self._stream_state.subagent_reasoning_widgets.clear()
+            self._stream_state.subagent_reasoning_buffers.clear()
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_TURN_END:
@@ -733,7 +820,9 @@ class BenchmarkSessionController:
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
-            text = getattr(data, "reasoning_text", "") or ""
+            if self._handle_subagent_delta(event_type, data):
+                return
+            text = getattr(data, "delta_content", "") or getattr(data, "reasoning_text", "") or ""
             if text:
                 self.app.state.reasoning_buffer.append(text)
                 if self.app.state.reasoning_widget:
@@ -900,6 +989,8 @@ class BenchmarkSessionController:
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
+            if self._handle_subagent_delta(event_type, data):
+                return
             delta = getattr(data, "delta_content", "") or ""
             if not delta:
                 return
@@ -930,21 +1021,33 @@ class BenchmarkSessionController:
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_STARTED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
             self.mount_output(
                 f"[bold blue]Subagent started:[/bold blue] {escape(str(name))}", "session-msg"
             )
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_COMPLETED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
+            record_native_subagent_event(
+                self.app._pipeline,
+                event_type,
+                data,
+                recorded_keys=self._stream_state.recorded_native_subagents,
+            )
             self.mount_output(
                 f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg"
             )
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_FAILED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
+            record_native_subagent_event(
+                self.app._pipeline,
+                event_type,
+                data,
+                recorded_keys=self._stream_state.recorded_native_subagents,
+            )
             self.mount_output(
                 f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg"
             )

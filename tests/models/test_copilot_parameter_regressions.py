@@ -20,7 +20,7 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.models.sdk.copilot import CopilotClientImpl
+from src.models.sdk.copilot import CopilotClientImpl, _copilot_client_config
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 def mock_logger(x: str) -> None:
@@ -113,8 +113,10 @@ class KeywordOnlySessionSdk:
         hooks: dict[str, Any] | None = None,
         provider = None,
         streaming: bool = True,
+        include_sub_agent_streaming_events: bool | None = None,
         mcp_servers: dict[str, Any] | None = None,
         custom_agents: list[Any] | None = None,
+        default_agent: dict[str, Any] | None = None,
         agent: Any = None,
         config_dir: str | None = None,
         skill_directories: list[str] | None = None,
@@ -123,6 +125,7 @@ class KeywordOnlySessionSdk:
         commands: dict[str, Any] | None = None,
         on_elicitation_request: Any = None,
         create_session_fs_handler: Any = None,
+        github_token: str | None = None,
     ) -> Any:
         self.create_session_calls.append(
             {
@@ -141,8 +144,10 @@ class KeywordOnlySessionSdk:
                 "hooks": hooks,
                 "provider": provider,
                 "streaming": streaming,
+                "include_sub_agent_streaming_events": include_sub_agent_streaming_events,
                 "mcp_servers": mcp_servers,
                 "custom_agents": custom_agents,
+                "default_agent": default_agent,
                 "agent": agent,
                 "config_dir": config_dir,
                 "skill_directories": skill_directories,
@@ -151,6 +156,7 @@ class KeywordOnlySessionSdk:
                 "commands": commands,
                 "on_elicitation_request": on_elicitation_request,
                 "create_session_fs_handler": create_session_fs_handler,
+                "github_token": github_token,
             }
         )
         return _sdk_session()
@@ -288,6 +294,8 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
                 "reasoning_effort": "xhigh",
                 "working_directory": "/tmp/bench",
                 "excluded_tools": ["task"],
+                "default_agent": {"excluded_tools": ["subagent_write_rust_tests"]},
+                "include_sub_agent_streaming_events": True,
             }
         )
 
@@ -296,6 +304,16 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
     assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
     assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
     assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
+    assert sdk.create_session_calls[0]["default_agent"] == {
+        "excluded_tools": ["subagent_write_rust_tests"]
+    }
+    assert sdk.create_session_calls[0]["include_sub_agent_streaming_events"] is True
+
+
+def test_copilot_subprocess_config_uses_short_session_idle_timeout() -> None:
+    config = _copilot_client_config("ghp_fake_for_tests")
+
+    assert config.session_idle_timeout_seconds == 60
 
 
 @pytest.mark.asyncio

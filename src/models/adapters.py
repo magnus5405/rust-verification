@@ -1,5 +1,5 @@
 import inspect
-from typing import Any, Callable, Dict, List, Optional, Literal
+from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
@@ -364,17 +364,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         # Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
         for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
-            copilot_subagent_configurations.append(
-                CopilotCustomAgentConfig(
-                    {
-                        "name": subagent_cfg.client,
-                        "display_name": subagent_cfg.client,
-                        "description": "",
-                        "tools": subagent_cfg.tools,
-                        "prompt": subagent_cfg.user_prompt,
-                    }
-                )
-            )
+            agent_config: dict[str, Any] = {
+                "name": subagent_cfg.client,
+                "display_name": subagent_cfg.client,
+                "description": getattr(subagent_cfg, "description", "") or "",
+                "tools": subagent_cfg.tools,
+                "prompt": subagent_cfg.user_prompt,
+            }
+            skills = getattr(subagent_cfg, "skills", None)
+            if skills:
+                agent_config["skills"] = list(skills)
+            copilot_subagent_configurations.append(cast(CopilotCustomAgentConfig, agent_config))
 
         get_config_directory = getattr(session_cfg, "get_config_directory", None)
         if callable(get_config_directory):
@@ -400,6 +400,9 @@ class _CopilotClientAdapterImpl(SDKClient):
             "excluded_tools": getattr(session_cfg, "excluded_tools", None)
             or EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
+            "include_sub_agent_streaming_events": bool(
+                getattr(session_cfg, "include_sub_agent_streaming_events", True)
+            ),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
@@ -419,6 +422,11 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
+        default_agent_excluded_tools = getattr(session_cfg, "default_agent_excluded_tools", None)
+        if default_agent_excluded_tools:
+            copilot_config_dict["default_agent"] = {
+                "excluded_tools": list(default_agent_excluded_tools)
+            }
         if config_directory is not None:
             copilot_config_dict["config_dir"] = str(config_directory)
         if working_directory is not None:

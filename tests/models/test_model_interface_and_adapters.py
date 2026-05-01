@@ -34,6 +34,7 @@ from src.models.model_interface import (
     SDKSessionEventType,
     SDKSessionPayload,
     SessionConfiguration,
+    SubagentConfiguration,
     ToolFactoryInterface,
     ToolRequest,
     ToolRequestHandler,
@@ -513,6 +514,44 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
     assert fake_impl.create_calls[0]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_forwards_sdk_03_agent_controls() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        streaming=True,
+        subagent_configurations=[
+            SubagentConfiguration(
+                client="rust-test-writer",
+                streaming=True,
+                tools=["read_file", "write_file"],
+                user_prompt="write unit tests",
+                skills=["rust-test-writer"],
+                description="Writes unit tests.",
+            )
+        ],
+        default_agent_excluded_tools=["subagent_write_rust_tests"],
+        include_sub_agent_streaming_events=True,
+    )
+
+    await adapter.create_session(cfg)
+
+    forwarded = fake_impl.create_calls[0]
+    assert forwarded["include_sub_agent_streaming_events"] is True
+    assert forwarded["default_agent"] == {
+        "excluded_tools": ["subagent_write_rust_tests"]
+    }
+    custom_agent = forwarded["custom_agents"][0]
+    assert custom_agent["name"] == "rust-test-writer"
+    assert custom_agent["description"] == "Writes unit tests."
+    assert custom_agent["skills"] == ["rust-test-writer"]
 
 
 @pytest.mark.asyncio

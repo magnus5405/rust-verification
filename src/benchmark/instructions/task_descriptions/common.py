@@ -25,9 +25,11 @@ STAGE {stage_number} — CARGO BUILD:
 
 STAGE_GENERATE_UNIT_TESTS = """\
 STAGE {stage_number} — GENERATE AND RUN TESTS:
- - FIRST run `subagent_generate_rust_tests` to generate baseline tests in parallel:
-	- unit tests in `tests/test_unit.rs`
-	- property tests in `tests/test_prop.rs`
+ - FIRST use the `task` tool to delegate baseline test generation to native custom agents:
+	- `rust-test-writer` writes unit tests in `tests/test_unit.rs`
+	- `rust-property-test-writer` writes property tests in `tests/test_prop.rs`
+ - Wait for both delegated agents to finish before continuing.
+ - These native agents replace the legacy `subagent_generate_rust_tests` wrapper for normal benchmark runs.
  - Then review and improve tests with `write_file` if needed.
  - NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
@@ -105,8 +107,10 @@ STAGE {stage_number} — CARGO HAX INTO LEAN:
 STAGE_ADD_HAX_ANNOTATIONS = """\
 STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - This stage is REQUIRED. You MUST add hax annotations before proceeding.
- - FIRST run `subagent_add_hax_annotations` to apply baseline hax contracts and
-	write `specs/hax_annotations.txt`.
+ - FIRST use the `task` tool to delegate to the native custom agent `hax-annotator`.
+	It applies baseline hax contracts and writes `specs/hax_annotations.txt`.
+ - Wait for `hax-annotator` to finish before continuing.
+ - This native agent replaces the legacy `subagent_add_hax_annotations` wrapper for normal benchmark runs.
  - Then read the current `src/lib.rs`, and strengthen annotations as needed:
 	- `#[hax_lib::requires(true)]` can be used when the goal is only to assert panic freedom for all inputs.
 	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
