@@ -3,15 +3,18 @@ from typing import Callable
 
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
+from src.models.model_interface import SDKClient
 from src.models.model_manager import ModelManager
 from src.models.tools import ToolRuntime
 
 
 class BenchmarkController:
-    modelManager: ModelManager
-    pipeline: Pipeline
-    runtime: ToolRuntime
-    callback: Callable[[str], None]
+    _modelManager: ModelManager
+    _pipeline: Pipeline
+    _runtime: ToolRuntime
+    _callback: Callable[[str], None]
+    _available_clients: list[SDKClient]
+    _available_models: list[str]
 
     def __init__(self, callback: Callable[[str], None]):
         self.callback = callback
@@ -20,7 +23,7 @@ class BenchmarkController:
     def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         #TODO: Add specific objects for managing the log output from 
         # each of the benchmark-related classes (such as a model-manager log handler)
-        self.modelManager = ModelManager( lambda _msg: None )
+        self._modelManager = ModelManager( lambda _msg: None )
 
         pipeline_type = config.task.task_type
 
@@ -29,18 +32,20 @@ class BenchmarkController:
         benchmark_dir = config.benchmark_root / benchmark_name
         benchmark_dir.mkdir(parents=True, exist_ok=True)
 
-        self.pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir)
+        self._pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir)
 
-        self.runtime = ToolRuntime(workspace=benchmark_dir,
+        self._runtime = ToolRuntime(workspace=benchmark_dir,
                                    logger=lambda _msg: None,
-                                   pipeline=self.pipeline,
+                                   pipeline=self._pipeline,
                                    specialist_runner=None,
                                    metrics=None,
                                    on_output=None)
 
-        self.modelManager.set_pipeline(self.pipeline)
+        self._modelManager.set_pipeline(self._pipeline)
 
-        self.modelManager.create_workspace(str(benchmark_dir), overwrite=True)
+        self._modelManager.create_workspace(str(benchmark_dir), overwrite=True)
+
+        
 
         return BenchmarkView()
         
