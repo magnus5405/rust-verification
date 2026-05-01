@@ -1,6 +1,6 @@
 """Instruction templates, subagent skills, and shared examples."""
 
-from src.models.instructions.examples import (
+from src.benchmark.instructions.examples import (
     CODE_ARRAY,
     CODE_INVARIANT,
     CODE_SQUARE,
@@ -20,15 +20,14 @@ from src.models.instructions.examples import (
     PROP_TESTS_INVARIANT_HAX,
     double_curly_braces,
 )
-from src.models.instructions.prompt import (
-    BENCHMARK_PIPELINE_STEPS,
+from src.benchmark.instructions.prompt import (
     BENCHMARK_PROMPT_BRIEFS,
     NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_HAX,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS,
 )
-from src.models.instructions.skills import (
+from src.benchmark.instructions.skills import (
     SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT,
     SUBAGENT_SKILLS,
     SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT,

@@ -12,12 +12,12 @@ pub fn prime(n: u32) -> bool {
 
     let mut d: u32 = 3;
 
-    while d * d <= n {
+    while d * d <= n { // panic overflow when d*d 
         if n % d == 0 {
             return false;
         }
 
-        d += 2;
+        d += 2; // panic overflow when d > U32 max
     }
 
     true

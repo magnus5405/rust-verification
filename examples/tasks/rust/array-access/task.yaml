@@ -1,6 +1,0 @@
-task_id: array-access
-name: Array access by index
-input_type: rust_code
-rust_input_file: input.rs
-tags: [arrays]
-difficulty: medium

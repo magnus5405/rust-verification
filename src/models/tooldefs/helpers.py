@@ -832,10 +832,10 @@ def ensure_hax_lakefile(workspace: Path, lean_dir: Path) -> bool:
 # Path to pre-built Hax/Qq Lake packages (populated by devcontainer lean-warmup).
 # Benchmarks copy from here to avoid per-benchmark fetch/build (600s timeout).
 # Uses home dir so vscode can write without root-owned volume permissions.
-_LEAN_HAX_WARMUP_ROOT: Path = Path(
+LEAN_HAX_WARMUP_ROOT: Path = Path(
     os.environ.get("LEAN_HAX_WARMUP_DIR", str(Path.home() / ".cache" / "lean-hax-warmup"))
 )
-_LEAN_HAX_WARMUP_PACKAGES: Path = _LEAN_HAX_WARMUP_ROOT / ".lake" / "packages"
+LEAN_HAX_WARMUP_PACKAGES: Path = LEAN_HAX_WARMUP_ROOT / ".lake" / "packages"
 _LEAN_LAKE_ARTIFACT_CACHE_DIR = Path(
     os.environ.get("LEAN_LAKE_CACHE_DIR", str(Path.home() / ".cache" / "lean-lake-artifacts"))
 )
@@ -1021,18 +1021,18 @@ def ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> D
         "toolchain_state": "missing",
         "artifact_cache_dir": str(_LEAN_LAKE_ARTIFACT_CACHE_DIR),
     }
-    if not _LEAN_HAX_WARMUP_PACKAGES.is_dir():
+    if not LEAN_HAX_WARMUP_PACKAGES.is_dir():
         return status
     status["warm_cache_available"] = True
     for pkg in ("Hax", "Qq"):
-        src = _LEAN_HAX_WARMUP_PACKAGES / pkg
+        src = LEAN_HAX_WARMUP_PACKAGES / pkg
         if not src.is_dir():
             return status
 
     dst_packages = lean_dir / ".lake" / "packages"
     dst_packages.mkdir(parents=True, exist_ok=True)
     for pkg in ("Hax", "Qq"):
-        src = _LEAN_HAX_WARMUP_PACKAGES / pkg
+        src = LEAN_HAX_WARMUP_PACKAGES / pkg
         tgt = dst_packages / pkg
         if tgt.exists():
             status["package_modes"][pkg] = (
@@ -1047,7 +1047,7 @@ def ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> D
             status["package_modes"][pkg] = "copied"
 
     # Copy lake-manifest.json so Lake skips resolution/clone and uses pre-copied packages.
-    manifest_src = _LEAN_HAX_WARMUP_ROOT / "lake-manifest.json"
+    manifest_src = LEAN_HAX_WARMUP_ROOT / "lake-manifest.json"
     manifest_dst = lean_dir / "lake-manifest.json"
     if manifest_src.is_file():
         try:
@@ -1065,7 +1065,7 @@ def ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> D
 
     # Copy lean-toolchain so Lake uses the same Lean version as the pre-built .olean files.
     # .olean files are version-specific; a mismatch (e.g. benchmark v4.28 vs warm v4.29) forces full rebuild.
-    toolchain_src = _LEAN_HAX_WARMUP_ROOT / "lean-toolchain"
+    toolchain_src = LEAN_HAX_WARMUP_ROOT / "lean-toolchain"
     toolchain_dst = lean_dir / "lean-toolchain"
     if toolchain_src.is_file():
         try:

@@ -54,8 +54,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
 
     def _path_is_in_workspace(self, relative: str) -> bool:
         """Check whether a path is inside the workspace"""
-        if self._workspace_root is None:
-            raise ValueError("Workspace root is not set for path resolution.")
+
         resolved = (self._workspace_root / relative).resolve(strict=False)
         ws_resolved = self._workspace_root.resolve(strict=False)
         try:
@@ -167,9 +166,11 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         del logger
         tool_name = request.get_tool_name()
         state_name = self._pipeline.current_stage_name()
-        tool_is_allowed = (tool_name in self._allowed_tools_for_state()) or (
-            tool_name in GLOBAL_ALLOWED_TOOLS
-        )
+
+        all_allowed_tools: set[str] = self._allowed_tools_for_state().union(GLOBAL_ALLOWED_TOOLS)
+
+        tool_is_allowed: bool = tool_name in all_allowed_tools
+
         result = ToolRequestResult()
 
         self._logger(f"Handling tool permission request stage={state_name} tool={tool_name}")
@@ -180,10 +181,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 "Only tools relevant to the current verification pipeline stage are allowed.",
                 f"Current stage: {state_name}",
             ]
-
-            allowed_tools_for_stage = sorted(self._allowed_tools_for_state())
             allowed_tools_string = (
-                f"Allowed tools for stage '{state_name}': {', '.join(allowed_tools_for_stage)}."
+                f"Allowed tools for stage '{state_name}': {', '.join(all_allowed_tools)}."
             )
 
             result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"

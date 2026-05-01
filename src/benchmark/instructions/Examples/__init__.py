@@ -1,6 +1,6 @@
 """Re-exports all example parts from individual example modules."""
 
-from src.models.instructions.Examples.array import (
+from src.benchmark.instructions.Examples.array import (
     CODE_ARRAY,
     HAX_ANNOTATIONS_ARRAY,
     IDEA_OF_HAX_ANNOTATIONS_ARRAY,
@@ -9,7 +9,7 @@ from src.models.instructions.Examples.array import (
     UNIT_TESTS_ARRAY,
     PROPERTY_TESTS_ARRAY,
 )
-from src.models.instructions.Examples.square import (
+from src.benchmark.instructions.Examples.square import (
     CODE_SQUARE,
     HAX_ANNOTATIONS_SQUARE,
     IDEA_OF_HAX_ANNOTATIONS_SQUARE,
@@ -18,7 +18,7 @@ from src.models.instructions.Examples.square import (
     UNIT_TESTS_SQUARE,
     PROP_TESTS_SQUARE,
 )
-from src.models.instructions.Examples.invariant import (
+from src.benchmark.instructions.Examples.invariant import (
     CODE_INVARIANT,
     CODE_INVARIANT_AENEAS,
     HAX_ANNOTATIONS_INVARIANT,
@@ -30,7 +30,7 @@ from src.models.instructions.Examples.invariant import (
     PROP_TESTS_INVARIANT_HAX,
     UNIT_TESTS_INVARIANT_HAX,
 )
-from src.models.instructions.Examples.countdown import (
+from src.benchmark.instructions.Examples.countdown import (
     CODE_TERMINATION,
     HAX_ANNOTAIONS_TERMINATION,
     IDEA_OF_HAX_COUNTDOWN,

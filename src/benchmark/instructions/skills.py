@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.models.instructions.examples import (
+from src.benchmark.instructions.examples import (
     HAX_ANNOTATIONS_ARRAY,
     HAX_ANNOTATIONS_SQUARE,
     HAX_ANNOTATIONS_INVARIANT,

@@ -40,7 +40,6 @@ from src.benchmark.lean_retry import (
     retry_prompt_after_failed_lean,
 )
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
-from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS as _PIPELINE_STEPS
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
 from src.models.tooldefs.helpers import run_cmd
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -495,10 +494,10 @@ class BenchmarkSessionController:
         self.app._modelManager.set_pipeline(benchmark_pipeline)
         self.app._modelManager.set_permission_logger(self.bench_log)
 
-        steps = _PIPELINE_STEPS.get(mode, ["Start benchmark.", "Summarise pass/fail status."])
+        steps: list[str] = benchmark_pipeline.get_step_descriptions()
         self.app.state.step_mode = mode
         self.app.state.step_index = 1
-        self.app.state.progress_total_steps = len(steps)
+        self.app.state.progress_total_steps = benchmark_pipeline.get_total_steps()
         self._set_progress_completed_steps()
         await container.mount(
             Static(

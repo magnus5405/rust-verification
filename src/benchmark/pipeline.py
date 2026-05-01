@@ -8,6 +8,8 @@ from typing import Any, Callable
 
 import yaml
 
+from src.benchmark.instructions.prompt import construct_stage_summary_list, construct_system_prompt, construct_user_prompt
+
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
     "build_passed",
@@ -56,36 +58,33 @@ class PipelineStep:
 
     stage_name: str = ""
     title: str = ""
-    prompts: tuple[str] = ("",)
+    prompt: str = ""
     tools: tuple[str] = ("",)
     skills: tuple[str] = ("",)
     # Allowed relative paths for the current pipeline stage.
     allowed_paths: tuple[str] = ("",)
     allowed_files: tuple[str] = ("",)
     goal: str = ""
-    return_on_fail: str = ""
 
     def __init__(
         self,
         stage_name: str,
         title: str,
-        prompts: tuple[str] | list[str],
+        prompt: str,
         tools: tuple[str] | list[str],
         skills: tuple[str] | list[str],
         allowed_paths: tuple[str] | list[str],
         allowed_files: tuple[str] | list[str],
         goal: str,
-        return_on_fail: str,
     ) -> None:
         object.__setattr__(self, "stage_name", stage_name)
         object.__setattr__(self, "title", title)
-        object.__setattr__(self, "prompts", tuple(prompts))
+        object.__setattr__(self, "prompt", prompt)
         object.__setattr__(self, "tools", tuple(tools))
         object.__setattr__(self, "skills", tuple(skills))
         object.__setattr__(self, "allowed_paths", tuple(allowed_paths))
         object.__setattr__(self, "allowed_files", tuple(allowed_files))
         object.__setattr__(self, "goal", goal)
-        object.__setattr__(self, "return_on_fail", return_on_fail)
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is enabled for this step."""
@@ -102,22 +101,27 @@ class PipelineStep:
 class Pipeline:
     """This object tracks the steps and state of a verification pipeline run."""
 
-    name: str = ""
+    name: str
+    logger: Callable[[str], None]
+    current_stage_passed: bool = False
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     active_step: int = 0
     log: list[PipelineStageRecord] = []
+    
 
     def __init__(
         self,
         name: str = "rust_code",
         workspace_root: Path = Path("."),
         pipeline_steps: list[PipelineStep] | None = None,
+        current_stage_passed: bool = False,
     ) -> None:
         self.name = name
         self.workspace_root = workspace_root.resolve()
         self.steps = list(pipeline_steps or [])
         self.active_step = 0
+        self.current_stage_passed = current_stage_passed
         self.log = []
         self.logger = lambda message: None
         self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
@@ -158,9 +162,17 @@ class Pipeline:
             f"Active step index {self.active_step} is out of range for pipeline '{self.name}'"
         )
 
+    def get_current_task_description(self) -> str:
+        """Return the current stage's prompt as the task description."""
+        return self.current_step().prompt
+
     def get_current_step_index(self) -> int:
         """Return the current active step index."""
         return self.active_step
+
+    def get_step_descriptions(self) -> list[str]:
+        """Return the list of stage descriptions for this pipeline."""
+        return [step.prompt for step in self.steps]
 
     def get_total_steps(self) -> int:
         """Return the total number of steps in this pipeline."""
@@ -196,6 +208,14 @@ class Pipeline:
             return False
         return self.current_step().allows_write_path(normalized)
 
+    def change_task(self, relative_step_index: int) -> None:
+        self.active_step += relative_step_index
+        if self._current_goal() == "NONE":
+            self.current_stage_passed = True
+        else:
+            self.current_stage_passed = False
+
+
     def record(
         self,
         tool_name: str,
@@ -226,8 +246,7 @@ class Pipeline:
         else:
             goal_tool = self._current_goal()
             if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
-                self.active_step += 1
-                advanced = True
+                self.current_stage_passed = True
                 reason = "goal_completed_advanced"
             elif goal_tool and tool_name == goal_tool:
                 reason = "goal_completed_terminal"
@@ -242,6 +261,14 @@ class Pipeline:
             f"goal={goal_tool or '<none>'} advanced={advanced} "
             f"next_stage={self.current_stage_name() or '<none>'} reason={reason}"
         )
+
+        if self.current_stage_passed and tool_name == "advance_to_next_task":
+            self.change_task(1)
+            self.logger(f"Advanced to next task: {self.current_stage_name() or '<none>'}")
+
+        if tool_name == "return_to_previous_task" and self.active_step > 0:
+            self.change_task(-1)
+            self.logger(f"Returned to previous task: {self.current_stage_name() or '<none>'}")
 
         success = exit_code == 0
         if tool_name == "cargo_build":
@@ -317,11 +344,22 @@ class Pipeline:
             ],
         }
 
+    def get_system_prompt(self) -> str:
+        return construct_system_prompt(self.name)
+    
+    def get_user_prompt(self) -> str:
+        return construct_user_prompt(self.name, self.workspace_root)
+
     @classmethod
-    def from_yaml(cls, definition_path: Path, workspace_root: Path) -> Pipeline:
+    def _from_yaml(cls, name: str, workspace_root: Path) -> Pipeline:
         """Construct a pipeline from a YAML definition file."""
-        raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
-        steps_raw = raw.get("steps") or []
+        definition_path = PIPELINE_DIR / f"{name}.yaml"
+        if not definition_path.is_file():
+            raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
+
+        raw: dict[str, list[dict[str, str]]] = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
+
+        steps_raw: list[dict[str, str]] = raw.get("steps") or []
         steps: list[PipelineStep] = []
 
         def __safe_read_row(row: dict[str, str], key: str) -> list[str]:
@@ -330,10 +368,16 @@ class Pipeline:
                 return [value]
             return list(value)
 
+        task_summary_list: list[str] = construct_stage_summary_list(name)
+
+        if len(task_summary_list) != len(steps_raw):
+            raise ValueError(
+                f"Pipeline definition {definition_path} has {len(steps_raw)} steps but expected {len(task_summary_list)} based on prompt construction"
+            )
+
         for index, row in enumerate(steps_raw, start=1):
-            if not isinstance(row, dict):
-                raise ValueError(f"Invalid step #{index} in {definition_path}: expected mapping")
-            prompts = __safe_read_row(row, "prompts")
+            prompt = task_summary_list[index - 1]
+
             tools = __safe_read_row(row, "tools")
             skills = __safe_read_row(row, "skills")
             allowed_paths = __safe_read_row(row, "allowed_paths")
@@ -341,66 +385,38 @@ class Pipeline:
             stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
             goal = str(row.get("goal") or "")
 
-            # Name of the stage we should return to if the stage fails.
-            return_on_fail: str = str(row.get("return_on_fail") or "")
-            if return_on_fail == "":
-                raise ValueError(
-                    f"No return_on_fail specified for stage {stage_name} in {definition_path}"
-                )
+
             title = str(row.get("title") or stage_name.replace("_", " ").title())
             steps.append(
                 PipelineStep(
                     stage_name=stage_name,
                     title=title,
-                    prompts=prompts,
+                    prompt=prompt,
                     tools=tools,
                     skills=skills,
                     allowed_paths=allowed_paths,
                     allowed_files=allowed_files,
                     goal=goal,
-                    return_on_fail=return_on_fail,
                 )
             )
 
+        if steps[0].goal == "NONE":
+            first_stage_passed = True
+        else:
+            first_stage_passed = False
+
         name = str(raw.get("name") or definition_path.stem)
-        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps)
+        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps, current_stage_passed=first_stage_passed)
 
     @classmethod
     def load(cls, name: str, workspace_root: Path) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
-        definition_path = PIPELINE_DIR / f"{name}.yaml"
-        if not definition_path.is_file():
-            raise FileNotFoundError(f"Pipeline definition not found: {definition_path}")
-        return cls.from_yaml(definition_path, workspace_root=workspace_root)
+        return cls._from_yaml(name, workspace_root=workspace_root)
 
     def write_targets(self) -> tuple[str, ...]:
         """Return the current stage's explicit write targets for convenience."""
         step = self.current_step()
         return (*step.allowed_paths, *step.allowed_files)
-
-
-def load_pipeline_prompt_steps(definitions_dir: Path | None = None) -> dict[str, list[str]]:
-    """Load prompt text for each pipeline from the YAML definitions."""
-    base_dir = definitions_dir or Path(__file__).resolve().parent / "pipelines"
-    prompts_by_mode: dict[str, list[str]] = {}
-    if not base_dir.is_dir():
-        return prompts_by_mode
-
-    for definition_path in sorted(base_dir.glob("*.yaml")):
-        raw = yaml.safe_load(definition_path.read_text(encoding="utf-8")) or {}
-        name = str(raw.get("name") or definition_path.stem)
-        steps_raw = raw.get("steps") or []
-        prompts: list[str] = []
-        for row in steps_raw:
-            if not isinstance(row, dict):
-                continue
-            row_prompts = row.get("prompts") or []
-            if isinstance(row_prompts, str):
-                row_prompts = [row_prompts]
-            prompts.extend(str(item) for item in row_prompts)
-        prompts_by_mode[name] = prompts
-
-    return prompts_by_mode
 
 
 __all__ = [

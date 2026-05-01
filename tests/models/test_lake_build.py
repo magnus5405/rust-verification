@@ -55,7 +55,7 @@ rev = "main"
 """.lstrip(),
         encoding="utf-8",
     )
-    pipeline = Pipeline.load("rust_code", tmp_path)
+    pipeline = Pipeline.load("rust_code_hax", tmp_path)
     runtime = ToolRuntime(tmp_path, pipeline=pipeline)
 
     async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:

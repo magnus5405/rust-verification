@@ -37,7 +37,6 @@ from src.models.tooldefs.helpers import (
     install_lean_lsp_mcp_safety_hooks,
     normalize_lean_project_path,
 )
-from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClientKind,
@@ -982,15 +981,6 @@ class BenchmarkStreamHandler:
         self.state.reasoning_widget = None
         self.state.streaming_widget = None
 
-    def _set_step(self, step_index: int) -> None:
-        steps = BENCHMARK_PIPELINE_STEPS.get(self.step_mode, [])
-        if not steps:
-            return
-        if step_index <= self.state.step_index or step_index > len(steps):
-            return
-        self.state.step_index = step_index
-        self.bridge.set_pipeline_step(step_index)
-
     def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.bridge.emit_user_visible(content, css_class)
@@ -1024,9 +1014,6 @@ class BenchmarkStreamHandler:
         if etype == SDKSessionEventType.ASSISTANT_USAGE:
             return
 
-        step = step_from_tool_event(self.step_mode, event, self.state.step_index)
-        if step:
-            self._set_step(step)
 
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self.state.streaming_widget = None
@@ -1357,8 +1344,6 @@ async def run_copilot_benchmark_session(
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
-    system_prompt: str,
-    user_prompt: str,
     model_id: str,
     reasoning: Optional[str],
     task_definition_id: Optional[str],
@@ -1391,7 +1376,6 @@ async def run_copilot_benchmark_session(
     _blog(f"Provider: {provider_id}")
     _blog(f"Model: {model_id}")
     _blog(f"Reasoning effort: {reasoning}")
-    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     try:
         mcp_servers = aeneas_mcp_server(pipeline_mode, workspace / "proofs")
@@ -1401,7 +1385,7 @@ async def run_copilot_benchmark_session(
         return outcome
 
     metrics_collector = BenchmarkMetricsCollector()
-    tools, pipeline_state = create_benchmark_tools(
+    tools, pipeline = create_benchmark_tools(
         workspace,
         logger=modelManager._logger,
         on_output=on_tool_output,
@@ -1409,9 +1393,14 @@ async def run_copilot_benchmark_session(
         metrics=metrics_collector,
         pipeline_mode=pipeline_mode,
     )
-    pipeline_state.set_logger(_blog)
-    modelManager.set_pipeline(pipeline_state)
+    pipeline.set_logger(_blog)
+    modelManager.set_pipeline(pipeline)
     modelManager.set_permission_logger(_blog)
+
+    system_prompt = pipeline.get_system_prompt()
+    user_prompt = pipeline.get_user_prompt()
+
+    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     session_cfg = SessionConfiguration(
         client=sdk,
@@ -1536,7 +1525,7 @@ async def run_copilot_benchmark_session(
             await persist_benchmark_metrics(
                 workspace=workspace,
                 workspace_mgr=workspace_mgr,
-                pipeline_state=pipeline_state,
+                pipeline_state=pipeline,
                 collector=metrics_collector,
                 model_id=model_id,
                 reasoning_effort=reasoning,
@@ -1596,7 +1585,7 @@ async def run_copilot_benchmark_session(
 
 def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     return [
         SubagentConfiguration(
@@ -1622,7 +1611,7 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 def _specialist_system_prompt(agent_name: str) -> str:
     """Return the skill prompt for a direct specialist session."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     skill_name_by_agent = {
         "rust-test-writer": "subagent_write_rust_tests",

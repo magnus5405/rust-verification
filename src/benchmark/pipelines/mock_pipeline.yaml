@@ -14,7 +14,7 @@ steps:
       - Cargo.toml
       - src/lib.rs
     return_on_fail: prepare
-    goal: view
+    goal: NONE
   - stage_name: verify
     title: Verify output
     prompts:

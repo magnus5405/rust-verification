@@ -80,7 +80,7 @@ def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
 
 def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -> None:
     """A stage allowed path should not imply write access without write_file."""
-    pipeline = Pipeline.load("rust_code", tmp_path)
+    pipeline = Pipeline.load("rust_code_hax", tmp_path)
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
     arguments = ToolRequestArgs(paths=["src/lib.rs"],skills=[])
@@ -90,7 +90,7 @@ def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -
         logger=lambda _msg: None,
     )
 
-    assert pipeline.current_stage_name() == "build"
+    assert pipeline.current_stage_name() == "read_code"
     assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
@@ -106,14 +106,14 @@ def test_skill_tool_is_allowed_across_pipeline_stages(tmp_path: Path) -> None:
         logger=lambda _msg: None,
     )
 
-    assert pipeline.current_stage_name() == "build"
+    assert pipeline.current_stage_name() == "read_code"
     assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
 
 
 def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
     """Subagent target params should be treated as write paths."""
-    pipeline = Pipeline.load("rust_code", tmp_path)
-    pipeline.active_step = 1
+    pipeline = Pipeline.load("rust_code_hax", tmp_path)
+    pipeline.active_step = 2
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
     arguments = ToolRequestArgs(
@@ -128,7 +128,7 @@ def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
         logger=lambda _msg: None,
     )
 
-    assert pipeline.current_stage_name() == "testing"
+    assert pipeline.current_stage_name() == "test_writing"
     assert rejected_subagent.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
@@ -166,7 +166,12 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
             exit_code=0,
             stdout="",
             stderr="",)
-    
+    pipeline.record(
+            tool_name="advance_to_next_task",
+            exit_code=0,
+            stdout="",
+            stderr="",)
+
     assert pipeline.current_stage_name() == "verify"
 
     arguments = ToolRequestArgs(paths=[], skills=[])

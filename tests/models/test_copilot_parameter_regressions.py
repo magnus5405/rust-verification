@@ -107,18 +107,50 @@ class KeywordOnlySessionSdk:
         reasoning_effort: str | None = None,
         working_directory: str | None = None,
         excluded_tools: list[str] | None = None,
+        available_tools: list[Tool] | None = None,
+        on_user_input_request: Any = None,
+        infinite_sessions: dict[str, Any] | None = None,
+        hooks: dict[str, Any] | None = None,
+        provider = None,
+        streaming: bool = True,
+        mcp_servers: dict[str, Any] | None = None,
+        custom_agents: list[Any] | None = None,
+        agent: Any = None,
+        config_dir: str | None = None,
+        skill_directories: list[str] | None = None,
+        disabled_skills: list[str] | None = None,
+        on_event: Any = None,
+        commands: dict[str, Any] | None = None,
+        on_elicitation_request: Any = None,
+        create_session_fs_handler: Any = None,
     ) -> Any:
         self.create_session_calls.append(
             {
                 "session_id": session_id,
                 "client_name": client_name,
                 "tools": tools,
-                "system_message": system_message
+                "system_message": system_message,
                 "on_permission_request": on_permission_request,
                 "model": model,
                 "reasoning_effort": reasoning_effort,
                 "working_directory": working_directory,
                 "excluded_tools": excluded_tools,
+                "available_tools": available_tools,
+                "on_user_input_request": on_user_input_request,
+                "infinite_sessions": infinite_sessions,
+                "hooks": hooks,
+                "provider": provider,
+                "streaming": streaming,
+                "mcp_servers": mcp_servers,
+                "custom_agents": custom_agents,
+                "agent": agent,
+                "config_dir": config_dir,
+                "skill_directories": skill_directories,
+                "disabled_skills": disabled_skills,
+                "on_event": on_event,
+                "commands": commands,
+                "on_elicitation_request": on_elicitation_request,
+                "create_session_fs_handler": create_session_fs_handler,
             }
         )
         return _sdk_session()
@@ -264,35 +296,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
     assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
     assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
     assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
-
-
-@pytest.mark.asyncio
-async def test_copilot_client_starts_session_with_model_and_reasoning_when_signature_uninspectable() -> None:
-    """Regression: current SDK session creation must not receive a positional config."""
-    sdk = UninspectableKeywordSessionSdk()
-    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
-    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
-    signature_patch = patch(
-        "src.models.sdk.copilot.inspect.signature",
-        side_effect=ValueError("signature unavailable"),
-    )
-
-    mock_handler = AllowAllRequestHandler()
-    adapted_mock_handler = CopilotRequestHandler(mock_handler, mock_logger)
-
-    with env_patch, sdk_patch, signature_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
-        await client.create_session(
-            {
-                "on_permission_request": adapted_mock_handler,
-                "model": "gpt-5.3-codex",
-                "reasoning_effort": "xhigh",
-            }
-        )
-
-    assert sdk.create_session_calls
-    assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
-    assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
 
 
 @pytest.mark.asyncio

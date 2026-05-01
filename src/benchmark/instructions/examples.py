@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.models.instructions.Examples import (
+from src.benchmark.instructions.Examples import (
     CODE_ARRAY,
     CODE_SQUARE,
     CODE_INVARIANT,
