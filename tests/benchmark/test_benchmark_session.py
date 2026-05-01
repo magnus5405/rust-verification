@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 from src.benchmark.benchmark_session import (
+    BenchmarkStreamHandler,
     HeadlessBenchmarkBridge,
     aeneas_mcp_server,
+    iter_benchmark_session_trace_lines,
     run_copilot_benchmark_session,
 )
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.model_interface import SDKSessionEventType
 from src.models.model_manager import ModelManager
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
@@ -34,12 +38,122 @@ def test_aeneas_mcp_server_normalizes_project_path(tmp_path) -> None:
     assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
 
 
+class _CollectingBridge(HeadlessBenchmarkBridge):
+    def __init__(self) -> None:
+        super().__init__()
+        self.visible: list[tuple[str, str]] = []
+
+    def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
+        self.visible.append((rich_markup, css_class))
+
+
+def _event(event_type: SDKSessionEventType, data: object) -> SimpleNamespace:
+    return SimpleNamespace(type=event_type, data=data)
+
+
+def test_stream_handler_displays_permission_denial_instead_of_write_success() -> None:
+    bridge = _CollectingBridge()
+    log_lines: list[str] = []
+    handler = BenchmarkStreamHandler(
+        bridge=bridge,
+        step_mode="rust_code_aeneas",
+        bench_log=log_lines.append,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.TOOL_EXECUTION_START,
+            SimpleNamespace(
+                tool_name="write_file",
+                tool_call_id="call_1",
+                arguments={"path": "src/lib.rs", "content": "pub fn f() {}\n"},
+            ),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.PERMISSION_REQUESTED,
+            SimpleNamespace(
+                request_id="perm_1",
+                permission_request=SimpleNamespace(
+                    tool_call_id="call_1",
+                    tool_name="write_file",
+                    kind="custom-tool",
+                ),
+            ),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.PERMISSION_COMPLETED,
+            SimpleNamespace(
+                request_id="perm_1",
+                result=SimpleNamespace(
+                    kind="denied-by-rules",
+                    feedback="Denied write to 'src/lib.rs' during stage 'aeneas_proof'.",
+                    message="Requested write target is not allowed in the current stage.",
+                    rules=["Writes are restricted by pipeline stage: aeneas_proof"],
+                    path="/",
+                ),
+            ),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+            SimpleNamespace(tool_call_id="call_1", tool_name=None, result=None),
+        )
+    )
+
+    rendered = "\n".join(log_lines)
+    assert "write_file request denied by permission handler" in rendered
+    assert "Denied write to 'src/lib.rs'" in rendered
+    assert "[green]✔" not in rendered
+    assert "pub fn f()" not in rendered
+
+
+def test_permission_trace_lines_include_decision_context() -> None:
+    requested = iter_benchmark_session_trace_lines(
+        _event(
+            SDKSessionEventType.PERMISSION_REQUESTED,
+            SimpleNamespace(
+                request_id="perm_1",
+                permission_request=SimpleNamespace(
+                    tool_call_id="call_1",
+                    tool_name="write_file",
+                    kind="custom-tool",
+                ),
+            ),
+        )
+    )
+    completed = iter_benchmark_session_trace_lines(
+        _event(
+            SDKSessionEventType.PERMISSION_COMPLETED,
+            SimpleNamespace(
+                request_id="perm_1",
+                result=SimpleNamespace(kind="denied-by-rules"),
+            ),
+        )
+    )
+
+    assert "request_id='perm_1'" in requested[0]
+    assert "tool='write_file'" in requested[0]
+    assert "call_id='call_1'" in requested[0]
+    assert "kind='denied-by-rules'" in completed[0]
+
+
 class _DummyPipeline:
     def __init__(self) -> None:
         self.logger = None
 
     def set_logger(self, logger) -> None:
         self.logger = logger
+
+    def get_system_prompt(self) -> str:
+        return "system"
+
+    def get_user_prompt(self) -> str:
+        return "user"
 
 
 class _StubModelManager(ModelManager):
@@ -92,8 +206,6 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode=pipeline_mode,
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",
@@ -136,8 +248,6 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode="rust_code_aeneas",
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",
@@ -180,8 +290,6 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_mode=pipeline_mode,
-        system_prompt="system",
-        user_prompt="user",
         model_id="gpt-5.3-codex",
         reasoning="low",
         task_definition_id="addition",

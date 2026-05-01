@@ -1,0 +1,6 @@
+task_id: addition-realnumber
+name: Add two real numbers
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: easy

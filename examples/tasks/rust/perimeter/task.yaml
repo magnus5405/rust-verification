@@ -1,0 +1,6 @@
+task_id: perimeter
+name: Perimeter of a triangle from three side lengths
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, geometry]
+difficulty: easy

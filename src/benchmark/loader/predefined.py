@@ -43,7 +43,7 @@ def pipeline_mode_for_input(
 ) -> str:
     """Map input type plus verification method to a pipeline definition name."""
     base_mode = "rust_code" if input_type in ("rust_code", "cargo_crate") else "natural_language"
-    return f"{base_mode}_aeneas" if verification_method == "aeneas" else base_mode
+    return f"{base_mode}_{verification_method}"
 
 
 def pipeline_mode_for_predefined(

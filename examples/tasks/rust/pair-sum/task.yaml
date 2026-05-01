@@ -1,0 +1,6 @@
+task_id: pair-sum
+name: Sum of elements from two arrays by index
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, arrays]
+difficulty: medium

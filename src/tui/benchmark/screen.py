@@ -113,6 +113,27 @@ def _provider_config_from_flat(
     )
 
 
+def _format_context_token_count(value: int | None) -> str:
+    if value is None:
+        return "--"
+    if value < 1_000:
+        return f"{value:d}"
+
+    suffix = "K"
+    scaled = value / 1_000
+    if value >= 1_000_000:
+        suffix = "M"
+        scaled = value / 1_000_000
+
+    if scaled >= 100 or scaled.is_integer():
+        text = f"{scaled:.0f}"
+    elif scaled >= 10:
+        text = f"{scaled:.1f}".rstrip("0").rstrip(".")
+    else:
+        text = f"{scaled:.2f}".rstrip("0").rstrip(".")
+    return f"{text}{suffix}"
+
+
 class BenchmarkView:
     """Interactive TUI for running AI-driven benchmarks."""
 
@@ -161,7 +182,7 @@ class BenchmarkView:
     }
     #mode-progress {
         height: 1;
-        width: auto;
+        width: 1fr;
         min-width: 20;
         margin: 0;
         display: none;
@@ -196,20 +217,30 @@ class BenchmarkView:
     }
     #running-panel {
         width: 1fr;
-        min-width: 20;
+        min-width: 48;
         height: 6;
-        margin-top: 1;
-        padding: 1 1 0 1;
+        margin-top: 0;
+        margin-bottom: 1;
+        padding: 1 0 1 0;
         align: center middle;
         layout: grid;
-        grid-size: 3;
-        grid-columns: auto 1fr auto;
+        grid-size: 5;
+        grid-columns: auto 24 auto 1fr auto;
         grid-gutter: 1;
         display: none;
     }
-    #title-wrap,
-    #progress-wrap,
+    #running-title,
+    #mode-progress,
+    #progress-meta,
+    #context-usage,
     #run-meta {
+        margin-top: 0;
+    }
+    #mode-progress {
+        width: 24;
+        min-width: 24;
+        max-width: 24;
+        height: 1;
         margin-top: 0;
     }
     #running-title {
@@ -218,6 +249,31 @@ class BenchmarkView:
         text-style: bold;
         content-align: center middle;
         text-align: center;
+    }
+    #progress-meta {
+        padding-left: 1;
+        width: auto;
+        min-width: 16;
+        color: $text;
+        content-align: left middle;
+        text-align: left;
+        display: none;
+    }
+    #context-usage {
+        width: 1fr;
+        min-width: 17;
+        color: $text-muted;
+        content-align: center middle;
+        text-align: center;
+        display: none;
+    }
+    #run-meta {
+        width: auto;
+        min-width: 5;
+        color: $text;
+        content-align: right middle;
+        text-align: right;
+        padding-right: 1;
     }
     #output-container {
         height: 1fr;
@@ -405,6 +461,29 @@ class BenchmarkView:
         )
         self.query_one("#run-meta", Static).update(elapsed_text)
 
+    def _context_usage_text(self) -> str:
+        used = _format_context_token_count(self.state.session_context_current_tokens)
+        limit = _format_context_token_count(self.state.session_context_token_limit)
+        return f"Context: {used} / {limit}"
+
+    def _progress_stage_text(self) -> str:
+        total = max(0, self.state.progress_total_steps)
+        completed = max(0, min(self.state.progress_completed_steps, total))
+        percent = round((completed / total) * 100) if total else 0
+        return f"{percent:d}% ⋅ Stage {completed}/{total}"
+
+    def _update_progress_meta_label(self) -> None:
+        self.query_one("#progress-meta", Static).update(self._progress_stage_text())
+
+    def _update_context_usage_label(self) -> None:
+        self.query_one("#context-usage", Static).update(self._context_usage_text())
+
+    def _reset_context_usage(self) -> None:
+        self.state.session_context_token_limit = None
+        self.state.session_context_current_tokens = None
+        self.state.session_context_messages_length = None
+        self._update_context_usage_label()
+
     def _set_benchmark_active(self, active: bool, *, benchmark_name: str = "") -> None:
         self.state.benchmark_active = active
         if benchmark_name:
@@ -434,6 +513,8 @@ class BenchmarkView:
         running_title = self.query_one("#running-title", Static)
         welcome = self.query_one("#welcome-msg", Static)
         progress = self.query_one("#mode-progress", ProgressBar)
+        progress_meta = self.query_one("#progress-meta", Static)
+        context_usage = self.query_one("#context-usage", Static)
         bench_name = self.query_one("#bench-name", Input)
         mode_radio = self.query_one("#mode-radio", RadioSet)
         predefined_select = self.query_one("#predefined-select", Select)
@@ -476,6 +557,10 @@ class BenchmarkView:
             run_button.disabled = False
             running_title.update(self.state.active_benchmark_name or "Benchmark")
             progress.display = True
+            progress_meta.display = True
+            self._update_progress_meta_label()
+            context_usage.display = True
+            self._update_context_usage_label()
             if self.state.running_started_at is None:
                 run_meta.update("00:00")
         else:
@@ -484,6 +569,10 @@ class BenchmarkView:
             run_button.disabled = self.state.busy
             running_title.update("")
             run_meta.update("00:00")
+            progress_meta.display = False
+            progress_meta.update("0% ⋅ Stage 0/0")
+            context_usage.display = False
+            context_usage.update("Context: -- / --")
             progress.display = False
             progress.update(total=100, progress=0)
 
@@ -524,6 +613,8 @@ class BenchmarkView:
         self.state.progress_total_steps = 0
         self.state.progress_completed_steps = 0
         self.state.benchmark_turns_completed = 0
+        self._reset_context_usage()
+        self._update_progress_meta_label()
         self.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
         self._set_benchmark_active(False)
         self.query_one("#bench-name", Input).value = ""
@@ -639,6 +730,11 @@ class BenchmarkView:
         self.state.benchmark_pipeline_state = None
         self.state.run_input_tokens_total = 0
         self.state.run_output_tokens_total = 0
+        self.state.progress_total_steps = 0
+        self.state.progress_completed_steps = 0
+        self.state.session_context_token_limit = None
+        self.state.session_context_current_tokens = None
+        self.state.session_context_messages_length = None
         self.state.last_turn_session_error = None
         self.state.benchmark_turns_completed = 0
         self._set_benchmark_active(True, benchmark_name=name)

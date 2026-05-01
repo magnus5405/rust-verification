@@ -1,6 +1,6 @@
 task_id: prime
-name: Prime number
+name: Magnus and Alexanders favorite
 input_type: rust_code
 rust_input_file: input.rs
-tags: [arithmetic]
-difficulty: easy
+tags: [arithmetic, loop]
+difficulty: medium

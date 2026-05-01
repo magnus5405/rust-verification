@@ -1,0 +1,6 @@
+task_id: discriminant
+name: Compute the discriminant of a quadratic equation
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: medium

@@ -1,6 +1,0 @@
-task_id: addition
-name: Add two integers
-input_type: rust_code
-rust_input_file: input.rs
-tags: [arithmetic]
-difficulty: easy

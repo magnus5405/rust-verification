@@ -17,9 +17,12 @@ from src.models.model_interface import SDKSession, SDKSessionEventType
 from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
-class _DummyPipeline:
+class DummyPipeline:
     def set_logger(self, _logger) -> None:
         return None
+
+    def get_step_descriptions(self) -> list[str]:
+        return ["Generate proof", "Run lake build"]
 
     def get_total_steps(self) -> int:
         return 2
@@ -166,6 +169,52 @@ class TestBenchmarkAppTui:
                 assert followup_row.display
                 assert not followup_input.disabled
                 assert not idle_panel.display
+
+    @pytest.mark.asyncio
+    async def test_session_usage_info_updates_running_context_label(self):
+        """Running benchmarks should show session context usage beside the progress bar."""
+        from textual.widgets import Static
+
+        class StagePipeline:
+            def get_total_steps(self) -> int:
+                return 4
+
+            def get_current_step_index(self) -> int:
+                return 1
+
+        env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+        with patch.dict("os.environ", env_without_token, clear=True):
+            app = BenchmarkApp()
+            async with app.run_test() as pilot:
+                await pilot.pause(0.2)
+                app._set_benchmark_active(True, benchmark_name="increment-3")
+                await pilot.pause(0.2)
+
+                context_usage = app.query_one("#context-usage", Static)
+                assert context_usage.display
+                assert "Context: -- / --" in str(context_usage.render())
+
+                progress_meta = app.query_one("#progress-meta", Static)
+                assert progress_meta.display
+                assert "0% ⋅ Stage 0/0" in str(progress_meta.render())
+
+                app._pipeline = StagePipeline()
+                app.session_controller._set_progress_completed_steps()
+                assert "25% ⋅ Stage 1/4" in str(progress_meta.render())
+
+                app.session_controller.on_stream_event(
+                    SimpleNamespace(
+                        type=SDKSessionEventType.SESSION_USAGE_INFO,
+                        data=SimpleNamespace(
+                            tokenLimit=256000,
+                            currentTokens=200000,
+                            messagesLength=12,
+                        ),
+                    )
+                )
+
+                assert "Context: 200K / 256K" in str(context_usage.render())
+                assert app.state.session_context_messages_length == 12
 
     @pytest.mark.asyncio
     async def test_active_busy_benchmark_keeps_followup_visible_but_disabled(self):
@@ -442,6 +491,71 @@ class TestBenchmarkAppTui:
                 assert app.session_controller._pending_widget_updates == {}
                 assert "".join(app.state.response_buffer) == "hello" + ("!" * 100)
 
+    def test_stream_event_permission_denial_suppresses_write_success(self):
+        """Denied writes should render as permission failures, not successful writes."""
+        controller = BenchmarkSessionController(
+            SimpleNamespace(
+                state=SimpleNamespace(
+                    bench_log_file=None,
+                    live_output_lines=[],
+                    live_output_widget=None,
+                )
+            )
+        )
+        controller.mount_output = MagicMock()  # type: ignore[method-assign]
+        controller._set_progress_completed_steps = MagicMock()  # type: ignore[method-assign]
+
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.TOOL_EXECUTION_START,
+                data=SimpleNamespace(
+                    tool_name="write_file",
+                    tool_call_id="call_1",
+                    arguments={"path": "src/lib.rs", "content": "pub fn f() {}\n"},
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.PERMISSION_REQUESTED,
+                data=SimpleNamespace(
+                    request_id="perm_1",
+                    permission_request=SimpleNamespace(
+                        tool_call_id="call_1",
+                        tool_name="write_file",
+                        kind="custom-tool",
+                    ),
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.PERMISSION_COMPLETED,
+                data=SimpleNamespace(
+                    request_id="perm_1",
+                    result=SimpleNamespace(
+                        kind="denied-by-rules",
+                        feedback="Denied write to 'src/lib.rs' during stage 'aeneas_proof'.",
+                        message="Requested write target is not allowed in the current stage.",
+                        rules=["Writes are restricted by pipeline stage: aeneas_proof"],
+                        path="/",
+                    ),
+                ),
+            )
+        )
+        controller.on_stream_event(
+            SimpleNamespace(
+                type=SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+                data=SimpleNamespace(tool_call_id="call_1", tool_name=None, result=None),
+            )
+        )
+
+        rendered = "\n".join(call.args[0] for call in controller.mount_output.call_args_list)
+        assert "write_file request denied by permission handler" in rendered
+        assert "Denied write to 'src/lib.rs'" in rendered
+        assert "[green]✔" not in rendered
+        assert "pub fn f()" not in rendered
+
     @pytest.mark.asyncio
     async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self):
         """Finishing a run should keep the benchmark active when a local session handle exists."""
@@ -507,16 +621,6 @@ class TestBenchmarkAppTui:
     async def test_run_session_leaves_followup_input_empty_after_failed_turn(self, tmp_path: Path):
         """A failed turn should return control to the TUI with a simple empty follow-up box."""
         from textual.widgets import Input
-
-        class DummyPipeline:
-            def set_logger(self, _logger) -> None:
-                return None
-
-            def get_total_steps(self) -> int:
-                return 2
-
-            def get_current_step_index(self) -> int:
-                return 1
 
         ws = tmp_path / "increment-8"
         (ws / "results").mkdir(parents=True)
@@ -633,7 +737,7 @@ class TestBenchmarkAppTui:
                 with (
                     patch(
                         "src.tui.benchmark.session_controller.create_benchmark_tools",
-                        return_value=([], _DummyPipeline()),
+                        return_value=([], DummyPipeline()),
                     ),
                     patch.object(app._modelManager, "set_pipeline"),
                     patch.object(app._modelManager, "get_permission_handler", return_value=object()),
@@ -691,7 +795,7 @@ class TestBenchmarkAppTui:
                 with (
                     patch(
                         "src.tui.benchmark.session_controller.create_benchmark_tools",
-                        return_value=([], _DummyPipeline()),
+                        return_value=([], DummyPipeline()),
                     ),
                     patch.object(app._modelManager, "set_pipeline"),
                     patch.object(app._modelManager, "get_permission_handler", return_value=object()),

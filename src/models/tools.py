@@ -26,15 +26,24 @@ from src.models.tooldefs.helpers import (
     safe_resolve,
 )
 
+
 GLOBAL_ALLOWED_TOOLS: set[str] = {
     "skill",
     "sql",
     "report_intent",
+    "view",
+    "read_file",
+    "glob",
     "rg",
+    "list_files",
     "skill",
     "sql",
     "task",
-    "view",}
+    "view",
+    "list_tasks",
+    "get_current_task_description",
+    "advance_to_next_task",
+    "return_to_previous_task",}
 
 class ToolDef:
     def __init__(
@@ -110,6 +119,10 @@ def create_benchmark_tools(
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
+    from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
+    from src.models.tooldefs.advance_to_next_task import advance_to_next_task_tool
+    from src.models.tooldefs.list_tasks import list_tasks_tool
+    from src.models.tooldefs.return_to_previous_task import return_to_previous_task_tool
     from src.models.tooldefs.subagent_write_rust_tests import (
         subagent_generate_rust_tests,
         subagent_write_rust_property_tests_tool,
@@ -129,6 +142,10 @@ def create_benchmark_tools(
         write_file_tool(runtime),
         read_file_tool(runtime),
         list_files_tool(runtime),
+        get_current_task_description_tool(runtime),
+        list_tasks_tool(runtime),
+        advance_to_next_task_tool(runtime),
+        return_to_previous_task_tool(runtime),
     ]
 
     return tool_defs, pipeline
@@ -138,8 +155,8 @@ def create_benchmark_tools(
 PipelineState = Pipeline
 _default_lake_dir = default_lake_dir
 _ensure_hax_lakefile = ensure_hax_lakefile
-_LEAN_HAX_WARMUP_ROOT: Path = tool_helpers._LEAN_HAX_WARMUP_ROOT
-_LEAN_HAX_WARMUP_PACKAGES: Path = tool_helpers._LEAN_HAX_WARMUP_PACKAGES
+LEAN_HAX_WARMUP_ROOT: Path = tool_helpers.LEAN_HAX_WARMUP_ROOT
+LEAN_HAX_WARMUP_PACKAGES: Path = tool_helpers.LEAN_HAX_WARMUP_PACKAGES
 _ensure_lakefile_artifact_cache_enabled = ensure_lakefile_artifact_cache_enabled
 _annotate_hax_subagent_content = annotate_hax_subagent_content
 _is_generated_lean_path = is_generated_lean_path
@@ -149,8 +166,8 @@ _safe_resolve = safe_resolve
 
 
 def _ensure_lake_packages_from_warm_cache(lean_dir: Path, package_name: str) -> dict[str, Any]:
-    tool_helpers._LEAN_HAX_WARMUP_ROOT = _LEAN_HAX_WARMUP_ROOT
-    tool_helpers._LEAN_HAX_WARMUP_PACKAGES = _LEAN_HAX_WARMUP_PACKAGES
+    tool_helpers.LEAN_HAX_WARMUP_ROOT = LEAN_HAX_WARMUP_ROOT
+    tool_helpers.LEAN_HAX_WARMUP_PACKAGES = LEAN_HAX_WARMUP_PACKAGES
     return ensure_lake_packages_from_warm_cache(lean_dir, package_name)
 
 

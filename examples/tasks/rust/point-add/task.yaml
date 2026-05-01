@@ -1,0 +1,6 @@
+task_id: point_add
+name: Add two 2D integer points represented as tuples
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, geometry]
+difficulty: medium

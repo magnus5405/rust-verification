@@ -1,0 +1,6 @@
+task_id: sum_to_x
+name: Sum integers from 0 to x using a while loop
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops, arithmetic]
+difficulty: medium

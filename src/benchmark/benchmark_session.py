@@ -37,7 +37,6 @@ from src.models.tooldefs.helpers import (
     install_lean_lsp_mcp_safety_hooks,
     normalize_lean_project_path,
 )
-from src.models.instructions.prompt import BENCHMARK_PIPELINE_STEPS
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClientKind,
@@ -53,6 +52,10 @@ from src.models.tools import create_benchmark_tools
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BENCHMARK_SKILLS_ROOT = _REPO_ROOT / ".github" / "skills"
+_PERMISSION_TOOL_NAME_MAP: dict[str, str] = {
+    "read": "read_file",
+    "write": "write_file",
+}
 
 
 def benchmark_skill_directories(verification_method: str | None = None) -> list[str]:
@@ -216,6 +219,178 @@ def truncate(text: str, max_len: int = 500) -> str:
     return text[:half] + f"\n… ({len(text) - max_len} chars truncated) …\n" + text[-half:]
 
 
+def _camel_case(name: str) -> str:
+    first, *rest = name.split("_")
+    return first + "".join(part[:1].upper() + part[1:] for part in rest)
+
+
+def _event_attr(obj: Any, name: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(name, obj.get(_camel_case(name), default))
+    return getattr(obj, name, getattr(obj, _camel_case(name), default))
+
+
+def _event_value(value: Any) -> str:
+    raw = getattr(value, "value", value)
+    if raw is None:
+        return ""
+    return str(raw)
+
+
+def _event_str_attr(obj: Any, name: str) -> str:
+    return _event_value(_event_attr(obj, name, ""))
+
+
+def _event_list_attr(obj: Any, name: str) -> list[str]:
+    raw = _event_attr(obj, name, None)
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [str(item) for item in raw if item is not None]
+    return [str(raw)]
+
+
+def _normalize_permission_tool_name(tool_name: str, kind: str = "") -> str:
+    raw = tool_name or kind
+    return _PERMISSION_TOOL_NAME_MAP.get(raw, raw)
+
+
+@dataclass(frozen=True)
+class PermissionRequestInfo:
+    request_id: str = ""
+    tool_call_id: str = ""
+    tool_name: str = ""
+    kind: str = ""
+
+
+@dataclass(frozen=True)
+class PermissionDenial:
+    request_id: str = ""
+    tool_call_id: str = ""
+    tool_name: str = ""
+    kind: str = ""
+    feedback: str = ""
+    message: str = ""
+    path: str = ""
+    rules: tuple[str, ...] = ()
+
+
+def permission_request_info_from_event_data(data: Any) -> PermissionRequestInfo:
+    request = _event_attr(data, "permission_request", None)
+    request_id = _event_str_attr(data, "request_id")
+    tool_call_id = _event_str_attr(request, "tool_call_id") or _event_str_attr(
+        data, "tool_call_id"
+    )
+    kind = _event_value(_event_attr(request, "kind", None) or _event_attr(data, "kind", None))
+    raw_tool_name = _event_str_attr(request, "tool_name") or _event_str_attr(data, "tool_name")
+    tool_name = _normalize_permission_tool_name(raw_tool_name, kind)
+    return PermissionRequestInfo(
+        request_id=request_id,
+        tool_call_id=tool_call_id,
+        tool_name=tool_name,
+        kind=kind,
+    )
+
+
+def permission_completed_result_kind(data: Any) -> str:
+    result = _event_attr(data, "result", None)
+    return _event_value(_event_attr(result, "kind", None) or _event_attr(data, "kind", None))
+
+
+def permission_result_is_denied(kind: str) -> bool:
+    return kind.startswith("denied")
+
+
+def permission_denial_from_completed_event_data(
+    data: Any,
+    *,
+    request_tool_call_ids: dict[str, str],
+    request_tool_names: dict[str, str],
+    tool_names: dict[str, str],
+) -> PermissionDenial | None:
+    kind = permission_completed_result_kind(data)
+    if not permission_result_is_denied(kind):
+        return None
+
+    result = _event_attr(data, "result", None)
+    request_id = _event_str_attr(data, "request_id")
+    tool_call_id = (
+        _event_str_attr(data, "tool_call_id") or request_tool_call_ids.get(request_id, "")
+    )
+    tool_name = (
+        _event_str_attr(data, "tool_name")
+        or request_tool_names.get(request_id, "")
+        or tool_names.get(tool_call_id, "")
+        or "tool"
+    )
+    feedback = _event_str_attr(result, "feedback") or _event_str_attr(data, "feedback")
+    message = (
+        _event_str_attr(result, "message")
+        or _event_str_attr(data, "message")
+        or _event_str_attr(result, "detailed_content")
+        or _event_str_attr(result, "content")
+    )
+    path = _event_str_attr(result, "path") or _event_str_attr(data, "path")
+    rules = tuple(_event_list_attr(result, "rules") or _event_list_attr(data, "rules"))
+    return PermissionDenial(
+        request_id=request_id,
+        tool_call_id=tool_call_id,
+        tool_name=tool_name,
+        kind=kind,
+        feedback=feedback,
+        message=message,
+        path=path,
+        rules=rules,
+    )
+
+
+def permission_denial_from_tool_completion_data(
+    data: Any,
+    *,
+    tool_name: str,
+    tool_call_id: str,
+) -> PermissionDenial | None:
+    result = _event_attr(data, "result", None)
+    kind = _event_value(_event_attr(result, "kind", None))
+    if not permission_result_is_denied(kind):
+        return None
+    return PermissionDenial(
+        tool_call_id=tool_call_id,
+        tool_name=tool_name,
+        kind=kind,
+        feedback=_event_str_attr(result, "feedback"),
+        message=(
+            _event_str_attr(result, "message")
+            or _event_str_attr(result, "detailed_content")
+            or _event_str_attr(result, "content")
+        ),
+        path=_event_str_attr(result, "path"),
+        rules=tuple(_event_list_attr(result, "rules")),
+    )
+
+
+def format_permission_denial(tool_name: str, denial: PermissionDenial) -> str:
+    label_name = tool_name or denial.tool_name or "tool"
+    label = (
+        f"[bold red]✘ {escape(label_name)} request denied by permission handler[/bold red]"
+    )
+    if denial.kind:
+        label += f" [dim]({escape(denial.kind)})[/dim]"
+
+    details: list[str] = []
+    if denial.feedback:
+        details.append(f"[red]{escape(truncate(denial.feedback, 800))}[/red]")
+    if denial.message and denial.message != denial.feedback:
+        details.append(f"[dim]{escape(truncate(denial.message, 800))}[/dim]")
+    if denial.path and denial.path != "/":
+        details.append(f"[dim]path={escape(denial.path)}[/dim]")
+    if denial.rules:
+        details.append(f"[dim]rule: {escape('; '.join(denial.rules))}[/dim]")
+    return "\n".join([label, *details])
+
+
 def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
     """Structured lines for ``benchmark.log``: session / agent state (Copilot SDK events).
 
@@ -310,10 +485,20 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
         ]
 
     if et == SDKSessionEventType.PERMISSION_REQUESTED:
-        return [f"{prefix} permission.requested event_id={eid_s}"]
+        info = permission_request_info_from_event_data(event.data)
+        return [
+            f"{prefix} permission.requested event_id={eid_s} "
+            f"request_id={info.request_id!r} tool={info.tool_name!r} "
+            f"call_id={info.tool_call_id!r}"
+        ]
 
     if et == SDKSessionEventType.PERMISSION_COMPLETED:
-        return [f"{prefix} permission.completed event_id={eid_s}"]
+        request_id = _event_str_attr(event.data, "request_id")
+        kind = permission_completed_result_kind(event.data)
+        return [
+            f"{prefix} permission.completed event_id={eid_s} "
+            f"request_id={request_id!r} kind={kind!r}"
+        ]
 
     if et in (
         SDKSessionEventType.SUBAGENT_STARTED,
@@ -698,6 +883,10 @@ class StreamHandlerState:
     tool_names: Dict[str, str] = field(default_factory=dict)
     pending_writes: Dict[str, str] = field(default_factory=dict)
     pending_edits: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    permission_request_tool_call_ids: Dict[str, str] = field(default_factory=dict)
+    permission_request_tool_names: Dict[str, str] = field(default_factory=dict)
+    denied_tool_calls: Dict[str, PermissionDenial] = field(default_factory=dict)
+    displayed_permission_denials: set[str] = field(default_factory=set)
     streaming_widget: Any = None
     response_buf: List[str] = field(default_factory=list)
     got_first_token: bool = False
@@ -792,18 +981,26 @@ class BenchmarkStreamHandler:
         self.state.reasoning_widget = None
         self.state.streaming_widget = None
 
-    def _set_step(self, step_index: int) -> None:
-        steps = BENCHMARK_PIPELINE_STEPS.get(self.step_mode, [])
-        if not steps:
-            return
-        if step_index <= self.state.step_index or step_index > len(steps):
-            return
-        self.state.step_index = step_index
-        self.bridge.set_pipeline_step(step_index)
-
     def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
         self.bridge.emit_user_visible(content, css_class)
+
+    def _discard_pending_tool_preview(self, call_id: str) -> None:
+        if not call_id:
+            return
+        self.state.pending_writes.pop(call_id, None)
+        self.state.pending_edits.pop(call_id, None)
+
+    def _show_permission_denial(self, denial: PermissionDenial) -> None:
+        call_id = denial.tool_call_id
+        if call_id:
+            self.state.denied_tool_calls[call_id] = denial
+            self._discard_pending_tool_preview(call_id)
+            if call_id in self.state.displayed_permission_denials:
+                return
+            self.state.displayed_permission_denials.add(call_id)
+        tool_name = denial.tool_name or self.state.tool_names.get(call_id, "tool")
+        self._mount_output(format_permission_denial(tool_name, denial), "error-msg")
 
     def _start_assistant_stream_widget(self, full_markup: str) -> None:
         w = Static(full_markup, classes="assistant-msg")
@@ -817,9 +1014,6 @@ class BenchmarkStreamHandler:
         if etype == SDKSessionEventType.ASSISTANT_USAGE:
             return
 
-        step = step_from_tool_event(self.step_mode, event, self.state.step_index)
-        if step:
-            self._set_step(step)
 
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self.state.streaming_widget = None
@@ -898,6 +1092,22 @@ class BenchmarkStreamHandler:
                 tool_name = self.state.tool_names.get(call_id)
             tool_name = tool_name or "tool"
 
+            if call_id:
+                denial = self.state.denied_tool_calls.pop(call_id, None)
+                if denial is not None:
+                    self._discard_pending_tool_preview(call_id)
+                    self.state.displayed_permission_denials.discard(call_id)
+                    return
+
+            completion_denial = permission_denial_from_tool_completion_data(
+                data,
+                tool_name=tool_name,
+                tool_call_id=call_id or "",
+            )
+            if completion_denial is not None:
+                self._show_permission_denial(completion_denial)
+                return
+
             if tool_name in ("report_intent", "sql"):
                 return
             if tool_name == "read_file":
@@ -928,6 +1138,31 @@ class BenchmarkStreamHandler:
                 edit_info=edit_info,
             )
             self._mount_output(label, "tool-result-msg")
+            return
+
+        if etype == SDKSessionEventType.PERMISSION_REQUESTED:
+            info = permission_request_info_from_event_data(data)
+            if info.request_id and info.tool_call_id:
+                self.state.permission_request_tool_call_ids[info.request_id] = info.tool_call_id
+            if info.request_id and info.tool_name:
+                self.state.permission_request_tool_names[info.request_id] = info.tool_name
+            if info.tool_call_id and info.tool_name:
+                self.state.tool_names.setdefault(info.tool_call_id, info.tool_name)
+            return
+
+        if etype == SDKSessionEventType.PERMISSION_COMPLETED:
+            denial = permission_denial_from_completed_event_data(
+                data,
+                request_tool_call_ids=self.state.permission_request_tool_call_ids,
+                request_tool_names=self.state.permission_request_tool_names,
+                tool_names=self.state.tool_names,
+            )
+            if denial is not None:
+                self._show_permission_denial(denial)
+            request_id = _event_str_attr(data, "request_id")
+            if request_id:
+                self.state.permission_request_tool_call_ids.pop(request_id, None)
+                self.state.permission_request_tool_names.pop(request_id, None)
             return
 
         if etype == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
@@ -1109,8 +1344,6 @@ async def run_copilot_benchmark_session(
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
     pipeline_mode: str,
-    system_prompt: str,
-    user_prompt: str,
     model_id: str,
     reasoning: Optional[str],
     task_definition_id: Optional[str],
@@ -1143,7 +1376,6 @@ async def run_copilot_benchmark_session(
     _blog(f"Provider: {provider_id}")
     _blog(f"Model: {model_id}")
     _blog(f"Reasoning effort: {reasoning}")
-    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     try:
         mcp_servers = aeneas_mcp_server(pipeline_mode, workspace / "proofs")
@@ -1153,7 +1385,7 @@ async def run_copilot_benchmark_session(
         return outcome
 
     metrics_collector = BenchmarkMetricsCollector()
-    tools, pipeline_state = create_benchmark_tools(
+    tools, pipeline = create_benchmark_tools(
         workspace,
         logger=modelManager._logger,
         on_output=on_tool_output,
@@ -1161,9 +1393,14 @@ async def run_copilot_benchmark_session(
         metrics=metrics_collector,
         pipeline_mode=pipeline_mode,
     )
-    pipeline_state.set_logger(_blog)
-    modelManager.set_pipeline(pipeline_state)
+    pipeline.set_logger(_blog)
+    modelManager.set_pipeline(pipeline)
     modelManager.set_permission_logger(_blog)
+
+    system_prompt = pipeline.get_system_prompt()
+    user_prompt = pipeline.get_user_prompt()
+
+    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     session_cfg = SessionConfiguration(
         client=sdk,
@@ -1288,7 +1525,7 @@ async def run_copilot_benchmark_session(
             await persist_benchmark_metrics(
                 workspace=workspace,
                 workspace_mgr=workspace_mgr,
-                pipeline_state=pipeline_state,
+                pipeline_state=pipeline,
                 collector=metrics_collector,
                 model_id=model_id,
                 reasoning_effort=reasoning,
@@ -1348,7 +1585,7 @@ async def run_copilot_benchmark_session(
 
 def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     return [
         SubagentConfiguration(
@@ -1374,7 +1611,7 @@ def custom_agents_config() -> List[SubagentConfiguration]:
 
 def _specialist_system_prompt(agent_name: str) -> str:
     """Return the skill prompt for a direct specialist session."""
-    from src.models.instructions.skills import get_subagent_skill_instruction
+    from src.benchmark.instructions.skills import get_subagent_skill_instruction
 
     skill_name_by_agent = {
         "rust-test-writer": "subagent_write_rust_tests",

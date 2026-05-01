@@ -1,0 +1,6 @@
+task_id: eval
+name: Evaluator for an expression
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: Legendary

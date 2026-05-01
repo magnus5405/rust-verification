@@ -1,0 +1,6 @@
+task_id: the array
+name: A hard difficult array
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arrays, loops]
+difficulty: legendary

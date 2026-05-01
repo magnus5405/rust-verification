@@ -1,0 +1,6 @@
+task_id: recursive_adder
+name: Add n to x by incrementing n times recursively
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, recursive]
+difficulty: medium

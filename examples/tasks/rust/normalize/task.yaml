@@ -1,0 +1,6 @@
+task_id: normalize
+name: Normalize a 2D integer pair to have non-negative second component
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic, geometry]
+difficulty: medium

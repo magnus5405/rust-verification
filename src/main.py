@@ -49,12 +49,6 @@ from src.benchmark.loader.predefined import (
     pipeline_mode_for_predefined,
 )
 from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
-from src.models.instructions.prompt import (
-    NATURAL_LANGUAGE_PROMPT_HAX as _NATURAL_LANGUAGE_PROMPT_HAX,
-    RUST_CODE_PROMPT_HAX as _RUST_CODE_PROMPT_HAX,
-    NATURAL_LANGUAGE_PROMPT_AENEAS as _NATURAL_LANGUAGE_PROMPT_AENEAS,
-    RUST_CODE_PROMPT_AENEAS as _RUST_CODE_PROMPT_AENEAS,
-)
 from src.models.tooldefs.helpers import run_cmd
 from src.utils.logging import get_logger, setup_logging
 
@@ -646,41 +640,6 @@ def _benchmark_batch_dir(
     return out_root / verification_method / task_id / model_slug
 
 
-def _user_prompt_for_task(
-    workspace: Path,
-    task,
-    verification_method: str | None = None,
-) -> tuple[str, str]:
-    effective_method = verification_method or task.verification_method
-    if task.input_type in ("rust_code", "cargo_crate"):
-        if effective_method == "hax":
-            system_prompt = _RUST_CODE_PROMPT_HAX.format(max_retries=3)
-        elif effective_method == "aeneas":
-            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-        else:
-            logger.warning(
-                "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                effective_method,
-            )
-            system_prompt = _RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
-        user_prompt = "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        return system_prompt, user_prompt
-    if task.input_type == "natural_language":
-        if effective_method == "hax":
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_HAX.format(max_retries=3)
-        elif effective_method == "aeneas":
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
-        else:
-            logger.warning(
-                "Unknown task verification method '%s', defaulting to Aeneas prompts",
-                effective_method,
-            )
-            system_prompt = _NATURAL_LANGUAGE_PROMPT_AENEAS.format(max_retries=3)
-    body = (workspace / "input.rs").read_text(encoding="utf-8")
-    user_prompt = f"Problem description:\n\n{body}"
-    return system_prompt, user_prompt
-
-
 def _write_benchmark_log_text(log_file: TextIO, text: str, live_logger: logging.Logger | None) -> None:
     """Write benchmark log text and optionally mirror non-empty lines to live CLI output."""
     log_file.write(text)
@@ -841,12 +800,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     task,
                     verification_method=effective_method,
                 )
-                system_prompt, user_prompt = _user_prompt_for_task(
-                    ws,
-                    task,
-                    verification_method=effective_method,
-                )
-                    
 
                 log_path = ws / "benchmark.log"
                 log_f = open(log_path, "w", encoding="utf-8")
@@ -920,8 +873,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                     workspace=ws,
                     workspace_mgr=ws_mgr,
                     pipeline_mode=pipeline_mode,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
                     model_id=model,
                     reasoning=reasoning,
                     task_definition_id=task.task_id,
