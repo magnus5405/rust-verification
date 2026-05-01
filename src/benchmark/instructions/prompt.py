@@ -72,11 +72,22 @@ You have been given a natural-language description of a Rust program. Your job i
 By generating Rust code, writing unit and property-based tests, adding Aeneas theorems, and fixing code as needed, you will ensure the Rust code compiles, passes tests, and verifies with lake build.
 """
 
+TASK_NAVIGATION = """\
+TASK NAVIGATION:
+- The pipeline does not auto-advance or auto-revert stages.
+- Use `list_tasks` to inspect the available stages when needed.
+- Use `get_current_task_description` to confirm the current stage before acting.
+- When the current stage is complete, call `advance_to_next_task` to move forward.
+- If a stage fails or you need to return to the prerequisite stage, call `return_to_previous_task`.
+- Do not assume the orchestrator will advance or revert stages for you.
+"""
+
 ## Instructions / Steps
 RUST_PIPELINE_HAX = """\
 - Each stage MUST complete with exit_code 0 before the next stage can run.
 - Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7). NEVER skip to a later stage.
-- When BLOCKED, go back ONLY to the prerequisite stage (e.g. BLOCKED at HAX TRANSLATION stage -> fix HAX ANNOTATION stage),
+- When BLOCKED, call `return_to_previous_task` to go back ONLY to the prerequisite stage
+	(e.g. BLOCKED at HAX TRANSLATION stage -> fix HAX ANNOTATION stage),
 	never go to stage 1 unless the failure explicitly requires it.
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
@@ -89,7 +100,8 @@ RUST_PIPELINE_HAX = """\
 RUST_PIPELINE_AENEAS = """\
 - Each stage MUST complete with exit_code 0 before the next stage can run.
 - Execute stages IN ORDER (1, 2, 3, 4, 5, 6). NEVER skip to a later stage.
-- When BLOCKED, go back ONLY to the prerequisite stage (e.g. BLOCKED at LAKE BUILD stage -> fix AENEAS THEOREMS AND PROOF stage),
+- When BLOCKED, call `return_to_previous_task` to go back ONLY to the prerequisite stage
+	(e.g. BLOCKED at LAKE BUILD stage -> fix AENEAS THEOREMS AND PROOF stage),
 	never go to stage 1 unless the failure explicitly requires it.
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
@@ -247,6 +259,8 @@ ROLE:
 TASK:
 {RUST_CODE_TASK_HAX}
 
+{TASK_NAVIGATION}
+
 PIPELINE:
 {RUST_PIPELINE_HAX}
 
@@ -273,8 +287,10 @@ ROLE:
 TASK:
 {NATURAL_LANGUAGE_TASK_HAX}
 
+{TASK_NAVIGATION}
+
 PIPELINE:
-{RUST_PIPELINE_HAX	}
+{RUST_PIPELINE_HAX}
 
 STAGES:
 {overview_from_task_list(NATURAL_LANGUAGE_HAX_TASKS)}
@@ -298,6 +314,8 @@ ROLE:
 
 TASK:
 {RUST_CODE_TASK_AENEAS}
+
+{TASK_NAVIGATION}
 
 PIPELINE:
 {RUST_PIPELINE_AENEAS}
@@ -324,6 +342,8 @@ ROLE:
 
 TASK:
 {NATURAL_LANGUAGE_TASK_AENEAS}
+
+{TASK_NAVIGATION}
 
 PIPELINE:
 {RUST_PIPELINE_AENEAS}
