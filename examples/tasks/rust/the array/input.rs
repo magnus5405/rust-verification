@@ -16,7 +16,7 @@ pub fn array_hard_function(arr: &mut [i32]) -> i32{
             let j = x as usize;
 
             if j < arr.len() {
-                acc = acc + arr[j]; w
+                acc = acc + arr[j]; 
                 arr[a] = arr[a] - arr[j]; 
             }
         }
