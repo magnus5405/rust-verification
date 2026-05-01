@@ -1,6 +1,0 @@
-task_id: countdown
-name: Count down from n to 0 recursively
-input_type: rust_code
-rust_input_file: input.rs
-tags: [recursive]
-difficulty: easy
