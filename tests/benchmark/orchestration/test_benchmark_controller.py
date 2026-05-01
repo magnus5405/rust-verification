@@ -8,7 +8,6 @@ from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_b
 
 
 def test_benchmark_controller_loads_mock_pipeline_and_exposes_active_view(tmp_path: Path) -> None:
-
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
