@@ -1,22 +1,26 @@
 STAGE_READ_CODE = """\
 STAGE {stage_number} — READ CODE:
  - Use `read_file` (path="src/lib.rs") to read the provided code.
+ - Then proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_GENERATE_CODE = """\
 STAGE {stage_number} — GENERATE CODE:
  - Generate correct, idiomatic, safe Rust code that solves the problem defined by the natural-language description.
  - Write it to `src/lib.rs` using `write_file`.
+ - After writing the code, use `advance_to_next_task` to proceed to the next stage.
 """
 
 STAGE_CARGO_BUILD = """\
 STAGE {stage_number} — CARGO BUILD:
- - Run `cargo_build`. If exit_code != 0, fix the code with `write_file` and retry.
+ - Run `cargo_build`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the code.
+ - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_CARGO_BUILD_RUST_CODE = """\
 STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, abort the session and summarise the results.
+ - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_GENERATE_UNIT_TESTS = """\
@@ -35,26 +39,28 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
 	- Cover ALL public functions in the crate
- - Then run `cargo_test`. If tests fail, fix tests and retry.
- - Do NOT proceed until both unit and property test suites return exit_code 0.
- - Once cargo_test has succeeded once, you do NOT need to regenerate tests just because a later stage failed.
+ - Then run `advance_to_next_task` to proceed to the testing stage.
 """
 
 STAGE_CARGO_TEST = """\
 STAGE {stage_number} — CARGO TEST:
- - Run `cargo_test`. If exit_code != 0, fix code or tests and retry.
+ - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to a previous stage (Either code-writing or test-generation) and adjust the tests and/or code.
  - Do NOT proceed until cargo_test returns exit_code 0.
+ - When all tests pass, proceed to the next stage with `advance_to_next_task`.
  """
 
 STAGE_CARGO_TEST_RUST_CODE = """\
 STAGE {stage_number} — CARGO TEST:
- - Run `cargo_test`. If exit_code != 0, fix tests and retry.
+ - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the tests.
  - Do NOT proceed until cargo_test returns exit_code 0.
- """
+ - When all tests pass, proceed to the next stage with `advance_to_next_task`.
+"""
 
 STAGE_AENEAS_INIT = """\
 STAGE {stage_number} — AENEAS PROOF SKELETON GENERATION:
- - Run the aeneas_init tool to generate Aeneas proof skeletons based on the Rust code in src/lib.rs. This will create corresponding Lean files under proofs/lean/src/aeneas/"""
+ - Run the aeneas_init tool to generate Aeneas proof skeletons based on the Rust code in src/lib.rs. This will create corresponding Lean files under proofs/lean/src/aeneas/
+ - Then run `advance_to_next_task` to proceed to the next stage.
+"""
 
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
@@ -67,29 +73,34 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
+ - When the MCP server reports that all proof obligations are discharged, proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_LEAN_VERIFICATION_AENEAS = """\
 STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
- - If it fails: ALWAYS go back to stage AENEAS PROOF stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
+ - If it fails: ALWAYS call `return_to_previous_task` to go back to the Aeneas proof stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
+ - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_LEAN_VERIFICATION_HAX = """\
 STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
- - If it fails: ALWAYS go back to stage HAX ANNOTATION stage. Strengthen hax preconditions in src/lib.rs
+ - If it fails: ALWAYS call `return_to_previous_task` to go back to the hax-annotation stage. Strengthen hax preconditions in src/lib.rs
 	(e.g. `#[hax_lib::requires(x < 255)]` for u8 overflow). Then cargo_build,
 	cargo_hax_into_lean, lake_build. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
  - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
+ - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
 """
 
 STAGE_CARGO_HAX_INTO_LEAN = """\
 STAGE {stage_number} — CARGO HAX INTO LEAN:
  - Run `cargo_hax_into_lean` to translate Rust+hax to Lean.
- - If it fails, adjust hax annotations and retry."""
+ - If it fails, use `return_to_previous_task` to return to the hax-annotation stage and adjust the hax annotations.
+ - If it succeeds, use `advance_to_next_task` to proceed to the next stage.
+"""
 
 STAGE_ADD_HAX_ANNOTATIONS = """\
 STAGE {stage_number} — ADD HAX ANNOTATIONS:
@@ -126,5 +137,5 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	 - If the annotated code fails to compile, This often means the prover found a counter example. strengthen the `requires`
 	  clause rather than weakening the `ensures` clause (unless correctness
 	  does not depend on the exact result)
- - Do NOT re-run `cargo_test` just because you added or refined hax annotations.
+ - After writing the annotations, use `advance_to_next_task` to proceed to the next stage.
 """
