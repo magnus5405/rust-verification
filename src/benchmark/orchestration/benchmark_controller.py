@@ -1,4 +1,4 @@
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
 from typing import Callable
 
 from src.benchmark.orchestration.benchmark_view import BenchmarkView

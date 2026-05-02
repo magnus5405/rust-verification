@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from src.benchmark.pipeline import Pipeline
@@ -55,7 +57,7 @@ def test_relative_path_is_src_lib_rs_negative_cases():
 
 
 @pytest.mark.asyncio
-async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path):
+async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path: Path):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
@@ -83,7 +85,7 @@ async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_sub_wrapping_sub_rewrite(tmp_path):
+async def test_write_file_sub_wrapping_sub_rewrite(tmp_path: Path):
     """
     Test that rewriting sub to use wrapping_sub is rejected.
     """
@@ -117,7 +119,7 @@ async def test_write_file_sub_wrapping_sub_rewrite(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path):
+async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path: Path):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
