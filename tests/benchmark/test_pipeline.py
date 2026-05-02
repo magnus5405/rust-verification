@@ -10,7 +10,7 @@ from src.benchmark.pipeline import Pipeline
 def test_from_yaml_loads_mock_pipeline_definition(tmp_path: Path) -> None:
     """from_yaml should construct a Pipeline from the mock YAML definition."""
 
-    pipeline = Pipeline._from_yaml("mock_pipeline", workspace_root=tmp_path)
+    pipeline = Pipeline.load("mock_pipeline", workspace_root=tmp_path)
 
     assert pipeline.name == "mock_pipeline"
     assert pipeline.workspace_root == tmp_path.resolve()

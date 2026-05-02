@@ -418,7 +418,7 @@ class Pipeline:
                    turn_type=turn_type)
 
     @classmethod
-    def load(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType) -> "Pipeline":
+    def load(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
         return cls._from_yaml(name, workspace_root=workspace_root, turn_type=turn_type)
 

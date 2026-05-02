@@ -56,7 +56,11 @@ rev = "main"
         encoding="utf-8",
     )
     pipeline = Pipeline.load("rust_code_hax", tmp_path)
-    runtime = ToolRuntime(tmp_path, pipeline=pipeline)
+    runtime = ToolRuntime(
+        tmp_path,
+        pipeline=pipeline,
+        on_output=lambda *_args: None,
+        logger=lambda *_args: None)
 
     async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:
         return {"exit_code": 0, "stdout": "", "stderr": ""}
