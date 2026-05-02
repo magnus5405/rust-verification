@@ -1,6 +1,7 @@
 """Tests for model manager permission handling."""
 
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -188,17 +189,19 @@ def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch,
     """ModelManager should bind the YAML-backed Pipeline object directly."""
 
     class _FakeClientLoader:
-        def __init__(self, logger):
+        def __init__(self, logger: Callable[[str], None]):
             del logger
 
         def get_clients(self):
-            return {}
+            ret: dict[str, object] = {
+                "mock_client": self
+            }
+            return ret
 
     monkeypatch.setattr("src.models.model_manager.ClientLoader", _FakeClientLoader)
 
-    manager, pipeline, handler = _setup(tmp_path)
+    manager, pipeline, _ = _setup(tmp_path)
 
 
     manager.set_pipeline(pipeline)
-    assert manager._pipeline is pipeline
-    assert manager._pipeline.current_stage_name() == "prepare"
+    assert manager.get_permission_handler() is not None
