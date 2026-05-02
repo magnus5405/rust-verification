@@ -58,14 +58,6 @@ class ModelManager:
         """Return the authenticated user for the specified backend."""
         return await self.get_client(client_id).get_authenticated_user()
 
-    def get_available_models(self, client_id: str) -> list[str]:
-        """Return a list of available model identifiers for the specified client."""
-        client = self._clients.get(client_id)
-        if client is None:
-            raise RuntimeError(f"Client '{client_id}' is not available.")
-
-        return [client.get_available_models()] if hasattr(client, "get_available_models") else []
-
     def getActiveWorkspace(self) -> Path | None:
         return self._active_workspace
 
