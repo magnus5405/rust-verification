@@ -1,4 +1,4 @@
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
 from typing import Callable
 
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
@@ -6,6 +6,23 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import SDKClient
 from src.models.model_manager import ModelManager
 from src.models.tools import ToolRuntime
+
+"""
+* TUI constructs a BenchmarkConfiguration
+* TUI calls the initialized BenchmarkController with the BenchmarkConfiguration, using the start_with_configuration method
+* BenchmarkController initializes the ModelManager, Pipeline, and ToolRuntime based on the BenchmarkConfiguration
+* BenchmarkController provides a BenchmarkView to the TUI for displaying benchmark progress and results
+
+
+
+
+
+Goals for BenchmarkController:
+* Manage the lifecycle of the benchmark, including initialization, execution, and cleanup
+* Provide an interface for the TUI/CLI to interact with the benchmark using the BenchmarkView to display progress and results
+* Allow the caller to view information about running sessions, such as model output, tool execution
+* Allow the caller to abort any running benchmark
+"""
 
 
 class BenchmarkController:
@@ -26,13 +43,14 @@ class BenchmarkController:
         self._modelManager = ModelManager( lambda _msg: None )
 
         pipeline_type = config.task.task_type
+        continuous_or_sequential = config.task.turn_type
 
         benchmark_name = config.task.benchmark_name
 
         benchmark_dir = config.benchmark_root / benchmark_name
         benchmark_dir.mkdir(parents=True, exist_ok=True)
 
-        self._pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir)
+        self._pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir, turn_type = continuous_or_sequential)
 
         self._runtime = ToolRuntime(workspace=benchmark_dir,
                                    logger=lambda _msg: None,

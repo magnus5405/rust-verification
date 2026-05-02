@@ -24,3 +24,14 @@ def test_benchmark_controller_creates_work_directory(tmp_path: Path) -> None:
 
     expected_work_dir = benchmark_configuration.benchmark_root / benchmark_configuration.task.benchmark_name
     assert expected_work_dir.exists() and expected_work_dir.is_dir()
+
+
+def test_benchmark_controller_initializes_pipeline_with_continuous_or_sequental_execution(tmp_path: Path) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    _ = controller.start_with_configuration(config = benchmark_configuration)
+
+    expected_pipeline_type = benchmark_configuration.task.turn_type.value
+    actual_pipeline_type = controller._pipeline.turn_type # type: ignore
+    assert expected_pipeline_type == actual_pipeline_type
