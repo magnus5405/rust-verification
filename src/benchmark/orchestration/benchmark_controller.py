@@ -26,7 +26,7 @@ Goals for BenchmarkController:
 
 
 class BenchmarkController:
-    _modelManager: ModelManager
+    _model_manager: ModelManager
     _pipeline: Pipeline
     _runtime: ToolRuntime
     _callback: Callable[[str], None]
@@ -40,7 +40,7 @@ class BenchmarkController:
     def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         #TODO: Add specific objects for managing the log output from 
         # each of the benchmark-related classes (such as a model-manager log handler)
-        self._modelManager = ModelManager( lambda _msg: None )
+        self._model_manager = ModelManager( lambda _msg: None )
 
         pipeline_type = config.task.task_type
         continuous_or_sequential = config.task.turn_type
@@ -59,9 +59,9 @@ class BenchmarkController:
                                    metrics=None,
                                    on_output=None)
 
-        self._modelManager.set_pipeline(self._pipeline)
+        self._model_manager.set_pipeline(self._pipeline)
 
-        self._modelManager.create_workspace(str(benchmark_dir), overwrite=True)
+        self._model_manager.create_workspace(str(benchmark_dir), overwrite=True)
 
         
 

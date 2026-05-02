@@ -35,3 +35,11 @@ def test_benchmark_controller_initializes_pipeline_with_continuous_or_sequental_
     expected_pipeline_type = benchmark_configuration.task.turn_type.value
     actual_pipeline_type = controller._pipeline.turn_type.value # type: ignore
     assert expected_pipeline_type == actual_pipeline_type
+
+def test_benchmark_controller_initializes_permission_handler_when_pipeline_is_bound(tmp_path: Path) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    _ = controller.start_with_configuration(config = benchmark_configuration)
+
+    assert controller._model_manager.get_permission_handler() is not None #type: ignore
