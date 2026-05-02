@@ -135,24 +135,6 @@ class ModelManager:
         client_id = session_cfg.get_client_id()
         client = self.get_client(client_id)
 
-        if session_cfg.get_config_directory() is None:
-            ws = self.getActiveWorkspace()
-            if ws is None and self._pipeline is not None:
-                ws = self._pipeline.get_workspace()
-            if ws is not None:
-                session_cfg.set_config_directory(ws / "agent")
-
-        if getattr(session_cfg, "get_working_directory", None) is not None:
-            get_working_directory = session_cfg.get_working_directory
-        else:
-            get_working_directory = None
-        if callable(get_working_directory) and get_working_directory() is None:
-            ws = self.getActiveWorkspace()
-            if ws is None and self._pipeline is not None:
-                ws = self._pipeline.get_workspace()
-            if ws is not None and hasattr(session_cfg, "set_working_directory"):
-                session_cfg.set_working_directory(ws)
-
         if self._permission_handler is not None:
             session_cfg.permission_handler = self._permission_handler
 
