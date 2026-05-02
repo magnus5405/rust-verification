@@ -33,5 +33,5 @@ def test_benchmark_controller_initializes_pipeline_with_continuous_or_sequental_
     _ = controller.start_with_configuration(config = benchmark_configuration)
 
     expected_pipeline_type = benchmark_configuration.task.turn_type.value
-    actual_pipeline_type = controller._pipeline.turn_type # type: ignore
+    actual_pipeline_type = controller._pipeline.turn_type.value # type: ignore
     assert expected_pipeline_type == actual_pipeline_type
