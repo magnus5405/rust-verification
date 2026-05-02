@@ -27,7 +27,6 @@ class ModelManager:
         self._active_client_id: str | None = None
         self._active_workspace: Path | None = None
         self._workspace_mgr = BenchmarkWorkspace()
-        self._pipeline: Pipeline | None = None
         self._permission_handler: StateAwareToolRequestHandler | None = None
 
     def get_available_clients(self) -> list[str]:
@@ -66,7 +65,6 @@ class ModelManager:
         self._permission_handler = StateAwareToolRequestHandler(
             self._logger, pipeline, benchmark_workspace
         )
-        self._pipeline = pipeline
 
     def create_workspace(
         self,
@@ -136,6 +134,7 @@ class ModelManager:
 
         return
 
+    # TODO: Fix the unsubscribe mechanism
     def add_session_callback(
         self,
         callback: Callable[[SDKSessionEvent], None],
@@ -147,5 +146,5 @@ class ModelManager:
         if not hasattr(session, "on"):
             raise RuntimeError("Active session does not support callback registration.")
 
-        unsubscribe = session.on(callback)
-        return unsubscribe if callable(unsubscribe) else (lambda: None)
+        _ = session.on(callback)
+        return (lambda: None)
