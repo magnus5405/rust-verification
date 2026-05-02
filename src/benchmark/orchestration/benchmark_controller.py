@@ -67,10 +67,7 @@ class BenchmarkController:
 
         return BenchmarkView()
         
-    
 
-    def register_callback(self, callback: Callable[[str], None]) -> None:
-        raise NotImplementedError("Callback registration not implemented yet.")
     
 
 
