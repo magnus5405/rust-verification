@@ -73,16 +73,18 @@ class ToolRuntime:
     def __init__(
         self,
         workspace: Path,
-        specialist_runner: SpecialistRunner | None,
-        metrics: Any,
-        logger: Callable[[str], None],
-        on_output: Callable[[str], None] | None,
-        pipeline: Pipeline,
+        specialist_runner: SpecialistRunner | None = None,
+        metrics: Any | None = None,
+        logger: Callable[[str], None] | None = None,
+        on_output: Callable[[str], None] | None = None,
+        pipeline: Pipeline | None = None,
     ) -> None:
+        if pipeline is None:
+            raise ValueError("ToolRuntime requires a pipeline.")
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
-        self.logger = logger or _noop_logger
+        self.logger = logger if logger is not None else _noop_logger
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
