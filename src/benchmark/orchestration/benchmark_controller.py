@@ -33,13 +33,14 @@ class BenchmarkController:
     _available_clients: list[SDKClient]
     _available_models: list[str]
 
-    def __init__(self, callback: Callable[[str], None]) -> None:
-        self._callback = callback
+    def __init__(self, callback: Callable[[str], None]):
+        self.callback = callback
+
 
     def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
-        # TODO: Add specific objects for managing the log output from
+        #TODO: Add specific objects for managing the log output from 
         # each of the benchmark-related classes (such as a model-manager log handler)
-        self._model_manager = ModelManager(lambda _msg: None)
+        self._model_manager = ModelManager( lambda _msg: None )
 
         pipeline_type = config.task.task_type
         continuous_or_sequential = config.task.turn_type
@@ -49,20 +50,24 @@ class BenchmarkController:
         benchmark_dir = config.benchmark_root / benchmark_name
         benchmark_dir.mkdir(parents=True, exist_ok=True)
 
-        self._pipeline = Pipeline.load(
-            pipeline_type.value,
-            workspace_root=benchmark_dir,
-            turn_type=continuous_or_sequential,
-        )
+        self._pipeline = Pipeline.load(pipeline_type.value, workspace_root=benchmark_dir, turn_type = continuous_or_sequential)
 
-        self._runtime = ToolRuntime(
-            workspace=benchmark_dir,
-            logger=lambda _msg: None,
-            pipeline=self._pipeline,
-        )
+        self._runtime = ToolRuntime(workspace=benchmark_dir,
+                                   logger=lambda _msg: None,
+                                   pipeline=self._pipeline,
+                                   specialist_runner=None,
+                                   metrics=None,
+                                   on_output=None)
 
         self._model_manager.set_pipeline(self._pipeline)
 
         self._model_manager.create_workspace(str(benchmark_dir), overwrite=True)
 
+        
+
         return BenchmarkView()
+        
+
+    
+
+

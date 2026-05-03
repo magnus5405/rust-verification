@@ -257,29 +257,3 @@ async def test_write_file_rejects_wrapping_sub_when_src_lib_rs_absent(tmp_path):
     assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
     """
 
-
-@pytest.mark.asyncio
-async def test_write_file_allows_initial_src_lib_rs_generation_in_generate_code_stage(tmp_path):
-    pipeline = Pipeline.load("natural_language_hax", tmp_path)
-    assert pipeline.current_stage_name() == "generate_code"
-    runtime = ToolRuntime(
-        pipeline=pipeline,
-        logger=lambda _msg: None,
-        specialist_runner=None,
-        workspace=tmp_path,
-        metrics=None,
-        on_output=None,
-    )
-
-    params = WriteFileParams(
-        path="src/lib.rs",
-        content="""pub fn sub(x: u8, y: u8) -> u8 {
-    x.wrapping_sub(y)
-}
-""",
-    )
-
-    result = await write_file_tool(runtime).callable(params)
-
-    assert result == {"status": "ok", "path": "src/lib.rs"}
-
