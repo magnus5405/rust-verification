@@ -1,6 +1,5 @@
 # Main dependencies
 github-copilot-sdk~=0.3.0
-ollama~=0.6.2
 pydantic~=2.13.3
 python-dotenv~=1.2.2
 pyyaml~=6.0.3
