@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 
 from rich.markup import escape
-from textual import work
+from textual import events, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
@@ -594,7 +594,7 @@ class SDKConfigurationView:
         )
         self._switch_sdk(provider_id)
 
-    def on_button_pressed(self, event) -> None:
+    def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "load-models-btn":
             self._load_models_for_current_form()
             return
@@ -613,7 +613,7 @@ class SDKConfigurationView:
             return
         self._request_send_message(event.value)
 
-    async def on_key(self, event) -> None:
+    async def on_key(self, event: events.Key) -> None:
         if event.key != "q":
             return
         event.stop()

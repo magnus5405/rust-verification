@@ -49,7 +49,7 @@ class SubagentWriteRustPropertyTestsParams(BaseModel):
 async def subagent_write_rust_property_tests_fn(
     runtime: ToolRuntime,
     params: SubagentWriteRustPropertyTestsParams,
-) -> dict:
+) -> dict[str, Any]:
     t0 = time.monotonic()
     try:
         result = await _run_subagent_write_rust_property_tests(runtime, params)
@@ -68,7 +68,7 @@ async def subagent_write_rust_property_tests_fn(
 
 async def subagent_write_rust_tests_fn(
     runtime: ToolRuntime, params: SubagentWriteRustTestsParams
-) -> dict:
+) -> dict[str, Any]:
     t0 = time.monotonic()
     try:
         result = await _run_subagent_write_rust_tests(runtime, params)
@@ -225,7 +225,7 @@ async def _run_subagent_write_rust_property_tests(
 
 async def subagent_generate_rust_tests_fn(
     runtime: ToolRuntime, params: SubagentGenerateRustTestsParams
-) -> dict:
+) -> dict[str, Any]:
     gen_t0 = time.monotonic()
     unit_result, prop_result = await asyncio.gather(
         _run_subagent_write_rust_tests(
@@ -278,7 +278,7 @@ async def subagent_generate_rust_tests_fn(
 
 
 def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: SubagentWriteRustTestsParams) -> dict:
+    async def callable_fn(params: SubagentWriteRustTestsParams) -> dict[str, Any]:
         return await subagent_write_rust_tests_fn(runtime, params)
 
     return ToolDef(
@@ -295,7 +295,7 @@ def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:
 
 
 def subagent_generate_rust_tests(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: SubagentGenerateRustTestsParams) -> dict:
+    async def callable_fn(params: SubagentGenerateRustTestsParams) -> dict[str, Any]:
         return await subagent_generate_rust_tests_fn(runtime, params)
 
     return ToolDef(
@@ -311,7 +311,7 @@ def subagent_generate_rust_tests(runtime: ToolRuntime) -> ToolDef:
 
 
 def subagent_write_rust_property_tests_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: SubagentWriteRustPropertyTestsParams) -> dict:
+    async def callable_fn(params: SubagentWriteRustPropertyTestsParams) -> dict[str, Any]:
         return await subagent_write_rust_property_tests_fn(runtime, params)
 
     return ToolDef(

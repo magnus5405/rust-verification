@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Callable
 
 from src.benchmark.reporting.report import ReportConfig, ReportResult, generate_report
 from src.benchmark.workspace import BENCHMARKS_ROOT
@@ -21,7 +22,7 @@ def build_report_config(
     output_dir: Path,
     task_filters: list[str] | None,
     model_filters: list[str] | None,
-    progress,
+    progress: Callable[[str], None] | None,
 ) -> ReportConfig:
     return ReportConfig(
         input_paths=inputs or [BENCHMARKS_ROOT],

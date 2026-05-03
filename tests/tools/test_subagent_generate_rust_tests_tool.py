@@ -1,6 +1,4 @@
 
-from pathlib import Path
-
 import pytest
 
 from src.models.tooldefs.subagent_write_rust_tests import subagent_generate_rust_tests, SubagentGenerateRustTestsParams
@@ -8,7 +6,7 @@ from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 @pytest.mark.asyncio
-async def test_subagent_generate_rust_tests(tmp_path: Path):
+async def test_subagent_generate_rust_tests(tmp_path):
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     params = SubagentGenerateRustTestsParams(

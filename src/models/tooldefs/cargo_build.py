@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -12,7 +13,7 @@ class CargoBuildParams(BaseModel):
     """Parameters for cargo build tool - no user input needed."""
 
 
-async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
+async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict[str, Any]:
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         return {
@@ -43,7 +44,7 @@ async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict:
 
 
 def cargo_build_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: CargoBuildParams) -> dict:
+    async def callable_fn(params: CargoBuildParams) -> dict[str, Any]:
         return await action(runtime, params)
 
     return ToolDef(

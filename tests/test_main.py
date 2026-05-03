@@ -3,7 +3,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -70,7 +70,7 @@ async def test_launcher_benchmark_action_routes_without_exiting() -> None:
 
     async with app.run_test() as pilot:
         await pilot.pause(0.1)
-        home = app.screen
+        home = cast(Any, app.screen)
         with (
             patch.object(app, "open_route", new=AsyncMock()) as open_route,
             patch.object(app, "exit") as exit_mock,
@@ -88,7 +88,7 @@ async def test_launcher_config_action_routes_without_exiting() -> None:
 
     async with app.run_test() as pilot:
         await pilot.pause(0.1)
-        home = app.screen
+        home = cast(Any, app.screen)
         with (
             patch.object(app, "open_route", new=AsyncMock()) as open_route,
             patch.object(app, "exit") as exit_mock,
@@ -106,7 +106,7 @@ async def test_launcher_report_action_routes_without_exiting() -> None:
 
     async with app.run_test() as pilot:
         await pilot.pause(0.1)
-        home = app.screen
+        home = cast(Any, app.screen)
         with (
             patch.object(app, "open_route", new=AsyncMock()) as open_route,
             patch.object(app, "exit") as exit_mock,
@@ -161,12 +161,14 @@ async def test_launcher_hosted_benchmark_run_shortcut_label_tracks_state() -> No
             await app.open_route("benchmark")
             await pilot.pause(0.3)
 
-            assert app.screen.active_bindings["ctrl+enter"].binding.description == "Run benchmark"
+            screen = cast(Any, app.screen)
 
-            app.screen._set_benchmark_active(True, benchmark_name="demo")
+            assert screen.active_bindings["ctrl+enter"].binding.description == "Run benchmark"
+
+            screen._set_benchmark_active(True, benchmark_name="demo")
             await pilot.pause(0.1)
 
-            assert app.screen.active_bindings["ctrl+enter"].binding.description == "Stop benchmark"
+            assert screen.active_bindings["ctrl+enter"].binding.description == "Stop benchmark"
 
 
 @pytest.mark.asyncio
@@ -255,7 +257,7 @@ async def test_launcher_hosted_pages_return_to_home_with_shortcuts() -> None:
             await pilot.pause(0.1)
             await config_app.open_route("config")
             await pilot.pause(0.3)
-            await config_app.screen.action_quit()
+            await cast(Any, config_app.screen).action_quit()
             await pilot.pause(0.1)
             assert type(config_app.screen).__name__ == "HomeScreen"
 

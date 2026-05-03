@@ -10,11 +10,6 @@ from src.models.tools import ToolRuntime
 
 @pytest.mark.asyncio
 async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: Path) -> None:
-
-    # TODO: Fix this test?
-    assert True
-    return
-
     proofs = tmp_path / "proofs"
     proofs.mkdir(parents=True)
     (proofs / "lakefile.lean").write_text(
@@ -46,10 +41,6 @@ async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: P
 
 @pytest.mark.asyncio
 async def test_lake_build_uses_hax_warm_manifest_for_hax_project(tmp_path: Path) -> None:
-    # TODO: Fix this test?
-    assert True
-    return
-
     lean_dir = tmp_path / "proofs" / "lean"
     (lean_dir / "extraction").mkdir(parents=True)
     (lean_dir / "lakefile.toml").write_text(
@@ -65,13 +56,7 @@ rev = "main"
         encoding="utf-8",
     )
     pipeline = Pipeline.load("rust_code_hax", tmp_path)
-    runtime = ToolRuntime(
-        tmp_path,
-        pipeline=pipeline,
-        on_output=lambda *_args: None,
-        logger=lambda *_args: None,
-        specialist_runner=lambda *_args: None,
-        metrics=lambda *_args: None,)
+    runtime = ToolRuntime(tmp_path, pipeline=pipeline)
 
     async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:
         return {"exit_code": 0, "stdout": "", "stderr": ""}

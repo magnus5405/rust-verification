@@ -3,25 +3,25 @@ pub fn array_hard_function(arr: &mut [i32]) -> i32{
     let mut acc: i32 = 0;
 
     while a < arr.len() {
-        let x = arr[a]; // index safety
+        let x = arr[a];
 
         if x < 0 {
-            let b = (-x) as usize; // overflow if x == i32 lower bound
+            let b = (-x) as usize; 
 
             if b < arr.len() {
-                acc = acc + arr[b]; // overflow
-                arr[b] = arr[b] + x; // overflow
+                acc = acc + arr[b]; 
+                arr[b] = arr[b] + x; 
             }
         } else {
             let j = x as usize;
 
             if j < arr.len() {
-                acc = acc + arr[j]; // overflow
-                arr[a] = arr[a] - arr[j]; // overflow
+                acc = acc + arr[j]; 
+                arr[a] = arr[a] - arr[j]; 
             }
         }
 
-        a = a + 1; // usize overflow think is possible
+        a = a + 1; 
     }
 
     acc

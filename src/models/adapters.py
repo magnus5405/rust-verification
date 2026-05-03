@@ -1,5 +1,5 @@
 import inspect
-from typing import Any, Callable, Dict, List, Optional, Literal
+from typing import Any, Callable, Dict, List, Optional, Literal, cast
 
 from pathlib import Path
 from copilot import CopilotSession, define_tool as define_copilot_tool
@@ -9,8 +9,8 @@ from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
 
 from copilot.session import (
     CustomAgentConfig as CopilotCustomAgentConfig,
-    MCPLocalServerConfig as CopilotMCPLocalServerConfig,
-    MCPRemoteServerConfig,
+    MCPHTTPServerConfig as CopilotMCPHTTPServerConfig,
+    MCPStdioServerConfig as CopilotMCPStdioServerConfig,
     PermissionRequestResult as CopilotPermissionRequestResult,
     SystemMessageReplaceConfig,
 )
@@ -208,26 +208,19 @@ def CopilotRequestHandler(
             if not attr.startswith("_") and not callable(getattr(result, attr)):
                 logger(f"ToolRequestResult attribute: {attr} = {getattr(result, attr)}")
 
-        copilot_kind: Literal["approved", "denied-by-rules"]
+        copilot_kind: Literal["approve-once", "reject"]
 
         match result.kind:
             case ToolRequestResultKind.ALLOWED_REQUEST:
-                copilot_kind = "approved"
+                copilot_kind = "approve-once"
             case ToolRequestResultKind.REJECTED_REQUEST:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
             case ToolRequestResultKind.NONEXISTENT_TOOL:
-                copilot_kind = "denied-by-rules"
+                copilot_kind = "reject"
             case ToolRequestResultKind.NULL_REQUEST_RESULT:
-                copilot_kind = "denied-by-rules"
-            case _:
-                copilot_kind = "denied-by-rules"
-
+                copilot_kind = "reject"
         copilot_result = CopilotPermissionRequestResult(
             kind=copilot_kind,
-            rules=result.get_rules(),
-            feedback=result.get_feedback(),
-            message=result.get_message(),
-            path=result.get_path(),
         )
         return copilot_result
 
@@ -237,10 +230,10 @@ def CopilotRequestHandler(
 class ClientLoader:
     """Helper class to load and adapt clients from different SDKs into a common interface."""
 
-    def __init__(self, logger: Callable[[str], None], requestHandler: Any = None):
+    def __init__(self, logger: Callable[[str], None], requestHandler: Any = None) -> None:
         self.logger = logger
         self.requestHandler = requestHandler
-        self.initializedClients = {}
+        self.initializedClients: dict[str, SDKClient] = {}
 
         copilotSDKClient = self.load_copilot_client(logger)
         if copilotSDKClient is not None:
@@ -253,7 +246,11 @@ class ClientLoader:
         copilotClientImpl = CopilotClientImpl()
         return self.CopilotClientAdapter(copilotClientImpl, logger)
 
-    def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
+    def CopilotClientAdapter(
+        self,
+        client: CopilotClientImpl,
+        logger: Callable[[str], None],
+    ) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
         return _CopilotClientAdapterImpl(client, logger)
 
@@ -279,8 +276,8 @@ class CopilotMCPLocalServerConfigAdapter:
     """Adapter for translating SDK-agnostic MCP local-server config to Copilot config."""
 
     @staticmethod
-    def adapt(config: MCPLocalServerConfig) -> CopilotMCPLocalServerConfig:
-        adapted: CopilotMCPLocalServerConfig = {
+    def adapt(config: MCPLocalServerConfig) -> CopilotMCPStdioServerConfig:
+        adapted: CopilotMCPStdioServerConfig = {
             "tools": list(config.get("tools", [])),
             "command": config["command"],
             "args": list(config["args"]),
@@ -299,7 +296,7 @@ class CopilotMCPLocalServerConfigAdapter:
     def adapt_mapping(
         cls,
         configs: dict[str, MCPLocalServerConfig] | None,
-    ) -> dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig]:
+    ) -> dict[str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig]:
         if not configs:
             return {}
         return {
@@ -368,17 +365,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         # Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
         for subagent_cfg in getattr(session_cfg, "subagent_configurations", None) or []:
-            copilot_subagent_configurations.append(
-                CopilotCustomAgentConfig(
-                    {
-                        "name": subagent_cfg.client,
-                        "display_name": subagent_cfg.client,
-                        "description": "",
-                        "tools": subagent_cfg.tools,
-                        "prompt": subagent_cfg.user_prompt,
-                    }
-                )
-            )
+            agent_config: dict[str, Any] = {
+                "name": subagent_cfg.client,
+                "display_name": subagent_cfg.client,
+                "description": getattr(subagent_cfg, "description", "") or "",
+                "tools": subagent_cfg.tools,
+                "prompt": subagent_cfg.user_prompt,
+            }
+            skills = getattr(subagent_cfg, "skills", None)
+            if skills:
+                agent_config["skills"] = list(skills)
+            copilot_subagent_configurations.append(cast(CopilotCustomAgentConfig, agent_config))
 
         get_config_directory = getattr(session_cfg, "get_config_directory", None)
         if callable(get_config_directory):
@@ -392,7 +389,9 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             working_directory = getattr(session_cfg, "working_directory", None)
 
-        copilot_mcp_servers: dict[str, CopilotMCPLocalServerConfig | MCPRemoteServerConfig] = {}
+        copilot_mcp_servers: dict[
+            str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig
+        ] = {}
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )
@@ -402,6 +401,9 @@ class _CopilotClientAdapterImpl(SDKClient):
             "excluded_tools": getattr(session_cfg, "excluded_tools", None)
             or EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
+            "include_sub_agent_streaming_events": bool(
+                getattr(session_cfg, "include_sub_agent_streaming_events", True)
+            ),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
             # Keep these raw fields for adapter-level tests and lightweight fakes.
@@ -421,6 +423,11 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
+        default_agent_excluded_tools = getattr(session_cfg, "default_agent_excluded_tools", None)
+        if default_agent_excluded_tools:
+            copilot_config_dict["default_agent"] = {
+                "excluded_tools": list(default_agent_excluded_tools)
+            }
         if config_directory is not None:
             copilot_config_dict["config_dir"] = str(config_directory)
         if working_directory is not None:

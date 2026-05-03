@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -17,7 +18,10 @@ class CargoHaxIntoLeanParams(BaseModel):
     """Parameters for cargo hax into lean tool - no user input needed."""
 
 
-async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanParams) -> dict:
+async def cargo_hax_into_lean(
+    runtime: ToolRuntime,
+    params: CargoHaxIntoLeanParams,
+) -> dict[str, Any]:
     raw = await run_cmd(
         "cargo",
         "hax",
@@ -49,7 +53,7 @@ async def cargo_hax_into_lean(runtime: ToolRuntime, params: CargoHaxIntoLeanPara
 
 
 def cargo_hax_into_lean_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: CargoHaxIntoLeanParams) -> dict:
+    async def callable_fn(params: CargoHaxIntoLeanParams) -> dict[str, Any]:
         return await cargo_hax_into_lean(runtime, params)
 
     return ToolDef(

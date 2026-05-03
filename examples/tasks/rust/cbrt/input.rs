@@ -3,7 +3,7 @@ pub fn cbrt(x: u8) -> u8 {
     let mut high: u8 = x;
     while low <= high {
         let mid = (low + high) / 2;
-        let cube = mid * mid * mid; // panic: overflow
+        let cube = mid * mid * mid;
         if cube == x {
             return mid;
         } else if cube < x {

@@ -103,7 +103,7 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
             _log(f"Lean LSP invalidation marker could not be read: {exc}")
             return ""
 
-    def _invalidate_if_needed(ctx: Context) -> None:
+    def _invalidate_if_needed(ctx: Context[Any, Any]) -> None:
         lifespan = ctx.request_context.lifespan_context
         project_root = getattr(lifespan, "lean_project_path", None)
         if project_root is None:
@@ -130,7 +130,7 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
                 _log(f"Lean LSP client close failed during invalidation: {exc}")
         _log(f"Lean LSP client invalidated for {project_root}")
 
-    def _normalized_path(ctx: Context, file_path: str, *, require_exists: bool) -> str:
+    def _normalized_path(ctx: Context[Any, Any], file_path: str, *, require_exists: bool) -> str:
         lifespan = ctx.request_context.lifespan_context
         project_root = getattr(lifespan, "lean_project_path", None)
         if project_root is None:
@@ -143,18 +143,23 @@ def install_lean_lsp_mcp_safety_hooks(logger: Callable[[str], None] | None = Non
         except (FileNotFoundError, OSError):
             return file_path
 
-    def setup_client_for_file(ctx: Context, file_path: str) -> str | None:
+    def setup_client_for_file(ctx: Context[Any, Any], file_path: str) -> str | None:
         _invalidate_if_needed(ctx)
         normalized = _normalized_path(ctx, file_path, require_exists=True)
         result: str | None = original_setup_client_for_file(ctx, normalized)
         return result
 
-    def resolve_file_path(ctx: Context, file_path: str, *, require_exists: bool = True) -> Path:
+    def resolve_file_path(
+        ctx: Context[Any, Any],
+        file_path: str,
+        *,
+        require_exists: bool = True,
+    ) -> Path:
         normalized = _normalized_path(ctx, file_path, require_exists=require_exists)
         result: Path = original_resolve_file_path(ctx, normalized, require_exists=require_exists)
         return result
 
-    def infer_project_path(file_path: str, ctx: Context | None = None) -> Path | None:
+    def infer_project_path(file_path: str, ctx: Context[Any, Any] | None = None) -> Path | None:
         if ctx is None:
             result: Path | None = original_infer_project_path(file_path, ctx=ctx)
             return result

@@ -34,6 +34,7 @@ from src.models.model_interface import (
     SDKSessionEventType,
     SDKSessionPayload,
     SessionConfiguration,
+    SubagentConfiguration,
     ToolFactoryInterface,
     ToolRequest,
     ToolRequestHandler,
@@ -159,11 +160,42 @@ class FakeCopilotSession(CopilotSession):
 
         return _unsubscribe
 
-    async def send(self, *args: Any, **kwargs: Any) -> None:
-        self.send_only_calls.append((args, kwargs))
+    async def send(
+        self,
+        prompt: str,
+        *,
+        attachments: Any = None,
+        mode: Any = None,
+        request_headers: dict[str, str] | None = None,
+    ) -> str:
+        kwargs: dict[str, Any] = {}
+        if attachments is not None:
+            kwargs["attachments"] = attachments
+        if mode is not None:
+            kwargs["mode"] = mode
+        if request_headers is not None:
+            kwargs["request_headers"] = request_headers
+        self.send_only_calls.append(((prompt,), kwargs))
+        return "fake-message-id"
 
-    async def send_and_wait(self, *args: Any, **kwargs: Any) -> None:
-        self.send_calls.append((args, kwargs))
+    async def send_and_wait(
+        self,
+        prompt: str,
+        *,
+        attachments: Any = None,
+        mode: Any = None,
+        request_headers: dict[str, str] | None = None,
+        timeout: float = 60.0,
+    ) -> Any | None:
+        kwargs: dict[str, Any] = {"timeout": timeout}
+        if attachments is not None:
+            kwargs["attachments"] = attachments
+        if mode is not None:
+            kwargs["mode"] = mode
+        if request_headers is not None:
+            kwargs["request_headers"] = request_headers
+        self.send_calls.append(((prompt,), kwargs))
+        return None
 
     async def abort(self) -> None:
         self.abort_calls += 1
@@ -330,7 +362,7 @@ def test_copilot_permission_handler_rejects_native_read_outside_workspace(
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_extracts_native_write_file_name(
@@ -348,7 +380,7 @@ def test_copilot_permission_handler_extracts_native_write_file_name(
         {},
     )
 
-    assert result.kind == "approved"
+    assert result.kind == "approve-once"
 
 
 def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> None:
@@ -364,7 +396,7 @@ def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> 
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_extracts_custom_tool_args_path(
@@ -383,7 +415,7 @@ def test_copilot_permission_handler_extracts_custom_tool_args_path(
         {},
     )
 
-    assert result.kind == "denied-by-rules"
+    assert result.kind == "reject"
 
 
 
@@ -482,6 +514,44 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
     assert fake_impl.create_calls[0]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_forwards_sdk_03_agent_controls() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        streaming=True,
+        subagent_configurations=[
+            SubagentConfiguration(
+                client="rust-test-writer",
+                streaming=True,
+                tools=["read_file", "write_file"],
+                user_prompt="write unit tests",
+                skills=["rust-test-writer"],
+                description="Writes unit tests.",
+            )
+        ],
+        default_agent_excluded_tools=["subagent_write_rust_tests"],
+        include_sub_agent_streaming_events=True,
+    )
+
+    await adapter.create_session(cfg)
+
+    forwarded = fake_impl.create_calls[0]
+    assert forwarded["include_sub_agent_streaming_events"] is True
+    assert forwarded["default_agent"] == {
+        "excluded_tools": ["subagent_write_rust_tests"]
+    }
+    custom_agent = forwarded["custom_agents"][0]
+    assert custom_agent["name"] == "rust-test-writer"
+    assert custom_agent["description"] == "Writes unit tests."
+    assert custom_agent["skills"] == ["rust-test-writer"]
 
 
 @pytest.mark.asyncio
