@@ -9,6 +9,7 @@ from typing import Any, Callable
 import yaml
 
 from src.benchmark.instructions.prompt import construct_stage_summary_list, construct_system_prompt, construct_user_prompt
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
 _SUMMARY_FLAG_NAMES = (
@@ -104,6 +105,7 @@ class Pipeline:
     name: str
     logger: Callable[[str], None]
     current_stage_passed: bool = False
+    turn_type: BenchmarkTurnType
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     active_step: int = 0
@@ -112,13 +114,16 @@ class Pipeline:
 
     def __init__(
         self,
-        name: str = "rust_code",
-        workspace_root: Path = Path("."),
-        pipeline_steps: list[PipelineStep] | None = None,
-        current_stage_passed: bool = False,
+        name: str,
+        workspace_root: Path,
+        pipeline_steps: list[PipelineStep],
+        current_stage_passed: bool,
+        # TODO: remove this default once all usage of Pipeline is updated
+        turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
     ) -> None:
         self.name = name
         self.workspace_root = workspace_root.resolve()
+        self.turn_type = turn_type
         self.steps = list(pipeline_steps or [])
         self.active_step = 0
         self.current_stage_passed = current_stage_passed
@@ -351,7 +356,7 @@ class Pipeline:
         return construct_user_prompt(self.name, self.workspace_root)
 
     @classmethod
-    def _from_yaml(cls, name: str, workspace_root: Path) -> Pipeline:
+    def _from_yaml(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType) -> Pipeline:
         """Construct a pipeline from a YAML definition file."""
         definition_path = PIPELINE_DIR / f"{name}.yaml"
         if not definition_path.is_file():
@@ -406,12 +411,16 @@ class Pipeline:
             first_stage_passed = False
 
         name = str(raw.get("name") or definition_path.stem)
-        return cls(name=name, workspace_root=workspace_root, pipeline_steps=steps, current_stage_passed=first_stage_passed)
+        return cls(name=name,
+                   workspace_root=workspace_root,
+                   pipeline_steps=steps,
+                   current_stage_passed=first_stage_passed,
+                   turn_type=turn_type)
 
     @classmethod
-    def load(cls, name: str, workspace_root: Path) -> "Pipeline":
+    def load(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS) -> "Pipeline":
         """Load a named pipeline definition from the repository YAML files."""
-        return cls._from_yaml(name, workspace_root=workspace_root)
+        return cls._from_yaml(name, workspace_root=workspace_root, turn_type=turn_type)
 
     def write_targets(self) -> tuple[str, ...]:
         """Return the current stage's explicit write targets for convenience."""

@@ -27,7 +27,7 @@ from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path):
+async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path: Path):
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     tooldef = list_tasks_tool(mock_runtime)
@@ -37,7 +37,7 @@ async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_get_current_task_description_returns_active_task_description(tmp_path):
+async def test_get_current_task_description_returns_active_task_description(tmp_path: Path):
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     tooldef = get_current_task_description_tool(mock_runtime)
@@ -47,7 +47,7 @@ async def test_get_current_task_description_returns_active_task_description(tmp_
 
 
 @pytest.mark.asyncio
-async def test_advance_to_next_task_moves_active_step_forward(tmp_path):
+async def test_advance_to_next_task_moves_active_step_forward(tmp_path: Path):
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
     assert mock_pipeline.get_current_step_index() == 0
 
@@ -60,7 +60,7 @@ async def test_advance_to_next_task_moves_active_step_forward(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_return_to_previous_task_moves_active_step_backward(tmp_path):
+async def test_return_to_previous_task_moves_active_step_backward(tmp_path: Path):
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     mock_pipeline.current_stage_passed = True
