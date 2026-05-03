@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 __all__ = ["BenchmarkApp", "ReportApp", "RootTuiApp", "SDKConfiguration"]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "RootTuiApp":
         from src.tui.app import RootTuiApp
 

@@ -187,7 +187,7 @@ def write_aeneas_lake_manifest(crate_name: str, proofs_dir: Path) -> None:
     )
 
 
-async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict:
+async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict[str, Any]:
     crate_name = cargo_crate_name(project_root)
 
     _ = await run_cmd(

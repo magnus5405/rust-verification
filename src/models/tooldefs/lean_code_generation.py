@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel
 
 from src.models.tooldefs.helpers import format_result, lean_package_name, run_cmd
@@ -10,7 +12,7 @@ class LeanCodeGenerationParams(BaseModel):
 
 
 # Does not work as anaeas is not in path, welp
-async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams) -> dict:
+async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams) -> dict[str, Any]:
     crate_name = lean_package_name(runtime.ws)
     namespace = "".join(part.capitalize() for part in crate_name.split("_") if part)
     raw = await run_cmd(
@@ -45,7 +47,7 @@ async def action(runtime: ToolRuntime, params: LeanCodeGenerationParams) -> dict
 
 
 def lean_code_generation_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: LeanCodeGenerationParams) -> dict:
+    async def callable_fn(params: LeanCodeGenerationParams) -> dict[str, Any]:
         return await action(runtime, params)
 
     return ToolDef(

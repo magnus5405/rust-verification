@@ -24,7 +24,7 @@ LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
 class AgentConfigProviderRegistry:
     """Lazy proxy that avoids importing the TUI registry during config bootstrap."""
 
-    def __new__(cls, *args: Any, **kwargs: Any):
+    def __new__(cls, *args: Any, **kwargs: Any) -> Any:
         from src.tui.config.services.sdk_registry import (
             AgentConfigProviderRegistry as _AgentConfigProviderRegistry,
         )

@@ -8,8 +8,11 @@ import pytest
 
 from src.benchmark.benchmark_session import (
     BenchmarkStreamHandler,
+    DEFAULT_AGENT_EXCLUDED_TOOLS,
     HeadlessBenchmarkBridge,
     aeneas_mcp_server,
+    benchmark_skill_directories,
+    custom_agents_config,
     iter_benchmark_session_trace_lines,
     run_copilot_benchmark_session,
 )
@@ -36,6 +39,13 @@ def test_aeneas_mcp_server_normalizes_project_path(tmp_path) -> None:
     assert server["args"][:2] == ["-m", "src.benchmark.benchmark_session"]
     assert server["args"][-1] == str(project.resolve())
     assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
+
+
+def test_aeneas_skill_directories_include_subagent_and_aeneas_roots() -> None:
+    directories = [Path(item) for item in benchmark_skill_directories("aeneas")]
+
+    assert any(path.name == "skills" and path.parent.name == ".github" for path in directories)
+    assert any(path.name == "aeneas" for path in directories)
 
 
 class _CollectingBridge(HeadlessBenchmarkBridge):
@@ -110,6 +120,105 @@ def test_stream_handler_displays_permission_denial_instead_of_write_success() ->
     assert "Denied write to 'src/lib.rs'" in rendered
     assert "[green]✔" not in rendered
     assert "pub fn f()" not in rendered
+
+
+def test_stream_handler_routes_subagent_deltas_outside_root_response() -> None:
+    bridge = _CollectingBridge()
+    log_lines: list[str] = []
+    handler = BenchmarkStreamHandler(
+        bridge=bridge,
+        step_mode="rust_code_hax",
+        bench_log=log_lines.append,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.SUBAGENT_STARTED,
+            SimpleNamespace(
+                agent_name="rust-test-writer",
+                tool_call_id="task_1",
+                agent_id="agent_1",
+            ),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="writing tests", parent_tool_call_id="task_1"),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            SimpleNamespace(delta_content="checking edge cases", agent_id="agent_1"),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="root reply"),
+        )
+    )
+
+    assert handler.state.response_buf == ["root reply"]
+    assert handler.state.subagent_message_buffers["rust-test-writer"] == ["writing tests"]
+    assert handler.state.subagent_reasoning_buffers["rust-test-writer"] == [
+        "checking edge cases"
+    ]
+    assert "Subagent rust-test-writer: writing tests" in "\n".join(log_lines)
+
+
+def test_stream_handler_records_native_subagent_completion_as_pipeline_tool() -> None:
+    class FakePipeline:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, object]] = []
+
+        def record(
+            self,
+            tool_name: str,
+            exit_code: int,
+            stdout: str,
+            stderr: str,
+            duration_seconds: float | None = None,
+        ) -> None:
+            self.calls.append(
+                {
+                    "tool_name": tool_name,
+                    "exit_code": exit_code,
+                    "stdout": stdout,
+                    "stderr": stderr,
+                    "duration_seconds": duration_seconds,
+                }
+            )
+
+    pipeline = FakePipeline()
+    handler = BenchmarkStreamHandler(
+        bridge=_CollectingBridge(),
+        step_mode="rust_code_hax",
+        bench_log=lambda _line: None,
+        pipeline_state=pipeline,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.SUBAGENT_COMPLETED,
+            SimpleNamespace(
+                agent_name="rust-property-test-writer",
+                tool_call_id="task_2",
+                duration_ms=1500,
+            ),
+        )
+    )
+
+    assert pipeline.calls == [
+        {
+            "tool_name": "subagent_write_rust_property_tests",
+            "exit_code": 0,
+            "stdout": "Subagent rust-property-test-writer completed",
+            "stderr": "",
+            "duration_seconds": 1.5,
+        }
+    ]
 
 
 def test_permission_trace_lines_include_decision_context() -> None:
@@ -279,11 +388,6 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
         "src.benchmark.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
-    monkeypatch.setattr(
-        "src.benchmark.benchmark_session.custom_agents_config",
-        lambda: [],
-    )
-
     outcome = await run_copilot_benchmark_session(
         modelManager=model_manager,
         sdk="copilot",
@@ -303,6 +407,17 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.get_mcp_servers() == {}
     assert model_manager.session_cfg.get_working_directory() == workspace
-    assert model_manager.session_cfg.excluded_tools == ["task"]
-    assert model_manager.session_cfg.subagent_configurations == []
+    assert model_manager.session_cfg.excluded_tools is None
+    assert model_manager.session_cfg.default_agent_excluded_tools == DEFAULT_AGENT_EXCLUDED_TOOLS
+    assert model_manager.session_cfg.include_sub_agent_streaming_events is True
+    assert len(model_manager.session_cfg.subagent_configurations) == len(custom_agents_config())
+    agents_by_name = {
+        agent.client: agent.skills
+        for agent in model_manager.session_cfg.subagent_configurations
+    }
+    assert agents_by_name == {
+        "rust-test-writer": ["rust-test-writer"],
+        "rust-property-test-writer": ["rust-property-test-writer"],
+        "hax-annotator": ["hax-annotator"],
+    }
     assert outcome.session_error == "session stopped for test"

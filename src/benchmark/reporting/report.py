@@ -184,7 +184,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         task_i = {t: i for i, t in enumerate(tasks)}
         model_j = {m: j for j, m in enumerate(models)}
 
-        def _matrix(getter) -> np.ndarray:
+        def _matrix(getter: Callable[[TaskModelCell], float | None]) -> np.ndarray:
             mat = np.full((len(tasks), len(models)), np.nan)
             for c in ds.cells:
                 i = task_i.get(c.task_label)

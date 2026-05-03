@@ -35,7 +35,7 @@ class SDKClient(ABC):
     """Abstract interface for AI models."""
 
     @abstractmethod
-    def __init__(self, model_name: str, config: Optional[Dict] = None):
+    def __init__(self, model_name: str, config: Optional[Dict[str, Any]] = None):
         """
         Initialize the model.
 
@@ -73,7 +73,7 @@ class SDKClient(ABC):
         return None
 
     @abstractmethod
-    async def create_session(self, session_cfg: "SessionConfiguration") -> "SDKSession":
+    async def create_session(self, session_cfg: "SessionConfiguration") -> "SDKSession | None":
         """Create and return a backend session using the provided configuration."""
         raise NotImplementedError
 
@@ -332,6 +332,8 @@ class SubagentConfiguration:
     streaming: bool
     tools: list[str]
     user_prompt: str
+    skills: list[str]
+    description: str
 
     def __init__(
         self,
@@ -339,11 +341,15 @@ class SubagentConfiguration:
         streaming: bool,
         tools: list[str],
         user_prompt: str,
+        skills: list[str] | None = None,
+        description: str = "",
     ):
         self.client = client
         self.streaming = streaming
         self.tools = tools
         self.user_prompt = user_prompt
+        self.skills = list(skills or [])
+        self.description = description
 
 
 class MCPLocalServerConfig(TypedDict, total=False):
@@ -375,6 +381,8 @@ class SessionConfiguration:
         working_directory: Path | None = None,
         available_tools: list[str] | None = None,
         excluded_tools: list[str] | None = None,
+        default_agent_excluded_tools: list[str] | None = None,
+        include_sub_agent_streaming_events: bool = True,
         provider_id: str = "",
         provider_config: dict[str, Any] | None = None,
         model_capabilities: Any | None = None,
@@ -393,6 +401,8 @@ class SessionConfiguration:
         self.working_directory = working_directory
         self.available_tools = available_tools
         self.excluded_tools = excluded_tools
+        self.default_agent_excluded_tools = default_agent_excluded_tools
+        self.include_sub_agent_streaming_events = include_sub_agent_streaming_events
         self.provider_id = provider_id
         self.provider_config = provider_config
         self.model_capabilities = model_capabilities

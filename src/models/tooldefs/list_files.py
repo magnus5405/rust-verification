@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -17,7 +18,7 @@ class ListFilesParams(BaseModel):
     )
 
 
-async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict:
+async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict[str, Any]:
     target = safe_resolve(runtime.ws, params.path)
     if not target.is_dir():
         runtime.record(
@@ -43,7 +44,7 @@ async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict:
 
 
 def list_files_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: ListFilesParams) -> dict:
+    async def callable_fn(params: ListFilesParams) -> dict[str, Any]:
         return await list_files(runtime, params)
 
     return ToolDef(

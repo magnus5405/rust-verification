@@ -1,4 +1,6 @@
 """Benchmark task definitions, runner, TUI, and workspace management."""
+from typing import Any
+
 from src.benchmark.types import (  # noqa: F401
     BenchmarkConfig,
     ValidationResult,
@@ -15,7 +17,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "BenchmarkApp":
         from src.tui.benchmark.screen import BenchmarkApp
 

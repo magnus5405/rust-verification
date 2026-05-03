@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from rich.markup import escape
 from textual.widgets import Static
 
@@ -15,7 +17,7 @@ async def run_benchmark(
     app: "BenchmarkApp",
     *,
     name: str,
-    container,
+    container: Any,
     text: str = "",
     predefined_task_id: str | None = None,
 ) -> None:
@@ -55,7 +57,7 @@ async def run_benchmark(
     )
 
 
-async def run_followup(app: "BenchmarkApp", *, prompt: str, container) -> None:
+async def run_followup(app: "BenchmarkApp", *, prompt: str, container: Any) -> None:
     """Continue the active benchmark session with a user follow-up."""
 
     await container.mount(

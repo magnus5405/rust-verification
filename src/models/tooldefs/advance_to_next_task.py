@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel
 
 from src.models.tools import ToolDef
@@ -10,7 +12,10 @@ class AdvanceToNextTaskParams(BaseModel):
     """Parameters for advancing to the next task."""
 
 
-async def advance_to_next_task(_runtime: ToolRuntime, _params: AdvanceToNextTaskParams) -> dict:
+async def advance_to_next_task(
+    _runtime: ToolRuntime,
+    _params: AdvanceToNextTaskParams,
+) -> dict[str, Any]:
     """Advance to the next task in the benchmark workflow."""
     _runtime.record(
         "advance_to_next_task",
@@ -23,7 +28,7 @@ async def advance_to_next_task(_runtime: ToolRuntime, _params: AdvanceToNextTask
 
 
 def advance_to_next_task_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: AdvanceToNextTaskParams) -> dict:
+    async def callable_fn(params: AdvanceToNextTaskParams) -> dict[str, Any]:
         return await advance_to_next_task(runtime, params)
 
     return ToolDef(

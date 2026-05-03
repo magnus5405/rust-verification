@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -13,7 +14,7 @@ class CargoTestParams(BaseModel):
     """Parameters for cargo test tool - no user input needed."""
 
 
-async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
+async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict[str, Any]:
     unit = await run_cmd(
         "cargo",
         "test",
@@ -77,7 +78,7 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict:
 
 
 def cargo_test_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: CargoTestParams) -> dict:
+    async def callable_fn(params: CargoTestParams) -> dict[str, Any]:
         return await action(runtime, params)
 
     return ToolDef(

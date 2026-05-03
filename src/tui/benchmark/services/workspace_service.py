@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.benchmark.loader.predefined import PredefinedTaskLoader
+from src.models.model_manager import ModelManager
 from src.tui.benchmark.services.pipeline_service import (
     prompts_for_manual_input,
     prompts_for_predefined_task,
@@ -12,7 +13,7 @@ from src.tui.benchmark.state import PreparedBenchmark
 
 def prepare_manual_benchmark(
     *,
-    model_manager,
+    model_manager: ModelManager,
     name: str,
     input_text: str,
     mode: str,
@@ -47,7 +48,7 @@ def prepare_manual_benchmark(
 def prepare_predefined_benchmark(
     *,
     loader: PredefinedTaskLoader,
-    model_manager,
+    model_manager: ModelManager,
     name: str,
     task_id: str,
     verification_method: str | None = None,

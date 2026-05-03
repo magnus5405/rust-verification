@@ -56,6 +56,18 @@ _PERMISSION_TOOL_NAME_MAP: dict[str, str] = {
     "read": "read_file",
     "write": "write_file",
 }
+LEGACY_SUBAGENT_TOOL_NAMES: list[str] = [
+    "subagent_generate_rust_tests",
+    "subagent_write_rust_tests",
+    "subagent_write_rust_property_tests",
+    "subagent_add_hax_annotations",
+]
+DEFAULT_AGENT_EXCLUDED_TOOLS: list[str] = list(LEGACY_SUBAGENT_TOOL_NAMES)
+SUBAGENT_AGENT_TO_PIPELINE_TOOL: dict[str, str] = {
+    "rust-test-writer": "subagent_write_rust_tests",
+    "rust-property-test-writer": "subagent_write_rust_property_tests",
+    "hax-annotator": "subagent_add_hax_annotations",
+}
 
 
 def benchmark_skill_directories(verification_method: str | None = None) -> list[str]:
@@ -64,7 +76,10 @@ def benchmark_skill_directories(verification_method: str | None = None) -> list[
         return []
     if verification_method == "aeneas":
         aeneas_skills = _BENCHMARK_SKILLS_ROOT / "aeneas"
-        return [str(aeneas_skills)] if aeneas_skills.is_dir() else []
+        directories = [str(_BENCHMARK_SKILLS_ROOT)]
+        if aeneas_skills.is_dir():
+            directories.append(str(aeneas_skills))
+        return directories
     return [str(_BENCHMARK_SKILLS_ROOT)]
 
 
@@ -255,6 +270,81 @@ def _event_list_attr(obj: Any, name: str) -> list[str]:
 def _normalize_permission_tool_name(tool_name: str, kind: str = "") -> str:
     raw = tool_name or kind
     return _PERMISSION_TOOL_NAME_MAP.get(raw, raw)
+
+
+def subagent_name_from_event_data(data: Any) -> str:
+    return (
+        _event_str_attr(data, "agent_name")
+        or _event_str_attr(data, "agent_display_name")
+        or _event_str_attr(data, "name")
+        or _event_str_attr(data, "agent_type")
+    )
+
+
+def subagent_tool_call_id_from_event_data(data: Any) -> str:
+    return _event_str_attr(data, "tool_call_id") or _event_str_attr(data, "parent_tool_call_id")
+
+
+def subagent_agent_id_from_event_data(data: Any) -> str:
+    return _event_str_attr(data, "agent_id") or _event_str_attr(data, "agentId")
+
+
+def subagent_delta_text_from_event_data(data: Any) -> str:
+    return (
+        _event_str_attr(data, "delta_content")
+        or _event_str_attr(data, "reasoning_text")
+        or _event_str_attr(data, "content")
+    )
+
+
+def pipeline_tool_for_subagent_name(agent_name: str) -> str | None:
+    return SUBAGENT_AGENT_TO_PIPELINE_TOOL.get(agent_name)
+
+
+def record_native_subagent_event(
+    pipeline_state: Any | None,
+    event_type: SDKSessionEventType,
+    data: Any,
+    *,
+    recorded_keys: set[str] | None = None,
+) -> None:
+    if pipeline_state is None or event_type not in (
+        SDKSessionEventType.SUBAGENT_COMPLETED,
+        SDKSessionEventType.SUBAGENT_FAILED,
+    ):
+        return
+    agent_name = subagent_name_from_event_data(data)
+    pipeline_tool = pipeline_tool_for_subagent_name(agent_name)
+    if not pipeline_tool:
+        return
+    key = "|".join(
+        [
+            event_type.value,
+            subagent_tool_call_id_from_event_data(data),
+            subagent_agent_id_from_event_data(data),
+            agent_name,
+        ]
+    )
+    if recorded_keys is not None:
+        if key in recorded_keys:
+            return
+        recorded_keys.add(key)
+    duration_ms = _event_str_attr(data, "duration_ms")
+    duration_seconds: float | None = None
+    if duration_ms:
+        try:
+            duration_seconds = float(duration_ms) / 1000.0
+        except ValueError:
+            duration_seconds = None
+    exit_code = 0 if event_type == SDKSessionEventType.SUBAGENT_COMPLETED else -1
+    error = _event_str_attr(data, "error")
+    pipeline_state.record(
+        tool_name=pipeline_tool,
+        exit_code=exit_code,
+        stdout=f"Subagent {agent_name} completed" if exit_code == 0 else "",
+        stderr=error if exit_code != 0 else "",
+        duration_seconds=duration_seconds,
+    )
 
 
 @dataclass(frozen=True)
@@ -511,16 +601,23 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
         bits = [f"{prefix} {et.value} event_id={eid_s}"]
         for attr in (
             "agent_id",
+            "agentId",
             "agent_type",
+            "agent_name",
+            "agent_display_name",
             "name",
+            "tool_call_id",
+            "parent_tool_call_id",
+            "duration_ms",
+            "model",
+            "total_tokens",
             "message",
             "error",
             "description",
         ):
-            if hasattr(d, attr):
-                val = getattr(d, attr, None)
-                if val is not None:
-                    bits.append(f"{prefix}   {attr}={truncate(str(val), 200)!r}")
+            val = _event_attr(d, attr, None)
+            if val is not None:
+                bits.append(f"{prefix}   {attr}={truncate(str(val), 200)!r}")
         return bits
 
     if et == SDKSessionEventType.SESSION_TASK_COMPLETE:
@@ -895,6 +992,13 @@ class StreamHandlerState:
     live_output_widget: Any = None
     live_output_lines: List[str] = field(default_factory=list)
     step_index: int = 1
+    subagent_names_by_call_id: Dict[str, str] = field(default_factory=dict)
+    subagent_names_by_agent_id: Dict[str, str] = field(default_factory=dict)
+    subagent_message_widgets: Dict[str, Any] = field(default_factory=dict)
+    subagent_message_buffers: Dict[str, List[str]] = field(default_factory=dict)
+    subagent_reasoning_widgets: Dict[str, Any] = field(default_factory=dict)
+    subagent_reasoning_buffers: Dict[str, List[str]] = field(default_factory=dict)
+    recorded_native_subagents: set[str] = field(default_factory=set)
 
 
 class BenchmarkSessionBridge:
@@ -967,10 +1071,12 @@ class BenchmarkStreamHandler:
         bridge: BenchmarkSessionBridge,
         step_mode: str,
         bench_log: Callable[[str], None],
+        pipeline_state: Any | None = None,
     ) -> None:
         self.bridge = bridge
         self.step_mode = step_mode
         self.bench_log = bench_log
+        self.pipeline_state = pipeline_state
         self.state = StreamHandlerState()
 
     def reset_for_follow_up_turn(self) -> None:
@@ -980,6 +1086,10 @@ class BenchmarkStreamHandler:
         self.state.reasoning_buf = []
         self.state.reasoning_widget = None
         self.state.streaming_widget = None
+        self.state.subagent_message_widgets.clear()
+        self.state.subagent_message_buffers.clear()
+        self.state.subagent_reasoning_widgets.clear()
+        self.state.subagent_reasoning_buffers.clear()
 
     def _mount_output(self, content: str, css_class: str = "tool-msg") -> None:
         self.bench_log(content)
@@ -1007,6 +1117,90 @@ class BenchmarkStreamHandler:
         self.state.streaming_widget = w
         self.bridge.mount_widget_async(w)
 
+    def _remember_subagent(self, data: Any) -> str:
+        name = subagent_name_from_event_data(data)
+        call_id = subagent_tool_call_id_from_event_data(data)
+        agent_id = subagent_agent_id_from_event_data(data)
+        if not name:
+            name = agent_id or call_id
+        if name and call_id:
+            self.state.subagent_names_by_call_id[call_id] = name
+        if name and agent_id:
+            self.state.subagent_names_by_agent_id[agent_id] = name
+        return name
+
+    def _subagent_name_for_delta(self, data: Any) -> str:
+        direct_name = subagent_name_from_event_data(data)
+        if direct_name:
+            return direct_name
+        agent_id = subagent_agent_id_from_event_data(data)
+        if agent_id and agent_id in self.state.subagent_names_by_agent_id:
+            return self.state.subagent_names_by_agent_id[agent_id]
+        call_id = subagent_tool_call_id_from_event_data(data)
+        if call_id and call_id in self.state.subagent_names_by_call_id:
+            return self.state.subagent_names_by_call_id[call_id]
+        if agent_id:
+            return agent_id
+        if call_id:
+            return call_id
+        return ""
+
+    def _render_subagent_message(self, name: str, content: str) -> str:
+        return f"\n[bold blue]Subagent {escape(name)}:[/bold blue] {escape(content)}"
+
+    def _render_subagent_reasoning(self, name: str, content: str) -> str:
+        return (
+            f"[bold magenta]Subagent {escape(name)} thinking:[/bold magenta] "
+            f"[dim]{escape(content)}[/dim]"
+        )
+
+    def _update_subagent_widget(
+        self,
+        widgets: dict[str, Any],
+        name: str,
+        full_markup: str,
+        *,
+        css_class: str,
+    ) -> None:
+        widget = widgets.get(name)
+        if widget is None:
+            widget = Static(full_markup, classes=css_class)
+            widgets[name] = widget
+            self.bridge.mount_widget_async(widget)
+            return
+        self.bridge.update_streaming_widget(widget, full_markup)
+
+    def _handle_subagent_delta(self, event_type: SDKSessionEventType, data: Any) -> bool:
+        name = self._subagent_name_for_delta(data)
+        if not name:
+            return False
+        text = subagent_delta_text_from_event_data(data)
+        if not text:
+            return True
+        if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
+            self.state.subagent_reasoning_buffers.setdefault(name, []).append(text)
+            full = "".join(self.state.subagent_reasoning_buffers[name])
+            self.bench_log(f"Subagent {name} thinking: {text}")
+            self._update_subagent_widget(
+                self.state.subagent_reasoning_widgets,
+                name,
+                self._render_subagent_reasoning(name, full),
+                css_class="reasoning-msg",
+            )
+            self.bridge.scroll_output()
+            return True
+        self.state.subagent_message_buffers.setdefault(name, []).append(text)
+        full = "".join(self.state.subagent_message_buffers[name])
+        self.bench_log(f"Subagent {name}: {text}")
+        self._update_subagent_widget(
+            self.state.subagent_message_widgets,
+            name,
+            self._render_subagent_message(name, full),
+            css_class="assistant-msg",
+        )
+        self.bridge.scroll_output()
+        return True
+
     def __call__(self, event: Any) -> None:  # noqa: C901
         etype = event.type
         data = event.data
@@ -1021,6 +1215,10 @@ class BenchmarkStreamHandler:
             self.state.got_first_token = False
             self.state.reasoning_widget = None
             self.state.reasoning_buf = []
+            self.state.subagent_message_widgets.clear()
+            self.state.subagent_message_buffers.clear()
+            self.state.subagent_reasoning_widgets.clear()
+            self.state.subagent_reasoning_buffers.clear()
             return
 
         if etype == SDKSessionEventType.ASSISTANT_TURN_END:
@@ -1031,7 +1229,9 @@ class BenchmarkStreamHandler:
             return
 
         if etype == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
-            text = getattr(data, "reasoning_text", "") or ""
+            if self._handle_subagent_delta(etype, data):
+                return
+            text = getattr(data, "delta_content", "") or getattr(data, "reasoning_text", "") or ""
             if text:
                 self.state.reasoning_buf.append(text)
                 full = "".join(self.state.reasoning_buf)
@@ -1220,6 +1420,8 @@ class BenchmarkStreamHandler:
             return
 
         if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
+            if self._handle_subagent_delta(etype, data):
+                return
             delta = getattr(data, "delta_content", "") or ""
             if not delta:
                 return
@@ -1241,7 +1443,7 @@ class BenchmarkStreamHandler:
             return
 
         if etype == SDKSessionEventType.SUBAGENT_STARTED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
             self._mount_output(
                 f"[bold blue]▸ Subagent started:[/bold blue] {escape(str(name))}",
                 "session-msg",
@@ -1249,7 +1451,13 @@ class BenchmarkStreamHandler:
             return
 
         if etype == SDKSessionEventType.SUBAGENT_COMPLETED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
+            record_native_subagent_event(
+                self.pipeline_state,
+                etype,
+                data,
+                recorded_keys=self.state.recorded_native_subagents,
+            )
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
                 "session-msg",
@@ -1257,7 +1465,13 @@ class BenchmarkStreamHandler:
             return
 
         if etype == SDKSessionEventType.SUBAGENT_FAILED:
-            name = getattr(data, "agent_name", "") or getattr(data, "agent_display_name", "?")
+            name = self._remember_subagent(data) or "?"
+            record_native_subagent_event(
+                self.pipeline_state,
+                etype,
+                data,
+                recorded_keys=self.state.recorded_native_subagents,
+            )
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
                 "error-msg",
@@ -1414,7 +1628,9 @@ async def run_copilot_benchmark_session(
         permission_handler=modelManager.get_permission_handler(),
         mcp_servers=mcp_servers,
         working_directory=workspace,
-        excluded_tools=["task"],
+        subagent_configurations=custom_agents_config(),
+        default_agent_excluded_tools=DEFAULT_AGENT_EXCLUDED_TOOLS,
+        include_sub_agent_streaming_events=True,
     )
     session_cfg.set_config_directory(workspace / "agent")
 
@@ -1429,6 +1645,7 @@ async def run_copilot_benchmark_session(
         bridge=stream_bridge,
         step_mode=pipeline_mode,
         bench_log=_blog,
+        pipeline_state=pipeline,
     )
 
     session = None
@@ -1585,26 +1802,39 @@ async def run_copilot_benchmark_session(
 
 def custom_agents_config() -> List[SubagentConfiguration]:
     """Shared custom-agent definitions for main and specialist Copilot sessions."""
-    from src.benchmark.instructions.skills import get_subagent_skill_instruction
-
     return [
         SubagentConfiguration(
             client="rust-test-writer",
             streaming=True,
             tools=["read_file", "write_file", "list_files", "cargo_test"],
-            user_prompt=get_subagent_skill_instruction("subagent_write_rust_tests"),
+            user_prompt=(
+                "Write deterministic Rust unit tests for the benchmark crate. "
+                "Use the preloaded rust-test-writer skill and write tests/test_unit.rs."
+            ),
+            skills=["rust-test-writer"],
+            description="Writes deterministic Rust unit tests for the benchmark crate.",
         ),
         SubagentConfiguration(
             client="rust-property-test-writer",
             streaming=True,
             tools=["read_file", "write_file", "list_files", "cargo_test"],
-            user_prompt=get_subagent_skill_instruction("subagent_write_rust_property_tests"),
+            user_prompt=(
+                "Write property-based Rust tests for the benchmark crate. "
+                "Use the preloaded rust-property-test-writer skill and write tests/test_prop.rs."
+            ),
+            skills=["rust-property-test-writer"],
+            description="Writes property-based Rust tests for the benchmark crate.",
         ),
         SubagentConfiguration(
             client="hax-annotator",
             streaming=True,
             tools=["read_file", "write_file", "cargo_build", "cargo_hax_into_lean"],
-            user_prompt=get_subagent_skill_instruction("subagent_add_hax_annotations"),
+            user_prompt=(
+                "Add hax annotations to src/lib.rs and document them in specs/hax_annotations.txt. "
+                "Use the preloaded hax-annotator skill."
+            ),
+            skills=["hax-annotator"],
+            description="Adds hax contracts and annotation notes for the benchmark crate.",
         ),
     ]
 

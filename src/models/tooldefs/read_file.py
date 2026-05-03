@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +15,7 @@ class ReadFileParams(BaseModel):
     path: str = Field(description="Relative path within the workspace (e.g. src/lib.rs)")
 
 
-async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict:
+async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict[str, Any]:
     read_t0 = time.monotonic()
     target = safe_resolve(runtime.ws, params.path)
     if not target.exists():
@@ -40,7 +41,7 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict:
 
 
 def read_file_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: ReadFileParams) -> dict:
+    async def callable_fn(params: ReadFileParams) -> dict[str, Any]:
         return await read_file(runtime, params)
 
     return ToolDef(

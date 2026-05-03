@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     if name == "BenchmarkApp":
         from src.tui.benchmark.screen import BenchmarkApp
 

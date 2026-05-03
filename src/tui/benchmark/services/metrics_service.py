@@ -18,7 +18,7 @@ async def persist_benchmark_result(
     *,
     workspace: Path,
     pipeline_state: Any | None,
-    workspace_manager,
+    workspace_manager: BenchmarkWorkspace,
     bench_log: Callable[[str], None],
     model_id: str,
     running_started_at: float | None,

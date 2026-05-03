@@ -38,7 +38,7 @@ class LakeBuildParams(BaseModel):
     )
 
 
-async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
+async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict[str, Any]:
     lake_t0 = time.monotonic()
     if runtime.metrics is not None:
         runtime.metrics.lean_attempts += 1
@@ -156,7 +156,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
             package_name = lean_package_name(runtime.ws)
             sorry_warning = line.split("warning: declaration uses `sorry`")[0].strip()
             file_path_only_diretory = sorry_warning[1].split(":")[0] if len(sorry_warning) > 1 else ""
-            if file_path_only_diretory.startswith(package_name + "/") or file_path_only_diretory.endswith(".lean") and not "/" in file_path_only_diretory:
+            if file_path_only_diretory.startswith(package_name + "/") or file_path_only_diretory.endswith(".lean") and "/" not in file_path_only_diretory:
                 _debug("lake_build: detected sorry in user project.")
                 raw["exit_code"] = 1
 
@@ -206,7 +206,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
 
 
 def lake_build_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: LakeBuildParams) -> dict:
+    async def callable_fn(params: LakeBuildParams) -> dict[str, Any]:
         return await lake_build(runtime, params)
 
     return ToolDef(
