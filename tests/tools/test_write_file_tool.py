@@ -2,13 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from src.benchmark.pipeline import Pipeline
 from src.models.tooldefs.write_file import (
     WriteFileParams,
     write_file_tool,
     relative_path_is_src_lib_rs,
 )
-from src.models.tools import ToolRuntime
 from src.models.tooldefs.helpers import LEAN_LSP_INVALIDATION_FILE
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
