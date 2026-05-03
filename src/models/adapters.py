@@ -219,9 +219,6 @@ def CopilotRequestHandler(
                 copilot_kind = "reject"
             case ToolRequestResultKind.NULL_REQUEST_RESULT:
                 copilot_kind = "reject"
-            case _:
-                copilot_kind = "reject"
-
         copilot_result = CopilotPermissionRequestResult(
             kind=copilot_kind,
         )
@@ -233,10 +230,10 @@ def CopilotRequestHandler(
 class ClientLoader:
     """Helper class to load and adapt clients from different SDKs into a common interface."""
 
-    def __init__(self, logger: Callable[[str], None], requestHandler: Any = None):
+    def __init__(self, logger: Callable[[str], None], requestHandler: Any = None) -> None:
         self.logger = logger
         self.requestHandler = requestHandler
-        self.initializedClients = {}
+        self.initializedClients: dict[str, SDKClient] = {}
 
         copilotSDKClient = self.load_copilot_client(logger)
         if copilotSDKClient is not None:
@@ -249,7 +246,11 @@ class ClientLoader:
         copilotClientImpl = CopilotClientImpl()
         return self.CopilotClientAdapter(copilotClientImpl, logger)
 
-    def CopilotClientAdapter(self, client: CopilotClientImpl, logger) -> SDKClient:
+    def CopilotClientAdapter(
+        self,
+        client: CopilotClientImpl,
+        logger: Callable[[str], None],
+    ) -> SDKClient:
         """Adapter to convert the CopilotClientImpl to our generic SDKClient interface."""
         return _CopilotClientAdapterImpl(client, logger)
 

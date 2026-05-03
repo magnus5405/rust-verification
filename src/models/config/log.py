@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 _LOG_PATH = Path(__file__).resolve().parent / "copilot.log"
 
 
-def log_to_file(record: dict, *, source: str = "") -> None:
+def log_to_file(record: dict[str, Any], *, source: str = "") -> None:
     """Append a single JSON-lines entry to copilot.log.
 
     Args:

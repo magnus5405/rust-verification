@@ -28,7 +28,7 @@ class ValidationResult:
     error_message: Optional[str] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Convert status to enum if needed."""
         if isinstance(self.status, str):
             self.status = ValidationStatus(self.status)

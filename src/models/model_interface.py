@@ -35,7 +35,7 @@ class SDKClient(ABC):
     """Abstract interface for AI models."""
 
     @abstractmethod
-    def __init__(self, model_name: str, config: Optional[Dict] = None):
+    def __init__(self, model_name: str, config: Optional[Dict[str, Any]] = None):
         """
         Initialize the model.
 
@@ -73,7 +73,7 @@ class SDKClient(ABC):
         return None
 
     @abstractmethod
-    async def create_session(self, session_cfg: "SessionConfiguration") -> "SDKSession":
+    async def create_session(self, session_cfg: "SessionConfiguration") -> "SDKSession | None":
         """Create and return a backend session using the provided configuration."""
         raise NotImplementedError
 

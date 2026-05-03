@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, Any, Callable, Iterator, TextIO
 
 from src.benchmark.aeneas_util import aeneas_init
 from src.models.config import load_config
@@ -488,7 +488,7 @@ def _tui_runtime_logging(
     *,
     level: str = "INFO",
     log_file: Path | None = None,
-):
+) -> Iterator[Path]:
     target = (log_file or _DEFAULT_TUI_LOG_PATH).expanduser().resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     setup_logging(
@@ -503,7 +503,11 @@ def _tui_runtime_logging(
     previous_threading_excepthook = threading.excepthook
     previous_unraisablehook = getattr(sys, "unraisablehook", None)
 
-    def _log_uncaught_exception(exc_type, exc_value, exc_traceback) -> None:
+    def _log_uncaught_exception(
+        exc_type: type[BaseException],
+        exc_value: BaseException,
+        exc_traceback: TracebackType | None,
+    ) -> None:
         runtime_logger.exception(
             "Uncaught exception in TUI runtime",
             exc_info=_logging_exc_info(exc_type, exc_value, exc_traceback),
@@ -516,7 +520,7 @@ def _tui_runtime_logging(
             exc_info=_logging_exc_info(args.exc_type, args.exc_value, args.exc_traceback),
         )
 
-    def _log_unraisable(unraisable) -> None:
+    def _log_unraisable(unraisable: Any) -> None:
         if getattr(unraisable, "exc_value", None) is not None:
             runtime_logger.exception(
                 "Unraisable exception in TUI runtime: %s",
@@ -553,7 +557,7 @@ def _tui_runtime_logging(
 
 
 def _run_tui_app(
-    runner,
+    runner: Callable[[], Any],
     *,
     log_level: str = "INFO",
     log_file: Path | None = None,
@@ -572,7 +576,7 @@ def _run_launcher_with_logging(
         return _run_launcher()
 
 
-def _run_root_tui():
+def _run_root_tui() -> None:
     from src.tui.app import RootTuiApp
 
     return RootTuiApp().run()

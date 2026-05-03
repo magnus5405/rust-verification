@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 import re
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -23,7 +24,7 @@ class SubagentAddHaxAnnotationsParams(BaseModel):
 
 async def subagent_add_hax_annotations(
     runtime: ToolRuntime, params: SubagentAddHaxAnnotationsParams
-) -> dict:
+) -> dict[str, Any]:
     hax_t0 = time.monotonic()
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
@@ -109,7 +110,7 @@ async def subagent_add_hax_annotations(
 
 
 def subagent_add_hax_annotations_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: SubagentAddHaxAnnotationsParams) -> dict:
+    async def callable_fn(params: SubagentAddHaxAnnotationsParams) -> dict[str, Any]:
         return await subagent_add_hax_annotations(runtime, params)
 
     return ToolDef(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable, Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import matplotlib
 
@@ -44,7 +44,7 @@ def timing_key_caption(key: str) -> str:
 
 
 def _scatter_efficiency_by_task(
-    ax,
+    ax: Any,
     points: Sequence[Tuple[float, float, str, str]],
     *,
     xlabel: str,

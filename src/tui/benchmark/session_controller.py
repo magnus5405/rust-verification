@@ -113,7 +113,7 @@ class BenchmarkSessionController:
         self._stream_state.pending_writes.pop(call_id, None)
         self._stream_state.pending_edits.pop(call_id, None)
 
-    def _show_permission_denial(self, denial) -> None:
+    def _show_permission_denial(self, denial: Any) -> None:
         call_id = denial.tool_call_id
         if call_id:
             self._stream_state.denied_tool_calls[call_id] = denial
@@ -445,7 +445,7 @@ class BenchmarkSessionController:
     async def handle_post_turn_completion(
         self,
         workspace: Path,
-        container,
+        container: Any,
         *,
         increment_turn_count: bool = True,
     ) -> None:
@@ -485,7 +485,7 @@ class BenchmarkSessionController:
         *,
         workspace: Path,
         benchmark_pipeline: Any,
-        container,
+        container: Any,
         user_prompt: str,
     ) -> None:
         current_prompt = user_prompt
@@ -539,7 +539,7 @@ class BenchmarkSessionController:
         user_prompt: str,
         mode: str,
         verification_method: str,
-        container,
+        container: Any,
     ) -> None:
         log_path = workspace / "benchmark.log"
         self.app.state.bench_log_file = open(log_path, "w", encoding="utf-8")
@@ -689,7 +689,7 @@ class BenchmarkSessionController:
             self.app.state.bench_log_file.close()
         self.app.state.bench_log_file = None
 
-    async def run_session_turn(self, prompt: str, container) -> None:
+    async def run_session_turn(self, prompt: str, container: Any) -> None:
         session: SDKSession | None = self.app._modelManager.get_active_session()
         if session is None:
             session = getattr(self.app, "_session", None)
@@ -1002,7 +1002,7 @@ class BenchmarkSessionController:
                 self.app.state.response_buffer = [delta]
                 container = self.app._container
                 widget = self.app.state.streaming_widget
-                if container and widget:
+                if container is not None:
 
                     async def _do_mount_msg() -> None:
                         await container.mount(widget)

@@ -15,7 +15,17 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.screen import Screen
-from textual.widgets import Footer, Header, Input, ProgressBar, RadioSet, Select, Static, TextArea
+from textual.widgets import (
+    Button,
+    Footer,
+    Header,
+    Input,
+    ProgressBar,
+    RadioSet,
+    Select,
+    Static,
+    TextArea,
+)
 from textual.worker import WorkerCancelled
 
 from src.models.config import save_config
@@ -332,7 +342,7 @@ class BenchmarkView:
         self._modelManager: ModelManager
         self._predefined_loader = PredefinedTaskLoader()
         self._session: SDKSession | None = None
-        self._container = None
+        self._container: Any | None = None
         self._pipeline: Any | None = None
         self._t0 = 0.0
         self.session_controller = BenchmarkSessionController(self)
@@ -667,8 +677,6 @@ class BenchmarkView:
         if self.state.busy:
             self.notify("Wait for the current agent turn to finish.", severity="warning")
             return
-        if self._modelManager is None:
-            return
         if not self.state.benchmark_active or not self._has_active_benchmark_session():
             self.notify("Start a benchmark before sending a follow-up.", severity="warning")
             return
@@ -798,7 +806,7 @@ class BenchmarkView:
             else:
                 self._update_run_button_state()
 
-    async def _run_session_turn(self, prompt: str, container) -> None:
+    async def _run_session_turn(self, prompt: str, container: Any) -> None:
         await self.session_controller.run_session_turn(prompt, container)
 
     def on_select_changed(self, event: Select.Changed) -> None:
@@ -817,7 +825,7 @@ class BenchmarkView:
         actions.apply_input_mode(self, event.pressed.id or "")
         self._update_run_button_state()
 
-    def on_button_pressed(self, event) -> None:
+    def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "run-btn":
             if self.state.benchmark_active:
                 self._request_benchmark_end()

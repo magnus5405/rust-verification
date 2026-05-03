@@ -113,7 +113,7 @@ class RootTuiApp(App[None]):
     TITLE = "Rust Verification"
     CSS = _HOME_CSS
 
-    def get_default_screen(self) -> Screen:
+    def get_default_screen(self) -> Screen[None]:
         return HomeScreen()
 
     async def open_route(self, route: str) -> None:

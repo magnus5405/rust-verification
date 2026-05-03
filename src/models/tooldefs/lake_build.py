@@ -38,7 +38,7 @@ class LakeBuildParams(BaseModel):
     )
 
 
-async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
+async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict[str, Any]:
     lake_t0 = time.monotonic()
     if runtime.metrics is not None:
         runtime.metrics.lean_attempts += 1
@@ -206,7 +206,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict:
 
 
 def lake_build_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: LakeBuildParams) -> dict:
+    async def callable_fn(params: LakeBuildParams) -> dict[str, Any]:
         return await lake_build(runtime, params)
 
     return ToolDef(

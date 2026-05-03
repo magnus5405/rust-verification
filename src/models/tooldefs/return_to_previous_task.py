@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel
 
 from src.models.tools import ToolDef
@@ -13,7 +15,7 @@ class ReturnToPreviousTaskParams(BaseModel):
 async def return_to_previous_task(
     _runtime: ToolRuntime,
     _params: ReturnToPreviousTaskParams,
-) -> dict:
+) -> dict[str, Any]:
     """Return to the previous task in the benchmark workflow."""
     _runtime.record(
         "return_to_previous_task",
@@ -26,7 +28,7 @@ async def return_to_previous_task(
 
 
 def return_to_previous_task_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: ReturnToPreviousTaskParams) -> dict:
+    async def callable_fn(params: ReturnToPreviousTaskParams) -> dict[str, Any]:
         return await return_to_previous_task(runtime, params)
 
     return ToolDef(

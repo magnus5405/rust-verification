@@ -11,7 +11,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
-from textual.widgets import Checkbox, Footer, Header, Input, Label, Static
+from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Static
 from textual.worker import Worker, WorkerFailed
 
 from src.benchmark.reporting.report import ReportResult
@@ -290,7 +290,7 @@ class ReportView:
             button.disabled = False
             button.label = _GENERATE_LABEL
 
-    async def on_button_pressed(self, event) -> None:
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "generate":
             await self._request_generate_report()
 

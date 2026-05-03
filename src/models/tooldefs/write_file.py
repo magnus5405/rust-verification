@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -64,7 +65,7 @@ def only_adds_hax_annotations(existing_lines: list[str], new_lines: list[str]) -
     return existing_index == len(existing_lines)
 
 
-async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
+async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str, Any]:
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
@@ -112,7 +113,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict:
 
 
 def write_file_tool(runtime: ToolRuntime) -> ToolDef:
-    async def callable_fn(params: WriteFileParams) -> dict:
+    async def callable_fn(params: WriteFileParams) -> dict[str, Any]:
         return await write_file(runtime, params)
 
     return ToolDef(
