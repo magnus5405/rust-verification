@@ -7,7 +7,7 @@ from typing import Callable
 
 from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import ToolRequest, ToolRequestResult, ToolRequestResultKind
-from src.models.request_handler import ToolRequestHandler
+from src.models.model_manager import ToolRequestHandler
 from src.models.tooldefs.helpers import SpecialistRunner
 from src.models.tools import ToolRuntime
 
