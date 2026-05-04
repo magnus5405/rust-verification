@@ -13,9 +13,9 @@ from src.benchmark.orchestration.benchmark_session import (
     aeneas_mcp_server,
     benchmark_skill_directories,
     custom_agents_config,
-    iter_benchmark_session_trace_lines,
     run_copilot_benchmark_session,
 )
+from src.benchmark.orchestration.benchmark_format import  iter_benchmark_session_trace_lines
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import SDKSessionEventType
 from src.models.model_manager import ModelManager
