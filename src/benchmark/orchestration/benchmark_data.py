@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import Optional
 
 from src.tui.models import ResolvedProviderConfig
 
@@ -38,5 +39,6 @@ class TaskConfiguration:
 @dataclass
 class BenchmarkConfiguration:
     model: ModelConfiguration
+    subagent: Optional[ModelConfiguration]
     task: TaskConfiguration
     benchmark_root: Path
