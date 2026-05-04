@@ -23,11 +23,7 @@ from src.benchmark.benchmark import (
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
-from src.benchmark.lean_retry import (
-    lean_build_success,
-    load_run_metrics,
-    retry_prompt_after_failed_lean,
-)
+
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.benchmark.orchestration.benchmark_format import (
@@ -1122,14 +1118,6 @@ async def run_copilot_benchmark_session(
             if turn_error is not None:
                 break
 
-            metrics = load_run_metrics(workspace)
-            pipeline_complete = (
-                pipeline_completion_predicate(pipeline)
-                if pipeline_completion_predicate is not None
-                else True
-            )
-            if pipeline_complete and lean_build_success(metrics):
-                break
 
             if attempt >= lean_retry_max_turns:
                 break
@@ -1143,12 +1131,7 @@ async def run_copilot_benchmark_session(
                     attempt + 1,
                     lean_retry_max_turns,
                 )
-            else:
-                current_prompt = retry_prompt_after_failed_lean(
-                    workspace,
-                    attempt=attempt + 1,
-                    max_attempts=lean_retry_max_turns,
-                )
+
     finally:
         if session is not None:
             _blog("[session] stopping benchmark session …")
