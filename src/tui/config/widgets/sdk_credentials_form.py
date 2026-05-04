@@ -53,6 +53,9 @@ class SdkCredentialsForm(Vertical):
                     ],
                     id="provider-wire-api",
                 )
+            with Vertical(id="subagent-profile-field"):
+                yield Label("Subagent profile", id="subagent-profile-label")
+                yield Select([], id="subagent-profile")
 
         with Horizontal(id="provider-token-base-url-row"):
             with Vertical(id="api-key-field"):

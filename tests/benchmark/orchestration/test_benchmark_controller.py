@@ -1,12 +1,12 @@
 from __future__ import annotations
-import asyncio
 from pathlib import Path
-from typing import Any, Callable, Coroutine, Optional, cast
+from typing import Any, Callable, Optional, cast
 
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
@@ -14,6 +14,7 @@ from src.models.model_interface import (
     SDKClient,
     SDKSession,
     SDKSessionEvent,
+    SDKSessionEventType,
     SDKSessionPayload,
     SessionConfiguration,
 )
@@ -47,14 +48,25 @@ class _FakeClient(SDKClient):
 class _FakeSession(SDKSession):
     def __init__(self) -> None:
         self.abort_calls = 0
+        self._handlers: list[Callable[[SDKSessionEvent], None]] = []
 
     async def send(self, payload: SDKSessionPayload) -> None:
         del payload
+        for handler in list(self._handlers):
+            handler(
+                SDKSessionEvent(
+                    type=SDKSessionEventType.ASSISTANT_MESSAGE,
+                    data=type("MessageData", (), {"content": "ok"})(),
+                )
+            )
+            handler(SDKSessionEvent(type=SDKSessionEventType.SESSION_IDLE, data=object()))
 
     def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
-        del handler
+        self._handlers.append(handler)
 
         def _unsubscribe() -> None:
+            if handler in self._handlers:
+                self._handlers.remove(handler)
             return None
 
         return _unsubscribe
@@ -118,6 +130,7 @@ class _SessionSpyModelManager(_FakeModelManager):
         self.create_session_called = True
         self.last_session_cfg = session_cfg
         self.created_session = _FakeSession()
+        self._session = self.created_session
 
 
 @pytest.mark.asyncio
@@ -189,7 +202,7 @@ async def test_benchmark_controller_initializes_permission_handler_when_pipeline
 @pytest.mark.asyncio
 async def test_benchmark_controller_raises_for_unknown_client(tmp_path: Path) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    benchmark_configuration.model.provider.provider_id = "missing_client"
+    benchmark_configuration.model.client_id = "missing_client"
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore
@@ -226,6 +239,7 @@ async def test_benchmark_controller_raises_for_unknown_model(tmp_path: Path) -> 
 @pytest.mark.asyncio
 async def test_benchmark_controller_creates_session_configuration_and_session(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
@@ -236,13 +250,25 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     )
     controller._model_manager = manager #type: ignore
 
-    await controller.start_with_configuration(config=benchmark_configuration)
+    captured: dict[str, Any] = {}
 
-    assert manager.create_session_called is True
-    assert manager.last_session_cfg is not None
-    session_cfg = manager.last_session_cfg
-    assert session_cfg.get_client_id() == benchmark_configuration.model.provider.provider_id
-    assert session_cfg.get_model_id() == benchmark_configuration.model.model_name
+    async def _fake_session_run(**kwargs: Any) -> BenchmarkSessionOutcome:
+        captured.update(kwargs)
+        return BenchmarkSessionOutcome()
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_copilot_benchmark_session",
+        _fake_session_run,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    assert captured["sdk"] == benchmark_configuration.model.client_id
+    assert captured["provider_id"] == benchmark_configuration.model.profile_id
+    assert captured["model_id"] == benchmark_configuration.model.model_name
+    assert captured["pipeline_state"] is controller._pipeline
+    assert captured["turn_type"] == benchmark_configuration.task.turn_type
 
 
 @pytest.mark.asyncio
@@ -267,7 +293,6 @@ async def test_benchmark_controller_initializes_tools(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuous(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
@@ -277,41 +302,38 @@ async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuo
         available_models={"fake_client": ["fake-model"]},
     )
 
-    async def _run_continuous() -> None:
-        return None
+    calls: list[str] = []
 
-    async def _run_sequential() -> None:
-        return None
+    async def _run_continuous(
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        view: BenchmarkView,
+    ) -> BenchmarkSessionOutcome:
+        del config, workspace, view
+        calls.append("continuous")
+        return BenchmarkSessionOutcome()
+
+    async def _run_sequential(
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        view: BenchmarkView,
+    ) -> BenchmarkSessionOutcome:
+        del config, workspace, view
+        calls.append("sequential")
+        return BenchmarkSessionOutcome()
 
     controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
     controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
 
-    captured: dict[str, object] = {}
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
 
-    def _fake_create_task(
-        coro: Coroutine[Any, Any, Any],
-        *,
-        name: str | None = None,
-    ) -> asyncio.Task[Any]:
-        del name
-        captured["coro"] = coro
-        return cast(asyncio.Task[Any], object())
-
-    monkeypatch.setattr(asyncio, "create_task", _fake_create_task)
-
-    await controller.start_with_configuration(config=benchmark_configuration)
-
-    assert "coro" in captured
-    coro = captured["coro"]
-    assert getattr(coro, "cr_code", None) is _run_continuous.__code__
-    if hasattr(coro, "close"):
-        coro.close()  # type: ignore[attr-defined]
+    assert calls == ["continuous"]
 
 
 @pytest.mark.asyncio
 async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequential(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
@@ -322,32 +344,83 @@ async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequenti
         available_models={"fake_client": ["fake-model"]},
     )
 
-    async def _run_continuous() -> None:
-        return None
+    calls: list[str] = []
 
-    async def _run_sequential() -> None:
-        return None
+    async def _run_continuous(
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        view: BenchmarkView,
+    ) -> BenchmarkSessionOutcome:
+        del config, workspace, view
+        calls.append("continuous")
+        return BenchmarkSessionOutcome()
+
+    async def _run_sequential(
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        view: BenchmarkView,
+    ) -> BenchmarkSessionOutcome:
+        del config, workspace, view
+        calls.append("sequential")
+        return BenchmarkSessionOutcome()
 
     controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
     controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
 
-    captured: dict[str, object] = {}
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
 
-    def _fake_create_task(
-        coro: Coroutine[Any, Any, Any],
-        *,
-        name: str | None = None,
-    ) -> asyncio.Task[Any]:
-        del name
-        captured["coro"] = coro
-        return cast(asyncio.Task[Any], object())
+    assert calls == ["sequential"]
 
-    monkeypatch.setattr(asyncio, "create_task", _fake_create_task)
 
-    await controller.start_with_configuration(config=benchmark_configuration)
+@pytest.mark.asyncio
+async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_scoped_tools(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
 
-    assert "coro" in captured
-    coro = captured["coro"]
-    assert getattr(coro, "cr_code", None) is _run_sequential.__code__
-    if hasattr(coro, "close"):
-        coro.close()  # type: ignore[attr-defined]
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager(  # type: ignore[assignment]
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+    calls: list[dict[str, Any]] = []
+
+    async def _fake_session_run(**kwargs: Any) -> BenchmarkSessionOutcome:
+        calls.append(dict(kwargs))
+        return BenchmarkSessionOutcome(pipeline_state=kwargs["pipeline_state"])
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_copilot_benchmark_session",
+        _fake_session_run,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    assert len(calls) == controller._pipeline.get_total_steps()
+    assert all(call["lean_retry_max_turns"] == 1 for call in calls)
+    assert all(call["turn_type"] == BenchmarkTurnType.SEQUENTIAL for call in calls)
+    assert all(call["pipeline_state"] is controller._pipeline for call in calls)
+    assert "advance_to_next_task" not in calls[0]["tool_names"]
+    assert "cargo_build" not in calls[0]["tool_names"]
+    assert "cargo_build" in calls[1]["tool_names"]
+    assert "sequential benchmark stage 2/" in calls[1]["user_prompt_override"]
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_logs_hax_cache_status_on_startup(tmp_path: Path) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    controller = BenchmarkController(callback=lambda x: print(x))
+    lines: list[str] = []
+
+    await controller._prepare_verification_workspace(  # noqa: SLF001
+        tmp_path,
+        benchmark_configuration.task.verification_method,
+        lines.append,
+    )
+
+    assert lines
+    assert lines[0].startswith("Hax mode: Lean warm package cache")

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from copilot.generated.session_events import SessionEventType
 
-from src.benchmark.benchmark_session import session_idle_benchmark_turn_complete
+from src.benchmark.orchestration.benchmark_session import session_idle_benchmark_turn_complete
 
 
 @pytest.mark.parametrize(

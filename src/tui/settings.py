@@ -203,6 +203,8 @@ def _merge_settings(base: TuiSettings, overlay: TuiSettings) -> TuiSettings:
             provider_target.model = overlay_provider.model
         if overlay_provider.reasoning_effort is not None:
             provider_target.reasoning_effort = overlay_provider.reasoning_effort
+        if overlay_provider.subagent_profile_id is not None:
+            provider_target.subagent_profile_id = overlay_provider.subagent_profile_id
         if overlay_provider.wire_api:
             provider_target.wire_api = overlay_provider.wire_api
         if overlay_provider.bearer_token:
@@ -400,6 +402,7 @@ def resolve_runtime_settings(
             reasoning_effort=(
                 provider.reasoning_effort or env_overlay.reasoning_effort or ""
             ),
+            subagent_profile_id=provider.subagent_profile_id,
             wire_api=provider.wire_api or env_overlay.wire_api,
             bearer_token=provider.bearer_token or env_overlay.bearer_token,
             extra=dict(provider.extra),
@@ -446,6 +449,7 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
                 "base_url": provider.base_url,
                 "model": provider.model,
                 "reasoning_effort": provider.reasoning_effort,
+                "subagent_profile_id": provider.subagent_profile_id,
                 "wire_api": provider.wire_api,
                 "bearer_token": provider.bearer_token,
                 "extra": dict(provider.extra),
@@ -525,6 +529,7 @@ def update_provider_settings(
     base_url: str | None = None,
     wire_api: str | None = None,
     bearer_token: str | None = None,
+    subagent_profile_id: str | None = None,
     verification_method: str | None = None,
     selected_provider: str | None = None,
     settings: TuiSettings | None = None,
@@ -547,6 +552,9 @@ def update_provider_settings(
         provider_settings.reasoning_effort = ""
     elif reasoning_effort is not None:
         provider_settings.reasoning_effort = reasoning_effort
+    provider_settings.subagent_profile_id = (
+        subagent_profile_id.strip() if isinstance(subagent_profile_id, str) and subagent_profile_id.strip() else None
+    )
     if api_key is not None:
         provider_settings.api_key = api_key
     if base_url is not None:

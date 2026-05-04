@@ -118,8 +118,13 @@ class SDKConfigurationView:
         height: auto;
         margin-left: 1;
     }
+    #subagent-profile-field {
+        width: 1fr;
+        height: auto;
+        margin-left: 1;
+    }
     #provider-id-label, #provider-type-label, #provider-wire-api-label,
-    #sdk-api-key-label, #provider-base-url-label {
+    #subagent-profile-label, #sdk-api-key-label, #provider-base-url-label {
         width: 1fr;
         padding-top: 1;
         content-align: center middle;
@@ -144,6 +149,9 @@ class SDKConfigurationView:
         margin-top: 2;
     }
     #provider-wire-api {
+        width: 1fr;
+    }
+    #subagent-profile {
         width: 1fr;
     }
     #actions-row {
@@ -251,6 +259,16 @@ class SDKConfigurationView:
         form.set_class(not show_base_url, "base-url-hidden")
         self.query_one("#provider-base-url", Input).disabled = not show_base_url
 
+    def _sync_subagent_profile_select(self, active: ResolvedProviderConfig | None) -> None:
+        select = self.query_one("#subagent-profile", Select)
+        provider_ids = sorted(self.state.resolved_settings.providers)
+        options = [("Use same profile", "")]
+        options.extend((profile_id, profile_id) for profile_id in provider_ids)
+        select.set_options(options)
+        select.disabled = False
+        subagent_profile_id = active.subagent_profile_id if active else None
+        select.value = subagent_profile_id if subagent_profile_id in provider_ids else ""
+
     def _sync_credentials_form(self) -> None:
         self._syncing_credentials = True
         try:
@@ -268,6 +286,7 @@ class SDKConfigurationView:
             self.query_one("#provider-base-url", Input).value = active.base_url if active else ""
             wire_api_select = self.query_one("#provider-wire-api", Select)
             wire_api_select.value = (active.wire_api if active and active.wire_api else "completions")
+            self._sync_subagent_profile_select(active)
             self._sync_provider_field_visibility()
             self.query_one("#delete-provider-btn").disabled = (
                 len(self.state.resolved_settings.providers) <= 1
@@ -440,6 +459,12 @@ class SDKConfigurationView:
             self.state.session = None
             return
 
+        if event.select.id == "subagent-profile":
+            if self._syncing_credentials:
+                return
+            self.state.session = None
+            return
+
     @work(exclusive=True, group="sdk")
     async def _switch_sdk(self, sdk_id: str) -> None:
         self.query_one("#model-select", Select).disabled = True
@@ -519,6 +544,10 @@ class SDKConfigurationView:
             return ""
         return self.query_one("#provider-base-url", Input).value.strip()
 
+    def _current_subagent_profile_id(self) -> str | None:
+        value = self.query_one("#subagent-profile", Select).value
+        return value if isinstance(value, str) and value else None
+
     def _current_provider_config(self) -> ResolvedProviderConfig:
         return ResolvedProviderConfig(
             provider_id=self._current_provider_id(),
@@ -528,6 +557,7 @@ class SDKConfigurationView:
             base_url=self._current_base_url(),
             model=self._current_model_id(),
             reasoning_effort=self.state.selected_reasoning or "",
+            subagent_profile_id=self._current_subagent_profile_id(),
             wire_api=self._current_wire_api(),
         )
 
@@ -576,6 +606,7 @@ class SDKConfigurationView:
             api_key=actions.current_api_key(self),
             base_url=self._current_base_url(),
             wire_api=self._current_wire_api(),
+            subagent_profile_id=self._current_subagent_profile_id(),
             verification_method=str(active_config.get("verification_method", "aeneas")),
             selected_provider=provider_id,
             settings=self.state.persisted_settings,

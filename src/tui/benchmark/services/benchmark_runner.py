@@ -7,6 +7,11 @@ from typing import Any
 from rich.markup import escape
 from textual.widgets import Static
 
+from src.benchmark.orchestration.benchmark_controller import (
+    BenchmarkController,
+    configuration_for_profile,
+)
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.tui.benchmark.services.workspace_service import (
     prepare_manual_benchmark,
     prepare_predefined_benchmark,
@@ -47,14 +52,27 @@ async def run_benchmark(
     container.scroll_end(animate=False)
 
     app.state.active_workspace = prepared.workspace
-    await app.session_controller.run_session(
-        workspace=prepared.workspace,
-        system_prompt=prepared.system_prompt,
-        user_prompt=prepared.user_prompt,
-        mode=prepared.pipeline_mode,
-        verification_method=prepared.verification_method,
-        container=container,
+    app._container = container
+    controller = BenchmarkController(
+        callback=app.session_controller.bench_log,
+        model_manager=app._modelManager,
     )
+    app._benchmark_controller = controller
+    config = configuration_for_profile(
+        profile_id=app.state.provider_id,
+        benchmark_name=name,
+        pipeline_mode=prepared.pipeline_mode,
+        verification_method=prepared.verification_method,
+        workspace_root=prepared.workspace.parent,
+        turn_type=BenchmarkTurnType.CONTINUOUS,
+        task_id=predefined_task_id,
+        input_type=app.state.input_mode,
+        prepared_workspace=prepared.workspace,
+        stream_bridge=app.session_controller,
+    )
+    view = await controller.start_with_configuration(config)
+    app._benchmark_view = view
+    await view.wait()
 
 
 async def run_followup(app: "BenchmarkApp", *, prompt: str, container: Any) -> None:
@@ -71,6 +89,17 @@ async def run_followup(app: "BenchmarkApp", *, prompt: str, container: Any) -> N
         app.session_controller.bench_log("")
         app.session_controller.bench_log(f"User: {prompt}")
     try:
+        controller = getattr(app, "_benchmark_controller", None)
+        view = getattr(app, "_benchmark_view", None)
+        has_controller_session = (
+            controller is not None and view is not None and view.is_benchmark_active()
+        )
+        has_legacy_active_session = (
+            getattr(app, "_session", None) is not None
+            or app._modelManager.get_active_session() is not None
+        )
+        if not has_controller_session and not has_legacy_active_session:
+            raise RuntimeError("No active controller benchmark session.")
         await app.session_controller.run_session_turn(prompt, container)
         app.state.busy = False
         app._update_run_button_state()

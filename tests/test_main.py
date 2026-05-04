@@ -14,9 +14,6 @@ from src.main import (
     LauncherApp,
     _format_run_summary,
     _next_run_index,
-    _parse_model_specs,
-    _pick_highest_reasoning_effort,
-    _resolve_reasoning_effort,
     _status_label,
     _write_benchmark_log_text,
     parse_args,
@@ -272,21 +269,6 @@ async def test_launcher_hosted_pages_return_to_home_with_shortcuts() -> None:
             assert type(report_app.screen).__name__ == "HomeScreen"
 
 
-def test_pick_highest_reasoning_effort_prefers_highest_supported() -> None:
-    selected = _pick_highest_reasoning_effort(["low", "medium", "high"], "medium")
-    assert selected == "high"
-
-
-def test_pick_highest_reasoning_effort_supports_xhigh() -> None:
-    selected = _pick_highest_reasoning_effort(["low", "high", "xhigh"], "high")
-    assert selected == "xhigh"
-
-
-def test_pick_highest_reasoning_effort_falls_back_to_default() -> None:
-    selected = _pick_highest_reasoning_effort([], "medium")
-    assert selected == "medium"
-
-
 def test_next_run_index_starts_at_one_when_batch_is_missing(tmp_path: Path) -> None:
     missing_batch = tmp_path / "does-not-exist"
 
@@ -379,58 +361,15 @@ def test_parse_args_accepts_benchmark_verification_override() -> None:
             "run",
             "--task",
             "addition",
-            "--model",
-            "gpt-5.3-codex",
+            "--profile",
+            "opus-gpt",
             "--verification-method",
             "hax",
         ]
     )
 
+    assert args.profile == "opus-gpt"
     assert args.verification_method == "hax"
-
-
-def test_parse_model_specs_supports_per_model_reasoning() -> None:
-    specs = _parse_model_specs(
-        model=None,
-        models="gpt-5.3-codex:xhigh,gpt-5.2-codex:high",
-    )
-
-    assert [(spec.model_id, spec.reasoning_effort) for spec in specs] == [
-        ("gpt-5.3-codex", "xhigh"),
-        ("gpt-5.2-codex", "high"),
-    ]
-
-
-def test_parse_model_specs_accepts_comma_separated_model_flag() -> None:
-    specs = _parse_model_specs(
-        model="gpt-5.3-codex,gpt-5.2-codex",
-        models=None,
-    )
-
-    assert [spec.model_id for spec in specs] == ["gpt-5.3-codex", "gpt-5.2-codex"]
-
-
-def test_resolve_reasoning_effort_skips_reasoning_when_model_support_is_unknown() -> None:
-    selected = _resolve_reasoning_effort(
-        model_id="gpt-4.1",
-        requested_reasoning=None,
-        supported_efforts=[],
-        default_effort=None,
-    )
-
-    assert selected is None
-
-
-def test_resolve_reasoning_effort_validates_explicit_override() -> None:
-    import pytest
-
-    with pytest.raises(ValueError, match="does not support reasoning effort 'xhigh'"):
-        _resolve_reasoning_effort(
-            model_id="gpt-5.2-codex",
-            requested_reasoning="xhigh",
-            supported_efforts=["low", "medium", "high"],
-            default_effort="high",
-        )
 
 
 def test_benchmark_batch_dir_groups_runs_by_verification_method(tmp_path: Path) -> None:

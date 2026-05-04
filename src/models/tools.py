@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable
 from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
     SpecialistRunner,
@@ -108,7 +109,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
     )
     from src.models.tooldefs.write_file import write_file_tool
 
-    tool_defs = [
+    tool_defs: list[Callable[[ToolRuntime], ToolDef]] = [
         subagent_generate_rust_tests,
         subagent_write_rust_tests_tool,
         subagent_write_rust_property_tests_tool,
@@ -135,10 +136,13 @@ def create_benchmark_tools(
     on_output: Callable[[str], None] | None = None,
     specialist_runner: SpecialistRunner | None = None,
     metrics: Any | None = None,
+    tool_names: set[str] | None = None,
+    pipeline_state: Pipeline | None = None,
+    turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
 ) -> tuple[list[ToolDef], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-    pipeline = Pipeline.load(pipeline_mode, ws)
+    pipeline = pipeline_state or Pipeline.load(pipeline_mode, ws, turn_type=turn_type)
 
     runtime = ToolRuntime(
         workspace=ws,
@@ -153,6 +157,8 @@ def create_benchmark_tools(
 
     #Bind the runtime to the defined tools
     tool_defs = [unbound_tool_def(runtime) for unbound_tool_def in unbound_tool_defs]
+    if tool_names is not None:
+        tool_defs = [tool_def for tool_def in tool_defs if tool_def.name in tool_names]
 
     return tool_defs, pipeline
 

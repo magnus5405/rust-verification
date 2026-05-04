@@ -28,13 +28,13 @@ from textual.widgets import (
 )
 from textual.worker import WorkerCancelled
 
-from src.models.config import save_config
 from src.models.config.log import log_to_file as _log
 from src.models.model_interface import SDKClientKind, SDKSession
 from src.models.model_manager import ModelManager
 from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.tui.models import ResolvedProviderConfig
 from src.tui.config.services.config_loader import load_flat_runtime_config
+from src.tui.settings import load_settings, save_settings
 from src.tui.benchmark import actions
 from src.tui.benchmark.services.benchmark_runner import run_benchmark, run_followup
 from src.tui.benchmark.session_controller import BenchmarkSessionController
@@ -115,6 +115,11 @@ def _provider_config_from_flat(
         base_url=str(provider_payload.get("base_url", "") or ""),
         model=str(provider_payload.get("model", "") or ""),
         reasoning_effort=str(provider_payload.get("reasoning_effort", "") or ""),
+        subagent_profile_id=(
+            str(provider_payload.get("subagent_profile_id"))
+            if provider_payload.get("subagent_profile_id")
+            else None
+        ),
         wire_api=str(provider_payload.get("wire_api", "") or ""),
         bearer_token=str(provider_payload.get("bearer_token", "") or ""),
         extra=dict(provider_payload.get("extra", {}))
@@ -344,6 +349,8 @@ class BenchmarkView:
         self._session: SDKSession | None = None
         self._container: Any | None = None
         self._pipeline: Any | None = None
+        self._benchmark_controller: Any | None = None
+        self._benchmark_view: Any | None = None
         self._t0 = 0.0
         self.session_controller = BenchmarkSessionController(self)
 
@@ -587,8 +594,10 @@ class BenchmarkView:
             progress.update(total=100, progress=0)
 
     def _has_active_benchmark_session(self) -> bool:
+        view = getattr(self, "_benchmark_view", None)
         return (
-            self._modelManager.get_active_session() is not None
+            (view is not None and view.is_benchmark_active())
+            or self._modelManager.get_active_session() is not None
             or getattr(self, "_session", None) is not None
         )
 
@@ -620,6 +629,8 @@ class BenchmarkView:
         self.state.benchmark_metrics_collector = None
         self.state.benchmark_pipeline_state = None
         self._session = None
+        self._benchmark_view = None
+        self._benchmark_controller = None
         self.state.progress_total_steps = 0
         self.state.progress_completed_steps = 0
         self.state.benchmark_turns_completed = 0
@@ -650,7 +661,10 @@ class BenchmarkView:
     @work(exclusive=True, group="benchmark-stop")
     async def _stop_active_benchmark_session(self, *, finalize_when_done: bool = False) -> None:
         try:
-            if self._modelManager.get_active_session() is not None:
+            view = getattr(self, "_benchmark_view", None)
+            if view is not None and view.is_benchmark_active():
+                view.end_benchmark()
+            elif self._modelManager.get_active_session() is not None:
                 await self._modelManager.stop_session()
             else:
                 await self._abort_local_session()
@@ -814,12 +828,10 @@ class BenchmarkView:
             value = event.value
             if isinstance(value, str) and value != self.state.selected_verification_method:
                 self.state.selected_verification_method = value
-                save_config(
-                    self.state.model_id,
-                    reasoning_effort=self.state.reasoning,
-                    sdk_id=self.state.sdk_id,
-                    verification_method=value,
-                )
+                settings = load_settings()
+                settings.verification_method = value
+                settings.selected_provider = self.state.provider_id
+                save_settings(settings)
 
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         actions.apply_input_mode(self, event.pressed.id or "")

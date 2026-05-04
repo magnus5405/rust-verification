@@ -18,7 +18,7 @@ from textual.worker import WorkerCancelled
 from src.models.config.log import log_to_file as _log
 from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.benchmark import BenchmarkMetricsCollector
-from src.benchmark.benchmark_session import (
+from src.benchmark.orchestration.benchmark_session import (
     DEFAULT_AGENT_EXCLUDED_TOOLS,
     LIVE_OUTPUT_TOOLS,
     aeneas_mcp_server,
@@ -39,6 +39,7 @@ from src.benchmark.benchmark_session import (
     subagent_name_from_event_data,
     subagent_tool_call_id_from_event_data,
     write_benchmark_session_trace,
+    BenchmarkSessionBridge,
 )
 from src.benchmark.lean_retry import (
     MAX_LEAN_AGENT_TURNS,
@@ -56,7 +57,7 @@ from src.tui.benchmark.services.stream_event_adapter import StreamEventState
 from src.tui.benchmark.widgets.session_messages import assistant_message, session_message
 
 
-class BenchmarkSessionController:
+class BenchmarkSessionController(BenchmarkSessionBridge):
     """Owns benchmark session lifecycle, streaming adaptation, and persistence."""
 
     UI_UPDATE_INTERVAL_SECONDS = 0.08
@@ -134,6 +135,30 @@ class BenchmarkSessionController:
             container.scroll_end(animate=False)
 
         self.app.call_later(_do_mount)
+
+    def schedule_coro(self, coro: Awaitable[Any]) -> None:
+        def _schedule() -> None:
+            asyncio.ensure_future(coro)
+
+        self.app.call_later(_schedule)
+
+    def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
+        self.mount_output(rich_markup, css_class)
+
+    def set_pipeline_step(self, step_index: int) -> None:
+        self.app.state.step_index = step_index
+        self._set_progress_completed_steps()
+
+    def get_output_container(self) -> Any:
+        return getattr(self.app, "_container", None)
+
+    def mount_widget_async(self, widget: Any) -> None:
+        if isinstance(widget, Static):
+            self.mount_widget(widget)
+
+    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+        if isinstance(widget, Static):
+            self.update_widget(widget, full_markup)
 
     def _arm_pending_ui_flush(self) -> None:
         if not self._pending_widget_updates:

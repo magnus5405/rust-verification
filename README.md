@@ -38,11 +38,11 @@ This project builds on the excellent work of the following languages, tools, and
 The maintained runtime has these main parts:
 
 - `src/main.py`: unified entry point. With no subcommand, it opens a home TUI where you can launch the benchmark TUI, the reporting TUI, or the Copilot config TUI.
-- `src/benchmark/`: predefined tasks, workspaces, Copilot-driven benchmark sessions, per-run metrics, batch aggregation, and the benchmark TUI.
+- `src/benchmark/`: predefined tasks, workspaces, controller-owned benchmark orchestration, per-run metrics, batch aggregation, and the benchmark TUI.
 - `src/benchmark/reporting/`: discovery of saved runs, comparison plots, and `benchmark report` / reporting TUI output.
 - `src/copilot/`: Copilot SDK integration, config persistence, and the config TUI.
 
-Verification stages (build, tests, hax, Lean, and related scoring) run inside the benchmark session and are reflected in each run’s `results/metrics.json`, not via a separate validator CLI.
+Verification stages (build, tests, hax, Lean, and related scoring) run through `BenchmarkController`, the single entry point used by both CLI and TUI. Session state is reflected in each run’s `results/metrics.json` and `results/pipeline_stages.json`, not via a separate validator CLI.
 
 ## Project Structure
 
@@ -142,12 +142,11 @@ All benchmark CLI actions are under `python -m src benchmark …` (or `rust-veri
 python -m src benchmark list-tasks
 
 
-# Run a predefined task one or more times
-# The active SDK token can come from the Configuration TUI or .env / env vars
-# If omitted, the task's task.yaml verification_method is used.
+# Run a predefined task one or more times.
+# The profile supplies model, provider, reasoning, endpoint, and subagent profile.
 python -m src benchmark run \
   --task <task_id> \
-  --model <model_name> \
+  --profile <profile_id> \
   --verification-method aeneas \
   --repeat 3 \
   --output /path/to/benchmarks
@@ -155,20 +154,13 @@ python -m src benchmark run \
 # Override a task's default verification pipeline for this run
 python -m src benchmark run \
   --task addition \
-  --model gpt-5.3-codex \
+  --profile default \
   --verification-method hax \
   --repeat 2
 
-# Same with multiple models (comma-separated; overrides --model)
-python -m src benchmark run \
-  --task <task_id> \
-  --models model-a,model-b \
-  --repeat 1
-
-# Set per-model reasoning explicitly
+# Use the last selected profile from the Configuration TUI
 python -m src benchmark run \
   --task prime \
-  --models gpt-5.3-codex:xhigh,gpt-5.2-codex:xhigh \
   --verification-method hax \
   --repeat 5
 ```
@@ -178,15 +170,16 @@ python -m src benchmark run \
 | Argument | Description |
 |----------|-------------|
 | `--task` | **Required.** Predefined `task_id` (see `benchmark list-tasks`) |
-| `--model` | Single model name or `model:reasoning` spec; comma-separated values are also accepted |
-| `--models` | Comma-separated model names or `model:reasoning` specs; if set, overrides `--model` |
+| `--profile` | Provider profile id. If omitted, the last selected profile is used; missing or invalid selections fall back to `default` |
 | `--verification-method`, `--method` | Override the task's verification method for this run: `hax` or `aeneas` |
-| `--repeat` | Repetitions per model (default: 1) |
+| `--repeat` | Repetitions for the selected profile (default: 1) |
 | `--output` | Root directory for outputs (default: `<repo>/benchmarks`) |
 
-Reasoning suffixes support `low`, `medium`, `high`, and `xhigh`.
+The CLI intentionally has no `--model`, `--models`, or `--subagent-profile` flags. Model, reasoning effort, provider endpoint, and optional subagent profile are saved in the selected profile. Configure these in the Configuration TUI. The `Subagent profile` dropdown can be set to `Use same profile` or any saved provider profile, enabling combinations such as opus-opus, opus-gpt, or gpt-opus without CLI overrides.
 
-Outputs are laid out under `<output>/<verification_method>/<task_id>/<model_slug>/run_NNN/` with `results/metrics.json` and logs; after each model’s repeats, `aggregate.json` is written in the model’s batch directory. This keeps Hax and Aeneas runs for the same task/model in separate batches. When a model has an explicit CLI reasoning override, the batch directory is suffixed to keep those runs separate too, for example `gpt-5.3-codex__xhigh/`.
+Outputs are laid out under `<output>/<verification_method>/<task_id>/<model_slug>/run_NNN/` with `benchmark.log`, `results/metrics.json`, and `results/pipeline_stages.json`; after repeats, `aggregate.json` is written in the profile model’s batch directory. This keeps Hax and Aeneas runs for the same task/model in separate batches.
+
+`benchmark run` streams SDK message deltas and reasoning/thought deltas live from the main agent, native custom agents, and fallback subagent sessions while preserving the full stream in logs/traces. A completion sound is attempted only for interactive terminals that can play one; otherwise it is skipped silently.
 
 ### Comparison reports (`benchmark report`)
 
@@ -216,13 +209,17 @@ Use `python -m src benchmark list-tasks` to see installed task IDs.
 ## Benchmark flow (high level)
 
 1. **Resolve task**: Load a predefined task and materialize inputs into a fresh workspace.
-2. **Run session**: Drive the Copilot agent through the configured pipeline (build, tests, hax, Lean, etc.).
-3. **Record metrics**: Write `results/metrics.json` (pipeline flags, timing, tokens, coverage, scoring helpers).
-4. **Aggregate** (CLI batch): After repeats, write `aggregate.json` with success rates, quality metrics, and run references.
+2. **Start controller**: CLI and TUI build a `BenchmarkConfiguration` and call `BenchmarkController.start_with_configuration(...)`.
+3. **Run session**: Drive the configured main profile through the selected pipeline (build, tests, hax, Lean, etc.) with only the tools required by that verification method.
+4. **Retry or hand off**: Continuous mode uses one long-lived main session and retries incomplete/nonzero Lean runs up to three total attempts. Sequential mode is controller-managed per pipeline task and carries concise state between steps.
+5. **Record metrics**: Write `results/metrics.json` and `results/pipeline_stages.json` (pipeline flags, timing, tokens, coverage, scoring helpers).
+6. **Aggregate** (CLI batch): After repeats, write `aggregate.json` with success rates, quality metrics, and run references.
 
 ## Results layout
 
+- **Per run**: `…/run_NNN/benchmark.log` — full live stream trace, tool events, retries, and controller/session diagnostics.
 - **Per run**: `…/run_NNN/results/metrics.json` — structured pipeline, timing, tokens, coverage, and scoring-related fields used by aggregation and reports.
+- **Per run**: `…/run_NNN/results/pipeline_stages.json` — stage/tool state used to resume, score, and debug pipeline progress.
 - **Per model batch**: `…/<task_id>/<model_slug>/aggregate.json` — summaries over repeats (success semantics, flaky rate, optional quality/efficiency aggregates).
 
 For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/benchmark/aggregate.py` and reporting loaders under `src/benchmark/reporting/`.

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.benchmark.benchmark_session import (
+from src.benchmark.orchestration.benchmark_session import (
     BenchmarkStreamHandler,
     DEFAULT_AGENT_EXCLUDED_TOOLS,
     HeadlessBenchmarkBridge,
@@ -36,7 +36,7 @@ def test_aeneas_mcp_server_normalizes_project_path(tmp_path) -> None:
     server = config["lean-lsp"]
 
     assert server["command"] == sys.executable
-    assert server["args"][:2] == ["-m", "src.benchmark.benchmark_session"]
+    assert server["args"][:2] == ["-m", "src.benchmark.orchestration.benchmark_session"]
     assert server["args"][-1] == str(project.resolve())
     assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
 
@@ -306,7 +306,7 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
-        "src.benchmark.benchmark_session.create_benchmark_tools",
+        "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
     outcome = await run_copilot_benchmark_session(
@@ -347,7 +347,7 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
-        "src.benchmark.benchmark_session.create_benchmark_tools",
+        "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
 
@@ -385,7 +385,7 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
-        "src.benchmark.benchmark_session.create_benchmark_tools",
+        "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
     outcome = await run_copilot_benchmark_session(

@@ -67,6 +67,7 @@ class ProviderSettings:
     base_url: str = ""
     model: str = ""
     reasoning_effort: str | None = None
+    subagent_profile_id: str | None = None
     wire_api: str = ""
     bearer_token: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
@@ -79,6 +80,9 @@ class ProviderSettings:
         reasoning_effort = (
             str(data.get("reasoning_effort", "") or "") if "reasoning_effort" in data else None
         )
+        subagent_profile_id = data.get("subagent_profile_id")
+        if not isinstance(subagent_profile_id, str) or not subagent_profile_id.strip():
+            subagent_profile_id = None
         return cls(
             type=str(data.get("type", "copilot") or "copilot"),
             enabled=bool(data.get("enabled", False)),
@@ -86,6 +90,7 @@ class ProviderSettings:
             base_url=str(data.get("base_url", "") or ""),
             model=str(data.get("model", "") or ""),
             reasoning_effort=reasoning_effort,
+            subagent_profile_id=subagent_profile_id,
             wire_api=str(data.get("wire_api", "") or ""),
             bearer_token=str(data.get("bearer_token", "") or ""),
             extra=dict(extra) if isinstance(extra, dict) else {},
@@ -103,6 +108,8 @@ class ProviderSettings:
             payload["base_url"] = self.base_url
         if self.reasoning_effort is not None:
             payload["reasoning_effort"] = self.reasoning_effort
+        if self.subagent_profile_id:
+            payload["subagent_profile_id"] = self.subagent_profile_id
         if self.wire_api:
             payload["wire_api"] = self.wire_api
         if self.bearer_token:
@@ -207,6 +214,7 @@ class ResolvedProviderConfig:
     base_url: str = ""
     model: str = ""
     reasoning_effort: str = ""
+    subagent_profile_id: str | None = None
     wire_api: str = ""
     bearer_token: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
