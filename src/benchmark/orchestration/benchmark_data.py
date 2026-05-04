@@ -33,7 +33,6 @@ class TaskConfiguration:
     benchmark_name: str
     task_type: PipelineType
     turn_type: BenchmarkTurnType
-    benchmark_source: Path
 
 
 @dataclass
@@ -41,4 +40,4 @@ class BenchmarkConfiguration:
     model: ModelConfiguration
     subagent: Optional[ModelConfiguration]
     task: TaskConfiguration
-    benchmark_root: Path
+    workspace_root: Path
