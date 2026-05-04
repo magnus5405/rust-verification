@@ -7,8 +7,8 @@ def test_benchmark_view_creation():
 def test_benchmark_view_log_entries():
     
     view = BenchmarkView()
-    view._add_log_entry("Entry 1") #type: ignore
-    view._add_log_entry("Entry 2") #type: ignore
+    view.add_log_entry("Entry 1") #type: ignore
+    view.add_log_entry("Entry 2") #type: ignore
     
     assert view.get_benchmark_log_length() == 2
     assert view.view_benchmark_log() == ["Entry 1", "Entry 2"]

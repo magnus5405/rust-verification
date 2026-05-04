@@ -89,6 +89,44 @@ class ToolRuntime:
         self.pipeline = pipeline
         self.record = self.pipeline.record
 
+def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
+    from src.models.tooldefs.cargo_build import cargo_build_tool
+    from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
+    from src.models.tooldefs.cargo_test import cargo_test_tool
+    from src.models.tooldefs.lake_build import lake_build_tool
+    from src.models.tooldefs.list_files import list_files_tool
+    from src.models.tooldefs.read_file import read_file_tool
+    from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
+    from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
+    from src.models.tooldefs.advance_to_next_task import advance_to_next_task_tool
+    from src.models.tooldefs.list_tasks import list_tasks_tool
+    from src.models.tooldefs.return_to_previous_task import return_to_previous_task_tool
+    from src.models.tooldefs.subagent_write_rust_tests import (
+        subagent_generate_rust_tests,
+        subagent_write_rust_property_tests_tool,
+        subagent_write_rust_tests_tool,
+    )
+    from src.models.tooldefs.write_file import write_file_tool
+
+    tool_defs = [
+        subagent_generate_rust_tests,
+        subagent_write_rust_tests_tool,
+        subagent_write_rust_property_tests_tool,
+        subagent_add_hax_annotations_tool,
+        cargo_hax_into_lean_tool,
+        cargo_build_tool,
+        cargo_test_tool,
+        lake_build_tool,
+        write_file_tool,
+        read_file_tool,
+        list_files_tool,
+        get_current_task_description_tool,
+        list_tasks_tool,
+        advance_to_next_task_tool,
+        return_to_previous_task_tool,
+    ]
+    return tool_defs
+
 
 def create_benchmark_tools(
     workspace: Path,
@@ -111,42 +149,10 @@ def create_benchmark_tools(
         pipeline=pipeline,
     )
 
-    # Imported lazily to avoid circular imports (tooldefs import ToolRuntime).
-    from src.models.tooldefs.cargo_build import cargo_build_tool
-    from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
-    from src.models.tooldefs.cargo_test import cargo_test_tool
-    from src.models.tooldefs.lake_build import lake_build_tool
-    from src.models.tooldefs.list_files import list_files_tool
-    from src.models.tooldefs.read_file import read_file_tool
-    from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
-    from src.models.tooldefs.get_current_task_description import get_current_task_description_tool
-    from src.models.tooldefs.advance_to_next_task import advance_to_next_task_tool
-    from src.models.tooldefs.list_tasks import list_tasks_tool
-    from src.models.tooldefs.return_to_previous_task import return_to_previous_task_tool
-    from src.models.tooldefs.subagent_write_rust_tests import (
-        subagent_generate_rust_tests,
-        subagent_write_rust_property_tests_tool,
-        subagent_write_rust_tests_tool,
-    )
-    from src.models.tooldefs.write_file import write_file_tool
+    unbound_tool_defs = initialize_tool_defs()
 
-    tool_defs = [
-        subagent_generate_rust_tests(runtime),
-        subagent_write_rust_tests_tool(runtime),
-        subagent_write_rust_property_tests_tool(runtime),
-        subagent_add_hax_annotations_tool(runtime),
-        cargo_hax_into_lean_tool(runtime),
-        cargo_build_tool(runtime),
-        cargo_test_tool(runtime),
-        lake_build_tool(runtime),
-        write_file_tool(runtime),
-        read_file_tool(runtime),
-        list_files_tool(runtime),
-        get_current_task_description_tool(runtime),
-        list_tasks_tool(runtime),
-        advance_to_next_task_tool(runtime),
-        return_to_previous_task_tool(runtime),
-    ]
+    #Bind the runtime to the defined tools
+    tool_defs = [unbound_tool_def(runtime) for unbound_tool_def in unbound_tool_defs]
 
     return tool_defs, pipeline
 

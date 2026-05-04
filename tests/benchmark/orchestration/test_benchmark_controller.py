@@ -1,6 +1,6 @@
 from __future__ import annotations
 from pathlib import Path
-from typing import Optional, cast
+from typing import Callable, Optional, cast
 
 import pytest
 
@@ -8,8 +8,16 @@ from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
-from src.models.model_interface import ModelSelectionOption, SDKClient, SDKSession, SessionConfiguration
+from src.models.model_interface import (
+    ModelSelectionOption,
+    SDKClient,
+    SDKSession,
+    SDKSessionEvent,
+    SDKSessionPayload,
+    SessionConfiguration,
+)
 from src.models.model_manager import ModelManager
+from src.models.tools import ToolDef
 from src.models.request_handler import StateAwareToolRequestHandler
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
@@ -34,6 +42,34 @@ class _FakeClient(SDKClient):
 
     async def list_models(self) -> list[ModelSelectionOption]:
         return list(self._models)
+
+
+class _FakeSession(SDKSession):
+    def __init__(self) -> None:
+        self.abort_calls = 0
+
+    async def send(self, payload: SDKSessionPayload) -> None:
+        del payload
+
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
+        del handler
+
+        def _unsubscribe() -> None:
+            return None
+
+        return _unsubscribe
+
+    async def send_message(self, message: str) -> None:
+        del message
+
+    async def receive_message(self) -> str:
+        return "ok"
+
+    async def abort(self) -> None:
+        self.abort_calls += 1
+
+    async def send_and_wait(self, payload: SDKSessionPayload) -> None:
+        del payload
 
 
 class _FakeModelManager(ModelManager):
@@ -69,6 +105,19 @@ class _FakeModelManager(ModelManager):
         if self._permission_handler is None:
             raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self._permission_handler
+
+
+class _SessionSpyModelManager(_FakeModelManager):
+    def __init__(self, available_clients: list[str], available_models: dict[str, list[str]]) -> None:
+        super().__init__(available_clients=available_clients, available_models=available_models)
+        self.create_session_called = False
+        self.last_session_cfg: SessionConfiguration | None = None
+        self.created_session: SDKSession | None = None
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> None:
+        self.create_session_called = True
+        self.last_session_cfg = session_cfg
+        self.created_session = _FakeSession()
 
 
 @pytest.mark.asyncio
@@ -172,3 +221,44 @@ async def test_benchmark_controller_raises_for_unknown_model(tmp_path: Path) -> 
         match="Model 'unknown-model' is not available for client 'fake_client'",
     ):
         await controller.start_with_configuration(config=benchmark_configuration)
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_creates_session_configuration_and_session(
+    tmp_path: Path,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    manager = _SessionSpyModelManager(
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+    controller._model_manager = manager #type: ignore
+
+    await controller.start_with_configuration(config=benchmark_configuration)
+
+    assert manager.create_session_called is True
+    assert manager.last_session_cfg is not None
+    session_cfg = manager.last_session_cfg
+    assert session_cfg.get_client_id() == benchmark_configuration.model.provider.provider_id
+    assert session_cfg.get_model_id() == benchmark_configuration.model.model_name
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_initializes_tools(tmp_path: Path) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager( #type: ignore
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+
+    await controller.start_with_configuration(config=benchmark_configuration)
+
+    assert hasattr(controller, "_available_tools")
+    available_tools = controller._available_tools #type: ignore
+    assert isinstance(available_tools, list)
+    assert all(isinstance(tool, Callable) for tool in available_tools)
+    assert available_tools

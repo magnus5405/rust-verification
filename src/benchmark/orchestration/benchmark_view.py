@@ -19,5 +19,5 @@ class BenchmarkView:
     def get_benchmark_entry(self, index: int) -> str:
         return self._benchmark_log[index]
 
-    def _add_log_entry(self, entry: str) -> None:
+    def add_log_entry(self, entry: str) -> None:
         self._benchmark_log.append(entry)

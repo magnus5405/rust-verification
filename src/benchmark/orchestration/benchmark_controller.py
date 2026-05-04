@@ -5,7 +5,7 @@ from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
-from src.models.tools import ToolRuntime
+from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
 
 """
 * TUI constructs a BenchmarkConfiguration
@@ -30,6 +30,8 @@ class BenchmarkController:
     _pipeline: Pipeline
     _runtime: ToolRuntime
     _callback: Callable[[str], None]
+    _available_tools: list[Callable[[ToolRuntime], ToolDef]]
+    _initialized_tools: list[ToolDef]
 
     def __init__(self, callback: Callable[[str], None]) -> None:
         self._callback = callback
@@ -67,6 +69,8 @@ class BenchmarkController:
         benchmark_dir = config.benchmark_root / benchmark_name
         benchmark_dir.mkdir(parents=True, exist_ok=True)
 
+        view = BenchmarkView()
+
         self._pipeline = Pipeline.load(
             pipeline_type.value,
             workspace_root=benchmark_dir,
@@ -77,14 +81,19 @@ class BenchmarkController:
             workspace=benchmark_dir,
             logger=lambda _msg: None,
             pipeline=self._pipeline,
-            on_output=None,
+            on_output=view.add_log_entry,
         )
 
         self._model_manager.set_pipeline(self._pipeline)
 
         self._model_manager.create_workspace(str(benchmark_dir), overwrite=True)
 
+
+        self._available_tools = initialize_tool_defs()
+
         
+        
+
         
     
 
