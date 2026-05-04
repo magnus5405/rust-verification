@@ -94,24 +94,24 @@ class BenchmarkController:
         self._available_tools = initialize_tool_defs()
 
 
+
         try:
             if continuous_or_sequential == BenchmarkTurnType.CONTINUOUS:
-                asyncio.create_task(self.run_continuous_benchmark)
+                asyncio.create_task(self.run_continuous_benchmark(view))
             elif continuous_or_sequential == BenchmarkTurnType.SEQUENTIAL:
-                asyncio.create_task(self.run_sequential_benchmark)
+                asyncio.create_task(self.run_sequential_benchmark(view))
         except:
             pass
-
-        
-        
-
-        
     
 
-        return BenchmarkView()
+        return view
 
-    def run_continuous_benchmark(self) -> None:
+
+    #These functions should handle running the benchmark in either continuous or sequental mode
+    #In sequential mode, the benchmark should check when a task is completed. Each time a task is started,
+    # a new session should be started through the model manager. When the session is ended by the model move to the previous/next task depending on the final tool call
+    def run_continuous_benchmark(self, view: BenchmarkView) -> None:
         raise NotImplementedError("Continuous benchmark execution is not yet implemented.")
         
-    def run_sequential_benchmark(self) -> None:
+    def run_sequential_benchmark(self, view: BenchmarkView) -> None:
         raise NotImplementedError("Sequential benchmark execution is not yet implemented.")
