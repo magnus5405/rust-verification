@@ -3,7 +3,7 @@ from typing import Callable
 
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
-from src.models.model_interface import SDKClient
+from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
 from src.models.tools import ToolRuntime
 
@@ -30,16 +30,34 @@ class BenchmarkController:
     _pipeline: Pipeline
     _runtime: ToolRuntime
     _callback: Callable[[str], None]
-    _available_clients: list[SDKClient]
-    _available_models: list[str]
 
     def __init__(self, callback: Callable[[str], None]) -> None:
         self._callback = callback
+        
 
-    def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
-        # TODO: Add specific objects for managing the log output from
-        # each of the benchmark-related classes (such as a model-manager log handler)
-        self._model_manager = ModelManager(lambda _msg: None)
+    def _boot_(self) -> None:
+        # TODO: delegate processing the output from the model manager to a separate class
+        self._model_manager_formatter: Callable[[str], None] = lambda x: None
+        self._model_manager = ModelManager(self._model_manager_formatter)
+
+
+    async def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
+        # Check whether the available client includes the model specified in the configuration
+        available_clients = self._model_manager.get_available_clients()
+
+        if config.model.provider.provider_id not in available_clients:
+            raise RuntimeError(
+                f"Client '{config.model.provider.provider_id}' specified in the configuration is not available. Available clients: {available_clients}"
+            )
+
+        client: SDKClient = self._model_manager.get_client(config.model.provider.provider_id)
+        
+        available_models: list[ModelSelectionOption] = await client.list_models()
+
+        if config.model.model_name not in [model.id for model in available_models]:
+            raise RuntimeError(
+                f"Model '{config.model.model_name}' is not available for client '{config.model.provider.provider_id}'. Available models: {[model.id for model in available_models]}"
+            )
 
         pipeline_type = config.task.task_type
         continuous_or_sequential = config.task.turn_type
@@ -65,5 +83,9 @@ class BenchmarkController:
         self._model_manager.set_pipeline(self._pipeline)
 
         self._model_manager.create_workspace(str(benchmark_dir), overwrite=True)
+
+        
+        
+    
 
         return BenchmarkView()
