@@ -1,11 +1,12 @@
 from __future__ import annotations
+import asyncio
 from pathlib import Path
-from typing import Callable, Optional, cast
+from typing import Any, Callable, Coroutine, Optional, cast
 
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
@@ -17,7 +18,6 @@ from src.models.model_interface import (
     SessionConfiguration,
 )
 from src.models.model_manager import ModelManager
-from src.models.tools import ToolDef
 from src.models.request_handler import StateAwareToolRequestHandler
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
@@ -149,7 +149,7 @@ async def test_benchmark_controller_creates_work_directory(tmp_path: Path) -> No
     )
     _ = await controller.start_with_configuration(config=benchmark_configuration)
 
-    expected_work_dir = benchmark_configuration.benchmark_root / benchmark_configuration.task.benchmark_name
+    expected_work_dir: Path = benchmark_configuration.workspace_root / benchmark_configuration.task.benchmark_name
     assert expected_work_dir.exists() and expected_work_dir.is_dir()
 
 
@@ -262,3 +262,92 @@ async def test_benchmark_controller_initializes_tools(tmp_path: Path) -> None:
     assert isinstance(available_tools, list)
     assert all(isinstance(tool, Callable) for tool in available_tools)
     assert available_tools
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuous(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager( #type: ignore
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+
+    async def _run_continuous() -> None:
+        return None
+
+    async def _run_sequential() -> None:
+        return None
+
+    controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
+    controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
+
+    captured: dict[str, object] = {}
+
+    def _fake_create_task(
+        coro: Coroutine[Any, Any, Any],
+        *,
+        name: str | None = None,
+    ) -> asyncio.Task[Any]:
+        del name
+        captured["coro"] = coro
+        return cast(asyncio.Task[Any], object())
+
+    monkeypatch.setattr(asyncio, "create_task", _fake_create_task)
+
+    await controller.start_with_configuration(config=benchmark_configuration)
+
+    assert "coro" in captured
+    coro = captured["coro"]
+    assert getattr(coro, "cr_code", None) is _run_continuous.__code__
+    if hasattr(coro, "close"):
+        coro.close()  # type: ignore[attr-defined]
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequential(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager( #type: ignore
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+
+    async def _run_continuous() -> None:
+        return None
+
+    async def _run_sequential() -> None:
+        return None
+
+    controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
+    controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
+
+    captured: dict[str, object] = {}
+
+    def _fake_create_task(
+        coro: Coroutine[Any, Any, Any],
+        *,
+        name: str | None = None,
+    ) -> asyncio.Task[Any]:
+        del name
+        captured["coro"] = coro
+        return cast(asyncio.Task[Any], object())
+
+    monkeypatch.setattr(asyncio, "create_task", _fake_create_task)
+
+    await controller.start_with_configuration(config=benchmark_configuration)
+
+    assert "coro" in captured
+    coro = captured["coro"]
+    assert getattr(coro, "cr_code", None) is _run_sequential.__code__
+    if hasattr(coro, "close"):
+        coro.close()  # type: ignore[attr-defined]

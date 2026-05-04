@@ -1,4 +1,6 @@
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration
+import asyncio
+
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
 from typing import Callable
 
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
@@ -66,7 +68,7 @@ class BenchmarkController:
 
         benchmark_name = config.task.benchmark_name
 
-        benchmark_dir = config.benchmark_root / benchmark_name
+        benchmark_dir = config.workspace_root / benchmark_name
         benchmark_dir.mkdir(parents=True, exist_ok=True)
 
         view = BenchmarkView()
@@ -91,6 +93,15 @@ class BenchmarkController:
 
         self._available_tools = initialize_tool_defs()
 
+
+        try:
+            if continuous_or_sequential == BenchmarkTurnType.CONTINUOUS:
+                asyncio.create_task(self.run_continuous_benchmark)
+            elif continuous_or_sequential == BenchmarkTurnType.SEQUENTIAL:
+                asyncio.create_task(self.run_sequential_benchmark)
+        except:
+            pass
+
         
         
 
@@ -98,3 +109,9 @@ class BenchmarkController:
     
 
         return BenchmarkView()
+
+    def run_continuous_benchmark(self) -> None:
+        raise NotImplementedError("Continuous benchmark execution is not yet implemented.")
+        
+    def run_sequential_benchmark(self) -> None:
+        raise NotImplementedError("Sequential benchmark execution is not yet implemented.")

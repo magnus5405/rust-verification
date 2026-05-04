@@ -13,11 +13,11 @@ def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
         benchmark_name="mock_benchmark",
         task_type=PipelineType.MOCK_PIPELINE,
         turn_type=BenchmarkTurnType.CONTINUOUS,
-        benchmark_source=Path("/"),
     )
 
     return BenchmarkConfiguration(
         model=model_configuration,
+        subagent=None,
         task=task_configuration,
-        benchmark_root=workspace,
+        workspace_root=workspace,
     )
