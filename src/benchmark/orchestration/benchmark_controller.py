@@ -209,11 +209,17 @@ class BenchmarkController:
         workspace: Path,
         view: BenchmarkView,
     ) -> BenchmarkSessionOutcome:
+        bridge = self._stream_bridge(config, view)
         view.add_log_entry("[session] Sequential mode selected; starting one session per stage.")
+
+        def _seq_tool_line(line: str) -> None:
+            view.publish("tool_output", line.rstrip("\n"))
+            bridge.on_tool_output(line.rstrip("\n"))
+
         await self._prepare_verification_workspace(
             workspace,
             config.task.verification_method,
-            lambda line: view.publish("tool_output", line.rstrip("\n")),
+            _seq_tool_line,
         )
         pipeline = self._pipeline
         aggregate = BenchmarkSessionOutcome(pipeline_state=pipeline)
@@ -298,6 +304,17 @@ class BenchmarkController:
         def _tool_line(line: str) -> None:
             view.publish("tool_output", line.rstrip("\n"))
             _bench_log_write(line if line.endswith("\n") else f"{line}\n")
+            bridge.on_tool_output(line.rstrip("\n"))
+
+        provider_id = config.model.profile_id or config.model.provider.provider_id
+        system_prompt = pipeline.get_system_prompt()
+        _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
+        _bench_log_write(f"Workspace: {workspace}\n")
+        _bench_log_write(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        _bench_log_write(f"Provider: {provider_id}\n")
+        _bench_log_write(f"Model: {config.model.model_name}\n")
+        _bench_log_write(f"Reasoning effort: {config.model.reasoning_effort}\n")
+        _bench_log_write(f"System prompt:\n```md\n{system_prompt}\n```\n\n")
 
         if prepare_workspace:
             await self._prepare_verification_workspace(workspace, verification_method, _tool_line)

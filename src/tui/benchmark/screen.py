@@ -759,6 +759,8 @@ class BenchmarkView:
         self.state.session_context_messages_length = None
         self.state.last_turn_session_error = None
         self.state.benchmark_turns_completed = 0
+        self.state.live_output_widget = None
+        self.state.live_output_lines = []
         self._set_benchmark_active(True, benchmark_name=name)
 
         try:

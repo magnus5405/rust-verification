@@ -315,6 +315,10 @@ class BenchmarkSessionBridge:
     def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
         raise NotImplementedError
 
+    def on_tool_output(self, line: str) -> None:
+        """Forward subprocess tool output (preparation, bash tool, etc.) to the UI."""
+        pass
+
 
 class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""
@@ -480,7 +484,6 @@ class BenchmarkStreamHandler:
         if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             self.state.subagent_reasoning_buffers.setdefault(name, []).append(text)
             full = "".join(self.state.subagent_reasoning_buffers[name])
-            self.bench_log(f"Subagent {name} thinking: {text}")
             if self._is_headless():
                 self.bridge.emit_user_visible(
                     self._render_subagent_reasoning(name, text),
@@ -498,7 +501,6 @@ class BenchmarkStreamHandler:
             return True
         self.state.subagent_message_buffers.setdefault(name, []).append(text)
         full = "".join(self.state.subagent_message_buffers[name])
-        self.bench_log(f"Subagent {name}: {text}")
         if self._is_headless():
             self.bridge.emit_user_visible(
                 self._render_subagent_message(name, text),
@@ -548,12 +550,22 @@ class BenchmarkStreamHandler:
             text = getattr(data, "delta_content", "") or getattr(data, "reasoning_text", "") or ""
             if text:
                 self.state.reasoning_buf.append(text)
-                display_text = text if self._is_headless() else "".join(self.state.reasoning_buf)
+                full = "".join(self.state.reasoning_buf)
                 markup = (
                     f"[bold magenta]Thinking:[/bold magenta] "
-                    f"[dim]{escape(display_text)}[/dim]"
+                    f"[dim]{escape(full)}[/dim]"
                 )
-                self.bridge.emit_user_visible(markup, "reasoning-msg")
+                if self._is_headless():
+                    self.bridge.emit_user_visible(
+                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                        "reasoning-msg",
+                    )
+                elif self.state.reasoning_widget is None:
+                    w = Static(markup, classes="reasoning-msg")
+                    self.state.reasoning_widget = w
+                    self.bridge.mount_widget_async(w)
+                else:
+                    self.bridge.update_streaming_widget(self.state.reasoning_widget, markup)
                 self.bridge.scroll_output()
             return
 
@@ -779,6 +791,12 @@ class BenchmarkStreamHandler:
                 data,
                 recorded_keys=self.state.recorded_native_subagents,
             )
+            full_msg = "".join(self.state.subagent_message_buffers.get(name, []))
+            if full_msg:
+                self.bench_log(f"Subagent {name}: {full_msg}")
+            full_thinking = "".join(self.state.subagent_reasoning_buffers.get(name, []))
+            if full_thinking:
+                self.bench_log(f"Subagent {name} thinking: {full_thinking}")
             self._mount_output(
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(name))}",
                 "session-msg",
@@ -793,6 +811,9 @@ class BenchmarkStreamHandler:
                 data,
                 recorded_keys=self.state.recorded_native_subagents,
             )
+            full_msg = "".join(self.state.subagent_message_buffers.get(name, []))
+            if full_msg:
+                self.bench_log(f"Subagent {name}: {full_msg}")
             self._mount_output(
                 f"[bold red]▸ Subagent failed:[/bold red] {escape(str(name))}",
                 "error-msg",
@@ -916,13 +937,6 @@ async def run_copilot_benchmark_session(
     def _blog(text: str) -> None:
         bench_log_write(text + "\n")
 
-    _blog(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===")
-    _blog(f"Workspace: {workspace}")
-    _blog(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
-    _blog(f"Provider: {provider_id}")
-    _blog(f"Model: {model_id}")
-    _blog(f"Reasoning effort: {reasoning}")
-
     try:
         mcp_servers = (
             aeneas_mcp_server(pipeline_mode, workspace / "proofs") if enable_mcp_servers else {}
@@ -951,8 +965,6 @@ async def run_copilot_benchmark_session(
 
     system_prompt = pipeline.get_system_prompt()
     user_prompt = user_prompt_override or pipeline.get_user_prompt()
-
-    _blog(f"System prompt:\n```md\n{system_prompt}\n```\n")
 
     session_cfg = SessionConfiguration(
         client=sdk,
