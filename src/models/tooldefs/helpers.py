@@ -22,6 +22,12 @@ _LEAN_PROJECT_CONTROL_FILES = {
     "lean-toolchain",
 }
 
+_LEAN_SHARED_BUILD_CACHE_ROOT = Path(
+    os.environ.get(
+        "LEAN_BENCHMARK_BUILD_CACHE_DIR",
+        str(Path.home() / ".cache" / "lean-benchmark-builds"),
+    )
+)
 
 def normalize_lean_project_path(project_path: str | Path) -> Path:
     """Return a canonical Lean project root or raise a clear workspace error."""
