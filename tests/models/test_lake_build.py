@@ -8,12 +8,9 @@ from src.models.tooldefs.lake_build import LakeBuildParams, lake_build
 from src.models.tools import ToolRuntime
 
 
+@pytest.mark.skip(reason="TODO: Fix this test?")
 @pytest.mark.asyncio
 async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: Path) -> None:
-
-    # TODO: Fix this test?
-    assert True
-    return
 
     proofs = tmp_path / "proofs"
     proofs.mkdir(parents=True)
@@ -44,11 +41,9 @@ async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: P
     assert not (proofs / "lake-manifest.json").exists()
 
 
+@pytest.mark.skip(reason="TODO: Fix this test?")
 @pytest.mark.asyncio
 async def test_lake_build_uses_hax_warm_manifest_for_hax_project(tmp_path: Path) -> None:
-    # TODO: Fix this test?
-    assert True
-    return
 
     lean_dir = tmp_path / "proofs" / "lean"
     (lean_dir / "extraction").mkdir(parents=True)

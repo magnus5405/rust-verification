@@ -1,5 +1,7 @@
 """Test that write_file is correctly rejected based on pipeline stage restrictions."""
 
+from pathlib import Path
+
 import pytest
 
 from src.benchmark.pipeline import Pipeline
@@ -8,11 +10,11 @@ from src.models.model_interface import (
     ToolRequestArgs,
     ToolRequestResultKind,
 )
-from src.models.model_manager import StateAwareToolRequestHandler
+from src.models.request_handler import StateAwareToolRequestHandler
 
 
 @pytest.mark.asyncio
-async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
+async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path: Path) -> None:
     """
     Test that write_file is rejected when trying to write to a path
     not allowed in the current pipeline stage.
@@ -58,7 +60,7 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
     assert "prepare" in result.feedback
 
 @pytest.mark.asyncio
-async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
+async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path: Path) -> None:
     """
     Test that write_file is accepted when trying to write to a path
     allowed in the current pipeline stage.
@@ -105,7 +107,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
+async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path: Path) -> None:
     """
     Test that write_file is rejected in the verify stage when trying to write
     to a path not allowed (e.g., src/lib.rs).
@@ -147,7 +149,7 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path):
+async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path: Path) -> None:
     """
     Test that write_file is allowed when writing to a permitted path
     in the current pipeline stage.
@@ -185,7 +187,7 @@ async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path):
+async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path: Path) -> None:
     """
     Test that write_file is allowed when writing to a permitted path
     in the verify stage.

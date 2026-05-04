@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -35,7 +36,7 @@ async def test_persist_benchmark_result_writes_reasoning_effort(
     workspace_manager = BenchmarkWorkspace(base_dir=tmp_path / "workspaces")
     workspace = workspace_manager.create("reasoning-run", verification_method="hax")
 
-    async def fake_coverage(*_args, **_kwargs):
+    async def fake_coverage(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {
             "coverage_tool": "cargo-llvm-cov",
             "coverage_error": None,

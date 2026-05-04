@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Callable, cast
 import uuid
 
 from copilot import CopilotSession
@@ -24,7 +24,7 @@ from src.models.adapters import (
     _CopilotSessionAdapterImpl,
     _adapt_copilot_session_event,
 )
-from src.models.model_manager import StateAwareToolRequestHandler
+from src.models.request_handler import StateAwareToolRequestHandler
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClient,
@@ -59,13 +59,13 @@ class DummySession(SDKSession):
     """Concrete SDKSession test double."""
 
     def __init__(self) -> None:
-        self._handlers: list[Any] = []
+        self._handlers: list[Callable[[SDKSessionEvent], None]] = []
         self.sent_messages: list[str] = []
         self.sent_only_payloads: list[SDKSessionPayload] = []
         self.sent_payloads: list[SDKSessionPayload] = []
         self.abort_calls = 0
 
-    def on(self, handler):
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
         self._handlers.append(handler)
 
         def _unsubscribe() -> None:
@@ -150,10 +150,10 @@ class FakeCopilotSession(CopilotSession):
         self.send_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.abort_calls = 0
 
-    def on(self, callback):
+    def on(self, callback: Callable[[Any], None]) -> Callable[[], None]:
         self._callbacks.append(callback)
         if not self._return_unsubscribe:
-            return None
+            return lambda: None
 
         def _unsubscribe() -> None:
             self._callbacks.remove(callback)
@@ -342,7 +342,10 @@ def test_adapt_copilot_session_event_maps_known_type() -> None:
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
 
 
-def _pipeline_permission_handler(tmp_path: Path, pipeline_name: str = "mock_pipeline"):
+def _pipeline_permission_handler(
+    tmp_path: Path,
+    pipeline_name: str = "mock_pipeline",
+) -> tuple[StateAwareToolRequestHandler, Pipeline]:
     pipeline = Pipeline.load(pipeline_name, tmp_path)
     return StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path), pipeline
 
@@ -473,7 +476,7 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     )
     cfg.set_config_directory(Path("/tmp/bench/agent"))
     cfg.set_working_directory(Path("/tmp/bench"))
-    await adapter.create_session(cast(SessionConfiguration, cfg))
+    await adapter.create_session(cfg)
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
@@ -634,7 +637,7 @@ async def test_copilot_client_adapter_rejects_session_without_session_id() -> No
     cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
 
     with pytest.raises(RuntimeError, match="session_id"):
-        await adapter.create_session(cast(SessionConfiguration, cfg))
+        await adapter.create_session(cfg)
 
 
 @pytest.mark.asyncio
@@ -653,7 +656,7 @@ async def test_copilot_client_adapter_uses_working_directory_when_sdk_workspace_
     cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
     cfg.set_working_directory(Path("/tmp/bench"))
 
-    wrapped_session = await adapter.create_session(cast(SessionConfiguration, cfg))
+    wrapped_session = await adapter.create_session(cfg)
 
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert wrapped_session.workspace_path == Path("/tmp/bench")

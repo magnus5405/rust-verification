@@ -18,7 +18,7 @@ def _baseline_lib_rs_source() -> str:
 """
 
 
-def test_relative_path_is_src_lib_rs_positive_cases():
+def test_relative_path_is_src_lib_rs_positive_cases() -> None:
     """Test that relative_path_is_src_lib_rs returns True for valid src/lib.rs paths."""
     # Standard forward-slash path
     assert relative_path_is_src_lib_rs("src/lib.rs") is True
@@ -27,7 +27,7 @@ def test_relative_path_is_src_lib_rs_positive_cases():
     assert relative_path_is_src_lib_rs("src\\lib.rs") is True
 
 
-def test_relative_path_is_src_lib_rs_negative_cases():
+def test_relative_path_is_src_lib_rs_negative_cases() -> None:
     """Test that relative_path_is_src_lib_rs returns False for invalid paths."""
     # Similar but different filenames
     assert relative_path_is_src_lib_rs("src/library.rs") is False
@@ -87,7 +87,7 @@ async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path: P
 """
 
 @pytest.mark.asyncio
-async def test_write_file_sub_wrapping_sub_rewrite(tmp_path: Path):
+async def test_write_file_sub_wrapping_sub_rewrite(tmp_path: Path) -> None:
     """
     Test that rewriting sub to use wrapping_sub is rejected.
     """
@@ -121,7 +121,7 @@ async def test_write_file_sub_wrapping_sub_rewrite(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path: Path):
+async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path: Path) -> None:
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
@@ -152,7 +152,7 @@ pub fn add(a: i32, b: i32) -> i32 {
 
 
 @pytest.mark.asyncio
-async def test_write_file_bumps_lean_lsp_invalidation_for_proof_writes(tmp_path):
+async def test_write_file_bumps_lean_lsp_invalidation_for_proof_writes(tmp_path: Path) -> None:
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
@@ -169,7 +169,9 @@ async def test_write_file_bumps_lean_lsp_invalidation_for_proof_writes(tmp_path)
 
 
 @pytest.mark.asyncio
-async def test_write_file_does_not_bump_lean_lsp_invalidation_for_rust_writes(tmp_path):
+async def test_write_file_does_not_bump_lean_lsp_invalidation_for_rust_writes(
+    tmp_path: Path,
+) -> None:
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
@@ -183,7 +185,7 @@ async def test_write_file_does_not_bump_lean_lsp_invalidation_for_rust_writes(tm
 
 
 @pytest.mark.asyncio
-async def test_write_file_fn_prime_wrapping_mul_rewrite(tmp_path):
+async def test_write_file_fn_prime_wrapping_mul_rewrite(tmp_path: Path) -> None:
     """
     Test attempting to rewrite fn_prime to use wrapping_mul instead of simple multiplication.
     This test should fail as the implementation is currently not working.

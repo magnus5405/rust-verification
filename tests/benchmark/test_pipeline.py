@@ -17,10 +17,10 @@ def test_from_yaml_loads_mock_pipeline_definition(tmp_path: Path) -> None:
     assert [step.stage_name for step in pipeline.steps] == ["prepare", "verify"]
     assert [step.title for step in pipeline.steps] == ["Prepare workspace", "Verify output"]
     assert pipeline.steps[0].prompt == "Mock Stage 1"
-    assert pipeline.steps[0].tools == ("view", "write_file")
-    assert pipeline.steps[0].allowed_paths == ("src/",)
-    assert pipeline.steps[0].allowed_files == ("Cargo.toml", "src/lib.rs",)
+    assert set(pipeline.steps[0].tools) == {"view", "write_file"}
+    assert set(pipeline.steps[0].allowed_paths) == {"src/"}
+    assert set(pipeline.steps[0].allowed_files) == {"Cargo.toml", "src/lib.rs"}
     assert pipeline.steps[1].prompt == "Mock Stage 2"
-    assert pipeline.steps[1].tools == ("write_file", "cargo_build",)
-    assert pipeline.steps[1].skills == ("subagent_write_rust_tests",)
-    assert pipeline.steps[1].allowed_paths == ("tests/",)
+    assert set(pipeline.steps[1].tools) == {"write_file", "cargo_build"}
+    assert set(pipeline.steps[1].skills) == {"subagent_write_rust_tests"}
+    assert set(pipeline.steps[1].allowed_paths) == {"tests/"}

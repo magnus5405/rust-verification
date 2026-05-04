@@ -4,8 +4,9 @@ Tests for the benchmark TUI.
 
 import asyncio
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Callable, cast
+from typing import Any, Callable, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -18,7 +19,7 @@ from src.tui.benchmark.services.benchmark_runner import run_followup
 
 
 class DummyPipeline:
-    def set_logger(self, _logger) -> None:
+    def set_logger(self, _logger: Callable[[str], None]) -> None:
         return None
 
     def get_step_descriptions(self) -> list[str]:
@@ -35,7 +36,7 @@ class TestBenchmarkAppTui:
     """Widget-state tests for the benchmark runner TUI."""
 
     @pytest.fixture(autouse=True)
-    def _stub_benchmark_boot_config(self):
+    def _stub_benchmark_boot_config(self) -> Iterator[None]:
         """CI runners and ``patch.dict(..., clear=True)`` have no saved copilot model file."""
         fake_cfg = {
             "selected_sdk": "copilot",
@@ -46,7 +47,7 @@ class TestBenchmarkAppTui:
             yield
 
     @pytest.mark.asyncio
-    async def test_run_button_stays_enabled_when_idle(self):
+    async def test_run_button_stays_enabled_when_idle(self) -> None:
         """The run button should remain enabled when idle, even without a name."""
         from textual.widgets import Button, Input
 
@@ -66,7 +67,7 @@ class TestBenchmarkAppTui:
                 assert not run_button.disabled
 
     @pytest.mark.asyncio
-    async def test_mode_row_does_not_expand_to_terminal_height(self):
+    async def test_mode_row_does_not_expand_to_terminal_height(self) -> None:
         """Mode selector row should keep natural height and sit directly above config controls."""
         from textual.containers import Horizontal
 
@@ -82,7 +83,7 @@ class TestBenchmarkAppTui:
                 assert config_row.region.y == mode_row.region.y + mode_row.region.height
 
     @pytest.mark.asyncio
-    async def test_keyboard_run_with_empty_name_shows_warning(self):
+    async def test_keyboard_run_with_empty_name_shows_warning(self) -> None:
         """Ctrl+Enter path should warn instead of trying to start a benchmark."""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -99,7 +100,7 @@ class TestBenchmarkAppTui:
                 start_mock.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_keyboard_run_stops_active_benchmark(self):
+    async def test_keyboard_run_stops_active_benchmark(self) -> None:
         """Ctrl+Enter should follow the active End button state."""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -120,7 +121,7 @@ class TestBenchmarkAppTui:
                 start_mock.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_keyboard_new_benchmark_is_blocked_while_active(self):
+    async def test_keyboard_new_benchmark_is_blocked_while_active(self) -> None:
         """Ctrl+N should not end or replace an active benchmark session."""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -143,7 +144,7 @@ class TestBenchmarkAppTui:
                 assert app.state.benchmark_active
 
     @pytest.mark.asyncio
-    async def test_active_benchmark_shows_end_button_running_title_and_followup(self):
+    async def test_active_benchmark_shows_end_button_running_title_and_followup(self) -> None:
         """Active benchmarks should swap setup controls for end/follow-up controls."""
         from textual.containers import Horizontal
         from textual.widgets import Button, Input, Static
@@ -171,7 +172,7 @@ class TestBenchmarkAppTui:
                 assert not idle_panel.display
 
     @pytest.mark.asyncio
-    async def test_session_usage_info_updates_running_context_label(self):
+    async def test_session_usage_info_updates_running_context_label(self) -> None:
         """Running benchmarks should show session context usage beside the progress bar."""
         from textual.widgets import Static
 
@@ -217,7 +218,7 @@ class TestBenchmarkAppTui:
                 assert app.state.session_context_messages_length == 12
 
     @pytest.mark.asyncio
-    async def test_active_busy_benchmark_keeps_followup_visible_but_disabled(self):
+    async def test_active_busy_benchmark_keeps_followup_visible_but_disabled(self) -> None:
         """The follow-up row should stay visible during active runs, but disabled while busy."""
         from textual.containers import Horizontal
         from textual.widgets import Input
@@ -239,7 +240,7 @@ class TestBenchmarkAppTui:
                 assert followup_input.disabled
 
     @pytest.mark.asyncio
-    async def test_active_benchmark_shows_followup_even_without_session(self):
+    async def test_active_benchmark_shows_followup_even_without_session(self) -> None:
         """The follow-up controls should stay visible even if no session is currently available."""
         from textual.containers import Horizontal
         from textual.widgets import Input
@@ -261,7 +262,7 @@ class TestBenchmarkAppTui:
                 assert followup_input.disabled
 
     @pytest.mark.asyncio
-    async def test_ending_benchmark_restores_setup_controls(self):
+    async def test_ending_benchmark_restores_setup_controls(self) -> None:
         """Ending a benchmark should return the app to setup mode."""
         from textual.containers import Horizontal
         from textual.widgets import Button, Static
@@ -295,15 +296,15 @@ class TestBenchmarkAppTui:
                 assert children_ids == ["welcome-msg"]
 
     @pytest.mark.asyncio
-    async def test_request_benchmark_end_aborts_active_session_before_worker_cancel(self):
+    async def test_request_benchmark_end_aborts_active_session_before_worker_cancel(self) -> None:
         """Stopping an in-flight benchmark should abort the live agent session."""
 
         class StubModelManager:
             def __init__(self) -> None:
                 self.stop_calls = 0
 
-            def get_active_session(self):
-                return object()
+            def get_active_session(self) -> SDKSession | None:
+                return cast(SDKSession, object())
 
             async def stop_session(self) -> None:
                 self.stop_calls += 1
@@ -330,15 +331,15 @@ class TestBenchmarkAppTui:
                 assert (app, "benchmark") in [call.args for call in cancel_group.call_args_list]
 
     @pytest.mark.asyncio
-    async def test_action_quit_stops_active_benchmark_before_exit(self):
+    async def test_action_quit_stops_active_benchmark_before_exit(self) -> None:
         """Quitting should stop the live benchmark session even when one is active."""
 
         class StubModelManager:
             def __init__(self) -> None:
                 self.stop_calls = 0
 
-            def get_active_session(self):
-                return object()
+            def get_active_session(self) -> SDKSession | None:
+                return cast(SDKSession, object())
 
             async def stop_session(self) -> None:
                 self.stop_calls += 1
@@ -364,7 +365,7 @@ class TestBenchmarkAppTui:
                 close_mock.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_run_session_turn_keeps_followup_visible_after_completion(self):
+    async def test_run_session_turn_keeps_followup_visible_after_completion(self) -> None:
         """A completed agent turn should not crash and should expose follow-up input."""
         from textual.containers import Horizontal
         from textual.widgets import Input
@@ -375,7 +376,7 @@ class TestBenchmarkAppTui:
             def __init__(self) -> None:
                 self._handlers = []
 
-            async def send(self, _payload):
+            async def send(self, _payload: object) -> str:
                 event = SimpleNamespace(
                     type=SDKSessionEventType.SESSION_IDLE,
                     data=SimpleNamespace(background_tasks=None),
@@ -384,15 +385,18 @@ class TestBenchmarkAppTui:
                     handler(event)
                 return "mid"
 
-            async def send_and_wait(self, _payload, timeout=None):
+            async def send_and_wait(self, _payload: object, timeout: float | None = None) -> None:
+                del timeout
                 return None
 
-            def on(self, _handler):
+            def on(
+                self,
+                _handler: Callable[[SimpleNamespace], None],
+            ) -> Callable[[], None]:
                 self._handlers.append(_handler)
 
-                def _unsub():
+                def _unsub() -> None:
                     self._handlers.remove(_handler)
-                    return None
 
                 return _unsub
 
@@ -401,7 +405,7 @@ class TestBenchmarkAppTui:
             app = BenchmarkApp()
             async with app.run_test() as pilot:
                 await pilot.pause(0.2)
-                app._session = DummySession()
+                app._session = cast(SDKSession, DummySession())
                 app._active_workspace = Path("/workspaces/rust-verification/benchmarks/increment-5")
                 app._set_benchmark_active(True, benchmark_name="increment-5")
 
@@ -418,28 +422,32 @@ class TestBenchmarkAppTui:
                 assert not followup_input.disabled
 
     @pytest.mark.asyncio
-    async def test_auto_retry_session_keeps_going_until_lake_succeeds(self):
+    async def test_auto_retry_session_keeps_going_until_lake_succeeds(self) -> None:
         """Automatic benchmark runs should continue with the recovery prompt after a failed turn."""
 
-        controller = BenchmarkSessionController(
+        app_stub = cast(
+            BenchmarkApp,
             SimpleNamespace(
                 state=SimpleNamespace(
                     last_turn_session_error=None,
                     benchmark_turns_completed=0,
                     bench_log_file=None,
                 )
-            )
+            ),
         )
-        controller.run_session_turn = AsyncMock()  # type: ignore[assignment]
-        controller.persist_benchmark_result = AsyncMock()  # type: ignore[assignment]
-        controller._latest_lake_build_success = MagicMock(side_effect=[False, True])
-        controller.handle_post_turn_completion = AsyncMock()  # type: ignore[assignment]
-        controller.bench_log = MagicMock()
+        controller = BenchmarkSessionController(app_stub)
+        controller.run_session_turn = AsyncMock()  # type: ignore[method-assign]
+        controller.persist_benchmark_result = AsyncMock()  # type: ignore[method-assign]
+        controller._latest_lake_build_success = MagicMock(  # type: ignore[method-assign]
+            side_effect=[False, True]
+        )
+        controller.handle_post_turn_completion = AsyncMock()  # type: ignore[method-assign]
+        controller.bench_log = MagicMock()  # type: ignore[method-assign]
 
         workspace = Path("/workspaces/rust-verification/benchmarks/increment-5")
         container = SimpleNamespace(is_attached=False)
 
-        await controller._run_benchmark_turns(  # type: ignore[attr-defined]
+        await controller._run_benchmark_turns(
             workspace=workspace,
             benchmark_pipeline=object(),
             container=container,
@@ -455,7 +463,7 @@ class TestBenchmarkAppTui:
         controller.handle_post_turn_completion.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_streaming_message_deltas_are_coalesced_before_render(self):
+    async def test_streaming_message_deltas_are_coalesced_before_render(self) -> None:
         """Streaming should keep only one pending UI update for the assistant widget."""
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
         with patch.dict("os.environ", env_without_token, clear=True):
@@ -491,17 +499,19 @@ class TestBenchmarkAppTui:
                 assert app.session_controller._pending_widget_updates == {}
                 assert "".join(app.state.response_buffer) == "hello" + ("!" * 100)
 
-    def test_stream_event_permission_denial_suppresses_write_success(self):
+    def test_stream_event_permission_denial_suppresses_write_success(self) -> None:
         """Denied writes should render as permission failures, not successful writes."""
-        controller = BenchmarkSessionController(
+        app_stub = cast(
+            BenchmarkApp,
             SimpleNamespace(
                 state=SimpleNamespace(
                     bench_log_file=None,
                     live_output_lines=[],
                     live_output_widget=None,
                 )
-            )
+            ),
         )
+        controller = BenchmarkSessionController(app_stub)
         controller.mount_output = MagicMock()  # type: ignore[method-assign]
         controller._set_progress_completed_steps = MagicMock()  # type: ignore[method-assign]
 
@@ -557,12 +567,19 @@ class TestBenchmarkAppTui:
         assert "pub fn f()" not in rendered
 
     @pytest.mark.asyncio
-    async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self):
+    async def test_completed_benchmark_keeps_followup_visible_with_local_session_fallback(self) -> None:
         """Finishing a run should keep the benchmark active when a local session handle exists."""
         from textual.containers import Horizontal
         from textual.widgets import Input, TextArea
 
-        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+        async def fake_run_benchmark(
+            app: BenchmarkApp,
+            *,
+            name: str,
+            container: object,
+            text: str = "",
+            predefined_task_id: str | None = None,
+        ) -> None:
             del name, container, text, predefined_task_id
             app._session = cast(SDKSession, object())
 
@@ -594,7 +611,7 @@ class TestBenchmarkAppTui:
                 assert not followup_input.disabled
 
     @pytest.mark.asyncio
-    async def test_followup_send_accepts_local_session_fallback(self):
+    async def test_followup_send_accepts_local_session_fallback(self) -> None:
         """Follow-up send should work when only the local benchmark session handle is available."""
         from textual.widgets import Input
 
@@ -618,7 +635,10 @@ class TestBenchmarkAppTui:
                 notify_mock.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_run_session_leaves_followup_input_empty_after_failed_turn(self, tmp_path: Path):
+    async def test_run_session_leaves_followup_input_empty_after_failed_turn(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """A failed turn should return control to the TUI with a simple empty follow-up box."""
         from textual.widgets import Input
 
@@ -667,7 +687,10 @@ class TestBenchmarkAppTui:
                 assert followup_input.value == ""
 
     @pytest.mark.asyncio
-    async def test_run_followup_leaves_input_empty_after_failed_turn(self, tmp_path: Path):
+    async def test_run_followup_leaves_input_empty_after_failed_turn(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """A failed follow-up turn should leave the textbox empty for manual retry text."""
         from textual.widgets import Input
 
@@ -708,7 +731,10 @@ class TestBenchmarkAppTui:
                 assert not followup_input.disabled
 
     @pytest.mark.asyncio
-    async def test_run_session_aeneas_runs_lake_build_before_creating_session(self, tmp_path: Path):
+    async def test_run_session_aeneas_runs_lake_build_before_creating_session(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """Aeneas sessions should initialize and build Lean project before session creation."""
 
         ws = tmp_path / "increment-aeneas"
@@ -717,15 +743,18 @@ class TestBenchmarkAppTui:
 
         call_order: list[str] = []
 
-        async def _aeneas_init(_workspace: Path, _on_output) -> dict[str, object]:
+        async def _aeneas_init(
+            _workspace: Path,
+            _on_output: Callable[[str], None],
+        ) -> dict[str, object]:
             call_order.append("aeneas_init")
             return {"ok": True}
 
-        async def _run_cmd(*_args, **_kwargs) -> dict[str, object]:
+        async def _run_cmd(*_args: Any, **_kwargs: Any) -> dict[str, object]:
             call_order.append("lake_build")
             return {"exit_code": 0, "stdout": "", "stderr": ""}
 
-        async def _create_session(_session_cfg) -> None:
+        async def _create_session(_session_cfg: object) -> None:
             call_order.append("create_session")
 
         env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
@@ -769,14 +798,17 @@ class TestBenchmarkAppTui:
         )
 
     @pytest.mark.asyncio
-    async def test_run_session_aeneas_stops_when_initial_lake_build_fails(self, tmp_path: Path):
+    async def test_run_session_aeneas_stops_when_initial_lake_build_fails(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """A failed initial Aeneas lake build should stop before creating a session."""
 
         ws = tmp_path / "increment-aeneas-fail"
         ws.mkdir(parents=True)
         (ws / "proofs").mkdir(parents=True)
 
-        async def _run_cmd(*_args, **kwargs) -> dict[str, object]:
+        async def _run_cmd(*_args: Any, **kwargs: Any) -> dict[str, object]:
             kwargs["on_output"]("lake build console line")
             return {
                 "exit_code": 1,
@@ -833,15 +865,27 @@ class TestBenchmarkAppTui:
         assert "lake stderr details" in log_text
 
     @pytest.mark.asyncio
-    async def test_startup_failure_keeps_benchmark_output_visible(self, tmp_path: Path):
+    async def test_startup_failure_keeps_benchmark_output_visible(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """A startup failure should not erase the console output it just displayed."""
         from textual.widgets import Input, Static, TextArea
 
         name = f"lake-fail-ui-{tmp_path.name}"
 
-        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+        async def fake_run_benchmark(
+            app: BenchmarkApp,
+            *,
+            name: str,
+            container: object,
+            text: str = "",
+            predefined_task_id: str | None = None,
+        ) -> None:
             del name, text, predefined_task_id
-            await container.mount(Static("lake build console line", id="lake-failure-output"))
+            container_view: Any
+            container_view = container
+            await container_view.mount(Static("lake build console line", id="lake-failure-output"))
             app.state.last_turn_session_error = "Initial 'lake build' failed"
             app._session = None
 
@@ -870,7 +914,7 @@ class TestBenchmarkAppTui:
                 assert "lake build console line" in rendered
 
     @pytest.mark.asyncio
-    async def test_followup_send_collapses_newlines_to_single_line(self):
+    async def test_followup_send_collapses_newlines_to_single_line(self) -> None:
         """Submitted follow-up text should be normalized to a simple single line."""
         from textual.widgets import Input
 
@@ -892,7 +936,10 @@ class TestBenchmarkAppTui:
                 send_followup.assert_called_once_with("Please retry with one more pass")
 
     @pytest.mark.asyncio
-    async def test_followup_controls_reveal_while_background_metrics_persist(self, tmp_path: Path):
+    async def test_followup_controls_reveal_while_background_metrics_persist(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """The TUI should stop being busy before slow background metrics persistence finishes."""
         from textual.containers import Horizontal
         from textual.widgets import Input, TextArea
@@ -909,11 +956,18 @@ class TestBenchmarkAppTui:
         started = asyncio.Event()
         release = asyncio.Event()
 
-        async def slow_metrics_persist(**_kwargs) -> None:
+        async def slow_metrics_persist(**_kwargs: Any) -> None:
             started.set()
             await release.wait()
 
-        async def fake_run_benchmark(app, *, name, container, text="", predefined_task_id=None):
+        async def fake_run_benchmark(
+            app: BenchmarkApp,
+            *,
+            name: str,
+            container: object,
+            text: str = "",
+            predefined_task_id: str | None = None,
+        ) -> None:
             del name, container, text, predefined_task_id
             ws = tmp_path / "increment-10"
             (ws / "results").mkdir(parents=True, exist_ok=True)
@@ -954,7 +1008,7 @@ class TestBenchmarkAppTui:
                     await pilot.pause(0.05)
 
     @pytest.mark.asyncio
-    async def test_live_tool_output_is_rendered_in_main_output_log(self):
+    async def test_live_tool_output_is_rendered_in_main_output_log(self) -> None:
         """Live subprocess lines should appear in the main output transcript."""
         tool_line = "cargo test -- --nocapture"
 

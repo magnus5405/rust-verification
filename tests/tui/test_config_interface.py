@@ -22,7 +22,7 @@ class TestSDKConfigurationTui:
     """Light-touch tests for the Textual TUI's boot and widget state."""
 
     @pytest.mark.asyncio
-    async def test_status_bar_shows_missing_token_message_on_boot(self):
+    async def test_status_bar_shows_missing_token_message_on_boot(self) -> None:
         """When GITHUB_TOKEN is absent the status bar must tell the user."""
         from textual.widgets import Static
 
@@ -42,7 +42,7 @@ class TestSDKConfigurationTui:
                 assert "GITHUB_TOKEN" in str(status.render())
 
     @pytest.mark.asyncio
-    async def test_chat_input_is_disabled_until_a_model_is_ready(self):
+    async def test_chat_input_is_disabled_until_a_model_is_ready(self) -> None:
         """Without a successfully loaded model the chat input should stay locked."""
         from textual.widgets import Input
 
@@ -62,7 +62,7 @@ class TestSDKConfigurationTui:
                 assert chat_input.disabled
 
     @pytest.mark.asyncio
-    async def test_status_bar_shows_authenticated_user_after_successful_boot(self):
+    async def test_status_bar_shows_authenticated_user_after_successful_boot(self) -> None:
         """A mocked-out boot should display 'Authenticated as …' in the status bar."""
         from textual.widgets import Static
 
@@ -89,7 +89,7 @@ class TestSDKConfigurationTui:
                 assert "Authenticated" in str(status.render())
 
     @pytest.mark.asyncio
-    async def test_chat_input_is_enabled_after_successful_boot(self):
+    async def test_chat_input_is_enabled_after_successful_boot(self) -> None:
         """After a successful boot the chat input should accept text."""
         from textual.widgets import Input
 
@@ -116,7 +116,7 @@ class TestSDKConfigurationTui:
                 assert not chat_input.disabled
 
     @pytest.mark.asyncio
-    async def test_saved_copilot_token_populates_credentials_field(self):
+    async def test_saved_copilot_token_populates_credentials_field(self) -> None:
         """The credential form should show the resolved Copilot token when available."""
         from textual.widgets import Input
 
@@ -156,7 +156,7 @@ class TestSDKConfigurationTui:
                 assert token_input.value == "ghp_saved"
 
     @pytest.mark.asyncio
-    async def test_save_clears_reasoning_for_models_without_reasoning_support(self):
+    async def test_save_clears_reasoning_for_models_without_reasoning_support(self) -> None:
         """Saving an unsupported model should explicitly clear stale reasoning effort."""
         mock_provider = AsyncMock()
         mock_provider.start.return_value = None

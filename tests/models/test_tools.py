@@ -8,6 +8,7 @@ While making sure it is not allowed to access files outside of the designated be
 import asyncio
 import json
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
@@ -72,12 +73,12 @@ def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None
     assert pipeline.current_stage_name() == "aeneas_proof"
     assert pipeline.allows_tool("skill") is True
     assert pipeline.allows_tool("lean-lsp-lean_run_code") is True
-    assert pipeline.current_step().skills == (
+    assert set(pipeline.current_step().skills) == {
         "aeneas-lean-core",
         "aeneas-tactics-quickref",
         "lean-lsp-mcp",
         "proof-patterns",
-    )
+    }
     assert pipeline.allows_write_path("proofs/Properties/Foo.lean") is True
     assert pipeline.allows_write_path("src/lib.rs") is False
 
@@ -306,10 +307,11 @@ class TestToolStageEnforcement:
 
 
 def test_run_cmd_includes_duration_seconds() -> None:
-    async def _go():
+    async def _go() -> dict[str, object]:
         return await _run_cmd("true")
 
     raw = asyncio.run(_go())
     assert raw["exit_code"] == 0
     assert "duration_seconds" in raw
-    assert raw["duration_seconds"] >= 0.0
+    duration_seconds = cast(float, raw["duration_seconds"])
+    assert duration_seconds >= 0.0

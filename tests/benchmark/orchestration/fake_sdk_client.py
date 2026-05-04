@@ -19,7 +19,7 @@ class FakeSDKSession(SDKSession):
     async def send(self, payload: SDKSessionPayload) -> None:
         self.sent_only_payloads.append(payload)
 
-    def on(self, handler: Callable[[Any], Any]):
+    def on(self, handler: Callable[[Any], Any]) -> Callable[[], None]:
         del handler
 
         def _unsubscribe() -> None:

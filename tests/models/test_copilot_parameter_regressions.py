@@ -111,7 +111,7 @@ class KeywordOnlySessionSdk:
         on_user_input_request: Any = None,
         infinite_sessions: dict[str, Any] | None = None,
         hooks: dict[str, Any] | None = None,
-        provider = None,
+        provider: Any = None,
         streaming: bool = True,
         include_sub_agent_streaming_events: bool | None = None,
         mcp_servers: dict[str, Any] | None = None,
@@ -273,7 +273,7 @@ async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path) -> None:
+async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path: Path) -> None:
     """Current Copilot SDK create_session requires keyword args, not a config positional."""
     sdk = KeywordOnlySessionSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
@@ -352,7 +352,9 @@ async def test_copilot_client_rejects_missing_required_workspace_path(tmp_path: 
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_create_session_allows_missing_optional_mcp_servers(tmp_path) -> None:
+async def test_copilot_client_create_session_allows_missing_optional_mcp_servers(
+    tmp_path: Path,
+) -> None:
     """Regression: create_session should not crash when mcp_servers is omitted."""
     sdk = ValidatingSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})

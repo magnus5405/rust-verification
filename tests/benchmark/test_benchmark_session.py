@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -17,18 +18,18 @@ from src.benchmark.orchestration.benchmark_session import (
 )
 from src.benchmark.orchestration.benchmark_format import  iter_benchmark_session_trace_lines
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.model_interface import SDKSessionEventType
+from src.models.model_interface import SDKSessionEventType, SessionConfiguration
 from src.models.model_manager import ModelManager
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
-def _make_lean_project(path) -> None:
+def _make_lean_project(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     (path / "lean-toolchain").write_text("leanprover/lean4:v4.29.0-rc1\n", encoding="utf-8")
     (path / "lakefile.toml").write_text('name = "run_001"\nversion = "0.1.0"\n', encoding="utf-8")
 
 
-def test_aeneas_mcp_server_normalizes_project_path(tmp_path) -> None:
+def test_aeneas_mcp_server_normalizes_project_path(tmp_path: Path) -> None:
     project = tmp_path / "workspace" / "proofs"
     _make_lean_project(project)
 
@@ -255,7 +256,7 @@ class _DummyPipeline:
     def __init__(self) -> None:
         self.logger = None
 
-    def set_logger(self, logger) -> None:
+    def set_logger(self, logger: object) -> None:
         self.logger = logger
 
     def get_system_prompt(self) -> str:
@@ -268,27 +269,27 @@ class _DummyPipeline:
 class _StubModelManager(ModelManager):
     def __init__(self, path: Path) -> None:
         self._logger = lambda _msg: None
-        self.session_cfg = None
+        self.session_cfg: SessionConfiguration | None = None
         pipeline, handler, _, _ = build_mock_pipeline_handler_runtime_runner(path)
-        self.pipeline=pipeline
-        self.permission_handler=handler
+        self.pipeline: Any = pipeline
+        self.permission_handler = handler
 
-    def set_pipeline(self, pipeline) -> None:
+    def set_pipeline(self, pipeline: Any) -> None:
         self.pipeline = pipeline
 
-    def get_permission_handler(self):
+    def get_permission_handler(self) -> object:
         if self.permission_handler is None:
             raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self.permission_handler
 
-    def set_permission_logger(self, logger):
+    def set_permission_logger(self, logger: object) -> None:
         self.permission_logger = logger
 
-    async def create_session(self, session_cfg) -> None:
+    async def create_session(self, session_cfg: SessionConfiguration) -> None:
         self.session_cfg = session_cfg
         raise RuntimeError("session stopped for test")
 
-    def get_active_session(self):
+    def get_active_session(self) -> None:
         return None
 
 
@@ -296,13 +297,13 @@ class _StubModelManager(ModelManager):
 @pytest.mark.asyncio
 async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creation(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
     pipeline_mode: str,
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     _make_lean_project(workspace / "proofs")
-    pipeline = _DummyPipeline()
+    pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
@@ -339,11 +340,11 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
 @pytest.mark.asyncio
 async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
-    pipeline = _DummyPipeline()
+    pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
@@ -376,12 +377,12 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
 @pytest.mark.asyncio
 async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path,
+    tmp_path: Path,
     pipeline_mode: str,
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
-    pipeline = _DummyPipeline()
+    pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
 
     monkeypatch.setattr(
@@ -405,12 +406,13 @@ async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_mo
     )
 
     assert model_manager.session_cfg is not None
-    assert model_manager.session_cfg.get_mcp_servers() == {}
-    assert model_manager.session_cfg.get_working_directory() == workspace
-    assert model_manager.session_cfg.excluded_tools is None
-    assert model_manager.session_cfg.default_agent_excluded_tools == DEFAULT_AGENT_EXCLUDED_TOOLS
-    assert model_manager.session_cfg.include_sub_agent_streaming_events is True
-    assert len(model_manager.session_cfg.subagent_configurations) == len(custom_agents_config())
+    session_cfg = model_manager.session_cfg
+    assert session_cfg.get_mcp_servers() == {}
+    assert session_cfg.get_working_directory() == workspace
+    assert session_cfg.excluded_tools is None
+    assert session_cfg.default_agent_excluded_tools == DEFAULT_AGENT_EXCLUDED_TOOLS
+    assert session_cfg.include_sub_agent_streaming_events is True
+    assert len(session_cfg.subagent_configurations) == len(custom_agents_config())
     agents_by_name = {
         agent.client: agent.skills
         for agent in model_manager.session_cfg.subagent_configurations

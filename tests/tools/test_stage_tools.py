@@ -9,7 +9,7 @@ from src.models.model_interface import (
     ToolRequestArgs,
     ToolRequestResultKind,
 )
-from src.models.model_manager import StateAwareToolRequestHandler
+from src.models.request_handler import StateAwareToolRequestHandler
 from src.models.tooldefs.advance_to_next_task import (
     AdvanceToNextTaskParams,
     advance_to_next_task_tool,
@@ -27,7 +27,7 @@ from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path: Path):
+async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path: Path) -> None:
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     tooldef = list_tasks_tool(mock_runtime)
@@ -37,7 +37,9 @@ async def test_list_tasks_lists_all_mock_pipeline_tasks(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_get_current_task_description_returns_active_task_description(tmp_path: Path):
+async def test_get_current_task_description_returns_active_task_description(
+    tmp_path: Path,
+) -> None:
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     tooldef = get_current_task_description_tool(mock_runtime)
@@ -47,7 +49,7 @@ async def test_get_current_task_description_returns_active_task_description(tmp_
 
 
 @pytest.mark.asyncio
-async def test_advance_to_next_task_moves_active_step_forward(tmp_path: Path):
+async def test_advance_to_next_task_moves_active_step_forward(tmp_path: Path) -> None:
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
     assert mock_pipeline.get_current_step_index() == 0
 
@@ -60,7 +62,7 @@ async def test_advance_to_next_task_moves_active_step_forward(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_return_to_previous_task_moves_active_step_backward(tmp_path: Path):
+async def test_return_to_previous_task_moves_active_step_backward(tmp_path: Path) -> None:
     mock_pipeline, _handler, mock_runtime, _runner = build_mock_pipeline_handler_runtime_runner(tmp_path)
 
     mock_pipeline.current_stage_passed = True
@@ -75,7 +77,7 @@ async def test_return_to_previous_task_moves_active_step_backward(tmp_path: Path
     assert mock_pipeline.get_current_step_index() == 0
 
 
-def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path: Path):
+def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path: Path) -> None:
     """
     Test that read_file is allowed to be used in the first stage of the mock pipeline.
     
@@ -118,7 +120,7 @@ def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path: Path):
     assert "prepare" in result.feedback
     assert "Approved" in result.feedback
 
-def test_advance_to_next_task_is_allowed_initially_when_goal_is_NONE(tmp_path: Path):
+def test_advance_to_next_task_is_allowed_initially_when_goal_is_NONE(tmp_path: Path) -> None:
     # Load mock pipeline
     pipeline, _, runtime, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
     

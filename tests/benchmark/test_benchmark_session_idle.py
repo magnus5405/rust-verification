@@ -46,6 +46,10 @@ from src.benchmark.orchestration.benchmark_session import session_idle_benchmark
         ),
     ],
 )
-def test_session_idle_benchmark_turn_complete(etype, data, expected) -> None:
+def test_session_idle_benchmark_turn_complete(
+    etype: SessionEventType,
+    data: object,
+    expected: bool,
+) -> None:
     ev = SimpleNamespace(type=etype, data=data)
     assert session_idle_benchmark_turn_complete(ev) is expected

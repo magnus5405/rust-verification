@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from src.tui.config.services import provider_models
 from src.tui.config.services.provider_models import discover_ollama_models
 
 
-def test_ollama_discovery_filters_models_without_tools(monkeypatch) -> None:
+def test_ollama_discovery_filters_models_without_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def fake_json_request(
         url: str,
         *,
@@ -36,7 +40,9 @@ def test_ollama_discovery_filters_models_without_tools(monkeypatch) -> None:
     assert [model.id for model in models] == ["gpt-oss:20b"]
 
 
-def test_ollama_discovery_falls_back_to_openai_models(monkeypatch) -> None:
+def test_ollama_discovery_falls_back_to_openai_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def fake_json_request(
         url: str,
         *,

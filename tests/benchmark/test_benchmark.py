@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from pathlib import Path
 
 import pytest
 
@@ -76,7 +77,7 @@ def test_compute_quality_and_score() -> None:
     assert s == pytest.approx(q / denom)
 
 
-def test_scan_lean_for_sorry(tmp_path) -> None:
+def test_scan_lean_for_sorry(tmp_path: Path) -> None:
     lean = tmp_path / "lean"
     lean.mkdir()
     (lean / "ok.lean").write_text("theorem t : True := by trivial", encoding="utf-8")
@@ -85,7 +86,7 @@ def test_scan_lean_for_sorry(tmp_path) -> None:
     assert scan_lean_for_sorry(lean)
 
 
-def test_build_metrics_payload_structure(tmp_path) -> None:
+def test_build_metrics_payload_structure(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "config.yaml").write_text(
@@ -155,7 +156,7 @@ def test_build_metrics_payload_structure(tmp_path) -> None:
     assert sc["efficiency_denominator"] == pytest.approx(exp_denom)
 
 
-def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
+def test_achievement_not_used_without_tests_passed_once(tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "config.yaml").write_text(
@@ -199,7 +200,10 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_collect_llvm_cov_metrics_subprocess_timeout(tmp_path, monkeypatch) -> None:
+async def test_collect_llvm_cov_metrics_subprocess_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Hung ``cargo llvm-cov`` must not block the benchmark forever."""
 
     class FakeProc:

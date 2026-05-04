@@ -99,13 +99,13 @@ def test_format_run_detail_lines_coverage_error() -> None:
     assert any("Lean proof: failed (1 attempts)" in ln for ln in lines)
 
 
-def test_read_last_log_lines_tail(tmp_path) -> None:
+def test_read_last_log_lines_tail(tmp_path: Path) -> None:
     p = tmp_path / "bench.log"
     p.write_text("alpha\nbeta\ngamma\ndelta\n", encoding="utf-8")
     assert read_last_log_lines(p, 3) == ["beta", "gamma", "delta"]
 
 
-def test_read_last_log_lines_fewer_than_n(tmp_path) -> None:
+def test_read_last_log_lines_fewer_than_n(tmp_path: Path) -> None:
     p = tmp_path / "a.log"
     p.write_text("only\n", encoding="utf-8")
     assert read_last_log_lines(p, 3) == ["only"]
@@ -136,7 +136,7 @@ async def test_spinner_non_tty_awaits_directly() -> None:
 
 
 @pytest.mark.asyncio
-async def test_spinner_non_tty_skips_log_tail(tmp_path) -> None:
+async def test_spinner_non_tty_skips_log_tail(tmp_path: Path) -> None:
     from src.benchmark.cli_pretty import run_with_braille_spinner
 
     log = tmp_path / "benchmark.log"

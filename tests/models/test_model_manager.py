@@ -7,9 +7,10 @@ import pytest
 
 from src.models.model_interface import ToolRequest, ToolRequestArgs, ToolRequestResultKind
 from src.benchmark.pipeline import Pipeline
-from src.models.model_manager import ModelManager, StateAwareToolRequestHandler
+from src.models.model_manager import ModelManager
+from src.models.request_handler import StateAwareToolRequestHandler
 
-def mock_logger(x: str):
+def mock_logger(x: str) -> None:
     print(x)
 
 def _setup(tmp_path: Path) -> tuple[ModelManager, Pipeline, StateAwareToolRequestHandler]:
@@ -189,10 +190,10 @@ def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch,
     """ModelManager should bind the YAML-backed Pipeline object directly."""
 
     class _FakeClientLoader:
-        def __init__(self, logger: Callable[[str], None]):
+        def __init__(self, logger: Callable[[str], None]) -> None:
             del logger
 
-        def get_clients(self):
+        def get_clients(self) -> dict[str, object]:
             ret: dict[str, object] = {
                 "mock_client": self
             }
