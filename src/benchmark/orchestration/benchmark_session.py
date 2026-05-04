@@ -951,46 +951,6 @@ def format_tool_result(
     return f"[bold yellow]{escape(tool_name)}:[/bold yellow] [dim](no output)[/dim]"
 
 
-def step_from_tool_event(step_mode: str | None, event: Any, current_step_index: int) -> int | None:
-    if not step_mode:
-        return None
-    etype = event.type
-    if etype not in (
-        SDKSessionEventType.TOOL_EXECUTION_START,
-        SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
-    ):
-        return None
-    data = getattr(event, "data", None)
-    tool_name = str(getattr(data, "tool_name", "") or "")
-    if not tool_name:
-        return None
-
-    # Map specific tools to pipeline steps. This is heuristic and based on the current
-    if tool_name == "cargo_build":
-        return 2
-    if tool_name == "subagent_generate_rust_tests":
-        return 3
-    if tool_name == "subagent_write_rust_tests":
-        return 3
-    if tool_name == "subagent_write_rust_property_tests":
-        return 3
-    if tool_name == "cargo_test":
-        return 3
-    if tool_name == "subagent_add_hax_annotations":
-        return 4
-    if tool_name == "cargo_hax_into_lean":
-        return 5
-    if tool_name == "lake_build":
-        return 6
-    if tool_name == "read_file":
-        return 1
-    if tool_name == "write_file":
-        if step_mode in {"natural_language", "natural_language_aeneas"}:
-            return 1
-        if step_mode in {"rust_code", "rust_code_aeneas"}:
-            return 4 if current_step_index >= 3 else 2
-    return None
-
 
 # ---------------------------------------------------------------------------
 # Stream state + bridge
