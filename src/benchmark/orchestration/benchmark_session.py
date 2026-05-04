@@ -79,7 +79,10 @@ LEGACY_SUBAGENT_TOOL_NAMES: list[str] = [
     "subagent_write_rust_property_tests",
     "subagent_add_hax_annotations",
 ]
-DEFAULT_AGENT_EXCLUDED_TOOLS: list[str] = list(LEGACY_SUBAGENT_TOOL_NAMES)
+DEFAULT_AGENT_EXCLUDED_TOOLS: list[str] = [
+    "subagent_generate_rust_tests",
+    "subagent_add_hax_annotations",
+]
 SUBAGENT_AGENT_TO_PIPELINE_TOOL: dict[str, str] = {
     "rust-test-writer": "subagent_write_rust_tests",
     "rust-property-test-writer": "subagent_write_rust_property_tests",
