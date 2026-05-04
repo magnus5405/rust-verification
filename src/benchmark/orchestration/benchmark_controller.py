@@ -281,6 +281,7 @@ class BenchmarkController:
             pipeline.active_step = stage_index
             pipeline.current_stage_passed = pipeline.current_step().goal == "NONE"
         self._model_manager.set_pipeline(pipeline)
+        bridge.on_pipeline_initialized(pipeline)
         self._available_tools = initialize_tool_defs()
         tool_names = self._method_tool_names(
             pipeline_mode,

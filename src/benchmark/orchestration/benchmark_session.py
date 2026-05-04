@@ -322,6 +322,10 @@ class BenchmarkSessionBridge:
         """Forward subprocess tool output (preparation, bash tool, etc.) to the UI."""
         pass
 
+    def on_pipeline_initialized(self, pipeline: Any) -> None:
+        """Called once the pipeline is ready so the UI can display total stages."""
+        pass
+
 
 class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""

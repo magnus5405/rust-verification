@@ -151,6 +151,10 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         self.app.state.step_index = step_index
         self._set_progress_completed_steps()
 
+    def on_pipeline_initialized(self, pipeline: Any) -> None:
+        self.app._pipeline = pipeline
+        self._set_progress_completed_steps()
+
     def get_output_container(self) -> Any:
         return getattr(self.app, "_container", None)
 
