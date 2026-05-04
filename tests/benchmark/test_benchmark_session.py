@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -21,6 +21,7 @@ from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import SDKSessionEventType, SessionConfiguration
 from src.models.model_manager import ModelManager
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
+from src.models.request_handler import StateAwareToolRequestHandler
 
 
 def _make_lean_project(path: Path) -> None:
@@ -254,9 +255,9 @@ def test_permission_trace_lines_include_decision_context() -> None:
 
 class _DummyPipeline:
     def __init__(self) -> None:
-        self.logger = None
+        self.logger: Callable[[str], None] | None = None
 
-    def set_logger(self, logger: object) -> None:
+    def set_logger(self, logger: Callable[[str], None]) -> None:
         self.logger = logger
 
     def get_system_prompt(self) -> str:
@@ -277,12 +278,12 @@ class _StubModelManager(ModelManager):
     def set_pipeline(self, pipeline: Any) -> None:
         self.pipeline = pipeline
 
-    def get_permission_handler(self) -> object:
+    def get_permission_handler(self) -> StateAwareToolRequestHandler:
         if self.permission_handler is None:
             raise RuntimeError("Permission handler is not configured; set a pipeline first.")
-        return self.permission_handler
+        return self.permission_handler  # type: ignore[return-value]
 
-    def set_permission_logger(self, logger: object) -> None:
+    def set_permission_logger(self, logger: Callable[[str], None]) -> None:
         self.permission_logger = logger
 
     async def create_session(self, session_cfg: SessionConfiguration) -> None:

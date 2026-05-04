@@ -65,7 +65,7 @@ rev = "main"
         pipeline=pipeline,
         on_output=lambda *_args: None,
         logger=lambda *_args: None,
-        specialist_runner=lambda *_args: None,
+        specialist_runner=lambda *_args, **_kwargs: {},
         metrics=lambda *_args: None,)
 
     async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:
