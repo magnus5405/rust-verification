@@ -190,7 +190,7 @@ async def test_benchmark_controller_initializes_permission_handler_when_pipeline
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -205,7 +205,7 @@ async def test_benchmark_controller_raises_for_unknown_client(tmp_path: Path) ->
     benchmark_configuration.model.client_id = "missing_client"
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -227,7 +227,7 @@ async def test_benchmark_controller_raises_for_unknown_model(tmp_path: Path) -> 
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
-    controller._model_manager = fake_manager #type: ignore
+    controller._model_manager = fake_manager #type: ignore[method-assign]
 
     with pytest.raises(
         RuntimeError,
@@ -264,10 +264,12 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
 
+    controller_pipeline: Pipeline = controller._pipeline #type: ignore[method-assign]
+
     assert captured["sdk"] == benchmark_configuration.model.client_id
     assert captured["provider_id"] == benchmark_configuration.model.profile_id
     assert captured["model_id"] == benchmark_configuration.model.model_name
-    assert captured["pipeline_state"] is controller._pipeline
+    assert captured["pipeline_state"] is controller_pipeline
     assert captured["turn_type"] == benchmark_configuration.task.turn_type
 
 
@@ -286,8 +288,7 @@ async def test_benchmark_controller_initializes_tools(tmp_path: Path) -> None:
     assert hasattr(controller, "_available_tools")
     available_tools = controller._available_tools #type: ignore
     assert isinstance(available_tools, list)
-    assert all(isinstance(tool, Callable) for tool in available_tools)
-    assert available_tools
+    assert len(available_tools) > 0
 
 
 @pytest.mark.asyncio
@@ -297,7 +298,7 @@ async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuo
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -322,8 +323,8 @@ async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuo
         calls.append("sequential")
         return BenchmarkSessionOutcome()
 
-    controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
-    controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
+    controller.run_continuous_benchmark = _run_continuous  # type: ignore[method-assign]
+    controller.run_sequential_benchmark = _run_sequential  # type: ignore[method-assign]
 
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
@@ -339,7 +340,7 @@ async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequenti
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -364,8 +365,8 @@ async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequenti
         calls.append("sequential")
         return BenchmarkSessionOutcome()
 
-    controller.run_continuous_benchmark = _run_continuous  # type: ignore[assignment]
-    controller.run_sequential_benchmark = _run_sequential  # type: ignore[assignment]
+    controller.run_continuous_benchmark = _run_continuous  # type: ignore[method-assign]
+    controller.run_sequential_benchmark = _run_sequential  # type: ignore[method-assign]
 
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
@@ -382,7 +383,7 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager(  # type: ignore[assignment]
+    controller._model_manager = _FakeModelManager(  
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )

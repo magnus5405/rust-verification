@@ -31,7 +31,6 @@ from src.benchmark.cli_pretty import (
 )
 from src.benchmark.lean_retry import (
     MAX_LEAN_AGENT_TURNS,
-    lake_failure_excerpt,
     lean_build_success,
     load_run_metrics,
     retry_prompt_after_failed_lean,
@@ -58,7 +57,6 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _MAX_AGENT_TURNS_PER_RUN = MAX_LEAN_AGENT_TURNS
 _load_run_metrics = load_run_metrics
 _lean_build_success = lean_build_success
-_lake_failure_excerpt = lake_failure_excerpt
 _retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
 _DEFAULT_TUI_LOG_PATH = BENCHMARKS_ROOT / "tui-runtime.log"
 
@@ -249,6 +247,9 @@ else:
             from src.tui.app import RootTuiApp
 
             return RootTuiApp(*args, **kwargs)
+
+# Export LauncherApp for external imports
+LauncherApp = LauncherApp
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

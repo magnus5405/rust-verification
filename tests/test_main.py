@@ -11,13 +11,14 @@ import pytest
 from src.models.model_interface import ModelSelectionOption, SdkSelectionOption
 from src.main import (
     _benchmark_batch_dir,
-    LauncherApp,
     _format_run_summary,
     _next_run_index,
     _status_label,
     _write_benchmark_log_text,
     parse_args,
 )
+
+from src.tui.app import RootTuiApp as LauncherApp
 
 
 class FakeLogger:

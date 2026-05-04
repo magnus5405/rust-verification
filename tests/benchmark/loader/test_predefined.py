@@ -1,6 +1,7 @@
 """Tests for predefined task loader."""
 
 from __future__ import annotations
+from pathlib import Path
 
 import pytest
 
@@ -38,7 +39,7 @@ def test_pipeline_mode_for_input_supports_aeneas_variants() -> None:
     assert pipeline_mode_for_input("natural_language", "aeneas") == "natural_language_aeneas"
 
 
-def test_materialize_writes_config(tmp_path) -> None:
+def test_materialize_writes_config(tmp_path: Path) -> None:
     loader = PredefinedTaskLoader()
     task = loader.resolve("add")
     mgr = BenchmarkWorkspace(base_dir=tmp_path)
@@ -49,7 +50,10 @@ def test_materialize_writes_config(tmp_path) -> None:
     assert (ws / "src" / "lib.rs").read_text(encoding="utf-8")
 
 
-def test_duplicate_task_id_errors(tmp_path, monkeypatch) -> None:
+
+def test_duplicate_task_id_errors(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch) -> None:
     import src.benchmark.loader.predefined as pd
 
     d1 = tmp_path / "a" / "x"
