@@ -140,7 +140,7 @@ async def test_benchmark_controller_loads_mock_pipeline_and_exposes_active_view(
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager(
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
