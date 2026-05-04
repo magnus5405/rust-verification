@@ -181,7 +181,7 @@ jobs:
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
-      - name: Type check
+      - name: Type check on production
         shell: bash
         run: |
           docker run --rm \
@@ -193,6 +193,19 @@ jobs:
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'mypy src'
+
+      - name: Type check on tests
+        shell: bash
+        run: |
+          docker run --rm \
+            --user vscode \
+            -e HOME=/home/vscode \
+            -e PYTHONUNBUFFERED=1 \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
+            -w /workspaces/hax \
+            rust-verification-container:latest \
+            bash -c 'mypy tests'
 
       - name: Run tests
         shell: bash
