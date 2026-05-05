@@ -14,8 +14,8 @@ from pydantic import BaseModel
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
+from src.benchmark.orchestration.specialist_runner import SpecialistRunner
 from src.models.tooldefs.helpers import (
-    SpecialistRunner,
     annotate_hax_subagent_content,
     default_lake_dir,
     ensure_hax_lakefile,
