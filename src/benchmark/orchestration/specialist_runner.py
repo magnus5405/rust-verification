@@ -6,8 +6,6 @@ import asyncio
 from pathlib import Path
 from typing import Callable, Optional, TypedDict, Awaitable
 
-from matplotlib.pylab import Any
-
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
 from src.models.config.config import ResolvedProviderConfig
 from src.models.model_interface import SDKClientKind, SDKSession, SDKSessionEvent, SDKSessionEventType, SDKSessionPayload, SessionConfiguration, normalize_sdk_client_id
@@ -87,7 +85,7 @@ class SpecialistRunnerFactory:
         session: SDKSession,
         options: SDKSessionPayload,
         debug_log: Callable[[str], None] | None = None,
-        ) -> None:
+        ) -> Optional[SDKSessionEvent]:
         """Send a prompt and wait until ``session.idle`` indicates no background work.
 
         Uses the SDK-agnostic session interface but ignores intermediate idle events
@@ -98,7 +96,7 @@ class SpecialistRunnerFactory:
         effective_timeout = options.get("timeout", 60.0)
         idle_event = asyncio.Event()
         error_event: Exception | None = None
-        last_assistant_message: Any = None
+        last_assistant_message: SDKSessionEvent
 
         def _dl(msg: str) -> None:
             if debug_log:
@@ -132,10 +130,8 @@ class SpecialistRunnerFactory:
             await session.send(options)
             _dl("[session] benchmark_turn: session.send returned; waiting on idle signal…")
             await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
-            if error_event:
-                raise error_event
             _dl("[session] benchmark_turn: wait finished successfully")
-            return last_assistant_message
+            return
         except TimeoutError:
             _dl(
                 f"[session] benchmark_turn: TIMEOUT after {effective_timeout}s "

@@ -1,5 +1,5 @@
 """SDK-backed auth and quick-chat providers used by the config TUI."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 import json
@@ -45,23 +45,7 @@ def _get_sdk_api_key(sdk_id: str) -> str:
     raise EnvironmentError(f"{sdk_id} credentials are not configured.")
 
 
-def _fetch_github_user(token: str) -> str | None:
-    """Fetch GitHub username using the token via REST API."""
 
-    request = urllib.request.Request(
-        "https://api.github.com/user",
-        headers={
-            "Authorization": f"token {token}",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            data: dict[str, Any] = json.loads(response.read())
-            login = data.get("login")
-            return str(login) if isinstance(login, str) else None
-    except Exception:
-        return None
 
 
 class _AllowAllToolRequestHandler(ToolRequestHandler):

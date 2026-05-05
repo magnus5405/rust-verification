@@ -5,7 +5,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-from src.tui.models import ResolvedProviderConfig
+from src.models.config.config import ResolvedProviderConfig
+from src.models.model_interface import SDKClientKind
 
 
 # Enum to determine whether the benchmark is continuous or sequential
@@ -26,17 +27,12 @@ class PipelineType(Enum):
 class ModelConfiguration:
     model_name: str
     provider: ResolvedProviderConfig
+    client_id: SDKClientKind
     profile_id: str | None = None
-    client_id: str = "copilot"
     provider_config: dict[str, Any] | None = None
     reasoning_effort: str | None = None
     model_capabilities: Any | None = None
 
-    def __post_init__(self) -> None:
-        if self.profile_id is None:
-            self.profile_id = self.provider.provider_id
-        if not self.client_id:
-            self.client_id = "copilot"
 
 
 @dataclass

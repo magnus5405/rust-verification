@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from src.tui.models import ResolvedProviderConfig
+from src.models.config.config import ResolvedProviderConfig
+
+
 
 
 HOSTED_COPILOT_PROVIDER_TYPES = {"copilot", "github-copilot", ""}
@@ -52,7 +54,7 @@ def ollama_openai_base_url(base_url: str) -> str:
 
 def copilot_provider_config_for_provider(
     provider: ResolvedProviderConfig | None,
-) -> dict[str, Any] | None:
+) -> Optional[dict[str, Any]]:
     """Convert a stored provider profile to the Copilot SDK provider payload."""
 
     if provider is None:
@@ -64,21 +66,24 @@ def copilot_provider_config_for_provider(
 
     wire_api = provider.wire_api or "completions"
     payload: dict[str, Any] = {"wire_api": wire_api}
+    base_url = provider.base_url
+    if base_url is None:
+        return None
     if provider_type == "ollama":
         payload.update(
             {
                 "type": "openai",
-                "base_url": ollama_openai_base_url(provider.base_url),
+                "base_url": ollama_openai_base_url(base_url),
             }
         )
     elif provider_type == "anthropic":
         payload["type"] = "anthropic"
         if provider.base_url:
-            payload["base_url"] = normalize_base_url(provider.base_url)
+            payload["base_url"] = normalize_base_url(base_url)
     else:
         payload["type"] = "openai"
         if provider.base_url:
-            payload["base_url"] = normalize_base_url(provider.base_url)
+            payload["base_url"] = normalize_base_url(base_url)
 
     if provider.api_key:
         payload["api_key"] = provider.api_key

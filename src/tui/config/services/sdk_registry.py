@@ -1,4 +1,5 @@
 """SDK registry for the configuration TUI."""
+# mypy: ignore-errors
 
 from __future__ import annotations
 

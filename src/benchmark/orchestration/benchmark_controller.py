@@ -12,65 +12,26 @@ from src.benchmark.orchestration.benchmark_data import (
     BenchmarkTurnType,
     ModelConfiguration,
 )
+
+from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory, SpecialistRunner
 from src.benchmark.orchestration.benchmark_session import (
     BenchmarkSessionBridge,
     BenchmarkSessionOutcome,
     HeadlessBenchmarkBridge,
     PIPELINE_TOOL_TO_SUBAGENT_AGENTS,
-    make_specialist_runner,
     run_copilot_benchmark_session,
 )
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.config.config import ResolvedProviderConfig
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
 from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
-from src.tui.models import ResolvedProviderConfig, TuiSettings
-from src.tui.settings import DEFAULT_PROVIDER_ID, load_settings, resolve_runtime_settings
 
-
-def resolve_profile_model_config(
-    profile_id: str | None,
-    *,
-    settings: TuiSettings | None = None,
-) -> tuple[ModelConfiguration, ModelConfiguration]:
-    """Resolve the selected profile and its configured subagent profile."""
-
-    persisted = settings or load_settings()
-    resolved = resolve_runtime_settings(persisted)
-    selected = profile_id or resolved.selected_provider or DEFAULT_PROVIDER_ID
-    if selected not in resolved.providers:
-        selected = DEFAULT_PROVIDER_ID
-    main = resolved.providers.get(selected)
-    if main is None:
-        main = ResolvedProviderConfig(provider_id=DEFAULT_PROVIDER_ID, type="copilot")
-
-    subagent_profile_id = main.subagent_profile_id or main.provider_id
-    if subagent_profile_id not in resolved.providers:
-        subagent_profile_id = main.provider_id
-    subagent = resolved.providers.get(subagent_profile_id, main)
-
-    return (
-        model_configuration_from_provider(main),
-        model_configuration_from_provider(subagent),
-    )
-
-
-def model_configuration_from_provider(provider: ResolvedProviderConfig) -> ModelConfiguration:
-    """Build a session model configuration from a resolved provider profile."""
-
-    return ModelConfiguration(
-        model_name=provider.model,
-        provider=provider,
-        profile_id=provider.provider_id,
-        client_id="copilot",
-        provider_config=copilot_provider_config_for_provider(provider),
-        reasoning_effort=provider.reasoning_effort or None,
-    )
 
 
 class BenchmarkController:
@@ -256,6 +217,16 @@ class BenchmarkController:
 
         return aggregate
 
+    def _extract_subagent_configuration_from_benchmark_configuration(
+        self,
+        config: BenchmarkConfiguration,
+    ) -> ModelConfiguration:
+        """Extract the subagent configuration from a BenchmarkConfiguration, falling back to the main model configuration
+        if a subagent profile is not defined"""
+        if config.subagent is not None:
+            return config.subagent
+        return config.model
+
     async def _run_single_controller_session(
         self,
         config: BenchmarkConfiguration,
@@ -302,7 +273,7 @@ class BenchmarkController:
             _bench_log_write(line if line.endswith("\n") else f"{line}\n")
             bridge.on_tool_output(line.rstrip("\n"))
 
-        provider_id = config.model.profile_id or config.model.provider.provider_id
+        provider_id: str = config.model.provider.provider_id
         system_prompt = pipeline.get_system_prompt()
         _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
         _bench_log_write(f"Workspace: {workspace}\n")
@@ -315,23 +286,30 @@ class BenchmarkController:
         if prepare_workspace:
             await self._prepare_verification_workspace(workspace, verification_method, _tool_line)
 
-        subagent_model = config.subagent or config.model
-        same_subagent_profile = (
-            subagent_model.profile_id == config.model.profile_id
-            and subagent_model.model_name == config.model.model_name
-            and subagent_model.provider_config == config.model.provider_config
-        )
-        specialist = make_specialist_runner(
-            subagent_model.client_id,
-            self._model_manager,
+        subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
+
+        specialist_factory = SpecialistRunnerFactory(
+            client=subagent_model.client_id,
+            model_manager=self._model_manager,
             model_id=subagent_model.model_name,
             reasoning=subagent_model.reasoning_effort,
             provider_id=subagent_model.profile_id or subagent_model.provider.provider_id,
-            provider_config=subagent_model.provider_config,
-            model_capabilities=subagent_model.model_capabilities,
+            provider_config=subagent_model.provider,
             bench_log=lambda line: _bench_log_write(f"{line}\n"),
             workspace=workspace,
+            event_log=lambda event: None,
+            #TODO: Add skill directories to subagent configuration
+            skill_directories=[],
+            logger=lambda line: _bench_log_write(f"{line}\n"),
         )
+
+        specialist: SpecialistRunner = specialist_factory.get_runner()
+
+        no_subagent_defined: bool
+        if config.subagent is None:
+            no_subagent_defined = True
+        else:
+            no_subagent_defined = False
 
         outcome = await run_copilot_benchmark_session(
             modelManager=self._model_manager,
@@ -352,7 +330,7 @@ class BenchmarkController:
             bench_log_write=_bench_log_write,
             lean_retry_max_turns=config.max_retries,
             tool_names=tool_names,
-            use_native_custom_agents=same_subagent_profile,
+            use_native_custom_agents=no_subagent_defined,
             retry_prompt_factory=self._retry_prompt,
             pipeline_completion_predicate=self._pipeline_complete,
             pipeline_state=pipeline,

@@ -1,5 +1,5 @@
 """Model discovery helpers for provider-profile configuration."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 import json

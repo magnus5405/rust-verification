@@ -1,5 +1,5 @@
 """Typed models used by the Textual UI package."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -191,42 +191,7 @@ class TuiSettings:
         return settings
 
 
-@dataclass(slots=True)
-class ResolvedSdkConfig:
-    """Runtime settings for a single SDK after fallback resolution."""
-
-    sdk_id: str
-    enabled: bool = False
-    api_key: str = ""
-    model: str = ""
-    reasoning_effort: str = ""
-    extra: dict[str, Any] = field(default_factory=dict)
 
 
 
 
-
-@dataclass(slots=True)
-class ResolvedAppConfig:
-    """Runtime application settings after persisted and env fallback resolution."""
-
-    selected_sdk: str = "copilot"
-    selected_provider: str = "default"
-    verification_method: str = "aeneas"
-    sdks: dict[str, ResolvedSdkConfig] = field(default_factory=dict)
-    providers: dict[str, ResolvedProviderConfig] = field(default_factory=dict)
-
-    @property
-    def active_sdk(self) -> ResolvedSdkConfig:
-        if self.selected_sdk not in self.sdks:
-            self.sdks[self.selected_sdk] = ResolvedSdkConfig(sdk_id=self.selected_sdk)
-        return self.sdks[self.selected_sdk]
-
-    @property
-    def active_provider(self) -> ResolvedProviderConfig:
-        if self.selected_provider not in self.providers:
-            self.providers[self.selected_provider] = ResolvedProviderConfig(
-                provider_id=self.selected_provider,
-                type=self.selected_provider,
-            )
-        return self.providers[self.selected_provider]

@@ -142,9 +142,9 @@ def _load_copilot_config() -> Dict[str, Any]:
     return cfg
 
 
-def _get_github_token() -> str:
-    """Resolve the Copilot token from shared persisted settings or env fallback."""
-    return _shared_get_github_token()
+#def _get_github_token() -> str:
+#    """Resolve the Copilot token from shared persisted settings or env fallback."""
+#    return _shared_get_github_token()
 
 
 @dataclass
