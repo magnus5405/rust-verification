@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 from textual.widgets import Static
 
-#from src.tui.benchmark.screen import BenchmarkApp
+from src.tui.benchmark.screen import BenchmarkApp
 
 """"""
 @pytest.mark.asyncio

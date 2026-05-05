@@ -120,6 +120,115 @@ class ProviderSettings:
 
 
 @dataclass(slots=True)
+class ResolvedSdkConfig:
+    """Runtime SDK settings after persisted values and environment fallback."""
+
+    sdk_id: str
+    enabled: bool = False
+    api_key: str = ""
+    model: str = ""
+    reasoning_effort: str | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "enabled": self.enabled,
+            "api_key": self.api_key,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "extra": dict(self.extra),
+        }
+        return payload
+
+
+@dataclass(init=False, slots=True)
+class ResolvedProviderConfig:
+    """Runtime provider-profile settings used by TUI and benchmark sessions."""
+
+    provider_id: str
+    type: str
+    enabled: bool
+    api_key: str
+    base_url: str
+    model: str
+    reasoning_effort: str | None
+    subagent_profile_id: str | None
+    wire_api: str
+    bearer_token: str
+    extra: dict[str, Any]
+
+    def __init__(
+        self,
+        provider_id: str,
+        type: str = "copilot",
+        *,
+        enabled: bool = False,
+        api_key: str | None = "",
+        base_url: str | None = "",
+        model: str | None = "",
+        reasoning_effort: str | None = None,
+        subagent_profile_id: str | None = None,
+        wire_api: str | None = "",
+        bearer_token: str | None = "",
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        self.provider_id = provider_id
+        self.type = type or "copilot"
+        self.enabled = enabled
+        self.api_key = api_key or ""
+        self.base_url = base_url or ""
+        self.model = model or ""
+        self.reasoning_effort = reasoning_effort
+        self.subagent_profile_id = subagent_profile_id
+        self.wire_api = wire_api or ""
+        self.bearer_token = bearer_token or ""
+        self.extra = dict(extra or {})
+
+    @property
+    def provider_kind(self) -> str:
+        return self.type
+
+    @property
+    def profile_id(self) -> str:
+        return self.provider_id
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "provider_id": self.provider_id,
+            "type": self.type,
+            "enabled": self.enabled,
+            "api_key": self.api_key,
+            "base_url": self.base_url,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "subagent_profile_id": self.subagent_profile_id,
+            "wire_api": self.wire_api,
+            "bearer_token": self.bearer_token,
+            "extra": dict(self.extra),
+        }
+        return payload
+
+
+def _default_resolved_sdk_map() -> dict[str, ResolvedSdkConfig]:
+    return {"copilot": ResolvedSdkConfig(sdk_id="copilot")}
+
+
+def _default_resolved_provider_map() -> dict[str, ResolvedProviderConfig]:
+    return {"default": ResolvedProviderConfig(provider_id="default", type="copilot")}
+
+
+@dataclass(slots=True)
+class ResolvedAppConfig:
+    """Runtime app settings with environment fallback applied."""
+
+    selected_sdk: str = "copilot"
+    selected_provider: str = "default"
+    verification_method: str = "aeneas"
+    sdks: dict[str, ResolvedSdkConfig] = field(default_factory=_default_resolved_sdk_map)
+    providers: dict[str, ResolvedProviderConfig] = field(default_factory=_default_resolved_provider_map)
+
+
+@dataclass(slots=True)
 class TuiSettings:
     """Persisted UI settings independent from environment fallback."""
 
@@ -136,7 +245,8 @@ class TuiSettings:
 
     def get_provider(self, provider_id: str) -> ProviderSettings:
         if provider_id not in self.providers:
-            self.providers[provider_id] = ProviderSettings(type=provider_id)
+            provider_type = "copilot" if provider_id == "default" else provider_id
+            self.providers[provider_id] = ProviderSettings(type=provider_type)
         return self.providers[provider_id]
 
     def to_dict(self) -> dict[str, Any]:

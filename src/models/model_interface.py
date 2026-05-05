@@ -199,7 +199,7 @@ class SDKSessionEvent:
     """Normalized event object with the same shape used by TUI stream callbacks."""
 
     type: SDKSessionEventType
-    data: Optional[SDKSessionEventData] = None
+    data: Any | None = None
 
 
 

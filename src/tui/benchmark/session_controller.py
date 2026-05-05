@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import re
 import time
 from pathlib import Path
@@ -44,12 +45,6 @@ from src.benchmark.orchestration.benchmark_session import (
     send_prompt_and_wait_benchmark_turn,
     BenchmarkSessionBridge,
 )
-from src.benchmark.lean_retry import (
-    MAX_LEAN_AGENT_TURNS,
-    lean_build_success,
-    load_run_metrics,
-    retry_prompt_after_failed_lean,
-)
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
 from src.models.tooldefs.helpers import run_cmd
@@ -58,6 +53,28 @@ from src.models.tools import create_benchmark_tools
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.stream_event_adapter import StreamEventState
 from src.tui.benchmark.widgets.session_messages import assistant_message, session_message
+
+_MAX_BENCHMARK_TURNS = 1
+
+
+def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
+    metrics_path = workspace / "results" / "metrics.json"
+    try:
+        payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _lean_build_success(metrics: dict[str, Any]) -> bool:
+    lean = metrics.get("lean")
+    if not isinstance(lean, dict):
+        return False
+    return bool(
+        lean.get("lean_build_success")
+        or lean.get("lean_build_success_achieved")
+        or lean.get("lean_valid")
+    )
 
 
 class BenchmarkSessionController(BenchmarkSessionBridge):
@@ -467,9 +484,9 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         )
 
     def _latest_lake_build_success(self, workspace: Path) -> bool:
-        metrics = load_run_metrics(workspace)
+        metrics = _load_run_metrics(workspace)
         if metrics is not None:
-            return lean_build_success(metrics)
+            return _lean_build_success(metrics)
         if self.app.state.benchmark_metrics_collector is not None:
             return self.app.state.benchmark_metrics_collector.lean_build_last_success
         return False
@@ -483,7 +500,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
     ) -> None:
         if increment_turn_count:
             self.app.state.benchmark_turns_completed += 1
-        completed_turns = self.app.state.benchmark_turns_completed
 
         if self.app.state.last_turn_session_error:
             if container.is_attached:
@@ -500,15 +516,9 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         if self._latest_lake_build_success(workspace):
             return
 
-        if completed_turns < MAX_LEAN_AGENT_TURNS:
-            self.bench_log(
-                "[session] turn ended before Lean verification succeeded; "
-                f"waiting for manual follow-up (next retry would be {completed_turns + 1}/{MAX_LEAN_AGENT_TURNS})"
-            )
-        else:
-            self.bench_log(
-                "[session] automatic recovery prompt limit reached; " "waiting for manual follow-up"
-            )
+        self.bench_log(
+            "[session] turn ended before Lean verification succeeded; waiting for manual follow-up"
+        )
         if container.is_attached:
             container.scroll_end(animate=False)
 
@@ -522,14 +532,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
     ) -> None:
         current_prompt = user_prompt
 
-        for attempt in range(1, MAX_LEAN_AGENT_TURNS + 1):
-            if attempt > 1:
-                self.bench_log(f"\n=== Benchmark agent turn {attempt}/{MAX_LEAN_AGENT_TURNS} ===\n")
-                self.bench_log(
-                    "[session] [lean retry] same SDK session — "
-                    "follow-up user message (recovery prompt)."
-                )
-
+        for attempt in range(1, _MAX_BENCHMARK_TURNS + 1):
             await self.run_session_turn(current_prompt, container)
             await self.persist_benchmark_result(workspace, benchmark_pipeline)
             self.app.state.benchmark_turns_completed = attempt
@@ -545,23 +548,13 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             if self._latest_lake_build_success(workspace):
                 return
 
-            if attempt >= MAX_LEAN_AGENT_TURNS:
+            if attempt >= _MAX_BENCHMARK_TURNS:
                 await self.handle_post_turn_completion(
                     workspace,
                     container,
                     increment_turn_count=False,
                 )
                 return
-
-            self.bench_log(
-                f"[session] [lean retry] scheduling turn {attempt + 1}/{MAX_LEAN_AGENT_TURNS} "
-                "with recovery prompt."
-            )
-            current_prompt = retry_prompt_after_failed_lean(
-                workspace,
-                attempt=attempt + 1,
-                max_attempts=MAX_LEAN_AGENT_TURNS,
-            )
 
     async def run_session(
         self,

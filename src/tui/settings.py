@@ -12,6 +12,8 @@ import yaml
 from src.tui.models import (
     ProviderSettings,
     ResolvedAppConfig,
+    ResolvedProviderConfig,
+    ResolvedSdkConfig,
     TuiSettings,
 )
 
@@ -88,6 +90,16 @@ PROVIDER_ENV_KEYS: dict[str, dict[str, str]] = {
         "wire_api": "OPENAI_COMPATIBLE_WIRE_API",
     },
 }
+
+
+def _load_dotenv() -> None:
+    """Load the project .env file when python-dotenv is available."""
+
+    try:
+        from dotenv import load_dotenv
+    except Exception:
+        return
+    load_dotenv(REPO_ROOT / ".env")
 
 
 
@@ -215,6 +227,28 @@ def _legacy_settings(legacy_path: Path | None = None) -> TuiSettings:
     return TuiSettings()
 
 
+def _ensure_settings_defaults(settings: TuiSettings) -> TuiSettings:
+    settings.get_sdk("copilot")
+    default_provider = settings.get_provider(DEFAULT_PROVIDER_ID)
+    if not default_provider.type:
+        default_provider.type = "copilot"
+    return settings
+
+
+def load_settings(
+    path: Path | None = None,
+    *,
+    legacy_path: Path | None = None,
+) -> TuiSettings:
+    """Load persisted UI settings, falling back to legacy YAML config."""
+
+    _load_dotenv()
+    json_path = path or SETTINGS_PATH
+    if json_path.is_file():
+        return _ensure_settings_defaults(TuiSettings.from_dict(_read_json(json_path)))
+    return _ensure_settings_defaults(_legacy_settings(legacy_path))
+
+
 
 
 
@@ -298,6 +332,104 @@ def _provider_env_overlay(provider_id: str, provider_type: str) -> ProviderSetti
     )
 
 
+def _resolve_sdk_config(sdk_id: str, sdk: Any) -> ResolvedSdkConfig:
+    env_keys = SDK_ENV_KEYS.get(sdk_id, {})
+    env_reasoning = os.environ.get(env_keys.get("reasoning_effort", ""), "")
+    reasoning_effort = sdk.reasoning_effort
+    if reasoning_effort is None and env_reasoning:
+        reasoning_effort = env_reasoning
+    return ResolvedSdkConfig(
+        sdk_id=sdk_id,
+        enabled=bool(sdk.enabled or any(os.environ.get(key, "") for key in env_keys.values())),
+        api_key=sdk.api_key or os.environ.get(env_keys.get("api_key", ""), ""),
+        model=sdk.model or os.environ.get(env_keys.get("model", ""), ""),
+        reasoning_effort=reasoning_effort,
+        extra=dict(sdk.extra),
+    )
+
+
+def _resolve_provider_config(
+    provider_id: str,
+    provider: ProviderSettings,
+    *,
+    fallback_sdk: ResolvedSdkConfig | None = None,
+) -> ResolvedProviderConfig:
+    provider_type = provider.type or ("copilot" if provider_id == DEFAULT_PROVIDER_ID else provider_id)
+    env_overlay = _provider_env_overlay(provider_id, provider_type)
+    reasoning_effort = provider.reasoning_effort
+    if reasoning_effort is None and fallback_sdk is not None:
+        reasoning_effort = fallback_sdk.reasoning_effort
+    if reasoning_effort is None:
+        reasoning_effort = env_overlay.reasoning_effort
+    return ResolvedProviderConfig(
+        provider_id=provider_id,
+        type=provider_type,
+        enabled=bool(
+            provider.enabled
+            or env_overlay.enabled
+            or (fallback_sdk.enabled if fallback_sdk is not None else False)
+        ),
+        api_key=provider.api_key or (fallback_sdk.api_key if fallback_sdk else "") or env_overlay.api_key,
+        base_url=provider.base_url or env_overlay.base_url,
+        model=provider.model or (fallback_sdk.model if fallback_sdk else "") or env_overlay.model,
+        reasoning_effort=reasoning_effort,
+        subagent_profile_id=provider.subagent_profile_id,
+        wire_api=provider.wire_api or env_overlay.wire_api,
+        bearer_token=provider.bearer_token or env_overlay.bearer_token,
+        extra=dict(provider.extra),
+    )
+
+
+def resolve_runtime_settings(settings: TuiSettings | None = None) -> ResolvedAppConfig:
+    """Apply environment fallback to persisted TUI settings."""
+
+    _load_dotenv()
+    persisted = _ensure_settings_defaults(
+        TuiSettings.from_dict(settings.to_dict()) if settings is not None else load_settings()
+    )
+    selected_sdk = _resolve_global_value(
+        persisted.selected_sdk,
+        GLOBAL_ENV_KEYS["selected_sdk"],
+        "copilot",
+    )
+    selected_provider = _resolve_selected_provider(persisted)
+    verification_method = _resolve_global_value(
+        persisted.verification_method,
+        GLOBAL_ENV_KEYS["verification_method"],
+        "aeneas",
+    )
+
+    sdk_ids = set(persisted.sdks) | set(SDK_ENV_KEYS)
+    sdks = {
+        sdk_id: _resolve_sdk_config(sdk_id, persisted.get_sdk(sdk_id))
+        for sdk_id in sorted(sdk_ids)
+    }
+
+    provider_settings = dict(persisted.providers)
+    provider_settings.update(_provider_profiles_from_env())
+    if selected_provider not in provider_settings:
+        provider_settings[selected_provider] = ProviderSettings(
+            type="copilot" if selected_provider == DEFAULT_PROVIDER_ID else selected_provider
+        )
+
+    providers = {
+        provider_id: _resolve_provider_config(
+            provider_id,
+            provider,
+            fallback_sdk=sdks.get("copilot") if provider.type == "copilot" else None,
+        )
+        for provider_id, provider in sorted(provider_settings.items())
+    }
+
+    return ResolvedAppConfig(
+        selected_sdk=selected_sdk,
+        selected_provider=selected_provider,
+        verification_method=verification_method,
+        sdks=sdks,
+        providers=providers,
+    )
+
+
 
 
 
@@ -346,6 +478,9 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
         if resolved.sdks["copilot"].reasoning_effort:
             flat["copilot_reasoning_effort"] = resolved.sdks["copilot"].reasoning_effort
         flat["copilot_api_key"] = resolved.sdks["copilot"].api_key
+        flat["model"] = resolved.sdks["copilot"].model
+        if resolved.sdks["copilot"].reasoning_effort:
+            flat["reasoning_effort"] = resolved.sdks["copilot"].reasoning_effort
     for provider_id, provider in resolved.providers.items():
         flat[f"{provider_id}_model"] = provider.model
         if provider.reasoning_effort:

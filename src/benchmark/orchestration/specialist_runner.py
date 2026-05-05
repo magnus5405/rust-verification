@@ -4,7 +4,7 @@
 #This class is responsible for handling the sessions created when a model runs a subagent tool call.
 import asyncio
 from pathlib import Path
-from typing import Callable, Optional, TypedDict, Awaitable
+from typing import Any, Callable, Optional, TypedDict, Awaitable
 
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
 from src.models.config.config import ProviderConfig
@@ -19,24 +19,24 @@ SpecialistRunner = Callable[[str, str], Awaitable[SpecialistResponse]]
 
 class SpecialistRunnerFactory:
     client_id: str
-    model_manager: ModelManager
+    model_manager: Any
     model_id: str
     reasoning: Optional[str]
     provider_id: str
-    provider_config: ProviderConfig
+    provider_config: ProviderConfig | Any
     bench_log: Optional[ Callable[[str], None] ]
     skill_directories: list[str]
     logger: Callable[[str], None]
     workspace: Optional[Path]
 
     def __init__(self,
-        client: SDKClientKind,
-        model_manager: ModelManager,
+        client: SDKClientKind | str,
+        model_manager: ModelManager | Any,
         event_log: Callable[[SDKSessionEvent], None],
         model_id: str,
         reasoning: Optional[str],
         provider_id: str,
-        provider_config: ProviderConfig,
+        provider_config: ProviderConfig | Any,
         bench_log: Optional[ Callable[[str], None] ],
         skill_directories: list[str],
         logger: Callable[[str], None],
@@ -146,10 +146,15 @@ class SpecialistRunnerFactory:
 
     def get_runner(self) -> SpecialistRunner:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
+            provider_payload = (
+                self.provider_config
+                if isinstance(self.provider_config, dict)
+                else self.provider_config.to_dict()
+            )
             session_cfg = SessionConfiguration(
                 client=self.client_id,
                 provider_id=self.provider_id,
-                provider_config=self.provider_config.to_dict(),
+                provider_config=provider_payload,
                 model=self.model_id,
                 streaming=True,
                 permission_handler=self.model_manager.get_permission_handler(),

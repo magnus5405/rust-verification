@@ -46,3 +46,12 @@ class BenchmarkConfiguration:
     stream_bridge: Any | None = None
     live_output: bool = True
     completion_sound: bool = True
+
+
+__all__ = [
+    "BenchmarkConfiguration",
+    "BenchmarkTurnType",
+    "ModelConfiguration",
+    "PipelineType",
+    "TaskConfiguration",
+]

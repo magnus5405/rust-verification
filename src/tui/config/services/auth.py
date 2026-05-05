@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from src.models.config import _fetch_github_user
 from src.models.model_interface import (
     ConfigChatSessionEvent,
     ConfigChatSessionInterface,

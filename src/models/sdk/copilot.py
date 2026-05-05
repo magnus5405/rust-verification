@@ -11,6 +11,7 @@ from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot.client import SubprocessConfig as CopilotSubprocessConfig
 
 
+from src.models.config import load_config
 from src.models.config.config import ModelConfiguration, SettingsManager
 from src.models.config.log import log_to_file as _log_to_file
 from src.models.model_interface import ModelSelectionOption, SDKClientKind
@@ -133,13 +134,22 @@ def _requires_sdk_workspace_path(config: Mapping[str, Any]) -> bool:
 
 def _load_copilot_config() -> Optional[ModelConfiguration]:
     """Load model config persisted by the config TUI."""
-    configs = SettingsManager.load_model_configurations()
+    try:
+        configs = SettingsManager.load_model_configurations()
+    except (FileNotFoundError, ValueError):
+        return None
 
     for config in configs:
-        if config.client_id == SDKClientKind.COPILOT_CLIENT:
+        if config.client_id in {SDKClientKind.COPILOT_CLIENT, SDKClientKind.COPILOT_CLIENT.value}:
             return config
         
     return None
+
+
+def _get_github_token() -> str:
+    """Backward-compatible token resolver used by tests and old call sites."""
+
+    return SettingsManager.get_github_token()
 
 
 @dataclass
@@ -169,19 +179,29 @@ class CopilotClientImpl:
     ):
         cfg = _load_copilot_config()
 
-        if cfg is not None:
-            resolved_model = cfg.model_name
-        elif model_name is not None:
+        legacy_config = load_config() if cfg is None else {}
+        if model_name is not None:
             resolved_model = model_name
+        elif cfg is not None:
+            resolved_model = cfg.model_name
+        elif isinstance(legacy_config.get("model"), str) and legacy_config["model"]:
+            resolved_model = str(legacy_config["model"])
+        elif isinstance(legacy_config.get("copilot_model"), str) and legacy_config["copilot_model"]:
+            resolved_model = str(legacy_config["copilot_model"])
         else:
-            raise ValueError("Model name must be provided either through config or directly for CopilotClient.")
+            resolved_model = "gpt-4.1"
         
         self.model_name = resolved_model
         self.config = config or {}
 
-        self._reasoning_effort: Optional[str]
-        if cfg is not None:
+        self._reasoning_effort: Optional[str] = None
+        config_reasoning = self.config.get("reasoning_effort")
+        if isinstance(config_reasoning, str):
+            self._reasoning_effort = config_reasoning
+        elif cfg is not None:
             self._reasoning_effort = cfg.reasoning_effort
+        elif isinstance(legacy_config.get("reasoning_effort"), str):
+            self._reasoning_effort = str(legacy_config["reasoning_effort"])
 
         self._sdk: Optional[CopilotClient] = None
         self._started = False
@@ -202,7 +222,7 @@ class CopilotClientImpl:
         """Start the underlying SDK process and authenticate."""
         if self._started:
             return
-        token = SettingsManager.get_github_token()
+        token = _get_github_token()
         self._sdk = SdkClient(_copilot_client_config(token))
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()

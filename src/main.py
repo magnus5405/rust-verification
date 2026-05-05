@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import sys
@@ -31,12 +32,6 @@ from src.benchmark.cli_pretty import (
     run_passed,
     run_with_braille_spinner,
 )
-from src.benchmark.lean_retry import (
-    MAX_LEAN_AGENT_TURNS,
-    lean_build_success,
-    load_run_metrics,
-    retry_prompt_after_failed_lean,
-)
 from src.benchmark.orchestration.benchmark_controller import (
     BenchmarkController,
     configuration_for_profile,
@@ -56,15 +51,45 @@ logger = get_logger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Backwards-compatible aliases for tests and internal call sites
-_MAX_AGENT_TURNS_PER_RUN = MAX_LEAN_AGENT_TURNS
-_load_run_metrics = load_run_metrics
-_lean_build_success = lean_build_success
-_retry_prompt_after_failed_lean = retry_prompt_after_failed_lean
+_MAX_AGENT_TURNS_PER_RUN = 1
 _DEFAULT_TUI_LOG_PATH = BENCHMARKS_ROOT / "tui-runtime.log"
 
 _LoggingExcInfo = (
     tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
 )
+
+
+def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
+    metrics_path = workspace / "results" / "metrics.json"
+    try:
+        payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _lean_build_success(metrics: dict[str, Any]) -> bool:
+    lean = metrics.get("lean")
+    if not isinstance(lean, dict):
+        return False
+    return bool(
+        lean.get("lean_build_success")
+        or lean.get("lean_build_success_achieved")
+        or lean.get("lean_valid")
+    )
+
+
+def _retry_prompt_after_failed_lean(
+    _workspace: Path,
+    *,
+    attempt: int,
+    max_attempts: int = _MAX_AGENT_TURNS_PER_RUN,
+) -> str:
+    return (
+        f"Lean verification has not succeeded yet. This is manual follow-up "
+        f"{attempt}/{max_attempts}. Inspect the current workspace, fix the remaining "
+        "Lean or translation issues, rerun the relevant build/check commands, and summarize what changed."
+    )
 
 
 def _logging_exc_info(
@@ -705,7 +730,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             run_elapsed_seconds = time.monotonic() - t0
             run_dirs.append(ws)
 
-            metrics_data = load_run_metrics(ws)
+            metrics_data = _load_run_metrics(ws)
             summary_line = _format_run_summary(
                 ws,
                 elapsed_seconds=run_elapsed_seconds,

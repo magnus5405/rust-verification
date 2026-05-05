@@ -8,8 +8,18 @@ import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
+import urllib.request
 
 from urllib.request import Request, urlopen
+
+from src.tui.models import ResolvedProviderConfig
+from src.tui.settings import (
+    DEFAULT_PROVIDER_ID,
+    flatten_settings,
+    load_settings,
+    save_settings,
+    update_sdk_settings,
+)
 
 if TYPE_CHECKING:
     from src.models.model_interface import SDKClientKind
@@ -166,10 +176,12 @@ class SettingsManager():
         cls,
         configuration: ModelConfiguration,
     ) -> dict[str, Any]:
+        from src.models.model_interface import normalize_sdk_client_id
+
         return {
             "model_name": configuration.model_name,
             "provider": configuration.provider.to_dict(),
-            "client_id": configuration.client_id.value,
+            "client_id": normalize_sdk_client_id(configuration.client_id),
             "reasoning_effort": configuration.reasoning_effort,
         }
 
@@ -211,6 +223,11 @@ class ProviderConfig:
     wire_api: Optional[WireApiKind]
     api_key: Optional[str]
     base_url: Optional[str]
+
+    @property
+    def type(self) -> str:
+        return self.provider_kind.value
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "provider_id": self.provider_id,
@@ -223,12 +240,71 @@ class ProviderConfig:
 @dataclass
 class ModelConfiguration:
     model_name: str
-    provider: ProviderConfig
-    client_id: SDKClientKind
+    provider: ProviderConfig | ResolvedProviderConfig
+    client_id: SDKClientKind | str
     reasoning_effort: Optional[str] = None
 
+    @property
+    def profile_id(self) -> str:
+        return self.provider.provider_id
+
+
+
+CONFIG_PATH = Path(__file__).with_name("config.yaml")
+
+
+def load_config() -> dict[str, Any]:
+    """Return legacy flat config keys backed by the shared TUI settings store."""
+
+    settings = load_settings(legacy_path=CONFIG_PATH)
+    return flatten_settings(settings)
+
+
+def save_config(model: str, reasoning_effort: str | None = None) -> None:
+    """Persist Copilot model preferences through the shared TUI settings store."""
+
+    settings = load_settings(legacy_path=CONFIG_PATH)
+    updated = update_sdk_settings(
+        "copilot",
+        model=model,
+        reasoning_effort=reasoning_effort,
+        selected_sdk="copilot",
+        settings=settings,
+    )
+    updated.selected_provider = DEFAULT_PROVIDER_ID
+    save_settings(updated)
+
+
+def _fetch_github_user(token: str) -> str | None:
+    """Fetch the GitHub login associated with *token*, returning None on failure."""
+
+    request = Request(
+        "https://api.github.com/user",
+        headers={
+            "Authorization": f"token {token}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            data: dict[str, Any] = json.loads(response.read())
+    except Exception:
+        return None
+    login = data.get("login")
+    return login if isinstance(login, str) else None
 
 
 
 
-__all__ = []
+__all__ = [
+    "CONFIG_PATH",
+    "ModelConfiguration",
+    "ProviderConfig",
+    "ResolvedProviderConfig",
+    "SDKProviderKind",
+    "SettingsManager",
+    "WireApiKind",
+    "_fetch_github_user",
+    "load_config",
+    "save_config",
+]

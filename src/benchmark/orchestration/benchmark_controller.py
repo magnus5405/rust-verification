@@ -10,6 +10,8 @@ from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
     BenchmarkTurnType,
+    PipelineType,
+    TaskConfiguration,
 )
 from src.models.config.config import ModelConfiguration
 
@@ -26,10 +28,82 @@ from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
+from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
+from src.tui.models import ResolvedProviderConfig
+from src.tui.settings import resolve_runtime_settings
 
+
+
+def _model_configuration_for_provider(provider: ResolvedProviderConfig) -> ModelConfiguration:
+    return ModelConfiguration(
+        model_name=provider.model,
+        provider=provider,
+        client_id="copilot",
+        reasoning_effort=provider.reasoning_effort or None,
+    )
+
+
+def resolve_profile_model_config(
+    profile_id: str | None = None,
+) -> tuple[ModelConfiguration, ModelConfiguration | None]:
+    """Resolve main and optional subagent model configs for a provider profile."""
+
+    resolved = resolve_runtime_settings()
+    selected_profile = profile_id or resolved.selected_provider
+    provider = resolved.providers.get(selected_profile)
+    if provider is None:
+        provider = ResolvedProviderConfig(provider_id=selected_profile, type=selected_profile)
+
+    main = _model_configuration_for_provider(provider)
+    subagent = None
+    if provider.subagent_profile_id:
+        subagent_provider = resolved.providers.get(provider.subagent_profile_id)
+        if subagent_provider is not None:
+            subagent = _model_configuration_for_provider(subagent_provider)
+    return main, subagent
+
+
+def configuration_for_profile(
+    *,
+    profile_id: str | None,
+    benchmark_name: str,
+    pipeline_mode: str,
+    verification_method: str,
+    workspace_root: Path,
+    turn_type: BenchmarkTurnType,
+    task_id: str | None = None,
+    input_type: str = "rust_code",
+    input_text: str = "",
+    prepared_workspace: Path | None = None,
+    repeat_index: int | None = None,
+    stream_bridge: BenchmarkSessionBridge | None = None,
+    max_retries: int = 1,
+) -> BenchmarkConfiguration:
+    """Build a benchmark configuration from the selected runtime provider profile."""
+
+    model, subagent = resolve_profile_model_config(profile_id)
+    return BenchmarkConfiguration(
+        model=model,
+        subagent=subagent,
+        task=TaskConfiguration(
+            benchmark_name=benchmark_name,
+            task_type=PipelineType(pipeline_mode),
+            turn_type=turn_type,
+            verification_method=verification_method,
+            task_id=task_id,
+            input_type=input_type,
+            input_text=input_text,
+            prepared_workspace=prepared_workspace,
+            repeat_index=repeat_index,
+        ),
+        max_retries=max_retries,
+        workspace_root=workspace_root,
+        profile_id=profile_id,
+        stream_bridge=stream_bridge,
+    )
 
 
 class BenchmarkController:
@@ -323,7 +397,9 @@ class BenchmarkController:
             stream_bridge=bridge,
             running_started_at=time.monotonic(),
             bench_log_write=_bench_log_write,
-            lean_retry_max_turns=config.max_retries,
+            provider_id=config.model.provider.provider_id,
+            provider_config=copilot_provider_config_for_provider(config.model.provider),
+            lean_retry_max_turns=1,
             tool_names=tool_names,
             use_native_custom_agents=no_subagent_defined,
             retry_prompt_factory=self._retry_prompt,
@@ -497,4 +573,3 @@ class BenchmarkController:
             del frequency
         except OSError:
             return
-

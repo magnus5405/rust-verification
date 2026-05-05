@@ -89,6 +89,101 @@ PIPELINE_TOOL_TO_SUBAGENT_AGENTS: dict[str, set[str]] = {
 }
 
 
+def session_idle_benchmark_turn_complete(event: Any) -> bool:
+    """Return whether a session.idle event means no background work remains."""
+
+    raw_type = getattr(event, "type", None)
+    event_type = getattr(raw_type, "value", raw_type)
+    if event_type != SDKSessionEventType.SESSION_IDLE.value:
+        return False
+    data = getattr(event, "data", None)
+    background_tasks = getattr(data, "background_tasks", None)
+    if background_tasks is None:
+        return True
+    agents = getattr(background_tasks, "agents", None) or []
+    shells = getattr(background_tasks, "shells", None) or []
+    return len(agents) == 0 and len(shells) == 0
+
+
+async def send_prompt_and_wait_benchmark_turn(
+    session: Any,
+    options: dict[str, Any],
+    debug_log: Callable[[str], None] | None = None,
+) -> Any | None:
+    """Send a prompt and wait for a terminal session.idle event."""
+
+    effective_timeout = float(options.get("timeout", 60.0))
+    idle_event = asyncio.Event()
+    error_event: Exception | None = None
+
+    def _log(message: str) -> None:
+        if debug_log is not None:
+            debug_log(message)
+
+    def _handler(event: Any) -> None:
+        nonlocal error_event
+        raw_type = getattr(event, "type", None)
+        event_type = getattr(raw_type, "value", raw_type)
+        if event_type == SDKSessionEventType.SESSION_ERROR.value:
+            message = getattr(getattr(event, "data", None), "message", str(getattr(event, "data", "")))
+            error_event = RuntimeError(f"Session error: {message}")
+            idle_event.set()
+            return
+        if session_idle_benchmark_turn_complete(event):
+            _log("[session] benchmark_turn: terminal session.idle - unblocking wait")
+            idle_event.set()
+        elif event_type == SDKSessionEventType.SESSION_IDLE.value:
+            _log("[session] benchmark_turn: non-terminal session.idle - continuing to wait")
+
+    unsubscribe = session.on(_handler)
+    try:
+        _log(f"[session] benchmark_turn: begin wait (timeout={effective_timeout}s)")
+        await session.send(options)
+        await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
+        if error_event is not None:
+            raise error_event
+        return None
+    except TimeoutError:
+        raise TimeoutError(
+            f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
+        ) from None
+    finally:
+        unsubscribe()
+
+
+def make_specialist_runner(
+    *,
+    model_manager: ModelManager,
+    client: str | SDKClientKind,
+    model_id: str,
+    reasoning: str | None,
+    provider_id: str,
+    provider_config: Any,
+    model_capabilities: Any | None = None,
+    bench_log: Callable[[str], None] | None = None,
+    workspace: Path | None = None,
+) -> Callable[[str, str], Awaitable[Any]]:
+    """Create the benchmark specialist runner used by legacy TUI code paths."""
+
+    del model_capabilities
+    from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory
+
+    factory = SpecialistRunnerFactory(
+        client=client,
+        model_manager=model_manager,
+        event_log=lambda _event: None,
+        model_id=model_id,
+        reasoning=reasoning,
+        provider_id=provider_id,
+        provider_config=provider_config,
+        bench_log=bench_log,
+        skill_directories=[],
+        logger=bench_log or (lambda _line: None),
+        workspace=workspace,
+    )
+    return factory.get_runner()
+
+
 def benchmark_skill_directories(
     verification_method: str | None = None,
     skill_names: set[str] | None = None,
@@ -398,6 +493,7 @@ class BenchmarkStreamHandler:
         if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
             self.state.subagent_reasoning_buffers.setdefault(name, []).append(text)
             full = "".join(self.state.subagent_reasoning_buffers[name])
+            self.bench_log(f"Subagent {name} thinking: {text}")
             if self._is_headless():
                 self.bridge.emit_user_visible(
                     self._render_subagent_reasoning(name, text),
@@ -415,6 +511,7 @@ class BenchmarkStreamHandler:
             return True
         self.state.subagent_message_buffers.setdefault(name, []).append(text)
         full = "".join(self.state.subagent_message_buffers[name])
+        self.bench_log(f"Subagent {name}: {text}")
         if self._is_headless():
             self.bridge.emit_user_visible(
                 self._render_subagent_message(name, text),
@@ -967,10 +1064,6 @@ async def run_copilot_benchmark_session(
             output_tokens = 0
             t_turn = time.monotonic()
             turn_error: Exception | None = None
-
-            # TODO: Implement session handling
-            def send_prompt_and_wait_benchmark_turn(x: Any, y: Any, debug_log: Any) -> Any:
-                raise NotImplementedError
 
             try:
                 await send_prompt_and_wait_benchmark_turn(

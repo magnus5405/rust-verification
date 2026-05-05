@@ -7,15 +7,13 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
-if TYPE_CHECKING:
-    from src.benchmark.orchestration.specialist_runner import SpecialistRunner
 from src.models.tooldefs.helpers import (
     annotate_hax_subagent_content,
     default_lake_dir,
@@ -75,7 +73,7 @@ class ToolRuntime:
     def __init__(
         self,
         workspace: Path,
-        specialist_runner: SpecialistRunner | None = None,
+        specialist_runner: Callable[[str, str], Awaitable[Any]] | None = None,
         metrics: Any | None = None,
         logger: Callable[[str], None] | None = None,
         on_output: Callable[[str], None] | None = None,
@@ -135,7 +133,7 @@ def create_benchmark_tools(
     pipeline_mode: str,
     logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
-    specialist_runner: SpecialistRunner | None = None,
+    specialist_runner: Callable[[str, str], Awaitable[Any]] | None = None,
     metrics: Any | None = None,
     tool_names: set[str] | None = None,
     pipeline_state: Pipeline | None = None,
