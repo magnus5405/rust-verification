@@ -7,289 +7,203 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from urllib.request import Request, urlopen
 
-from src.tui.config.services.settings_persistence import save_sdk_preferences
-from src.tui.settings import (
-    LEGACY_CONFIG_PATH as DEFAULT_CONFIG_PATH,
-    flatten_settings,
-    load_settings,
-    resolve_runtime_settings,
-)
-
-REPO_ROOT = Path(__file__).parent.parent.parent.parent
-
-def _fetch_github_user(token: str) -> str | None:
-    """Fetch GitHub username using the token via REST API."""
-
-    request = Request(
-        "https://api.github.com/user",
-        headers={
-            "Authorization": f"token {token}",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    try:
-        with urlopen(request, timeout=5) as response:
-            data: dict[str, Any] = json.loads(response.read())
-            login = data.get("login")
-            return str(login) if isinstance(login, str) else None
-    except Exception:
-        return None
-
-# Backward-compatible names used by older tests and call sites.
-CONFIG_PATH = DEFAULT_CONFIG_PATH
-LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
+from src.benchmark.orchestration.benchmark_data import ModelConfiguration
+from src.models.model_interface import SDKClientKind
 
 class WireApiKind(Enum):
     COMPLETIONS = "completions"
     RESPONSES = "responses"
 
+class SettingsManager():
+    """Helper for loading and saving settings with legacy compatibility."""
+    REPO_ROOT = Path(__file__).parent.parent.parent.parent
+    MODEL_CONFIG_PATH = REPO_ROOT / ".project-config" / "model_config.json"
+
+    def __init__(self):
+        raise NotImplementedError
+
+    def __boot__(self) -> None:
+        raise NotImplementedError
+
+    def get_github_user(self, token: str) -> Optional[str]:
+        """Fetch GitHub username using the token via REST API."""
+        request = Request(
+            "https://api.github.com/user",
+            headers={
+                "Authorization": f"token {token}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                data: dict[str, Any] = json.loads(response.read())
+                login = data.get("login")
+                return str(login) if isinstance(login, str) else None
+        except Exception:
+            return None
+
+    @classmethod
+    def load_model_configurations(
+        cls
+    ) -> list[ModelConfiguration]:
+        """Load model configurations from JSON list at .project-config/model_config.json."""
+        config_path = cls.MODEL_CONFIG_PATH
+        if not config_path.is_file():
+            return []
+        try:
+            payload = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        
+        if type(payload) is not list[Any]:
+            return []
+    
+
+        configs: list[ModelConfiguration] = []
+        for item in payload:
+            try:
+                config = cls._model_configuration_from_payload(item)
+                configs.append(config)
+            except Exception:
+                continue
+
+        return configs
+
+    @classmethod
+    def save_model_configurations(
+        cls,
+        configurations: list[ModelConfiguration],
+        path: Path | None = None,
+    ) -> None:
+        """Persist model configurations as a JSON list.
+
+        Each entry maps directly to ModelConfiguration constructor parameters.
+        """
+        config_path = path or cls.MODEL_CONFIG_PATH
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = [cls._model_configuration_to_payload(item) for item in configurations]
+        config_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+
+    @classmethod
+    def _model_configuration_from_payload(cls, payload: Any) -> ModelConfiguration:
+        if type(payload) is not dict[str, Any]:
+            raise ValueError("Invalid model configuration entry: expected a JSON object")
+        
+        model_name = payload.get("model_name")
+        if not isinstance(model_name, str):
+            raise ValueError("Missing model_name in configuration")
+        
+        provider = payload.get("provider")
+        if type(provider) is not dict[str, str]:
+            raise ValueError("Invalid or missing provider configuration in model configuration")
+        
+        provider_id = provider.get("provider_id")
+        if not isinstance(provider_id, str):
+            raise ValueError("Missing provider_id in provider configuration")
+        
+        wire_api_raw = provider.get("wire_api")
+        if wire_api_raw is not None:
+            wire_api = cast(WireApiKind, wire_api_raw)
+        else:  # Will raise if invalid, which is fine here
+            wire_api = None
+
+        api_key_raw = provider.get("api_key")
+        api_key = cls._optional_str(api_key_raw)
+
+        base_url_raw = provider.get("base_url")
+        base_url = cls._optional_str(base_url_raw)
+
+        provider = ProviderConfig(
+            provider_id=provider_id,
+            wire_api=wire_api,
+            api_key=api_key,
+            base_url=base_url,
+        )
+
+        client_id_raw = payload.get("client_id")
+        client_id = cast(SDKClientKind, client_id_raw)  # Will raise if invalid, which is fine here
+
+        reasoning_effort = payload.get("reasoning_effort")
+        reasoning_effort = cls._optional_str(reasoning_effort)
+        
+        client_raw = payload.get("client_id")
+        client_id = cls._parse_client_id(client_raw)
+        return ModelConfiguration(
+            model_name=model_name,
+            provider=provider,
+            client_id=client_id,
+            reasoning_effort=reasoning_effort,
+        )
+
+    @classmethod
+    def _model_configuration_to_payload(
+        cls,
+        configuration: ModelConfiguration,
+    ) -> dict[str, Any]:
+        return {
+            "model_name": configuration.model_name,
+            "provider": configuration.provider.to_dict(),
+            "client_id": configuration.client_id.value,
+            "reasoning_effort": configuration.reasoning_effort,
+        }
+
+    
+    @classmethod
+    def _optional_str(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and value:
+            return value
+        if isinstance(value, str):
+            return ""
+        return str(value)
+
+
+    @classmethod
+    def _parse_client_id(cls, value: Any) -> SDKClientKind:
+        if isinstance(value, SDKClientKind):
+            return value
+        if isinstance(value, str):
+            try:
+                return SDKClientKind(value)
+            except ValueError:
+                return SDKClientKind.COPILOT_CLIENT
+        return SDKClientKind.COPILOT_CLIENT
+
+    
+    @classmethod
+    def get_github_token(cls) -> str:
+        env_token = os.environ.get("GITHUB_TOKEN", "")
+        if env_token:
+            return env_token
+
+        raise EnvironmentError(
+            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+    )
+
+
 
 @dataclass(slots=True)
-class ResolvedSdkConfig:
-    """Runtime settings for a single SDK after fallback resolution."""
-
-    sdk_id: str
-    enabled: bool = False
-    api_key: str = ""
-    model: str = ""
-    reasoning_effort: str = ""
-
-
-
-@dataclass(slots=True)
-class ResolvedAppConfig:
-    """Runtime application settings after persisted and env fallback resolution."""
-
-    selected_sdk: str
-    selected_provider: str
-    verification_method: str
-    sdks: dict[str, ResolvedSdkConfig]
-    providers: dict[str, ResolvedProviderConfig]
-
-    @property
-    def active_sdk(self) -> ResolvedSdkConfig:
-        if self.selected_sdk not in self.sdks:
-            self.sdks[self.selected_sdk] = ResolvedSdkConfig(sdk_id=self.selected_sdk)
-        return self.sdks[self.selected_sdk]
-
-    @property
-    def active_provider(self) -> ResolvedProviderConfig:
-        if self.selected_provider not in self.providers:
-            self.providers[self.selected_provider] = ResolvedProviderConfig(
-                provider_id=self.selected_provider,
-                type=self.selected_provider,
-                api_key=None,
-                base_url=None,
-                wire_api=None,
-                model="",
-                bearer_token=None,
-                reasoning_effort=None,
-            )
-        return self.providers[self.selected_provider]
-
-@dataclass(slots=True)
-class ResolvedProviderConfig:
-    """Runtime settings for one provider profile after fallback resolution."""
+class ProviderConfig:
+    """Provider settings used to load models"""
     provider_id: str
     wire_api: Optional[WireApiKind]
-    bearer_token: Optional[str]
-    type: str
     api_key: Optional[str]
     base_url: Optional[str]
-    model: str
-    reasoning_effort: Optional[str]
-    subagent_profile_id: str | None = None
-    enabled: bool = False
     def to_dict(self) -> dict[str, Any]:
         return {
             "provider_id": self.provider_id,
             "wire_api": self.wire_api.value if self.wire_api else None,
-            "bearer_token": self.bearer_token,
-            "type": self.type,
             "api_key": self.api_key,
             "base_url": self.base_url,
-            "model": self.model,
-            "reasoning_effort": self.reasoning_effort,
-            "subagent_profile_id": self.subagent_profile_id,
-            "enabled": self.enabled,
         }
-    
-    
-
-class AgentConfigProviderRegistry:
-    """Lazy proxy that avoids importing the TUI registry during config bootstrap."""
-
-    def __new__(cls, *args: Any, **kwargs: Any) -> Any:
-        from src.tui.config.services.sdk_registry import (
-            AgentConfigProviderRegistry as _AgentConfigProviderRegistry,
-        )
-
-        return _AgentConfigProviderRegistry(*args, **kwargs)
 
 
 
-def save_config(
-    model_id: str,
-    reasoning_effort: str | None = None,
-    sdk_id: str = "copilot",
-    verification_method: str = "aeneas",
-) -> None:
-    """Persist selected SDK and per-SDK model settings to the JSON settings store."""
-
-    legacy_path = CONFIG_PATH if CONFIG_PATH != DEFAULT_CONFIG_PATH else None
-    current = load_settings(legacy_path=legacy_path)
-    selected_sdk_settings = current.get_sdk(sdk_id)
-    model_to_save = model_id or selected_sdk_settings.model
-    resolved = resolve_runtime_settings(current, legacy_path=legacy_path)
-    resolved_sdk = resolved.sdks.get(sdk_id)
-    api_key_to_keep = selected_sdk_settings.api_key or (
-        resolved_sdk.api_key if resolved_sdk else ""
-    )
-    save_sdk_preferences(
-        sdk_id,
-        model_id=model_to_save,
-        reasoning_effort=reasoning_effort,
-        api_key=api_key_to_keep,
-        verification_method=verification_method,
-        selected_sdk=sdk_id,
-        settings=current,
-    )
 
 
-def _get_github_token() -> str:
-
-    env_token = os.environ.get("GITHUB_TOKEN", "")
-    if env_token:
-        return env_token
-    token = resolve_runtime_settings().sdks.get("copilot")
-    if token and token.api_key:
-        return token.api_key
-    app_config: ResolvedAppConfig = resolve_runtime_settings()
-    provider: Optional[ResolvedProviderConfig] = app_config.providers.get("copilot")
-    if provider and provider.api_key:
-        return provider.api_key
-    raise EnvironmentError(
-        "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
-    )
-
-def _load_dotenv() -> None:
-    try:
-        from dotenv import load_dotenv
-
-        load_dotenv(REPO_ROOT / ".env")
-    except ImportError:
-        return
-
-def resolve_runtime_settings(
-    path: Optional[Path] = None,
-    legacy_path: Optional[Path] = None,
-) -> ResolvedAppConfig:
-    """Resolve persisted settings with environment and default fallback."""
-
-    _load_dotenv()
-    persisted = settings or load_settings(path, legacy_path=legacy_path)
-    selected_provider = _resolve_selected_provider(persisted)
-    selected_sdk = _resolve_global_value(
-        persisted.selected_sdk,
-        GLOBAL_ENV_KEYS["selected_sdk"],
-        "copilot",
-    )
-    selected_sdk = "copilot"
-    verification_method = _resolve_global_value(
-        persisted.verification_method,
-        GLOBAL_ENV_KEYS["verification_method"],
-        "aeneas",
-    )
-    if verification_method not in {"hax", "aeneas"}:
-        verification_method = "aeneas"
-
-    resolved_sdks: dict[str, ResolvedSdkConfig] = {}
-    known_sdk_ids = set(persisted.sdks.keys()) | set(SDK_ENV_KEYS.keys())
-    for sdk_id in sorted(known_sdk_ids):
-        sdk_settings = persisted.get_sdk(sdk_id)
-        env_keys = SDK_ENV_KEYS.get(sdk_id, {})
-        resolved_sdks[sdk_id] = ResolvedSdkConfig(
-            sdk_id=sdk_id,
-            enabled=sdk_settings.enabled or bool(sdk_settings.api_key or sdk_settings.model),
-            api_key=sdk_settings.api_key or os.environ.get(env_keys.get("api_key", ""), ""),
-            model=sdk_settings.model or os.environ.get(env_keys.get("model", ""), ""),
-            reasoning_effort=(
-                sdk_settings.reasoning_effort
-                or os.environ.get(env_keys.get("reasoning_effort", ""), "")
-            ),
-            extra=dict(sdk_settings.extra),
-        )
-
-    provider_settings: dict[str, ProviderSettings] = {
-        provider_id: ProviderSettings.from_dict(provider.to_dict())
-        for provider_id, provider in persisted.providers.items()
-    }
-    provider_settings.update(_provider_profiles_from_env())
-
-    provider_settings.setdefault(DEFAULT_PROVIDER_ID, ProviderSettings(type="copilot"))
-    if selected_provider not in provider_settings and selected_provider in PROVIDER_ENV_KEYS:
-        provider_settings[selected_provider] = ProviderSettings(type=selected_provider)
-
-    # Mirror legacy SDK settings into the default hosted Copilot provider for compatibility.
-    copilot_legacy = resolved_sdks.get("copilot")
-    copilot_provider = provider_settings.setdefault(DEFAULT_PROVIDER_ID, ProviderSettings(type="copilot"))
-    copilot_provider.type = "copilot"
-    if copilot_legacy:
-        copilot_provider.enabled = copilot_provider.enabled or copilot_legacy.enabled
-        copilot_provider.api_key = copilot_provider.api_key or copilot_legacy.api_key
-        copilot_provider.model = copilot_provider.model or copilot_legacy.model
-        copilot_provider.reasoning_effort = (
-            copilot_provider.reasoning_effort or copilot_legacy.reasoning_effort or None
-        )
-
-    resolved_providers: dict[str, ResolvedProviderConfig] = {}
-    for provider_id, provider in sorted(provider_settings.items()):
-        env_overlay = _provider_env_overlay(provider_id, provider.type or provider_id)
-        resolved_providers[provider_id] = ResolvedProviderConfig(
-            provider_id=provider_id,
-            type=provider.type or provider_id,
-            enabled=provider.enabled
-            or env_overlay.enabled
-            or bool(
-                provider.api_key
-                or provider.base_url
-                or provider.model
-                or env_overlay.api_key
-                or env_overlay.base_url
-                or env_overlay.model
-            ),
-            api_key=provider.api_key or env_overlay.api_key,
-            base_url=provider.base_url or env_overlay.base_url,
-            model=provider.model or env_overlay.model,
-            reasoning_effort=(
-                provider.reasoning_effort or env_overlay.reasoning_effort or ""
-            ),
-            subagent_profile_id=provider.subagent_profile_id,
-            wire_api=provider.wire_api or env_overlay.wire_api,
-            bearer_token=provider.bearer_token or env_overlay.bearer_token,
-            extra=dict(provider.extra),
-        )
-
-    return ResolvedAppConfig(
-        selected_sdk=selected_sdk,
-        selected_provider=selected_provider,
-        verification_method=verification_method,
-        sdks=resolved_sdks,
-        providers=resolved_providers,
-    )
-
-
-__all__ = [
-    "AgentConfigProviderRegistry",
-    "CONFIG_PATH",
-    "DEFAULT_CONFIG_PATH",
-    "LEGACY_CONFIG_PATH",
-    "_fetch_github_user",
-    "_get_github_token",
-    "load_config",
-    "save_config",
-]
+__all__ = []

@@ -5,7 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-from src.models.config.config import ResolvedProviderConfig
+from src.models.config.config import ProviderConfig
 from src.models.model_interface import SDKClientKind
 
 
@@ -26,12 +26,9 @@ class PipelineType(Enum):
 @dataclass
 class ModelConfiguration:
     model_name: str
-    provider: ResolvedProviderConfig
+    provider: ProviderConfig
     client_id: SDKClientKind
-    profile_id: str | None = None
-    provider_config: dict[str, Any] | None = None
     reasoning_effort: Optional[str] = None
-    model_capabilities: Any | None = None
 
 
 
