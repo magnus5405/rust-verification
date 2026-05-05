@@ -12,8 +12,6 @@ import yaml
 from src.tui.models import (
     ProviderSettings,
     ResolvedAppConfig,
-    ResolvedProviderConfig,
-    ResolvedSdkConfig,
     TuiSettings,
 )
 

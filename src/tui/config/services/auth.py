@@ -2,9 +2,7 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
-import json
-import urllib.request
-from typing import Any, Callable
+from typing import Callable
 
 from src.models.model_interface import (
     ConfigChatSessionEvent,

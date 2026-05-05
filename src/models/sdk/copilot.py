@@ -436,6 +436,5 @@ __all__ = [
     "CopilotClient",
     "SdkClient",
     "InteractionRecord",
-    "_get_github_token",
     "_load_copilot_config",
 ]

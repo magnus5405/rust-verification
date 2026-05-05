@@ -53,13 +53,9 @@ from src.models.tooldefs.helpers import (
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClientKind,
-    SDKSession,
-    SDKSessionEvent,
     SDKSessionEventType,
-    SDKSessionPayload,
     SessionConfiguration,
     SubagentConfiguration,
-    normalize_sdk_client_id,
 )
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
