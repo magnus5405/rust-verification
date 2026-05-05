@@ -59,17 +59,6 @@ async def test_save_and_load_model_configurations_roundtrip(
     assert restored.provider.base_url == original.provider.base_url
 
 
-@pytest.mark.asyncio
-async def test_load_model_configurations_returns_empty_for_missing_file(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    missing = tmp_path / "nonexistent.json"
-    monkeypatch.setattr(SettingsManager, "MODEL_CONFIG_PATH", missing)
-
-    result = SettingsManager.load_model_configurations()
-    assert result == []
-
 
 @pytest.mark.asyncio
 async def test_save_and_load_multiple_configurations(

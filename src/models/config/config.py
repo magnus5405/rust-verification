@@ -109,9 +109,12 @@ class SettingsManager():
             raise ValueError("Missing provider_id in provider configuration")
         
         wire_api_raw = provider.get("wire_api")
-        if wire_api_raw is not None:
-            wire_api = cast(WireApiKind, wire_api_raw)
-        else:  # Will raise if invalid, which is fine here
+        if wire_api_raw is not None and isinstance(wire_api_raw, str):
+            try:
+                wire_api = WireApiKind(wire_api_raw)
+            except ValueError:
+                wire_api = None
+        else:
             wire_api = None
 
         api_key_raw = provider.get("api_key")
@@ -132,9 +135,7 @@ class SettingsManager():
 
         reasoning_effort = payload.get("reasoning_effort")
         reasoning_effort = cls._optional_str(reasoning_effort)
-        
-        client_raw = payload.get("client_id")
-        client_id = cls._parse_client_id(client_raw)
+
         return ModelConfiguration(
             model_name=model_name,
             provider=provider,
