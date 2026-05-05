@@ -57,6 +57,7 @@ class BenchmarkConfiguration:
     model: ModelConfiguration
     subagent: Optional[ModelConfiguration]
     task: TaskConfiguration
+    max_retries: int
     workspace_root: Path
     profile_id: str | None = None
     stream_bridge: Any | None = None

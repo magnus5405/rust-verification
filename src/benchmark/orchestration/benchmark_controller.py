@@ -33,9 +33,6 @@ from src.tui.models import ResolvedProviderConfig, TuiSettings
 from src.tui.settings import DEFAULT_PROVIDER_ID, load_settings, resolve_runtime_settings
 
 
-MAX_CONTROLLER_SESSION_ATTEMPTS = 3
-
-
 def resolve_profile_model_config(
     profile_id: str | None,
     *,
@@ -200,7 +197,6 @@ class BenchmarkController:
             workspace,
             view,
             pipeline_state=self._pipeline,
-            max_attempts=MAX_CONTROLLER_SESSION_ATTEMPTS,
         )
 
     async def run_sequential_benchmark(
@@ -240,10 +236,10 @@ class BenchmarkController:
                 view,
                 pipeline_state=pipeline,
                 stage_index=step_index,
-                max_attempts=1,
                 user_prompt_override=prompt,
                 prepare_workspace=False,
             )
+
             aggregate.input_tokens += outcome.input_tokens
             aggregate.output_tokens += outcome.output_tokens
             aggregate.llm_turn_seconds += outcome.llm_turn_seconds
@@ -268,7 +264,6 @@ class BenchmarkController:
         *,
         pipeline_state: Pipeline | None = None,
         stage_index: int | None = None,
-        max_attempts: int = MAX_CONTROLLER_SESSION_ATTEMPTS,
         user_prompt_override: str | None = None,
         prepare_workspace: bool = True,
     ) -> BenchmarkSessionOutcome:
@@ -355,7 +350,7 @@ class BenchmarkController:
             stream_bridge=bridge,
             running_started_at=time.monotonic(),
             bench_log_write=_bench_log_write,
-            lean_retry_max_turns=max_attempts,
+            lean_retry_max_turns=config.max_retries,
             tool_names=tool_names,
             use_native_custom_agents=same_subagent_profile,
             retry_prompt_factory=self._retry_prompt,
@@ -528,41 +523,3 @@ class BenchmarkController:
         except OSError:
             return
 
-
-def configuration_for_profile(
-    *,
-    profile_id: str | None,
-    benchmark_name: str,
-    pipeline_mode: str,
-    verification_method: str,
-    workspace_root: Path,
-    turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
-    task_id: str | None = None,
-    input_type: str = "rust_code",
-    input_text: str = "",
-    prepared_workspace: Path | None = None,
-    stream_bridge: Any | None = None,
-) -> BenchmarkConfiguration:
-    from src.benchmark.orchestration.benchmark_data import (
-        PipelineType,
-        TaskConfiguration,
-    )
-
-    main, subagent = resolve_profile_model_config(profile_id)
-    return BenchmarkConfiguration(
-        model=main,
-        subagent=subagent,
-        task=TaskConfiguration(
-            benchmark_name=benchmark_name,
-            task_type=PipelineType(pipeline_mode),
-            turn_type=turn_type,
-            verification_method=verification_method,
-            task_id=task_id,
-            input_type=input_type,
-            input_text=input_text,
-            prepared_workspace=prepared_workspace,
-        ),
-        workspace_root=workspace_root,
-        profile_id=profile_id,
-        stream_bridge=stream_bridge,
-    )

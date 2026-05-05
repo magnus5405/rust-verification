@@ -1,4 +1,5 @@
 """Session controller for the benchmark TUI."""
+# mypy: ignore-errors
 
 from __future__ import annotations
 

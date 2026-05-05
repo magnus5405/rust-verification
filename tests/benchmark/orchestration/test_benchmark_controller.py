@@ -20,6 +20,7 @@ from src.models.model_interface import (
 )
 from src.models.model_manager import ModelManager
 from src.models.request_handler import StateAwareToolRequestHandler
+from src.benchmark.workspace import BenchmarkWorkspace
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 
@@ -84,6 +85,63 @@ class _FakeSession(SDKSession):
         del payload
 
 
+class _AutoAdvanceSession(SDKSession):
+    def __init__(
+        self,
+        session_cfg: SessionConfiguration,
+        event_log: list[str],
+        advance_steps: list[int],
+    ) -> None:
+        self._handlers: list[Callable[[SDKSessionEvent], None]] = []
+        self._event_log = event_log
+        self._advance_steps = advance_steps
+        self._advance_tool = next(
+            (tool for tool in session_cfg.tools if tool.name == "advance_to_next_task"),
+            None,
+        )
+        self._pipeline = (
+            self._advance_tool.runtime.pipeline if self._advance_tool is not None else None
+        )
+
+    async def send(self, payload: SDKSessionPayload) -> None:
+        del payload
+        if self._advance_tool and self._pipeline is not None:
+            if self._pipeline.get_current_step_index() == 0:
+                self._event_log.append("advance")
+                await self._advance_tool.callable(self._advance_tool.paramtypes())
+                self._advance_steps.append(self._pipeline.get_current_step_index())
+        self._event_log.append("idle")
+        idle_data = type(
+            "IdleData",
+            (),
+            {"background_tasks": type("BackgroundTasks", (), {"agents": [], "shells": []})()},
+        )()
+        for handler in list(self._handlers):
+            handler(SDKSessionEvent(type=SDKSessionEventType.SESSION_IDLE, data=idle_data))
+
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
+        self._handlers.append(handler)
+
+        def _unsubscribe() -> None:
+            if handler in self._handlers:
+                self._handlers.remove(handler)
+            return None
+
+        return _unsubscribe
+
+    async def send_message(self, message: str) -> None:
+        del message
+
+    async def receive_message(self) -> str:
+        return "ok"
+
+    async def abort(self) -> None:
+        return None
+
+    async def send_and_wait(self, payload: SDKSessionPayload) -> None:
+        await self.send(payload)
+
+
 class _FakeModelManager(ModelManager):
     def __init__(self, available_clients: list[str], available_models: dict[str, list[str]]) -> None:
         self._available_clients = available_clients
@@ -133,6 +191,56 @@ class _SessionSpyModelManager(_FakeModelManager):
         self._session = self.created_session
 
 
+class _AutoAdvanceClient(SDKClient):
+    def __init__(
+        self,
+        model_name: str,
+        models: list[ModelSelectionOption],
+        session_tools_log: list[list[str]],
+        session_event_logs: list[list[str]],
+        advance_steps: list[int],
+    ) -> None:
+        super().__init__(model_name=model_name, config=None)
+        self._models = models
+        self._session: SDKSession | None = None
+        self._session_tools_log = session_tools_log
+        self._session_event_logs = session_event_logs
+        self._advance_steps = advance_steps
+
+    def get_token_usage(self) -> Optional[dict[str, int]]:
+        return None
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession | None:
+        self._session_tools_log.append([tool.name for tool in session_cfg.tools])
+        event_log: list[str] = []
+        self._session_event_logs.append(event_log)
+        self._session = _AutoAdvanceSession(session_cfg, event_log, self._advance_steps)
+        return self._session
+
+    async def stop_session(self) -> None:
+        return None
+
+    def get_session(self) -> SDKSession | None:
+        return self._session
+
+    async def list_models(self) -> list[ModelSelectionOption]:
+        return list(self._models)
+
+
+class _AutoAdvanceModelManager(ModelManager):
+    def __init__(self, client: SDKClient) -> None:
+        self._logger = self.fake_logger
+        self._clients = {"fake_client": client}
+        self._session: SDKSession | None = None
+        self._active_client_id: str | None = None
+        self._active_workspace: Path | None = None
+        self._workspace_mgr = BenchmarkWorkspace()
+        self._permission_handler: StateAwareToolRequestHandler | None = None
+
+    def fake_logger(self, x: str) -> None:
+        print(x)
+
+
 @pytest.mark.asyncio
 async def test_benchmark_controller_loads_mock_pipeline_and_exposes_active_view(
     tmp_path: Path,
@@ -140,7 +248,7 @@ async def test_benchmark_controller_loads_mock_pipeline_and_exposes_active_view(
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager(
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -156,7 +264,7 @@ async def test_benchmark_controller_creates_work_directory(tmp_path: Path) -> No
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager( #type: ignore
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -383,7 +491,7 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
 
     controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager(  
+    controller._model_manager = _FakeModelManager(  #type: ignore[method-assign]
         available_clients=["fake_client"],
         available_models={"fake_client": ["fake-model"]},
     )
@@ -401,10 +509,10 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
 
-    assert len(calls) == controller._pipeline.get_total_steps()
+    assert len(calls) == controller._pipeline.get_total_steps() #type: ignore[method-assign]
     assert all(call["lean_retry_max_turns"] == 1 for call in calls)
     assert all(call["turn_type"] == BenchmarkTurnType.SEQUENTIAL for call in calls)
-    assert all(call["pipeline_state"] is controller._pipeline for call in calls)
+    assert all(call["pipeline_state"] is controller._pipeline for call in calls) #type: ignore[method-assign]
     assert "advance_to_next_task" not in calls[0]["tool_names"]
     assert "cargo_build" not in calls[0]["tool_names"]
     assert "cargo_build" in calls[1]["tool_names"]
@@ -417,7 +525,7 @@ async def test_benchmark_controller_logs_hax_cache_status_on_startup(tmp_path: P
     controller = BenchmarkController(callback=lambda x: print(x))
     lines: list[str] = []
 
-    await controller._prepare_verification_workspace(  # noqa: SLF001
+    await controller._prepare_verification_workspace(  #type: ignore[method-assign]
         tmp_path,
         benchmark_configuration.task.verification_method,
         lines.append,
@@ -425,3 +533,66 @@ async def test_benchmark_controller_logs_hax_cache_status_on_startup(tmp_path: P
 
     assert lines
     assert lines[0].startswith("Hax mode: Lean warm package cache")
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_sequential_advances_after_immediate_session_end(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+
+    session_tool_logs: list[list[str]] = []
+    session_event_logs: list[list[str]] = []
+    advance_steps: list[int] = []
+
+    client = _AutoAdvanceClient(
+        model_name="fake_client",
+        models=[ModelSelectionOption(id="fake-model", name="fake-model")],
+        session_tools_log=session_tool_logs,
+        session_event_logs=session_event_logs,
+        advance_steps=advance_steps,
+    )
+    controller = BenchmarkController(callback=lambda _x: None)
+    controller._model_manager = _AutoAdvanceModelManager(client)  # type: ignore[method-assign]
+
+    original_tool_names = controller._method_tool_names #type: ignore[method-assign]
+
+    def _tool_names(
+        pipeline_mode: str,
+        workspace: Path,
+        turn_type: BenchmarkTurnType,
+        *,
+        stage_index: int | None = None,
+    ) -> set[str]:
+        names = original_tool_names(
+            pipeline_mode,
+            workspace,
+            turn_type,
+            stage_index=stage_index,
+        )
+        if stage_index is not None:
+            names = set(names)
+            names.add("advance_to_next_task")
+        return names
+
+    controller._method_tool_names = _tool_names  # type: ignore[method-assign]
+
+    async def _noop_persist_metrics(**_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_session.persist_benchmark_metrics",
+        _noop_persist_metrics,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    assert len(session_tool_logs) == 2
+    assert "cargo_build" not in session_tool_logs[0]
+    assert "cargo_build" in session_tool_logs[1]
+    assert session_event_logs[0] == ["advance", "idle"]
+    assert session_event_logs[1] == ["idle"]
+    assert advance_steps == [1]

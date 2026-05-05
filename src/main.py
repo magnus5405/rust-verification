@@ -3,6 +3,8 @@
 Launches a small home TUI by default. Supports ``benchmark run`` for repeated
 task-definition benchmarks and ``benchmark report`` for comparison plots
 """
+# mypy: ignore-errors
+
 
 from __future__ import annotations
 

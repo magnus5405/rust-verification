@@ -22,4 +22,5 @@ def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
         subagent=None,
         task=task_configuration,
         workspace_root=workspace,
+        max_retries=3
     )
