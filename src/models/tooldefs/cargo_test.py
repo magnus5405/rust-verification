@@ -56,7 +56,7 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict[str, Any
         part for part in (unit.get("stderr", ""), prop.get("stderr", "")) if part
     )
 
-    runtime.record(
+    outcome = runtime.record(
         "cargo_test",
         combined_exit_code,
         combined_stdout,
@@ -73,6 +73,7 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict[str, Any
             "stdout": combined_stdout,
             "stderr": combined_stderr,
             "duration_seconds": ud + pd,
+            "pipeline": outcome.as_dict(),
         }
     )
 

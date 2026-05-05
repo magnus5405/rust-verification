@@ -6,7 +6,7 @@ steps:
     skills: []
     allowed_paths: []
     allowed_files: []
-    goal: NONE
+    goal: read_file
   - stage_name: cargo_build
     tools:
       - cargo_build

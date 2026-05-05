@@ -54,6 +54,43 @@ class PipelineStageRecord:
 
 
 @dataclass(frozen=True)
+class PipelineRecordOutcome:
+    """Pipeline state transition caused by a recorded tool execution."""
+
+    stage: str
+    tool_name: str
+    exit_code: int
+    goal: str
+    advanced: bool
+    next_stage: str
+    reason: str
+
+    def as_dict(self) -> dict[str, Any]:
+        message = ""
+        if self.advanced:
+            message = (
+                f"Pipeline automatically advanced to stage '{self.next_stage}'. "
+                "Continue with the current task; do not call advance_to_next_task "
+                "for the stage that just completed."
+            )
+        elif self.reason == "already_advanced_by_goal":
+            message = (
+                f"Pipeline is already at stage '{self.next_stage}' because the previous "
+                "successful tool advanced it. Continue with the current task."
+            )
+        return {
+            "stage": self.stage,
+            "tool_name": self.tool_name,
+            "exit_code": self.exit_code,
+            "goal": self.goal or None,
+            "advanced": self.advanced,
+            "next_stage": self.next_stage,
+            "reason": self.reason,
+            "message": message,
+        }
+
+
+@dataclass(frozen=True)
 class PipelineStep:
     """Declarative step metadata loaded from a pipeline YAML file."""
 
@@ -130,6 +167,7 @@ class Pipeline:
         self.log = []
         self.logger = lambda message: None
         self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
+        self._ignore_next_manual_advance = False
 
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
@@ -185,11 +223,15 @@ class Pipeline:
 
     def current_allowed_tools(self) -> list[str]:
         """Return the list of tools allowed in the current stage."""
-        return list(self.current_step().tools)
+        tools = list(self.current_step().tools)
+        goal = self._current_goal()
+        if goal and goal != "NONE" and goal not in tools:
+            tools.append(goal)
+        return tools
 
     def allows_tool(self, tool_name: str) -> bool:
         """Return whether *tool_name* is permitted in the current stage."""
-        return self.current_step().allows_tool(tool_name)
+        return tool_name in self.current_allowed_tools()
 
     def _current_goal(self) -> str:
         """Return the current stage's goal string, if configured."""
@@ -220,6 +262,89 @@ class Pipeline:
         else:
             self.current_stage_passed = False
 
+    def _has_configured_goal(self, goal: str) -> bool:
+        return bool(goal and goal != "NONE")
+
+    def _apply_tool_summary(self, tool_name: str, success: bool) -> None:
+        if tool_name == "cargo_build":
+            self.build_passed = success
+        elif tool_name == "cargo_test":
+            self.tests_passed = success
+            self.tests_present_once = True
+            if success:
+                self.tests_passed_once = True
+        elif tool_name == "cargo_hax_into_lean":
+            self.hax_passed = success
+        elif tool_name == "lake_build":
+            self.lake_passed = success
+        elif tool_name == "subagent_generate_rust_tests":
+            self.tests_subagent_ran = True
+            self.unit_tests_subagent_ran = True
+            self.prop_tests_subagent_ran = True
+            if success:
+                self.on_tests_written()
+                self.tests_present_once = True
+        elif tool_name == "subagent_write_rust_tests":
+            self.tests_subagent_ran = True
+            self.unit_tests_subagent_ran = True
+            if success:
+                self.on_tests_written()
+                self.tests_present_once = True
+        elif tool_name == "subagent_write_rust_property_tests":
+            self.tests_subagent_ran = True
+            self.prop_tests_subagent_ran = True
+            if success:
+                self.on_tests_written()
+                self.tests_present_once = True
+        elif tool_name == "subagent_add_hax_annotations":
+            self.hax_subagent_ran = True
+            if success:
+                self.on_src_written()
+                self.hax_annotations_present_once = True
+
+    def _implicit_completion_tool(self, stage_name: str, tool_name: str) -> bool:
+        if stage_name == "read_code" and tool_name in {"read_file", "view"}:
+            return True
+        if stage_name == "generate_code" and tool_name == "write_file":
+            return True
+        if stage_name == "test_writing":
+            if tool_name == "subagent_generate_rust_tests":
+                return True
+            if (
+                tool_name
+                in {"subagent_write_rust_tests", "subagent_write_rust_property_tests"}
+                and self.unit_tests_subagent_ran
+                and self.prop_tests_subagent_ran
+            ):
+                return True
+        return False
+
+    def _completion_reason(self, goal_tool: str, tool_name: str, current_stage: str) -> str:
+        if self._has_configured_goal(goal_tool) and tool_name == goal_tool:
+            return "goal_completed_advanced"
+        if self._implicit_completion_tool(current_stage, tool_name):
+            return "implicit_stage_completed_advanced"
+        return ""
+
+    def _make_record_outcome(
+        self,
+        *,
+        current_stage: str,
+        tool_name: str,
+        exit_code: int,
+        goal_tool: str,
+        advanced: bool,
+        reason: str,
+    ) -> PipelineRecordOutcome:
+        return PipelineRecordOutcome(
+            stage=current_stage,
+            tool_name=tool_name,
+            exit_code=exit_code,
+            goal=goal_tool,
+            advanced=advanced,
+            next_stage=self.current_stage_name() or "<none>",
+            reason=reason,
+        )
 
     def record(
         self,
@@ -228,9 +353,9 @@ class Pipeline:
         stdout: str,
         stderr: str,
         duration_seconds: float | None = None,
-    ) -> None:
+    ) -> PipelineRecordOutcome:
         current_stage = self.current_stage_name() or tool_name
-        goal_tool = ""
+        goal_tool = self._current_goal() if 0 <= self.active_step < len(self.steps) else ""
         advanced = False
         reason = ""
         self.log.append(
@@ -244,22 +369,58 @@ class Pipeline:
             )
         )
 
-        if exit_code != 0:
+        success = exit_code == 0
+        self._apply_tool_summary(tool_name, success)
+
+        if tool_name == "advance_to_next_task" and self._ignore_next_manual_advance:
+            self._ignore_next_manual_advance = False
+            reason = "already_advanced_by_goal"
+        elif exit_code != 0:
             reason = "nonzero_exit"
         elif not (0 <= self.active_step < len(self.steps)):
             reason = "invalid_active_step"
+        elif tool_name == "return_to_previous_task":
+            if self.active_step > 0:
+                self.change_task(-1)
+                self._ignore_next_manual_advance = False
+                reason = "returned_to_previous"
+            else:
+                reason = "already_first_stage"
+        elif tool_name == "advance_to_next_task":
+            if self.current_stage_passed and self.active_step < len(self.steps) - 1:
+                self.change_task(1)
+                advanced = True
+                reason = "manual_advanced"
+            elif self.current_stage_passed:
+                reason = "manual_advance_terminal"
+            else:
+                reason = "stage_not_passed"
         else:
-            goal_tool = self._current_goal()
-            if goal_tool and tool_name == goal_tool and self.active_step < len(self.steps) - 1:
+            if self._ignore_next_manual_advance:
+                self._ignore_next_manual_advance = False
+            completion_reason = self._completion_reason(goal_tool, tool_name, current_stage)
+            if completion_reason and self.active_step < len(self.steps) - 1:
                 self.current_stage_passed = True
-                reason = "goal_completed_advanced"
-            elif goal_tool and tool_name == goal_tool:
+                self.change_task(1)
+                advanced = True
+                self._ignore_next_manual_advance = True
+                reason = completion_reason
+            elif completion_reason:
+                self.current_stage_passed = True
                 reason = "goal_completed_terminal"
-            elif goal_tool:
+            elif self._has_configured_goal(goal_tool):
                 reason = "goal_not_matched"
             else:
                 reason = "no_goal_configured"
 
+        outcome = self._make_record_outcome(
+            current_stage=current_stage,
+            tool_name=tool_name,
+            exit_code=exit_code,
+            goal_tool=goal_tool,
+            advanced=advanced,
+            reason=reason,
+        )
         self.logger(
             "Pipeline record "
             f"stage={current_stage} tool={tool_name} exit_code={exit_code} "
@@ -267,47 +428,18 @@ class Pipeline:
             f"next_stage={self.current_stage_name() or '<none>'} reason={reason}"
         )
 
-        if self.current_stage_passed and tool_name == "advance_to_next_task":
-            self.change_task(1)
-            self.logger(f"Advanced to next task: {self.current_stage_name() or '<none>'}")
+        if advanced:
+            if tool_name == "advance_to_next_task":
+                self.logger(f"Advanced to next task: {self.current_stage_name() or '<none>'}")
+            else:
+                self.logger(
+                    "Automatically advanced to next task: "
+                    f"{self.current_stage_name() or '<none>'}"
+                )
 
-        if tool_name == "return_to_previous_task" and self.active_step > 0:
-            self.change_task(-1)
+        if tool_name == "return_to_previous_task" and reason == "returned_to_previous":
             self.logger(f"Returned to previous task: {self.current_stage_name() or '<none>'}")
-
-        success = exit_code == 0
-        if tool_name == "cargo_build":
-            self.build_passed = success
-        elif tool_name == "cargo_test":
-            self.tests_passed = success
-            self.tests_present_once = True
-            if success:
-                self.tests_passed_once = True
-        elif tool_name == "cargo_hax_into_lean":
-            self.hax_passed = success
-        elif tool_name == "lake_build":
-            self.lake_passed = success
-        elif tool_name == "subagent_generate_rust_tests":
-            self.on_tests_written()
-            self.tests_subagent_ran = True
-            self.unit_tests_subagent_ran = True
-            self.prop_tests_subagent_ran = True
-            self.tests_present_once = True
-        elif tool_name == "subagent_write_rust_tests":
-            self.on_tests_written()
-            self.tests_subagent_ran = True
-            self.unit_tests_subagent_ran = True
-            self.tests_present_once = True
-        elif tool_name == "subagent_write_rust_property_tests":
-            self.on_tests_written()
-            self.tests_subagent_ran = True
-            self.prop_tests_subagent_ran = True
-            self.tests_present_once = True
-        elif tool_name == "subagent_add_hax_annotations":
-            self.on_src_written()
-            self.hax_subagent_ran = True
-            if success:
-                self.hax_annotations_present_once = True
+        return outcome
 
     def on_src_written(self) -> None:
         """Reset build/test/verification state after source edits."""

@@ -1,26 +1,26 @@
 STAGE_READ_CODE = """\
 STAGE {stage_number} — READ CODE:
  - Use `read_file` (path="src/lib.rs") to read the provided code.
- - Then proceed to the next stage with `advance_to_next_task`.
+ - A successful read automatically advances the pipeline. Continue with the new current task.
 """
 
 STAGE_GENERATE_CODE = """\
 STAGE {stage_number} — GENERATE CODE:
  - Generate correct, idiomatic, safe Rust code that solves the problem defined by the natural-language description.
  - Write it to `src/lib.rs` using `write_file`.
- - After writing the code, use `advance_to_next_task` to proceed to the next stage.
+ - A successful write automatically advances the pipeline. Continue with the new current task.
 """
 
 STAGE_CARGO_BUILD = """\
 STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the code.
- - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When cargo_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_CARGO_BUILD_RUST_CODE = """\
 STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, abort the session and summarise the results.
- - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When cargo_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_GENERATE_UNIT_TESTS = """\
@@ -41,21 +41,22 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
 	- Cover ALL public functions in the crate
- - Then run `advance_to_next_task` to proceed to the testing stage.
+ - When both native agents finish successfully, the pipeline advances automatically.
+   If you finish test writing manually and the pipeline has not advanced, call `advance_to_next_task`.
 """
 
 STAGE_CARGO_TEST = """\
 STAGE {stage_number} — CARGO TEST:
  - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to a previous stage (Either code-writing or test-generation) and adjust the tests and/or code.
  - Do NOT proceed until cargo_test returns exit_code 0.
- - When all tests pass, proceed to the next stage with `advance_to_next_task`.
+ - When all tests pass, the pipeline advances automatically. Continue with the new current task.
  """
 
 STAGE_CARGO_TEST_RUST_CODE = """\
 STAGE {stage_number} — CARGO TEST:
  - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the tests.
  - Do NOT proceed until cargo_test returns exit_code 0.
- - When all tests pass, proceed to the next stage with `advance_to_next_task`.
+ - When all tests pass, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_AENEAS_INIT = """\
@@ -83,7 +84,7 @@ STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
  - If it fails: ALWAYS call `return_to_previous_task` to go back to the Aeneas proof stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
- - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_LEAN_VERIFICATION_HAX = """\
@@ -94,14 +95,14 @@ STAGE {stage_number} — LEAN VERIFICATION:
 	cargo_hax_into_lean, lake_build. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
  - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
- - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_CARGO_HAX_INTO_LEAN = """\
 STAGE {stage_number} — CARGO HAX INTO LEAN:
  - Run `cargo_hax_into_lean` to translate Rust+hax to Lean.
  - If it fails, use `return_to_previous_task` to return to the hax-annotation stage and adjust the hax annotations.
- - If it succeeds, use `advance_to_next_task` to proceed to the next stage.
+ - If it succeeds, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_ADD_HAX_ANNOTATIONS = """\

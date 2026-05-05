@@ -66,6 +66,24 @@ def test_state_aware_handler_blocks_file_access_outside_workspace(tmp_path: Path
     assert write_outside.kind == ToolRequestResultKind.REJECTED_REQUEST
 
 
+def test_state_aware_handler_allows_shell_escaped_workspace_spaces(tmp_path: Path) -> None:
+    """Model-emitted absolute paths may escape spaces as ``\\ ``."""
+    workspace = tmp_path / "asdasdasd test"
+    workspace.mkdir()
+    pipeline = Pipeline.load("mock_pipeline", workspace)
+    handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, workspace)
+    escaped_workspace = str(workspace).replace(" ", "\\ ")
+
+    result = handler.handle_request(
+        _request_with_args(
+            "view",
+            ToolRequestArgs(paths=[escaped_workspace], skills=[]),
+        )
+    )
+
+    assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
+
+
 def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
     """Writable files should be constrained by pipeline stage."""
     _model_manager, _pipeline, handler = _setup(tmp_path)

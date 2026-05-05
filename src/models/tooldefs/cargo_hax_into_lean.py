@@ -35,19 +35,19 @@ async def cargo_hax_into_lean(
     if runtime.metrics is not None:
         runtime.metrics.add_hax_translation_time(hd)
 
-    result = format_result(raw)
-    if raw["exit_code"] == 0:
-        lean_dir = default_lake_dir(runtime.ws, "proofs")
-        result["generated_lakefile"] = ensure_hax_lakefile(runtime.ws, lean_dir)
-        result["lean_project_dir"] = str(lean_dir.relative_to(runtime.ws))
-
-    runtime.record(
+    outcome = runtime.record(
         "cargo_hax_into_lean",
         raw["exit_code"],
         raw["stdout"],
         raw["stderr"],
         duration_seconds=hd,
     )
+    raw["pipeline"] = outcome.as_dict()
+    result = format_result(raw)
+    if raw["exit_code"] == 0:
+        lean_dir = default_lake_dir(runtime.ws, "proofs")
+        result["generated_lakefile"] = ensure_hax_lakefile(runtime.ws, lean_dir)
+        result["lean_project_dir"] = str(lean_dir.relative_to(runtime.ws))
 
     return result
 

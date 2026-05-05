@@ -74,12 +74,14 @@ By generating Rust code, writing unit and property-based tests, adding Aeneas th
 
 TASK_NAVIGATION = """\
 TASK NAVIGATION:
-- The pipeline does not auto-advance or auto-revert stages.
 - Use `list_tasks` to inspect the available stages when needed.
 - Use `get_current_task_description` to confirm the current stage before acting.
-- When the current stage is complete, call `advance_to_next_task` to move forward.
+- Successful stage-goal tools automatically advance the pipeline. When a tool result
+  includes `pipeline.advanced: true`, continue with the new current task and do not
+  call `advance_to_next_task` for the completed stage.
+- For stages whose objective is not tied to a stage-goal tool, call
+  `advance_to_next_task` after you have completed the stage work.
 - If a stage fails or you need to return to the prerequisite stage, call `return_to_previous_task`.
-- Do not assume the orchestrator will advance or revert stages for you.
 """
 
 ## Instructions / Steps

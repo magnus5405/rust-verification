@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from src.models.tooldefs.helpers import (
+    add_pipeline_notification,
     cargo_crate_name,
     safe_resolve,
 )
@@ -53,14 +54,14 @@ async def subagent_write_rust_property_tests_fn(
     t0 = time.monotonic()
     try:
         result = await _run_subagent_write_rust_property_tests(runtime, params)
-        runtime.record(
+        outcome = runtime.record(
             tool_name="subagent_write_rust_property_tests",
             exit_code=int(result.get("exit_code", -1)),
             stdout=str(result.get("path", "")),
             stderr=str(result.get("error", "")),
             duration_seconds=time.monotonic() - t0,
         )
-        return result
+        return add_pipeline_notification(result, outcome)
     finally:
         if runtime.metrics is not None:
             runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
@@ -72,14 +73,14 @@ async def subagent_write_rust_tests_fn(
     t0 = time.monotonic()
     try:
         result = await _run_subagent_write_rust_tests(runtime, params)
-        runtime.record(
+        outcome = runtime.record(
             tool_name="subagent_write_rust_tests",
             exit_code=int(result.get("exit_code", -1)),
             stdout=str(result.get("path", "")),
             stderr=str(result.get("error", "")),
             duration_seconds=time.monotonic() - t0,
         )
-        return result
+        return add_pipeline_notification(result, outcome)
     finally:
         if runtime.metrics is not None:
             runtime.metrics.add_generate_tests_time(time.monotonic() - t0)
@@ -246,16 +247,16 @@ async def subagent_generate_rust_tests_fn(
         err = prop_result
 
     if err is not None:
-        runtime.record(
+        outcome = runtime.record(
             tool_name="subagent_generate_rust_tests",
             exit_code=int(err.get("exit_code", -1)),
             stdout="",
             stderr=str(err.get("error", "Unknown error during test generation")),
             duration_seconds=gen_dt,
         )
-        return err
+        return add_pipeline_notification(err, outcome)
 
-    runtime.record(
+    outcome = runtime.record(
         tool_name="subagent_generate_rust_tests",
         exit_code=0,
         stdout=json.dumps(
@@ -268,13 +269,13 @@ async def subagent_generate_rust_tests_fn(
         duration_seconds=gen_dt,
     )
 
-    return {
+    return add_pipeline_notification({
         "exit_code": 0,
         "status": "ok",
         "subagent": "Rust Test Generators",
         "unit": unit_result,
         "property": prop_result,
-    }
+    }, outcome)
 
 
 def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:

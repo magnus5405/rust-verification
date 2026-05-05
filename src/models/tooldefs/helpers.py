@@ -356,8 +356,21 @@ async def run_cmd(
 def format_result(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Format tool result based on exit code."""
     if raw["exit_code"] == 0:
-        return {"exit_code": 0, "stdout": raw.get("stdout", "")}
+        result: Dict[str, Any] = {"exit_code": 0, "stdout": raw.get("stdout", "")}
+        if raw.get("pipeline", {}).get("message"):
+            result["pipeline"] = raw["pipeline"]
+        return result
+    if not raw.get("pipeline", {}).get("message"):
+        raw.pop("pipeline", None)
     return raw
+
+
+def add_pipeline_notification(result: Dict[str, Any], outcome: Any) -> Dict[str, Any]:
+    """Attach pipeline transition info only when it has a user-visible message."""
+    pipeline = outcome.as_dict()
+    if pipeline.get("message"):
+        result["pipeline"] = pipeline
+    return result
 
 
 # ---------------------------------------------------------------------------

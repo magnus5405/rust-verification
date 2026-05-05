@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from src.models.tooldefs.helpers import safe_resolve
+from src.models.tooldefs.helpers import add_pipeline_notification, safe_resolve
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -21,26 +21,26 @@ class ListFilesParams(BaseModel):
 async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict[str, Any]:
     target = safe_resolve(runtime.ws, params.path)
     if not target.is_dir():
-        runtime.record(
+        outcome = runtime.record(
             tool_name="list_files",
             exit_code=1,
             stdout="",
             stderr=f"Not a directory: {params.path}",
         )
-        return {"error": f"Not a directory: {params.path}"}
+        return add_pipeline_notification({"error": f"Not a directory: {params.path}"}, outcome)
 
     entries = []
     for child in sorted(target.iterdir()):
         name = child.name + ("/" if child.is_dir() else "")
         entries.append(name)
 
-    runtime.record(
+    outcome = runtime.record(
         tool_name="list_files",
         exit_code=0,
         stdout="\n".join(entries),
         stderr="",
     )
-    return {"path": params.path, "entries": entries}
+    return add_pipeline_notification({"path": params.path, "entries": entries}, outcome)
 
 
 def list_files_tool(runtime: ToolRuntime) -> ToolDef:

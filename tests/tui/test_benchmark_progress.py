@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from textual.widgets import Static
+
+from src.benchmark.pipeline import Pipeline
+from src.tui.benchmark.screen import BenchmarkApp
+
+
+def _fake_config() -> dict[str, object]:
+    return {
+        "selected_sdk": "copilot",
+        "verification_method": "aeneas",
+        "copilot_model": "gpt-4.1",
+        "sdks": {"copilot": {"model": "gpt-4.1", "reasoning_effort": ""}},
+    }
+
+
+@pytest.mark.asyncio
+async def test_benchmark_progress_header_tracks_pipeline_stage(tmp_path: Path) -> None:
+    env_without_token = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+    with (
+        patch.dict("os.environ", env_without_token, clear=True),
+        patch("src.tui.benchmark.screen.load_flat_runtime_config", return_value=_fake_config()),
+    ):
+        app = BenchmarkApp()
+        async with app.run_test() as pilot:
+            await pilot.pause(0.2)
+            app._set_benchmark_active(True, benchmark_name="progress-test")
+            pipeline = Pipeline.load("rust_code_aeneas", workspace_root=Path(tmp_path))
+            app._pipeline = pipeline
+
+            app.session_controller._set_progress_completed_steps()
+            await pilot.pause(0.2)
+
+            progress_meta = app.query_one("#progress-meta", Static)
+            assert "Stage 1/7" in str(progress_meta.render())
+
+            pipeline.record("read_file", 0, "pub fn f() {}", "")
+            app.session_controller._set_progress_completed_steps()
+            await pilot.pause(0.2)
+
+            assert "Stage 2/7" in str(progress_meta.render())

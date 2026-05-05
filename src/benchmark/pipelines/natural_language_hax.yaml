@@ -7,7 +7,7 @@ steps:
     allowed_paths: []
     allowed_files:
       - src/lib.rs
-    goal: NONE
+    goal: write_file
   - stage_name: cargo_build
     tools:
       - cargo_build

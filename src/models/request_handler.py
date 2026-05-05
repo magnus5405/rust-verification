@@ -32,6 +32,13 @@ _PATH_ARGUMENT_KEYS: tuple[str, ...] = (
 )
 _PATH_LIST_ARGUMENT_KEYS: tuple[str, ...] = ("paths", "possiblePaths")
 
+
+def _unescape_model_path(path: str) -> str:
+    """Tolerate shell-style escaped spaces in paths emitted by model tool calls."""
+    if "\\ " not in path:
+        return path
+    return path.replace("\\ ", " ")
+
 class StateAwareToolRequestHandler(ToolRequestHandler):
     def __init__(
         self, logger: Callable[[str], None], pipeline: Pipeline, workspace_root: Path
@@ -91,7 +98,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         workspace_root = self._current_workspace_root()
         if workspace_root is None:
             return None
-        candidate = Path(rel_or_abs_path)
+        candidate = Path(_unescape_model_path(rel_or_abs_path))
         resolved = (
             candidate.resolve()
             if candidate.is_absolute()
@@ -192,7 +199,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             self._logger(f"No request file paths to validate for tool={tool_name}")
 
         for tool_path in tool_paths:
-            workspace_relative_path = self._workspace_relative_path(tool_path)
+            normalized_tool_path = _unescape_model_path(tool_path)
+            workspace_relative_path = self._workspace_relative_path(normalized_tool_path)
             if workspace_relative_path is None:
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [

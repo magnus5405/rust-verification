@@ -269,22 +269,55 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         if pipeline is None:
             self.app.state.progress_total_steps = 0
             self.app.state.progress_completed_steps = 0
-            self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=0)
-            self.app._update_progress_meta_label()
+            percent = 0.0
+
+            def _update_empty_progress() -> None:
+                try:
+                    self.app.query_one("#mode-progress", ProgressBar).update(
+                        total=100,
+                        progress=percent,
+                    )
+                    self.app._update_progress_meta_label()
+                except Exception:
+                    return
+
+            self.app.call_later(_update_empty_progress)
             return
         total = pipeline.get_total_steps()
-        completed_steps = pipeline.get_current_step_index()
+        active_step = pipeline.get_current_step_index()
         if total <= 0:
             self.app.state.progress_total_steps = 0
             self.app.state.progress_completed_steps = 0
-            self.app._update_progress_meta_label()
+
+            def _update_zero_total_progress() -> None:
+                try:
+                    self.app._update_progress_meta_label()
+                except Exception:
+                    return
+
+            self.app.call_later(_update_zero_total_progress)
             return
-        clamped = max(0, min(completed_steps, total))
+        stage_name = getattr(pipeline, "current_stage_name", lambda: "")()
+        if stage_name == "completed":
+            display_step = total
+        else:
+            display_step = active_step + 1
+        clamped = max(0, min(display_step, total))
         self.app.state.progress_total_steps = total
         self.app.state.progress_completed_steps = clamped
         percent = (clamped / total) * 100
-        self.app.query_one("#mode-progress", ProgressBar).update(total=100, progress=percent)
-        self.app._update_progress_meta_label()
+
+        def _update_progress_widgets() -> None:
+            try:
+                self.app.query_one("#mode-progress", ProgressBar).update(
+                    total=100,
+                    progress=percent,
+                )
+                self.app._update_progress_meta_label()
+            except Exception:
+                return
+
+        self.app.call_later(_update_progress_widgets)
 
     @staticmethod
     def _event_data_field(data: Any, *names: str) -> Any:
@@ -1060,6 +1093,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 data,
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
+            self._set_progress_completed_steps()
             self.mount_output(
                 f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg"
             )
@@ -1073,6 +1107,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 data,
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
+            self._set_progress_completed_steps()
             self.mount_output(
                 f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg"
             )
