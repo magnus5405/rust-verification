@@ -182,7 +182,7 @@ jobs:
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
-      - name: Type check on production
+      - name: Type check
         shell: bash
         run: |
           docker run --rm \
@@ -194,21 +194,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspaces/rust-verification" \
             -w /workspaces/rust-verification \
             rust-verification-container:latest \
-            bash -c 'mypy src'
-
-      - name: Type check on tests
-        shell: bash
-        run: |
-          docker run --rm \
-            --user vscode \
-            -e HOME=/home/vscode \
-            -e PYTHONUNBUFFERED=1 \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$GITHUB_WORKSPACE:/workspaces/rust-verification" \
-            -w /workspaces/rust-verification \
-            rust-verification-container:latest \
-            bash -c 'mypy tests'
+            bash -c 'mypy src tests'
 
       - name: Run tests
         shell: bash
