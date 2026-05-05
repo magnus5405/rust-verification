@@ -972,6 +972,10 @@ async def run_copilot_benchmark_session(
             t_turn = time.monotonic()
             turn_error: Exception | None = None
 
+            # TODO: Implement session handling
+            def send_prompt_and_wait_benchmark_turn(x: Any, y: Any, debug_log: Any) -> Any:
+                raise NotImplementedError
+
             try:
                 await send_prompt_and_wait_benchmark_turn(
                     session,
