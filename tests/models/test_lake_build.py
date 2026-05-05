@@ -8,7 +8,6 @@ from src.models.tooldefs.lake_build import LakeBuildParams, lake_build
 from src.models.tools import ToolRuntime
 
 
-@pytest.mark.skip(reason="TODO: Fix this test?")
 @pytest.mark.asyncio
 async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: Path) -> None:
 
@@ -41,7 +40,6 @@ async def test_lake_build_skips_hax_warm_manifest_for_aeneas_project(tmp_path: P
     assert not (proofs / "lake-manifest.json").exists()
 
 
-@pytest.mark.skip(reason="TODO: Fix this test?")
 @pytest.mark.asyncio
 async def test_lake_build_uses_hax_warm_manifest_for_hax_project(tmp_path: Path) -> None:
 
@@ -69,7 +67,7 @@ rev = "main"
         on_output=lambda *_args: None,
         logger=lambda *_args: None,
         specialist_runner=_fake_specialist_runner,
-        metrics=lambda *_args: None,
+        metrics=None,
     )
     async def fake_run_cmd(*_args: object, **_kwargs: object) -> dict[str, object]:
         return {"exit_code": 0, "stdout": "", "stderr": ""}
