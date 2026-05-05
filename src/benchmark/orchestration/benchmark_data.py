@@ -5,8 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-from src.models.config.config import ProviderConfig
-from src.models.model_interface import SDKClientKind
+from src.models.config.config import ModelConfiguration
 
 
 # Enum to determine whether the benchmark is continuous or sequential
@@ -21,15 +20,6 @@ class PipelineType(Enum):
     NATURAL_LANGUAGE_AENEAS = "natural_language_aeneas"
     RUST_CODE_HAX = "rust_code_hax"
     NATURAL_LANGUAGE_HAX = "natural_language_hax"
-
-
-@dataclass
-class ModelConfiguration:
-    model_name: str
-    provider: ProviderConfig
-    client_id: SDKClientKind
-    reasoning_effort: Optional[str] = None
-
 
 
 @dataclass

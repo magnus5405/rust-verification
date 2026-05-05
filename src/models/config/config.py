@@ -11,7 +11,6 @@ from typing import Any, Optional, cast
 
 from urllib.request import Request, urlopen
 
-from src.benchmark.orchestration.benchmark_data import ModelConfiguration
 from src.models.model_interface import SDKClientKind
 
 class WireApiKind(Enum):
@@ -201,6 +200,13 @@ class ProviderConfig:
             "api_key": self.api_key,
             "base_url": self.base_url,
         }
+
+@dataclass
+class ModelConfiguration:
+    model_name: str
+    provider: ProviderConfig
+    client_id: SDKClientKind
+    reasoning_effort: Optional[str] = None
 
 
 

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from src.benchmark.orchestration.benchmark_data import ModelConfiguration
 from src.models.config.config import (
+    ModelConfiguration,
     ProviderConfig,
     SettingsManager,
     WireApiKind,
