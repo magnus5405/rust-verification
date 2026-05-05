@@ -191,8 +191,8 @@ class SDKSessionEventType(str, Enum):
 
 @dataclass(frozen=True)
 class SDKSessionEventData:
-    agents: list[str] = []
-    shells: list[str] = []
+    agents: list[str]
+    shells: list[str]
 
 @dataclass(frozen=True)
 class SDKSessionEvent:

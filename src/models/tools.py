@@ -7,14 +7,15 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
-from src.benchmark.orchestration.specialist_runner import SpecialistRunner
+if TYPE_CHECKING:
+    from src.benchmark.orchestration.specialist_runner import SpecialistRunner
 from src.models.tooldefs.helpers import (
     annotate_hax_subagent_content,
     default_lake_dir,
