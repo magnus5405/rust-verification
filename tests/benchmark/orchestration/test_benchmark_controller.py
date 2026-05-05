@@ -490,32 +490,48 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
 
-    controller = BenchmarkController(callback=lambda x: print(x))
-    controller._model_manager = _FakeModelManager(  #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+    session_tool_logs: list[list[str]] = []
+    session_event_logs: list[list[str]] = []
+    advance_steps: list[int] = []
+    session_prompts: list[str] = []
+
+    client = _AutoAdvanceClient(
+        model_name="fake_client",
+        models=[ModelSelectionOption(id="fake-model", name="fake-model")],
+        session_tools_log=session_tool_logs,
+        session_event_logs=session_event_logs,
+        advance_steps=advance_steps,
     )
-    calls: list[dict[str, Any]] = []
+    controller = BenchmarkController(callback=lambda _x: None)
+    controller._model_manager = _AutoAdvanceModelManager(client)  # type: ignore[method-assign]
 
-    async def _fake_session_run(**kwargs: Any) -> BenchmarkSessionOutcome:
-        calls.append(dict(kwargs))
-        return BenchmarkSessionOutcome(pipeline_state=kwargs["pipeline_state"])
+    original_send = _AutoAdvanceSession.send
 
+    async def _capture_prompt(
+        session: _AutoAdvanceSession,
+        payload: SDKSessionPayload,
+    ) -> None:
+        session_prompts.append(payload["prompt"])
+        await original_send(session, payload)
+
+    async def _noop_persist_metrics(**_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(_AutoAdvanceSession, "send", _capture_prompt)
     monkeypatch.setattr(
-        "src.benchmark.orchestration.benchmark_controller.run_copilot_benchmark_session",
-        _fake_session_run,
+        "src.benchmark.orchestration.benchmark_session.persist_benchmark_metrics",
+        _noop_persist_metrics,
     )
 
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
 
-    assert len(calls) == controller._pipeline.get_total_steps() #type: ignore[method-assign]
-    assert all(call["turn_type"] == BenchmarkTurnType.SEQUENTIAL for call in calls)
-    assert all(call["pipeline_state"] is controller._pipeline for call in calls) #type: ignore[method-assign]
-    assert "advance_to_next_task" not in calls[0]["tool_names"]
-    assert "cargo_build" not in calls[0]["tool_names"]
-    assert "cargo_build" in calls[1]["tool_names"]
-    assert "sequential benchmark stage 2/" in calls[1]["user_prompt_override"]
+    assert len(session_tool_logs) == controller._pipeline.get_total_steps()  # type: ignore[method-assign]
+    assert "advance_to_next_task" not in session_tool_logs[0]
+    assert "cargo_build" not in session_tool_logs[0]
+    assert "cargo_build" in session_tool_logs[1]
+    assert session_prompts[0].startswith("You are running sequential benchmark stage 1/")
+    assert "sequential benchmark stage 2/" in session_prompts[1]
 
 
 @pytest.mark.asyncio
@@ -556,7 +572,7 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
     controller = BenchmarkController(callback=lambda _x: None)
     controller._model_manager = _AutoAdvanceModelManager(client)  # type: ignore[method-assign]
 
-    original_tool_names = controller._method_tool_names #type: ignore[method-assign]
+    original_tool_names = controller._method_tool_names  # type: ignore[method-assign]
 
     def _tool_names(
         pipeline_mode: str,
@@ -578,7 +594,7 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
 
     controller._method_tool_names = _tool_names  # type: ignore[method-assign]
 
-    async def _noop_persist_metrics(**_kwargs: Any) -> None:
+    async def _noop_persist_metrics(**_kwargs: object) -> None:
         return None
 
     monkeypatch.setattr(
