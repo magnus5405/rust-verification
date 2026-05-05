@@ -183,8 +183,8 @@ jobs:
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$WORKSPACE:/workspaces/rust-verification" \
-            -w /workspaces/rust-verification \
+            -v "$WORKSPACE:/workspaces/hax" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
@@ -203,8 +203,8 @@ jobs:
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$WORKSPACE:/workspaces/rust-verification" \
-            -w /workspaces/rust-verification \
+            -v "$WORKSPACE:/workspaces/hax" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'mypy src tests'
 
@@ -222,7 +222,7 @@ jobs:
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$WORKSPACE:/workspaces/rust-verification" \
-            -w /workspaces/rust-verification \
+            -v "$WORKSPACE:/workspaces/hax" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
