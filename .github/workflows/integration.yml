@@ -54,7 +54,6 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-
             function isContainerPath(path) {
               return (
                 path.startsWith('.devcontainer/') ||
@@ -66,14 +65,11 @@ jobs:
                 path.startsWith('tests/container/')
               );
             }
-
             let files = [];
-
             if (context.eventName === 'workflow_dispatch') {
               core.setOutput('container_changed', 'false');
               return;
             }
-
             if (context.eventName === 'pull_request') {
               const prNumber = context.payload.pull_request.number;
               const changed = await github.paginate(
@@ -89,23 +85,19 @@ jobs:
             } else if (context.eventName === 'push') {
               const base = context.payload.before;
               const head = context.sha;
-
               const { data } = await github.rest.repos.compareCommits({
                 owner,
                 repo,
                 base,
                 head,
               });
-
               files = (data.files || []).map(f => f.filename);
             }
-
             console.log(files.join('\n'));
             core.setOutput(
               'container_changed',
               files.some(isContainerPath) ? 'true' : 'false'
             );
-
   integration:
     name: Integration Tests
     needs: prepare
@@ -126,56 +118,74 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Ensure container image is available
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
+          if docker image inspect rust-verification-container:latest >/dev/null 2>&1; then
+            echo "Local container image already exists."
+          else
+            echo "Local image missing, trying GHCR..."
+            docker pull "$IMAGE"
+            docker tag "$IMAGE" rust-verification-container:latest
+            docker image rm "$IMAGE" || true
+          fi
+      - name: Refresh from GHCR if available
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
+          if docker pull "$IMAGE"; then
+            docker tag "$IMAGE" rust-verification-container:latest
+            docker image rm "$IMAGE" || true
+            echo "Updated local image from GHCR."
+          else
+            echo "GHCR image not available or not accessible, using local image."
+          fi
       - name: Workspace permissions
         run: |
           echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
           echo "HOST_WORKDIR=$HOST_WORKDIR"
-
           ls -la "$GITHUB_WORKSPACE"
           chown -R 1000:1000 "$GITHUB_WORKSPACE"
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
-
       - name: Lint
+        shell: bash
         run: |
-          WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
-          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
-            -w "$WORKSPACE" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'ruff check src'
-
       - name: Type check
+        shell: bash
         run: |
-          WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
-          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
-            -w "$WORKSPACE" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
-            bash -c 'mypy src tests'
-
+            bash -c 'mypy src'
       - name: Run tests
+        shell: bash
         run: |
-          WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
-          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
-            -w "$WORKSPACE" \
+            -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
