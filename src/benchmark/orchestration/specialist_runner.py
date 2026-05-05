@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable, Optional, TypedDict, Awaitable
 
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
-from src.models.config.config import ResolvedProviderConfig
+from src.models.config.config import ProviderConfig
 from src.models.model_interface import SDKClientKind, SDKSession, SDKSessionEvent, SDKSessionEventType, SDKSessionPayload, SessionConfiguration, normalize_sdk_client_id
 from src.models.model_manager import ModelManager
 
@@ -23,7 +23,7 @@ class SpecialistRunnerFactory:
     model_id: str
     reasoning: Optional[str]
     provider_id: str
-    provider_config: ResolvedProviderConfig
+    provider_config: ProviderConfig
     bench_log: Optional[ Callable[[str], None] ]
     skill_directories: list[str]
     logger: Callable[[str], None]
@@ -36,7 +36,7 @@ class SpecialistRunnerFactory:
         model_id: str,
         reasoning: Optional[str],
         provider_id: str,
-        provider_config: ResolvedProviderConfig,
+        provider_config: ProviderConfig,
         bench_log: Optional[ Callable[[str], None] ],
         skill_directories: list[str],
         logger: Callable[[str], None],

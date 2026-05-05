@@ -7,11 +7,12 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
-from typing import Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from urllib.request import Request, urlopen
 
-from src.models.model_interface import SDKClientKind
+if TYPE_CHECKING:
+    from src.models.model_interface import SDKClientKind
 
 class WireApiKind(Enum):
     COMPLETIONS = "completions"
@@ -164,14 +165,16 @@ class SettingsManager():
 
     @classmethod
     def _parse_client_id(cls, value: Any) -> SDKClientKind:
-        if isinstance(value, SDKClientKind):
+        from src.models.model_interface import SDKClientKind as _SDKClientKind
+
+        if isinstance(value, _SDKClientKind):
             return value
         if isinstance(value, str):
             try:
-                return SDKClientKind(value)
+                return _SDKClientKind(value)
             except ValueError:
-                return SDKClientKind.COPILOT_CLIENT
-        return SDKClientKind.COPILOT_CLIENT
+                return _SDKClientKind.COPILOT_CLIENT
+        return _SDKClientKind.COPILOT_CLIENT
 
     
     @classmethod
