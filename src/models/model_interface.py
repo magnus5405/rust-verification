@@ -189,13 +189,19 @@ class SDKSessionEventType(str, Enum):
     # UNKNOWN is used for forward compatibility
     UNKNOWN = "unknown"
 
+@dataclass(frozen=True)
+class SDKSessionEventData:
+    agents: list[str] = []
+    shells: list[str] = []
 
 @dataclass(frozen=True)
 class SDKSessionEvent:
     """Normalized event object with the same shape used by TUI stream callbacks."""
 
     type: SDKSessionEventType
-    data: Any = None
+    data: Optional[SDKSessionEventData] = None
+
+
 
 @dataclass(frozen=True)
 class ToolRequestArgs:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from enum import Enum
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from src.tui.config.services.auth import _fetch_github_user
 from src.tui.config.services.settings_persistence import save_sdk_preferences
@@ -20,6 +22,38 @@ from src.tui.settings import (
 CONFIG_PATH = DEFAULT_CONFIG_PATH
 LEGACY_CONFIG_PATH = Path(__file__).parent / "config.yaml"
 
+class WireApiKind(Enum):
+    COMPLETIONS = "completions"
+    RESPONSES = "responses"
+
+@dataclass(slots=True)
+class ResolvedProviderConfig:
+    """Runtime settings for one provider profile after fallback resolution."""
+    provider_id: str
+    wire_api: Optional[WireApiKind]
+    bearer_token: Optional[str]
+    type: str
+    api_key: Optional[str]
+    base_url: Optional[str]
+    model: str
+    reasoning_effort: Optional[str]
+    subagent_profile_id: str | None = None
+    enabled: bool = False
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "provider_id": self.provider_id,
+            "wire_api": self.wire_api.value if self.wire_api else None,
+            "bearer_token": self.bearer_token,
+            "type": self.type,
+            "api_key": self.api_key,
+            "base_url": self.base_url,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "subagent_profile_id": self.subagent_profile_id,
+            "enabled": self.enabled,
+        }
+    
+    
 
 class AgentConfigProviderRegistry:
     """Lazy proxy that avoids importing the TUI registry during config bootstrap."""

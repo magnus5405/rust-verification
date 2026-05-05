@@ -203,21 +203,7 @@ class ResolvedSdkConfig:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass(slots=True)
-class ResolvedProviderConfig:
-    """Runtime settings for one provider profile after fallback resolution."""
 
-    provider_id: str
-    type: str = "copilot"
-    enabled: bool = False
-    api_key: str = ""
-    base_url: str = ""
-    model: str = ""
-    reasoning_effort: str = ""
-    subagent_profile_id: str | None = None
-    wire_api: str = ""
-    bearer_token: str = ""
-    extra: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
