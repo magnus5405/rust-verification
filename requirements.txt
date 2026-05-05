@@ -7,7 +7,7 @@ textual~=8.2.5
 
 # Lean MCP server
 uv~=0.11.8
-lean-lsp-mcp~=0.26.1
+lean-lsp-mcp~=0.26.2
 
 # Reporting / plots
 matplotlib~=3.10.9
@@ -24,4 +24,4 @@ types-PyYAML~=6.0.12.20260408
 textual-dev~=1.8.0
 
 # Lean MCP server
-lean-lsp-mcp~=0.26.1
+lean-lsp-mcp~=0.26.2
