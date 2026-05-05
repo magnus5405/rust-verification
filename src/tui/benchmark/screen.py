@@ -610,6 +610,9 @@ class BenchmarkView:
         async def _do_reset() -> None:
             await container.remove_children(to_remove)
             container.scroll_home(animate=False)
+            reset = getattr(container, "reset_scroll_state", None)
+            if callable(reset):
+                reset()
 
         self.call_next(_do_reset)
 

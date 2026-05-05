@@ -51,7 +51,7 @@ async def run_benchmark(
     await container.mount(
         Static(f"[dim]Workspace: {prepared.workspace}[/dim]\n", classes="meta-msg")
     )
-    container.scroll_end(animate=False)
+    app.session_controller.scroll_output_container(container)
 
     app.state.active_workspace = prepared.workspace
     app._container = container
@@ -83,7 +83,7 @@ async def run_followup(app: "BenchmarkApp", *, prompt: str, container: Any) -> N
     await container.mount(
         Static(f"[bold cyan]You:[/bold cyan] {escape(prompt)}", classes="user-msg")
     )
-    container.scroll_end(animate=False)
+    app.session_controller.scroll_output_container(container)
     if app.state.active_workspace is not None:
         app.state.bench_log_file = open(
             app.state.active_workspace / "benchmark.log", "a", encoding="utf-8"

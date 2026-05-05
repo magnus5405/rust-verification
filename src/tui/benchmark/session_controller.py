@@ -152,7 +152,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         async def _do_mount() -> None:
             await container.mount(widget)
-            container.scroll_end(animate=False)
+            self._scroll_output_container(container)
 
         self.app.call_later(_do_mount)
 
@@ -236,9 +236,23 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
     def scroll_output(self) -> None:
         try:
-            self.app.query_one("#output-container").scroll_end(animate=False)
+            container = self.app.query_one("#output-container")
+            self._scroll_output_container(container)
         except Exception:
             return
+
+    def _scroll_output_container(self, container: Any) -> None:
+        try:
+            scroll_if_needed = getattr(container, "scroll_end_if_needed", None)
+            if callable(scroll_if_needed):
+                scroll_if_needed()
+            else:
+                container.scroll_end(animate=False)
+        except Exception:
+            return
+
+    def scroll_output_container(self, container: Any) -> None:
+        self._scroll_output_container(container)
 
     def on_tool_output(self, line: str) -> None:
         self.bench_log(line)
@@ -692,7 +706,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                         classes="meta-msg",
                     )
                 )
-                container.scroll_end(animate=False)
+                self._scroll_output_container(container)
             return
 
         if self._latest_lake_build_success(workspace):
@@ -702,7 +716,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             "[session] turn ended before Lean verification succeeded; waiting for manual follow-up"
         )
         if container.is_attached:
-            container.scroll_end(animate=False)
+            self._scroll_output_container(container)
 
     async def _run_benchmark_turns(
         self,
@@ -819,7 +833,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 await container.mount(
                     Static(f"[red]{escape(message)}[/red]", classes="assistant-msg")
                 )
-                container.scroll_end(animate=False)
+                self._scroll_output_container(container)
                 self.app._container = None
                 if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                     self.app.state.bench_log_file.close()
@@ -833,7 +847,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self.app.state.last_turn_session_error = message
             self.bench_log(message)
             await container.mount(Static(f"[red]{escape(message)}[/red]", classes="assistant-msg"))
-            container.scroll_end(animate=False)
+            self._scroll_output_container(container)
             self.app._container = None
             if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                 self.app.state.bench_log_file.close()
@@ -871,7 +885,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             await container.mount(
                 Static(f"[red]Session error: {escape(str(exc))}[/red]", classes="assistant-msg")
             )
-            container.scroll_end(animate=False)
+            self._scroll_output_container(container)
             self.app._container = None
             if self.app.state.bench_log_file and not self.app.state.bench_log_file.closed:
                 self.app.state.bench_log_file.close()
@@ -983,7 +997,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 await container.mount(
                     Static(f"[dim]{' · '.join(meta_parts)}[/dim]", classes="meta-msg")
                 )
-                container.scroll_end(animate=False)
+                self._scroll_output_container(container)
 
     def on_stream_event(self, event: Any) -> None:  # noqa: C901
         raw_type = getattr(event, "type", None)
@@ -1223,7 +1237,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
                     async def _do_mount_msg() -> None:
                         await container.mount(widget)
-                        container.scroll_end(animate=False)
+                        self._scroll_output_container(container)
 
                     self.app.call_later(_do_mount_msg)
                 return
