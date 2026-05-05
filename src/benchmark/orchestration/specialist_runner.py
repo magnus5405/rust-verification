@@ -131,7 +131,7 @@ class SpecialistRunnerFactory:
             _dl("[session] benchmark_turn: session.send returned; waiting on idle signal…")
             await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
             _dl("[session] benchmark_turn: wait finished successfully")
-            return
+            return None
         except TimeoutError:
             _dl(
                 f"[session] benchmark_turn: TIMEOUT after {effective_timeout}s "
