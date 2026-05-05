@@ -170,6 +170,7 @@ jobs:
 
       - name: Lint
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           docker run --rm \
             --user vscode \
@@ -177,13 +178,14 @@ jobs:
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$PWD:/workspaces/hax" \
+            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
       - name: Type check
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           docker run --rm \
             --user vscode \
@@ -191,20 +193,21 @@ jobs:
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$PWD:/workspaces/hax" \
+            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'mypy src tests'
 
       - name: Run tests
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$PWD:/workspaces/hax" \
+            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
