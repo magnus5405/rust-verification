@@ -11,9 +11,9 @@ from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot.client import SubprocessConfig as CopilotSubprocessConfig
 
 
-from src.models.config import _get_github_token as _shared_get_github_token, load_config
+from src.models.config.config import ModelConfiguration, SettingsManager
 from src.models.config.log import log_to_file as _log_to_file
-from src.models.model_interface import ModelSelectionOption
+from src.models.model_interface import ModelSelectionOption, SDKClientKind
 
 # Built-in tools for Copilot SDK
 BUILTIN_COPILOT_TOOLS = ["apply_patch",
@@ -102,8 +102,6 @@ def _validate_created_session(
     require_workspace_path: bool = False,
 ) -> None:
     """Validate the SDK returned a session object with the metadata we rely on."""
-    if session is None:
-        raise RuntimeError("Copilot SDK create_session returned None.")
 
     session_id = getattr(session, "session_id", None)
     if not isinstance(session_id, str) or not session_id:
@@ -133,18 +131,15 @@ def _requires_sdk_workspace_path(config: Mapping[str, Any]) -> bool:
     return bool(infinite_sessions)
 
 
-def _load_copilot_config() -> Dict[str, Any]:
+def _load_copilot_config() -> Optional[ModelConfiguration]:
     """Load model config persisted by the config TUI."""
-    cfg = load_config()
-    sdk = cfg.get("selected_sdk")
-    if sdk not in (None, "copilot"):
-        return {}
-    return cfg
+    configs = SettingsManager.load_model_configurations()
 
-
-#def _get_github_token() -> str:
-#    """Resolve the Copilot token from shared persisted settings or env fallback."""
-#    return _shared_get_github_token()
+    for config in configs:
+        if config.client_id == SDKClientKind.COPILOT_CLIENT:
+            return config
+        
+    return None
 
 
 @dataclass
@@ -168,17 +163,26 @@ class CopilotClientImpl:
 
     def __init__(
         self,
-        model_name: Optional[str] = None,
         config: Optional[Dict[str, Any]] = None,
+        model_name: Optional[str] = None,
+        
     ):
         cfg = _load_copilot_config()
-        resolved_model = model_name or cfg.get("copilot_model") or cfg.get("model") or "gpt-4"
+
+        if cfg is not None:
+            resolved_model = cfg.model_name
+        elif model_name is not None:
+            resolved_model = model_name
+        else:
+            raise ValueError("Model name must be provided either through config or directly for CopilotClient.")
+        
         self.model_name = resolved_model
         self.config = config or {}
 
-        self._reasoning_effort: Optional[str] = (config or {}).get("reasoning_effort") or (
-            cfg.get("copilot_reasoning_effort") or cfg.get("reasoning_effort")
-        )
+        self._reasoning_effort: Optional[str]
+        if cfg is not None:
+            self._reasoning_effort = cfg.reasoning_effort
+
         self._sdk: Optional[CopilotClient] = None
         self._started = False
         self._auth_login: str | None = None
@@ -198,7 +202,7 @@ class CopilotClientImpl:
         """Start the underlying SDK process and authenticate."""
         if self._started:
             return
-        token = _get_github_token()
+        token = SettingsManager.get_github_token()
         self._sdk = SdkClient(_copilot_client_config(token))
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()

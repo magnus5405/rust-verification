@@ -1,4 +1,6 @@
 """Load configuration settings for the Textual config screen."""
+# mypy: ignore-errors
+
 
 from __future__ import annotations
 

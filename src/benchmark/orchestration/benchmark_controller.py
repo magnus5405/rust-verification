@@ -10,8 +10,8 @@ from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
     BenchmarkTurnType,
-    ModelConfiguration,
 )
+from src.models.config.config import ModelConfiguration
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory, SpecialistRunner
 from src.benchmark.orchestration.benchmark_session import (
@@ -24,10 +24,8 @@ from src.benchmark.orchestration.benchmark_session import (
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.config.config import ResolvedProviderConfig
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
-from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
@@ -293,7 +291,7 @@ class BenchmarkController:
             model_manager=self._model_manager,
             model_id=subagent_model.model_name,
             reasoning=subagent_model.reasoning_effort,
-            provider_id=subagent_model.profile_id or subagent_model.provider.provider_id,
+            provider_id=subagent_model.provider.provider_id,
             provider_config=subagent_model.provider,
             bench_log=lambda line: _bench_log_write(f"{line}\n"),
             workspace=workspace,
@@ -314,9 +312,6 @@ class BenchmarkController:
         outcome = await run_copilot_benchmark_session(
             modelManager=self._model_manager,
             sdk=config.model.client_id,
-            provider_id=config.model.profile_id or config.model.provider.provider_id,
-            provider_config=config.model.provider_config,
-            model_capabilities=config.model.model_capabilities,
             workspace=workspace,
             workspace_mgr=workspace_mgr,
             pipeline_mode=pipeline_mode,

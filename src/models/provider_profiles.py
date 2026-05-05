@@ -5,8 +5,7 @@ from __future__ import annotations
 from typing import Any, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from src.models.config.config import ResolvedProviderConfig
-
+from src.models.config.config import ProviderConfig, SDKProviderKind
 
 
 
@@ -53,30 +52,29 @@ def ollama_openai_base_url(base_url: str) -> str:
 
 
 def copilot_provider_config_for_provider(
-    provider: ResolvedProviderConfig | None,
+    provider: ProviderConfig | None,
 ) -> Optional[dict[str, Any]]:
     """Convert a stored provider profile to the Copilot SDK provider payload."""
 
     if provider is None:
         return None
 
-    provider_type = normalize_provider_type(provider.type)
-    if provider_type in HOSTED_COPILOT_PROVIDER_TYPES:
-        return None
+    provider_type: SDKProviderKind = provider.provider_kind
+
 
     wire_api = provider.wire_api or "completions"
     payload: dict[str, Any] = {"wire_api": wire_api}
     base_url = provider.base_url
     if base_url is None:
         return None
-    if provider_type == "ollama":
+    if provider_type == SDKProviderKind.OLLAMA:
         payload.update(
             {
                 "type": "openai",
                 "base_url": ollama_openai_base_url(base_url),
             }
         )
-    elif provider_type == "anthropic":
+    elif provider_type == SDKProviderKind.ANTHROPIC:
         payload["type"] = "anthropic"
         if provider.base_url:
             payload["base_url"] = normalize_base_url(base_url)
@@ -87,20 +85,19 @@ def copilot_provider_config_for_provider(
 
     if provider.api_key:
         payload["api_key"] = provider.api_key
-    if provider.bearer_token:
-        payload["bearer_token"] = provider.bearer_token
     return payload
 
 
-def provider_display_name(provider_id: str, provider_type: str) -> str:
+def provider_display_name(provider_id: SDKProviderKind) -> str:
     """Return a compact label for provider-profile selectors."""
 
     names = {
-        "copilot": "GitHub Copilot",
-        "ollama": "Ollama",
-        "openai": "OpenAI",
-        "anthropic": "Anthropic",
-        "openai-compatible": "OpenAI-compatible",
+        SDKProviderKind.COPILOT: "GitHub Copilot",
+        SDKProviderKind.OLLAMA: "Ollama",
+        SDKProviderKind.OPENAI: "OpenAI",
+        SDKProviderKind.ANTHROPIC: "Anthropic",
+        SDKProviderKind.OPENAI_COMPATIBLE: "OpenAI-compatible",
     }
-    label = names.get(normalize_provider_type(provider_type), provider_type or provider_id)
-    return label if provider_id == provider_type or provider_id == "copilot" else f"{provider_id} ({label})"
+    name: str = names.get(provider_id, provider_id.value)
+
+    return name

@@ -7,7 +7,7 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional
 
 from urllib.request import Request, urlopen
 
@@ -17,6 +17,14 @@ if TYPE_CHECKING:
 class WireApiKind(Enum):
     COMPLETIONS = "completions"
     RESPONSES = "responses"
+
+class SDKProviderKind(Enum):
+    COPILOT = "copilot"
+    GITHUB_COPILOT = "github-copilot"
+    OLLAMA = "ollama"
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    OPENAI_COMPATIBLE = "openai-compatible"
 
 class SettingsManager():
     """Helper for loading and saving settings with legacy compatibility."""
@@ -117,6 +125,15 @@ class SettingsManager():
         else:
             wire_api = None
 
+        provider_kind_raw = provider.get("provider_kind")
+        if provider_kind_raw is not None and isinstance(provider_kind_raw, str):
+            try:
+                provider_kind = SDKProviderKind(provider_kind_raw)
+            except ValueError:
+                provider_kind = SDKProviderKind.COPILOT
+        else:
+            provider_kind = SDKProviderKind.COPILOT
+
         api_key_raw = provider.get("api_key")
         api_key = cls._optional_str(api_key_raw)
 
@@ -125,6 +142,7 @@ class SettingsManager():
 
         provider = ProviderConfig(
             provider_id=provider_id,
+            provider_kind=provider_kind,
             wire_api=wire_api,
             api_key=api_key,
             base_url=base_url,
@@ -189,12 +207,14 @@ class SettingsManager():
 class ProviderConfig:
     """Provider settings used to load models"""
     provider_id: str
+    provider_kind: SDKProviderKind
     wire_api: Optional[WireApiKind]
     api_key: Optional[str]
     base_url: Optional[str]
     def to_dict(self) -> dict[str, Any]:
         return {
             "provider_id": self.provider_id,
+            "provider_kind": self.provider_kind.value,
             "wire_api": self.wire_api.value if self.wire_api else None,
             "api_key": self.api_key,
             "base_url": self.base_url,
