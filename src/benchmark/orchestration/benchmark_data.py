@@ -30,7 +30,7 @@ class ModelConfiguration:
     client_id: SDKClientKind
     profile_id: str | None = None
     provider_config: dict[str, Any] | None = None
-    reasoning_effort: str | None = None
+    reasoning_effort: Optional[str] = None
     model_capabilities: Any | None = None
 
 
