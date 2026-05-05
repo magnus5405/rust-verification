@@ -23,13 +23,19 @@ class SettingsManager():
     REPO_ROOT = Path(__file__).parent.parent.parent.parent
     MODEL_CONFIG_PATH = REPO_ROOT / ".project-config" / "model_config.json"
 
-    def __init__(self):
-        raise NotImplementedError
+    @classmethod
+    def get_github_token(cls) -> str:
+        env_token = os.environ.get("GITHUB_TOKEN", "")
+        if env_token:
+            return env_token
 
-    def __boot__(self) -> None:
-        raise NotImplementedError
+        raise EnvironmentError(
+            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+    )
 
-    def get_github_user(self, token: str) -> Optional[str]:
+    @classmethod
+    def get_github_user(cls) -> Optional[str]:
+        token = cls.get_github_token()
         """Fetch GitHub username using the token via REST API."""
         request = Request(
             "https://api.github.com/user",
@@ -177,15 +183,7 @@ class SettingsManager():
         return _SDKClientKind.COPILOT_CLIENT
 
     
-    @classmethod
-    def get_github_token(cls) -> str:
-        env_token = os.environ.get("GITHUB_TOKEN", "")
-        if env_token:
-            return env_token
-
-        raise EnvironmentError(
-            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
-    )
+    
 
 
 
