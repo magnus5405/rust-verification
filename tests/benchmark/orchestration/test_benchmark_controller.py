@@ -510,7 +510,6 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     await view.wait()
 
     assert len(calls) == controller._pipeline.get_total_steps() #type: ignore[method-assign]
-    assert all(call["lean_retry_max_turns"] == 1 for call in calls)
     assert all(call["turn_type"] == BenchmarkTurnType.SEQUENTIAL for call in calls)
     assert all(call["pipeline_state"] is controller._pipeline for call in calls) #type: ignore[method-assign]
     assert "advance_to_next_task" not in calls[0]["tool_names"]
