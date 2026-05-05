@@ -341,15 +341,164 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         return number if number >= 0 else None
 
     def _update_session_usage_info(self, data: Any) -> None:
+        def _normalize_payload(payload: Any) -> Any:
+            if payload is None:
+                return None
+            if isinstance(payload, dict):
+                return payload
+            to_dict = getattr(payload, "to_dict", None)
+            if callable(to_dict):
+                try:
+                    return to_dict()
+                except Exception:
+                    return payload
+            model_dump = getattr(payload, "model_dump", None)
+            if callable(model_dump):
+                try:
+                    return model_dump()
+                except Exception:
+                    return payload
+            return payload
+
+        def _flatten_fields(payload: Any, prefix: str = "", depth: int = 0) -> dict[str, Any]:
+            if depth > 3 or payload is None:
+                return {}
+            payload = _normalize_payload(payload)
+            fields: dict[str, Any] = {}
+            if isinstance(payload, (list, tuple)):
+                for idx, item in enumerate(payload):
+                    fields.update(_flatten_fields(item, f"{prefix}{idx}.", depth + 1))
+                return fields
+            if isinstance(payload, dict):
+                items = payload.items()
+            else:
+                values = getattr(payload, "__dict__", None)
+                if not isinstance(values, dict):
+                    return {}
+                items = values.items()
+            for key, value in items:
+                key_str = f"{prefix}{key}" if prefix else str(key)
+                fields[key_str] = value
+                if isinstance(value, dict) or hasattr(value, "__dict__"):
+                    fields.update(_flatten_fields(value, f"{key_str}.", depth + 1))
+            return fields
+
+        def _scan_for_candidate(payload: Any, patterns: list[re.Pattern[str]]) -> Any:
+            fields = _flatten_fields(payload)
+            for key, value in fields.items():
+                if value is None:
+                    continue
+                key_l = key.lower()
+                if not any(p.search(key_l) for p in patterns):
+                    continue
+                return value
+            return None
+
+        def _parse_from_text(payload: Any) -> tuple[int | None, int | None]:
+            if not isinstance(payload, str):
+                return None, None
+            match = re.search(r"context\s*[:=]?\s*(\d+)\s*/\s*(\d+)", payload, re.I)
+            if match:
+                return int(match.group(1)), int(match.group(2))
+            match = re.search(r"(\d+)\s*/\s*(\d+)\s*context", payload, re.I)
+            if match:
+                return int(match.group(1)), int(match.group(2))
+            return None, None
+
+        def _find_usage_value(payload: Any, *names: str) -> Any:
+            value = self._event_data_field(payload, *names)
+            if value is not None:
+                return value
+            containers = ("usage", "context", "session", "info", "metadata")
+            if isinstance(payload, dict):
+                for container_key in containers:
+                    nested = payload.get(container_key)
+                    if nested is None:
+                        continue
+                    value = self._event_data_field(nested, *names)
+                    if value is not None:
+                        return value
+                return None
+            for container_key in containers:
+                nested = getattr(payload, container_key, None)
+                if nested is None:
+                    continue
+                value = self._event_data_field(nested, *names)
+                if value is not None:
+                    return value
+            return None
+
+        text_current, text_limit = _parse_from_text(data)
+        limit_patterns = [
+            re.compile(r"(context|token).*(limit|max|window|capacity)"),
+            re.compile(r"(limit|max|window|capacity).*(context|token)"),
+            re.compile(r"context_length"),
+        ]
+        current_patterns = [
+            re.compile(r"(context|token).*(current|used|count)"),
+            re.compile(r"(current|used|count).*(context|token)"),
+            re.compile(r"context_tokens"),
+            re.compile(r"tokens_used"),
+        ]
+
         token_limit = self._nonnegative_int(
-            self._event_data_field(data, "tokenLimit", "token_limit")
+            _find_usage_value(
+                data,
+                "tokenLimit",
+                "token_limit",
+                "contextTokenLimit",
+                "context_token_limit",
+                "maxTokens",
+                "max_tokens",
+                "contextLength",
+                "context_length",
+                "contextWindow",
+                "context_window",
+            )
         )
         current_tokens = self._nonnegative_int(
-            self._event_data_field(data, "currentTokens", "current_tokens")
+            _find_usage_value(
+                data,
+                "currentTokens",
+                "current_tokens",
+                "contextTokens",
+                "context_tokens",
+                "usedTokens",
+                "used_tokens",
+                "tokenCount",
+                "token_count",
+                "tokensUsed",
+            )
         )
         messages_length = self._nonnegative_int(
-            self._event_data_field(data, "messagesLength", "messages_length")
+            _find_usage_value(
+                data,
+                "messagesLength",
+                "messages_length",
+                "messageCount",
+                "message_count",
+                "messages",
+            )
         )
+
+        if token_limit is None:
+            token_limit = self._nonnegative_int(text_limit)
+        if current_tokens is None:
+            current_tokens = self._nonnegative_int(text_current)
+        if token_limit is None:
+            token_limit = self._nonnegative_int(_scan_for_candidate(data, limit_patterns))
+        if current_tokens is None:
+            current_tokens = self._nonnegative_int(_scan_for_candidate(data, current_patterns))
+
+        if token_limit is None and current_tokens is None and messages_length is None:
+            payload = _normalize_payload(data)
+            if payload is None:
+                self.bench_log("[debug] session.usage_info payload=None")
+            else:
+                text = str(payload)
+                if len(text) > 600:
+                    text = text[:600] + "..."
+                self.bench_log(f"[debug] session.usage_info payload={text}")
 
         if token_limit is not None:
             self.app.state.session_context_token_limit = token_limit
@@ -851,6 +1000,16 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             return
 
         if event_type == SDKSessionEventType.SESSION_USAGE_INFO:
+            self._update_session_usage_info(data)
+            write_benchmark_session_trace(self.bench_log, event)
+            return
+
+        if event_type == SDKSessionEventType.SESSION_CONTEXT_CHANGED:
+            self._update_session_usage_info(data)
+            write_benchmark_session_trace(self.bench_log, event)
+            return
+
+        if event_type == SDKSessionEventType.SESSION_INFO:
             self._update_session_usage_info(data)
             write_benchmark_session_trace(self.bench_log, event)
             return

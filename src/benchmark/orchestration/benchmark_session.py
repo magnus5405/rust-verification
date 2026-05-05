@@ -328,6 +328,10 @@ class BenchmarkSessionBridge:
         """Called once the pipeline is ready so the UI can display total stages."""
         pass
 
+    def on_stream_event(self, event: Any) -> None:
+        """Optional hook to handle raw session events (e.g., usage info)."""
+        pass
+
 
 class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""
@@ -366,6 +370,9 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
         pass
 
     def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+        pass
+
+    def on_stream_event(self, event: Any) -> None:
         pass
 
 
@@ -533,6 +540,14 @@ class BenchmarkStreamHandler:
         data = event.data
 
         if etype == SDKSessionEventType.ASSISTANT_USAGE:
+            return
+
+        if etype in (
+            SDKSessionEventType.SESSION_USAGE_INFO,
+            SDKSessionEventType.SESSION_CONTEXT_CHANGED,
+            SDKSessionEventType.SESSION_INFO,
+        ):
+            self.bridge.on_stream_event(event)
             return
 
 
