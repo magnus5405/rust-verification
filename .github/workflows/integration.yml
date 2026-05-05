@@ -139,40 +139,43 @@ jobs:
       - name: Lint
         run: |
           WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
+          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$WORKSPACE:/workspaces/hax" \
-            -w /workspaces/hax \
+            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
+            -w "$WORKSPACE" \
             rust-verification-container:latest \
             bash -c 'ruff check src'
 
       - name: Type check
         run: |
           WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
+          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$WORKSPACE:/workspaces/hax" \
-            -w /workspaces/hax \
+            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
+            -w "$WORKSPACE" \
             rust-verification-container:latest \
             bash -c 'mypy src tests'
 
       - name: Run tests
         run: |
           WORKSPACE="/actions-runner/_work/rust-verification/rust-verification"
+          WORKSPACE_PARENT="/actions-runner/_work"
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$WORKSPACE:/workspaces/hax" \
-            -w /workspaces/hax \
+            -v "$WORKSPACE_PARENT:$WORKSPACE_PARENT" \
+            -w "$WORKSPACE" \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
