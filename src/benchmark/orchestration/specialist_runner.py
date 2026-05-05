@@ -4,7 +4,7 @@
 #This class is responsible for handling the sessions created when a model runs a subagent tool call.
 import asyncio
 from pathlib import Path
-from typing import Callable, Optional, TypedDict
+from typing import Callable, Optional, TypedDict, Awaitable
 
 from matplotlib.pylab import Any
 
@@ -17,7 +17,7 @@ class SpecialistResponse(TypedDict):
     content: str
     error: Optional[str]
 
-SpecialistRunner = Callable[[str, str], SpecialistResponse]
+SpecialistRunner = Callable[[str, str], Awaitable[SpecialistResponse]]
 
 class SpecialistRunnerFactory:
     client_id: str
