@@ -7,6 +7,7 @@ import pytest
 from src.models.config.config import (
     ModelConfiguration,
     ProviderConfig,
+    SDKProviderKind,
     SettingsManager,
     WireApiKind,
 )
@@ -18,6 +19,7 @@ def _sample_provider_config() -> ProviderConfig:
         provider_id="test-provider",
         wire_api=WireApiKind.COMPLETIONS,
         api_key="sk-test-key",
+        provider_kind=SDKProviderKind.COPILOT,
         base_url="https://api.example.com/v1",
     )
 
@@ -75,6 +77,7 @@ async def test_save_and_load_multiple_configurations(
             provider_id="other-provider",
             wire_api=None,
             api_key=None,
+            provider_kind=SDKProviderKind.COPILOT,
             base_url="http://localhost:11434",
         ),
         client_id=SDKClientKind.COPILOT_CLIENT,
