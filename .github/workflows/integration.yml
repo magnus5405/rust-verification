@@ -115,6 +115,11 @@ jobs:
       - linux
       - x64
       - rust-verification
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest
+      credentials:
+        username: ${{ github.repository_owner }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
     timeout-minutes: 120
 
@@ -125,38 +130,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.repository_owner }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Ensure container image is available
-        run: |
-          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
-
-          if docker image inspect rust-verification-container:latest >/dev/null 2>&1; then
-            echo "Local container image already exists."
-          else
-            echo "Local image missing, trying GHCR..."
-            docker pull "$IMAGE"
-            docker tag "$IMAGE" rust-verification-container:latest
-            docker image rm "$IMAGE" || true
-          fi
-
-      - name: Refresh from GHCR if available
-        run: |
-          IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
-
-          if docker pull "$IMAGE"; then
-            docker tag "$IMAGE" rust-verification-container:latest
-            docker image rm "$IMAGE" || true
-            echo "Updated local image from GHCR."
-          else
-            echo "GHCR image not available or not accessible, using local image."
-          fi
 
       - name: Workspace permissions
         run: |
@@ -169,48 +142,13 @@ jobs:
           ls -ld "$GITHUB_WORKSPACE"
 
       - name: Lint
-        shell: bash
-        working-directory: ${{ github.workspace }}
         run: |
-          WORKSPACE="${HOST_WORKDIR:-$GITHUB_WORKSPACE}"
-          docker run --rm \
-            --user vscode \
-            -e HOME=/home/vscode \
-            -e PYTHONUNBUFFERED=1 \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$WORKSPACE:$WORKSPACE" \
-            -w "$WORKSPACE" \
-            rust-verification-container:latest \
-            bash -c 'ruff check src'
+          ruff check src
 
       - name: Type check
-        shell: bash
-        working-directory: ${{ github.workspace }}
         run: |
-          WORKSPACE="${HOST_WORKDIR:-$GITHUB_WORKSPACE}"
-          docker run --rm \
-            --user vscode \
-            -e HOME=/home/vscode \
-            -e PYTHONUNBUFFERED=1 \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$WORKSPACE:$WORKSPACE" \
-            -w "$WORKSPACE" \
-            rust-verification-container:latest \
-            bash -c 'mypy src tests'
+          mypy src tests
 
       - name: Run tests
-        shell: bash
-        working-directory: ${{ github.workspace }}
         run: |
-          WORKSPACE="${HOST_WORKDIR:-$GITHUB_WORKSPACE}"
-          docker run --rm \
-            --user vscode \
-            -e HOME=/home/vscode \
-            -e PYTHONUNBUFFERED=1 \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$WORKSPACE:$WORKSPACE" \
-            -w "$WORKSPACE" \
-            rust-verification-container:latest \
-            bash -c 'python -m pytest -v -p no:cacheprovider tests'
+          python -m pytest -v -p no:cacheprovider tests
