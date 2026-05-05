@@ -431,6 +431,7 @@ class BenchmarkController:
             return True
         return any(tool.startswith("lean-lsp-") for tool in pipeline.steps[stage_index].tools)
 
+    #TODO: move this to prompt
     @staticmethod
     def _sequential_stage_prompt(
         pipeline: Pipeline,
