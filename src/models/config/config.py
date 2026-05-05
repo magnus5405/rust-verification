@@ -59,23 +59,20 @@ class SettingsManager():
         """Load model configurations from JSON list at .project-config/model_config.json."""
         config_path = cls.MODEL_CONFIG_PATH
         if not config_path.is_file():
-            return []
+            raise FileNotFoundError(f"Model configuration file not found at {config_path}")
         try:
             payload = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return []
+            raise ValueError(f"Failed to read or parse model configuration file at {config_path}")
         
-        if type(payload) is not list[Any]:
-            return []
+        if not isinstance(payload, list):
+            raise ValueError("Invalid model configuration format: expected a JSON list")
     
 
         configs: list[ModelConfiguration] = []
         for item in payload:
-            try:
-                config = cls._model_configuration_from_payload(item)
-                configs.append(config)
-            except Exception:
-                continue
+            config = cls._model_configuration_from_payload(item)
+            configs.append(config)
 
         return configs
 
@@ -96,7 +93,7 @@ class SettingsManager():
 
     @classmethod
     def _model_configuration_from_payload(cls, payload: Any) -> ModelConfiguration:
-        if type(payload) is not dict[str, Any]:
+        if not isinstance(payload, dict):
             raise ValueError("Invalid model configuration entry: expected a JSON object")
         
         model_name = payload.get("model_name")
@@ -104,7 +101,7 @@ class SettingsManager():
             raise ValueError("Missing model_name in configuration")
         
         provider = payload.get("provider")
-        if type(provider) is not dict[str, str]:
+        if not isinstance(provider, dict):
             raise ValueError("Invalid or missing provider configuration in model configuration")
         
         provider_id = provider.get("provider_id")
@@ -131,7 +128,7 @@ class SettingsManager():
         )
 
         client_id_raw = payload.get("client_id")
-        client_id = cast(SDKClientKind, client_id_raw)  # Will raise if invalid, which is fine here
+        client_id = cls._parse_client_id(client_id_raw)
 
         reasoning_effort = payload.get("reasoning_effort")
         reasoning_effort = cls._optional_str(reasoning_effort)
