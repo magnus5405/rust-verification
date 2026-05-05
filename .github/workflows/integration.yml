@@ -171,13 +171,19 @@ jobs:
       - name: Lint
         shell: bash
         run: |
+          WORKSPACE="${GITHUB_WORKSPACE:-$PWD}"
+          if [[ ! -d "$WORKSPACE/src" ]]; then
+            echo "Workspace missing src at: $WORKSPACE"
+            ls -la "$WORKSPACE"
+            exit 1
+          fi
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$GITHUB_WORKSPACE:/workspaces/rust-verification" \
+            -v "$WORKSPACE:/workspaces/rust-verification" \
             -w /workspaces/rust-verification \
             rust-verification-container:latest \
             bash -c 'ruff check src'
@@ -185,13 +191,19 @@ jobs:
       - name: Type check
         shell: bash
         run: |
+          WORKSPACE="${GITHUB_WORKSPACE:-$PWD}"
+          if [[ ! -d "$WORKSPACE/src" ]]; then
+            echo "Workspace missing src at: $WORKSPACE"
+            ls -la "$WORKSPACE"
+            exit 1
+          fi
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$GITHUB_WORKSPACE:/workspaces/rust-verification" \
+            -v "$WORKSPACE:/workspaces/rust-verification" \
             -w /workspaces/rust-verification \
             rust-verification-container:latest \
             bash -c 'mypy src tests'
@@ -199,12 +211,18 @@ jobs:
       - name: Run tests
         shell: bash
         run: |
+          WORKSPACE="${GITHUB_WORKSPACE:-$PWD}"
+          if [[ ! -d "$WORKSPACE/src" ]]; then
+            echo "Workspace missing src at: $WORKSPACE"
+            ls -la "$WORKSPACE"
+            exit 1
+          fi
           docker run --rm \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$GITHUB_WORKSPACE:/workspaces/rust-verification" \
+            -v "$WORKSPACE:/workspaces/rust-verification" \
             -w /workspaces/rust-verification \
             rust-verification-container:latest \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
