@@ -1,4 +1,5 @@
 """SDK-backed auth and quick-chat providers used by the config TUI."""
+
 # mypy: ignore-errors
 from __future__ import annotations
 
@@ -22,15 +23,15 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 from src.models.provider_profiles import copilot_provider_config_for_provider
+from src.tui.config.services.config_loader import load_screen_settings
 from src.tui.config.services.provider_models import discover_provider_models
 from src.tui.models import ResolvedProviderConfig
-from src.tui.settings import resolve_runtime_settings
 
 
 def _get_sdk_api_key(sdk_id: str) -> str:
     """Resolve an SDK token from persistent settings or environment fallback."""
 
-    resolved = resolve_runtime_settings()
+    _, resolved = load_screen_settings()
     token = resolved.sdks.get(sdk_id, None)
     if token and token.api_key:
         return token.api_key
@@ -42,9 +43,6 @@ def _get_sdk_api_key(sdk_id: str) -> str:
             "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
         )
     raise EnvironmentError(f"{sdk_id} credentials are not configured.")
-
-
-
 
 
 class _AllowAllToolRequestHandler(ToolRequestHandler):

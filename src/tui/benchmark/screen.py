@@ -408,6 +408,7 @@ class BenchmarkView:
     async def _boot(self) -> None:
         status = self._status()
         try:
+            self.state.config_error = None
             self._modelManager = ModelManager(self.session_controller.bench_log)
             config = load_flat_runtime_config()
             available_clients = self._modelManager.get_available_clients()
@@ -426,7 +427,7 @@ class BenchmarkView:
             self.state.provider_config = copilot_provider_config_for_provider(provider)
             model_key = f"{self.state.provider_id}_model"
             saved_model = provider.model or config.get(model_key) or config.get("copilot_model")
-            if saved_model is None:
+            if not saved_model:
                 raise RuntimeError(f"No saved model for {self.state.provider_id}.")
             self.state.model_id = str(saved_model)
 
@@ -460,6 +461,12 @@ class BenchmarkView:
             predefined_select.set_options(
                 [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks]
             )
+            self._update_run_button_state()
+        except Exception as exc:
+            self.state.config_error = str(exc)
+            self.state.model_id = ""
+            status.update(f"[red]Configuration error:[/red] {escape(str(exc))}")
+            self.notify(f"Benchmark configuration error: {exc}", severity="error")
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
@@ -583,7 +590,9 @@ class BenchmarkView:
         else:
             run_button.label = "▶ Run"
             run_button.variant = "success"
-            run_button.disabled = self.state.busy
+            run_button.disabled = (
+                self.state.busy or bool(self.state.config_error) or not self.state.model_id
+            )
             running_title.update("")
             run_meta.update("00:00")
             progress_meta.display = False
@@ -712,6 +721,17 @@ class BenchmarkView:
                 "End the current benchmark before starting another one.", severity="warning"
             )
             return
+        if self.state.config_error:
+            self.notify(self.state.config_error, severity="error")
+            self._update_run_button_state()
+            return
+        if not self.state.model_id:
+            self.notify(
+                "Configure and save a model profile before running a benchmark.",
+                severity="error",
+            )
+            self._update_run_button_state()
+            return
 
         name = self._get_benchmark_name()
         if not name:
@@ -780,6 +800,15 @@ class BenchmarkView:
                     "[bold yellow]Benchmark ended by user.[/bold yellow]", "session-msg"
                 )
             raise
+        except Exception as exc:
+            self.state.last_turn_session_error = str(exc)
+            await container.mount(
+                Static(
+                    f"[red]Benchmark failed to start: {escape(str(exc))}[/red]",
+                    classes="assistant-msg",
+                )
+            )
+            self.notify(f"Benchmark failed to start: {exc}", severity="error")
         finally:
             if self.state.bench_log_file and not self.state.bench_log_file.closed:
                 self.state.bench_log_file.close()

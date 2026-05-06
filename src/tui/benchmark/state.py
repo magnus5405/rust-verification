@@ -27,6 +27,7 @@ class BenchmarkUiState:
     saved_sdk_option: SDKClientKind = SDKClientKind.COPILOT_CLIENT
     model_id: str = ""
     reasoning: str | None = None
+    config_error: str | None = None
     input_mode: str = "rust_code"
     selected_verification_method: str | None = None
     busy: bool = False

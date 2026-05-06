@@ -1,4 +1,5 @@
 """SDK registry for the configuration TUI."""
+
 # mypy: ignore-errors
 
 from __future__ import annotations
@@ -14,8 +15,8 @@ from src.tui.config.services.auth import (
     SdkConfigModelProvider,
     UnavailableConfigModelProvider,
 )
+from src.tui.config.services.config_loader import load_screen_settings
 from src.tui.models import ResolvedProviderConfig
-from src.tui.settings import resolve_runtime_settings
 
 
 class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
@@ -25,7 +26,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         self._client_loader = ClientLoader(logger=lambda _msg: None)
 
     def list_sdks(self) -> list[SdkSelectionOption]:
-        resolved = resolve_runtime_settings()
+        _, resolved = load_screen_settings()
         return [
             SdkSelectionOption(
                 id=provider_id,
@@ -35,7 +36,7 @@ class AgentConfigProviderRegistry(ConfigProviderRegistryInterface):
         ]
 
     def create_provider(self, sdk_id: str) -> ConfigModelInterface:
-        resolved = resolve_runtime_settings()
+        _, resolved = load_screen_settings()
         provider = resolved.providers.get(sdk_id)
         if provider is None:
             provider = ResolvedProviderConfig(provider_id=sdk_id, type=sdk_id)
