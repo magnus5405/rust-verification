@@ -12,6 +12,7 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
     ModelSelectionOption,
     SDKClient,
+    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -611,3 +612,134 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
     assert session_event_logs[0] == ["advance", "idle"]
     assert session_event_logs[1] == ["idle"]
     assert advance_steps == [1]
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_sequential_retries_each_stage_max_retries_times(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that sequential benchmark retries each stage up to max_retries times.
+    
+    The fake session ends without error but doesn't pass the stage, forcing a retry.
+    After max_retries attempts, the benchmark should abort.
+    """
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+    benchmark_configuration.max_retries = 3
+
+    session_create_count = 0
+    session_prompts: list[str] = []
+
+    class _RetryFakeSession(SDKSession):
+        """Fake session that ends without error but doesn't advance the pipeline."""
+
+        def __init__(self, session_cfg: SessionConfiguration) -> None:
+            self._handlers: list[Callable[[SDKSessionEvent], None]] = []
+            self._session_cfg = session_cfg
+
+        async def send(self, payload: SDKSessionPayload) -> None:
+            nonlocal session_create_count
+            session_prompts.append(payload["prompt"])
+            # Emit a message and then idle (no error, but stage doesn't pass)
+            for handler in list(self._handlers):
+                handler(
+                    SDKSessionEvent(
+                        type=SDKSessionEventType.ASSISTANT_MESSAGE,
+                        data=type("MessageData", (), {"content": "retry attempt"})(),
+                    )
+                )
+                # Signal idle without calling advance_to_next_task
+                idle_data = type(
+                    "IdleData",
+                    (),
+                    {"background_tasks": type("BackgroundTasks", (), {"agents": [], "shells": []})()},
+                )()
+                handler(SDKSessionEvent(type=SDKSessionEventType.SESSION_IDLE, data=idle_data))
+
+        def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
+            self._handlers.append(handler)
+
+            def _unsubscribe() -> None:
+                if handler in self._handlers:
+                    self._handlers.remove(handler)
+                return None
+
+            return _unsubscribe
+
+        async def send_message(self, message: str) -> None:
+            del message
+
+        async def receive_message(self) -> str:
+            return "ok"
+
+        async def abort(self) -> None:
+            pass
+
+        async def send_and_wait(self, payload: SDKSessionPayload) -> None:
+            await self.send(payload)
+
+    class _RetryCountingClient(SDKClient):
+        def __init__(self, model_name: str, models: list[ModelSelectionOption]) -> None:
+            super().__init__(model_name=model_name, config=None)
+            self._models = models
+
+        def get_token_usage(self) -> Optional[dict[str, int]]:
+            return None
+
+        async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession | None:
+            nonlocal session_create_count
+            session_create_count += 1
+            return _RetryFakeSession(session_cfg)
+
+        async def stop_session(self) -> None:
+            return None
+
+        def get_session(self) -> None:
+            return None
+
+        async def list_models(self) -> list[ModelSelectionOption]:
+            return list(self._models)
+
+    class _RetryCountingModelManager(ModelManager):
+        def __init__(self, client: SDKClient) -> None:
+            self._logger = lambda _x: None
+            self._clients = {"fake_client": client}
+            self._session: SDKSession | None = None
+            self._active_client_id: str | None = None
+            self._active_workspace: Path | None = None
+            self._workspace_mgr = BenchmarkWorkspace()
+            self._permission_handler: StateAwareToolRequestHandler | None = None
+
+        def get_permission_handler(self) -> StateAwareToolRequestHandler:
+            return cast(StateAwareToolRequestHandler, object())
+
+    client = _RetryCountingClient(
+        model_name="fake_client",
+        models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
+    )
+    controller = BenchmarkController(callback=lambda _x: None)
+    controller._model_manager = _RetryCountingModelManager(client)  # type: ignore[method-assign]
+
+    async def _noop_persist_metrics(**_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_session.persist_benchmark_metrics",
+        _noop_persist_metrics,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    # Should have attempted the session exactly max_retries times (3)
+    assert session_create_count == 3, (
+        f"Expected 3 session attempts (max_retries={benchmark_configuration.max_retries}), "
+        f"got {session_create_count}"
+    )
+
+    # Should have 3 prompts (one per retry attempt)
+    assert len(session_prompts) == 3
+
+    # All prompts should be for stage 1 (never advanced due to retries exhausted)
+    assert all("sequential benchmark stage 1/" in prompt for prompt in session_prompts)

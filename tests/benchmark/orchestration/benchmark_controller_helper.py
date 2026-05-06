@@ -28,6 +28,7 @@ def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
         client_id="fake_client",
     )
     task_configuration = TaskConfiguration(
+        task_id="increment",
         benchmark_name="mock_benchmark",
         task_type=PipelineType.MOCK_PIPELINE,
         turn_type=BenchmarkTurnType.CONTINUOUS,
