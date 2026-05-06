@@ -33,6 +33,8 @@ class SettingsManager():
     """Helper for loading and saving settings with legacy compatibility."""
     REPO_ROOT = Path(__file__).parent.parent.parent.parent
     MODEL_CONFIG_PATH = REPO_ROOT / ".project-config" / "model_config.json"
+    DEFAULT_MODEL_PROFILE_ID = "default"
+    DEFAULT_COPILOT_MODEL_NAME = "auto"
 
     @classmethod
     def get_github_token(cls) -> str:
@@ -69,11 +71,58 @@ class SettingsManager():
         profile_id: ModelProfileId,
     ) -> Optional[ModelProfile]:
         """Helper to resolve a model profile from settings by ID, returning None if not found."""
-        profiles = cls.load_model_profiles()
+        profiles = cls.ensure_model_profiles()
         for profile in profiles:
             if profile.profile_id == profile_id:
                 return profile
         return None
+
+    @classmethod
+    def default_model_profile(cls) -> ModelProfile:
+        """Return the fallback GitHub Copilot profile used for empty profile stores."""
+        from src.models.model_interface import SDKClientKind as _SDKClientKind
+
+        return ModelProfile(
+            profile_id=cls.DEFAULT_MODEL_PROFILE_ID,
+            main_model=ModelConfiguration(
+                model_name=cls.DEFAULT_COPILOT_MODEL_NAME,
+                provider=ProviderConfig(
+                    provider_id=cls.DEFAULT_MODEL_PROFILE_ID,
+                    provider_kind=SDKProviderKind.COPILOT,
+                    wire_api=None,
+                    api_key=None,
+                    base_url=None,
+                ),
+                client_id=_SDKClientKind.COPILOT_CLIENT,
+                reasoning_effort=None,
+            ),
+            subagent_model=None,
+        )
+
+    @classmethod
+    def ensure_model_profiles(cls) -> list[ModelProfile]:
+        """Load profiles, creating the default Copilot auto profile only when empty."""
+        profiles = cls.load_model_profiles()
+        if profiles:
+            return profiles
+
+        profiles = [cls.default_model_profile()]
+        cls.save_model_profiles(profiles)
+        return profiles
+
+    @classmethod
+    def is_default_auto_profile(cls, profile: ModelProfile) -> bool:
+        """Return True for the generated default Copilot auto placeholder profile."""
+        provider = profile.main_model.provider
+        return (
+            profile.profile_id == cls.DEFAULT_MODEL_PROFILE_ID
+            and profile.main_model.model_name == cls.DEFAULT_COPILOT_MODEL_NAME
+            and profile.main_model.reasoning_effort is None
+            and provider.provider_id == cls.DEFAULT_MODEL_PROFILE_ID
+            and provider.provider_kind in {SDKProviderKind.COPILOT, SDKProviderKind.GITHUB_COPILOT}
+            and provider.api_key is None
+            and provider.base_url is None
+        )
 
     @classmethod
     def load_model_profiles(
@@ -87,10 +136,10 @@ class SettingsManager():
             payload = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             raise ValueError(f"Failed to read or parse model configuration file at {config_path}")
-        
+
         if not isinstance(payload, list):
             raise ValueError("Invalid model configuration format: expected a JSON list")
-    
+
 
         configs: list[ModelProfile] = []
         for item in payload:
@@ -113,7 +162,7 @@ class SettingsManager():
         config_path.parent.mkdir(parents=True, exist_ok=True)
 
 
-        
+
 
 
         payload = [cls._model_profile_to_json_payload(item) for item in profiles]
@@ -128,11 +177,11 @@ class SettingsManager():
         if not isinstance(profile_id, str):
             raise ValueError("Missing or invalid profile_id in model profile")
 
-        
+
         main_configuration = payload.get("main_model")
         if not isinstance(main_configuration, dict):
             raise ValueError("Missing or invalid main_model configuration in model profile")
-        
+
         subagent_configuration: Optional[dict[str, Any]] = payload.get("subagent_model")
         if not isinstance(subagent_configuration, dict) and subagent_configuration is not None:
             raise ValueError("Invalid subagent_model configuration in model profile")
@@ -149,35 +198,41 @@ class SettingsManager():
             subagent_model=subagent_model_config,
         )
 
-        
+
     @classmethod
     def _model_configuration_from_payload(cls, payload: dict[str, Any]) -> ModelConfiguration:
         model_name = payload.get("model_name")
         if not isinstance(model_name, str):
             raise ValueError("Missing model_name in configuration")
-        
+
         provider = payload.get("provider")
         if not isinstance(provider, dict):
             raise ValueError("Invalid or missing provider configuration in model configuration")
-        
+
         provider_id = provider.get("provider_id")
         if not isinstance(provider_id, str):
             raise ValueError("Missing provider_id in provider configuration")
-        
+
         wire_api_raw = provider.get("wire_api")
         if wire_api_raw is not None and isinstance(wire_api_raw, str):
             wire_api = WireApiKind(wire_api_raw)
         else:
             wire_api = None
 
+        provider_kind: SDKProviderKind | None = None
         provider_kind_raw = provider.get("provider_kind")
-        if provider_kind_raw is not None and isinstance(provider_kind_raw, str):
-            provider_kind = SDKProviderKind(provider_kind_raw)
-        
-        if not isinstance(provider_kind, SDKProviderKind):
+        if isinstance(provider_kind_raw, str):
+            try:
+                provider_kind = SDKProviderKind(provider_kind_raw)
+            except ValueError as exc:
+                raise ValueError(
+                    "Missing or invalid provider_kind in provider configuration"
+                ) from exc
+
+        if provider_kind is None:
             raise ValueError("Missing or invalid provider_kind in provider configuration")
 
-        if provider_kind ==SDKProviderKind.OPENAI_COMPATIBLE and not isinstance(wire_api, WireApiKind):
+        if provider_kind == SDKProviderKind.OPENAI_COMPATIBLE and not isinstance(wire_api, WireApiKind):
             raise ValueError("provider_kind 'openai-compatible' requires a valid wire_api in provider configuration")
 
         api_key_raw = provider.get("api_key")
@@ -241,7 +296,7 @@ class SettingsManager():
             "subagent_model": subagent_configuration_payload
         }
 
-    
+
     @classmethod
     def _optional_str(cls, value: Any) -> str | None:
         if value is None:
@@ -266,8 +321,8 @@ class SettingsManager():
                 return _SDKClientKind.COPILOT_CLIENT
         return _SDKClientKind.COPILOT_CLIENT
 
-    
-    
+
+
 
 
 
@@ -345,6 +400,8 @@ def _fetch_github_user(token: str) -> str | None:
 __all__ = [
     "CONFIG_PATH",
     "ModelConfiguration",
+    "ModelProfile",
+    "ModelProfileId",
     "ProviderConfig",
     "SDKProviderKind",
     "SettingsManager",

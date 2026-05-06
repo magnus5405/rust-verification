@@ -72,7 +72,7 @@ async def test_live_ollama_creates_copilot_sdk_session_and_streams_chat() -> Non
         pytest.skip("GITHUB_TOKEN is required because custom providers still use Copilot SDK")
 
     provider = _ollama_provider()
-    client = CopilotClientImpl(model_name=provider.model)
+    client = CopilotClientImpl()
     adapter = _CopilotClientAdapterImpl(client, logger=lambda _msg: None)
     session = None
     try:
@@ -102,7 +102,7 @@ async def test_live_ollama_session_accepts_custom_tools_mcp_and_skills_shape() -
         pytest.skip("GITHUB_TOKEN is required because custom providers still use Copilot SDK")
 
     provider = _ollama_provider()
-    client = CopilotClientImpl(model_name=provider.model)
+    client = CopilotClientImpl()
     adapter = _CopilotClientAdapterImpl(client, logger=lambda _msg: None)
     tool = ToolDef(
         name="echo_tool",

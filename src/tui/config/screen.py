@@ -9,8 +9,9 @@ from rich.markup import escape
 from textual import events, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal
+from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
+from textual.timer import Timer
 from textual.widgets import Button, Footer, Header, Input, Label, Select, Static
 
 from src.models.config.log import log_to_file as _log
@@ -29,7 +30,6 @@ from src.tui.config.services.settings_persistence import (
     save_provider_preferences,
 )
 from src.tui.config.state import ConfigScreenState
-from src.tui.config.widgets.connection_status import ConnectionStatus
 from src.tui.config.widgets.model_select import ModelSelect
 from src.tui.config.widgets.reasoning_select import ReasoningSelect
 from src.tui.config.widgets.sdk_credentials_form import SdkCredentialsForm
@@ -49,6 +49,11 @@ _CONFIG_BINDINGS = [
 _PROVIDER_TYPES = {"copilot", "ollama", "openai", "anthropic", "openai-compatible"}
 _BASE_URL_PROVIDER_TYPES = {"ollama", "openai-compatible"}
 _DEFAULT_PROVIDER_ID = "default"
+_LOAD_MODELS_LABEL = "Load models"
+_LOADING_MODELS_LABEL = "Loading..."
+_MODEL_SELECT_PROMPT = "Select model"
+_CONNECTION_DETAIL_INPUT_IDS = {"sdk-api-key", "provider-base-url"}
+_CONNECTION_RELOAD_DELAY = 0.5
 
 
 class SDKConfigurationView:
@@ -60,19 +65,24 @@ class SDKConfigurationView:
     CSS = """
     #config-row {
         height: auto;
-        padding: 1 1 0 1;
+        padding: 0 1 0 1;
         align: left middle;
     }
-    #sdk-select {
-        width: 28;
+    #sdk-select-field, #model-select-field, #reasoning-select-field {
+        width: 1fr;
+        height: auto;
+    }
+    #sdk-select-field, #model-select-field {
         margin-right: 1;
     }
-    #model-select {
+    #profile-select-label, #model-select-label, #reasoning-select-label {
         width: 1fr;
+        padding-top: 1;
+        content-align: center middle;
+        text-align: center;
     }
-    #reasoning-select {
-        width: 26;
-        margin-left: 1;
+    #sdk-select, #model-select, #reasoning-select {
+        width: 1fr;
     }
     #credentials-form {
         padding: 0 2;
@@ -200,26 +210,30 @@ class SDKConfigurationView:
         self._provider: ConfigModelInterface | None = None
         self.state = ConfigScreenState()
         self._syncing_credentials = False
+        self._connection_reload_pending = False
+        self._connection_reload_timer: Timer | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield ConnectionStatus("Starting...")
         with Horizontal(id="config-row"):
-            yield SdkSelect()
-            yield ModelSelect()
-            yield ReasoningSelect()
+            with Vertical(id="sdk-select-field"):
+                yield Label("Profile", id="profile-select-label")
+                yield SdkSelect()
+            with Vertical(id="model-select-field"):
+                yield Label("Model", id="model-select-label")
+                yield ModelSelect()
+            with Vertical(id="reasoning-select-field"):
+                yield Label("Reasoning Level", id="reasoning-select-label")
+                yield ReasoningSelect()
         yield SdkCredentialsForm(id="credentials-form")
         yield SettingsActions(id="actions-row")
         yield TestChatLog()
         yield TestChatInput()
         yield Footer()
-        yield BootOverlay("Connecting to backend...")
+        yield BootOverlay("Loading profiles...")
 
     async def on_mount(self) -> None:
         self._boot()
-
-    def _status(self) -> ConnectionStatus:
-        return self.query_one("#status-bar", ConnectionStatus)
 
     def _boot_overlay(self) -> BootOverlay:
         return self.query_one("#boot-overlay", BootOverlay)
@@ -317,11 +331,86 @@ class SDKConfigurationView:
         self.state.selected_reasoning = None
         model_select = self.query_one("#model-select", Select)
         model_select.set_options([])
+        model_select.prompt = _MODEL_SELECT_PROMPT
         model_select.disabled = True
         self.query_one("#reasoning-select", Select).set_options([])
         self.query_one("#reasoning-select", Select).disabled = True
         self.query_one("#chat-input", Input).disabled = True
         self.query_one("#save-btn", Button).disabled = True
+
+    def _set_load_models_loading(self, loading: bool) -> None:
+        button = self.query_one("#load-models-btn", Button)
+        button.disabled = loading
+        button.label = _LOAD_MODELS_LABEL
+        model_select = self.query_one("#model-select", Select)
+        model_select.prompt = _LOADING_MODELS_LABEL if loading else _MODEL_SELECT_PROMPT
+
+    def _stop_connection_reload_timer(self) -> None:
+        timer = self._connection_reload_timer
+        self._connection_reload_timer = None
+        if timer is not None:
+            timer.stop()
+
+    def _cancel_pending_connection_reload(self) -> None:
+        self._stop_connection_reload_timer()
+        self._connection_reload_pending = False
+
+    def _schedule_model_reload_for_connection_change(self) -> None:
+        self._stop_connection_reload_timer()
+        if not self._connection_reload_pending:
+            self._clear_model_choices()
+        self._connection_reload_pending = True
+        self.state.session = None
+
+    def _focused_connection_input_id(self) -> str | None:
+        try:
+            focused = self.app.focused
+        except Exception:
+            return None
+        if isinstance(focused, Input) and focused.id in _CONNECTION_DETAIL_INPUT_IDS:
+            return focused.id
+        return None
+
+    def _connection_details_match_loaded_profile(self) -> bool:
+        try:
+            api_key = self.query_one("#sdk-api-key", Input).value
+            base_url = self.query_one("#provider-base-url", Input).value
+        except Exception:
+            return False
+        return self._input_change_matches_loaded_profile(
+            "sdk-api-key",
+            api_key,
+        ) and self._input_change_matches_loaded_profile(
+            "provider-base-url",
+            base_url,
+        )
+
+    def _queue_connection_reload_if_idle(self) -> None:
+        if not self._connection_reload_pending:
+            return
+        if self._connection_details_match_loaded_profile():
+            self._cancel_pending_connection_reload()
+            return
+        if self._focused_connection_input_id() is not None:
+            return
+        self._stop_connection_reload_timer()
+        self._connection_reload_timer = self.set_timer(
+            _CONNECTION_RELOAD_DELAY,
+            self._reload_pending_connection_models,
+            name="connection-reload",
+        )
+
+    def _reload_pending_connection_models(self, *, force: bool = False) -> None:
+        self._connection_reload_timer = None
+        if not self._connection_reload_pending:
+            return
+        if not force and self._focused_connection_input_id() is not None:
+            return
+        if self._connection_details_match_loaded_profile():
+            self._cancel_pending_connection_reload()
+            return
+        self._cancel_pending_connection_reload()
+        self._load_models_for_current_form()
 
     async def _load_models(self, active_config: ResolvedProviderConfig | None = None) -> None:
         assert self._provider is not None
@@ -351,6 +440,7 @@ class SDKConfigurationView:
     @work(exclusive=True, group="boot")
     async def _boot(self) -> None:
         try:
+            self._set_boot_message("Loading profiles...")
             self.state.persisted_settings, self.state.resolved_settings = load_screen_settings()
             self._refresh_sdk_select()
             self._sync_credentials_form()
@@ -359,8 +449,7 @@ class SDKConfigurationView:
             self._hide_boot_overlay()
 
     async def _activate_provider(self, sdk_id: str) -> None:
-        self._set_boot_message("Checking authentication...")
-        status = self._status()
+        self._set_boot_message("Loading models...")
         old_provider = self._provider
         active = self.state.resolved_settings.providers.get(sdk_id)
         self._provider = self._provider_registry.create_provider(sdk_id)
@@ -377,33 +466,25 @@ class SDKConfigurationView:
             except Exception:
                 pass
 
+        self._set_load_models_loading(True)
         try:
             await self._provider.start()
-        except EnvironmentError as exc:
-            status.update(f"[red]✘ {escape(str(exc))}[/red]")
-            self.query_one("#chat-input", Input).disabled = True
-            self.query_one("#save-btn").disabled = False
-            return
-        except Exception as exc:
-            status.update(f"[yellow]⚠ {escape(str(exc))}[/yellow]")
-            self.query_one("#chat-input", Input).disabled = True
-            self.query_one("#save-btn").disabled = False
-            return
-
-        user = await self._provider.get_authenticated_user()
-        user_display = user or "token"
-        status.update(
-            f"[green]✓[/green] Authenticated as [b]{escape(user_display)}[/b] "
-            f"via [b]{escape(sdk_id)}[/b]"
-        )
-        _log({"event": "tui_authenticated", "user": user_display, "sdk": sdk_id}, source="config")
-        self._set_boot_message("Loading available models...")
-        try:
             await self._load_models(active)
         except Exception as exc:
             self._clear_model_choices()
-            status.update(f"[red]✘ Model loading failed: {escape(str(exc))}[/red]")
-            self.query_one("#load-models-btn", Button).disabled = False
+            self.query_one("#chat-input", Input).disabled = True
+            self.query_one("#save-btn").disabled = False
+            self.notify(f"Model loading failed: {exc}", severity="error")
+            _log(
+                {
+                    "event": "config_model_loading_failed",
+                    "profile": sdk_id,
+                    "error": str(exc),
+                },
+                source="config",
+            )
+        finally:
+            self._set_load_models_loading(False)
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "sdk-select":
@@ -467,6 +548,7 @@ class SDKConfigurationView:
 
     @work(exclusive=True, group="sdk")
     async def _switch_sdk(self, sdk_id: str) -> None:
+        self._cancel_pending_connection_reload()
         self.query_one("#model-select", Select).disabled = True
         self.query_one("#reasoning-select", Select).disabled = True
         self.query_one("#chat-input", Input).disabled = True
@@ -476,7 +558,7 @@ class SDKConfigurationView:
 
     @work(exclusive=True, group="sdk")
     async def _load_models_for_current_form(self) -> None:
-        status = self._status()
+        self._cancel_pending_connection_reload()
         provider_id = self._current_provider_id()
         provider_config = self._current_provider_config()
         old_provider = self._provider
@@ -487,7 +569,7 @@ class SDKConfigurationView:
         self.state.selected_sdk = provider_id
         self.state.session = None
         self._clear_model_choices()
-        self.query_one("#load-models-btn", Button).disabled = True
+        self._set_load_models_loading(True)
 
         if old_provider is not None:
             try:
@@ -500,29 +582,40 @@ class SDKConfigurationView:
             await self._load_models(provider_config)
         except Exception as exc:
             self._clear_model_choices()
-            status.update(f"[red]✘ Model loading failed: {escape(str(exc))}[/red]")
             self.notify(f"Model loading failed: {exc}", severity="error")
             return
         finally:
-            self.query_one("#load-models-btn", Button).disabled = False
+            self._set_load_models_loading(False)
 
-        status.update(
-            f"[green]✓[/green] Loaded models for [b]{escape(provider_id)}[/b]"
-        )
         self.notify("Loaded provider models")
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "chat-input":
             self.refresh_bindings()
-        if event.input.id in {"provider-id", "sdk-api-key", "provider-base-url"}:
-            if self._syncing_credentials or self._input_change_matches_loaded_profile(
-                event.input.id or "",
-                event.value,
-            ):
-                return
-            self._clear_model_choices()
-            self.state.session = None
+            return
+
+        if event.input.id == "provider-id":
             self.refresh_bindings()
+            return
+
+        if event.input.id in _CONNECTION_DETAIL_INPUT_IDS:
+            input_id = event.input.id or ""
+            matches_loaded = self._input_change_matches_loaded_profile(input_id, event.value)
+            if self._syncing_credentials or (
+                matches_loaded
+                and (
+                    not self._connection_reload_pending
+                    or self._connection_details_match_loaded_profile()
+                )
+            ):
+                self._cancel_pending_connection_reload()
+                return
+            self._schedule_model_reload_for_connection_change()
+            self.refresh_bindings()
+
+    def on_input_blurred(self, event: Input.Blurred) -> None:
+        if event.input.id in _CONNECTION_DETAIL_INPUT_IDS:
+            self.call_after_refresh(self._queue_connection_reload_if_idle)
 
     def _current_model_id(self) -> str:
         return self.state.selected_model.id if self.state.selected_model else ""
@@ -640,6 +733,9 @@ class SDKConfigurationView:
         self._save_current_profile()
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id in _CONNECTION_DETAIL_INPUT_IDS:
+            self._reload_pending_connection_models(force=True)
+            return
         if event.input.id != "chat-input":
             return
         self._request_send_message(event.value)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from typing import Callable, cast
 
 import pytest
 
@@ -10,14 +10,15 @@ from src.benchmark.orchestration.specialist_runner import (
     SpecialistRunnerFactory,
 )
 from src.models.config.config import ProviderConfig, SDKProviderKind
-from src.models.model_interface import SDKClientKind, SessionConfiguration, ToolRequestHandler
+from src.models.model_interface import SDKClientKind, SessionConfiguration
 from src.models.model_manager import ModelManager
+from src.models.request_handler import StateAwareToolRequestHandler
 from tests.benchmark.orchestration.fake_sdk_client import FakeSDKClient, FakeSDKSession
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
 class _StubModelManager(ModelManager):
-    def __init__(self, client: FakeSDKClient, handler: ToolRequestHandler) -> None:
+    def __init__(self, client: FakeSDKClient, handler: StateAwareToolRequestHandler) -> None:
         self._client = client
         self._handler = handler
         self.permission_logger: Callable[[str], None] | None = None
@@ -25,7 +26,7 @@ class _StubModelManager(ModelManager):
     def get_client(self, _client_id: str) -> FakeSDKClient:
         return self._client
 
-    def get_permission_handler(self) -> ToolRequestHandler:
+    def get_permission_handler(self) -> StateAwareToolRequestHandler:
         return self._handler
 
     def set_permission_logger(self, logger: Callable[[str], None]) -> None:
@@ -49,7 +50,10 @@ async def test_specialist_runner_sets_session_config_fields(
 ) -> None:
     _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
     client = FakeSDKClient(model_name="fake-model", client_id="copilot")
-    manager = _StubModelManager(client=client, handler=handler)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
 
     factory = SpecialistRunnerFactory(
         client=SDKClientKind.COPILOT_CLIENT,
@@ -101,7 +105,10 @@ async def test_specialist_runner_aborts_session_after_run(
 ) -> None:
     _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
     client = FakeSDKClient(model_name="fake-model", client_id="copilot")
-    manager = _StubModelManager(client=client, handler=handler)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
 
     factory = SpecialistRunnerFactory(
         client=SDKClientKind.COPILOT_CLIENT,

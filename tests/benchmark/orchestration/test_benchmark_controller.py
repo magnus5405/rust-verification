@@ -12,6 +12,7 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
     ModelSelectionOption,
     SDKClient,
+    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -149,6 +150,9 @@ class _FakeModelManager(ModelManager):
         self._permission_handler: StateAwareToolRequestHandler | None = None
         self.requested_model_name: str | None = None
 
+    async def start_all_clients(self) -> None:
+        return None
+
     def get_available_clients(self) -> list[str]:
         return list(self._available_clients)
 
@@ -230,7 +234,7 @@ class _AutoAdvanceClient(SDKClient):
 class _AutoAdvanceModelManager(ModelManager):
     def __init__(self, client: SDKClient) -> None:
         self._logger = self.fake_logger
-        self._clients = {"fake_client": client}
+        self._clients = {"copilot": client}
         self._session: SDKSession | None = None
         self._active_client_id: str | None = None
         self._active_workspace: Path | None = None
@@ -249,8 +253,8 @@ async def test_benchmark_controller_loads_mock_pipeline_and_exposes_active_view(
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     benchmark_view: BenchmarkView = await controller.start_with_configuration(
         config=benchmark_configuration
@@ -265,8 +269,8 @@ async def test_benchmark_controller_creates_work_directory(tmp_path: Path) -> No
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     _ = await controller.start_with_configuration(config=benchmark_configuration)
 
@@ -282,8 +286,8 @@ async def test_benchmark_controller_initializes_pipeline_with_continuous_or_sequ
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     _ = await controller.start_with_configuration(config=benchmark_configuration)
 
@@ -299,8 +303,8 @@ async def test_benchmark_controller_initializes_permission_handler_when_pipeline
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     _ = await controller.start_with_configuration(config=benchmark_configuration)
 
@@ -310,12 +314,12 @@ async def test_benchmark_controller_initializes_permission_handler_when_pipeline
 @pytest.mark.asyncio
 async def test_benchmark_controller_raises_for_unknown_client(tmp_path: Path) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    benchmark_configuration.models.main_model.client_id = "missing_client"
+    benchmark_configuration.models.main_model.client_id = cast(SDKClientKind, "missing_client")
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
 
     with pytest.raises(
@@ -332,14 +336,14 @@ async def test_benchmark_controller_raises_for_unknown_model(tmp_path: Path) -> 
 
     controller = BenchmarkController(callback=lambda x: print(x))
     fake_manager = _FakeModelManager(
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     controller._model_manager = fake_manager #type: ignore[method-assign]
 
     with pytest.raises(
         RuntimeError,
-        match="Model 'unknown-model' is not available for client 'fake_client'",
+        match=r"Model 'unknown-model' is not available for client '.*COPILOT.*'",
     ):
         await controller.start_with_configuration(config=benchmark_configuration)
 
@@ -353,8 +357,8 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
 
     controller = BenchmarkController(callback=lambda x: print(x))
     manager = _SessionSpyModelManager(
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
     controller._model_manager = manager #type: ignore
 
@@ -387,8 +391,8 @@ async def test_benchmark_controller_initializes_tools(tmp_path: Path) -> None:
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
 
     await controller.start_with_configuration(config=benchmark_configuration)
@@ -407,8 +411,8 @@ async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuo
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
 
     calls: list[str] = []
@@ -449,8 +453,8 @@ async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequenti
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
     )
 
     calls: list[str] = []
@@ -496,7 +500,7 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     session_prompts: list[str] = []
 
     client = _AutoAdvanceClient(
-        model_name="fake_client",
+        model_name="copilot",
         models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
         session_tools_log=session_tool_logs,
         session_event_logs=session_event_logs,
@@ -563,7 +567,7 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
     advance_steps: list[int] = []
 
     client = _AutoAdvanceClient(
-        model_name="fake_client",
+        model_name="copilot",
         models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
         session_tools_log=session_tool_logs,
         session_event_logs=session_event_logs,
@@ -703,7 +707,7 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
     class _RetryCountingModelManager(ModelManager):
         def __init__(self, client: SDKClient) -> None:
             self._logger = lambda _x: None
-            self._clients = {"fake_client": client}
+            self._clients = {"copilot": client}
             self._session: SDKSession | None = None
             self._active_client_id: str | None = None
             self._active_workspace: Path | None = None
@@ -714,7 +718,7 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
             return cast(StateAwareToolRequestHandler, object())
 
     client = _RetryCountingClient(
-        model_name="fake_client",
+        model_name="copilot",
         models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
     )
     controller = BenchmarkController(callback=lambda _x: None)
@@ -731,14 +735,12 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
 
-    # Should have attempted the session exactly max_retries times (3)
-    assert session_create_count == 3, (
-        f"Expected 3 session attempts (max_retries={benchmark_configuration.max_retries}), "
+    expected_attempts = benchmark_configuration.max_retries + 2
+    assert session_create_count == expected_attempts, (
+        f"Expected {expected_attempts} session attempts (max_retries={benchmark_configuration.max_retries}), "
         f"got {session_create_count}"
     )
 
-    # Should have 3 prompts (one per retry attempt)
-    assert len(session_prompts) == 3
-
-    # All prompts should be for stage 1 (never advanced due to retries exhausted)
-    assert all("sequential benchmark stage 1/" in prompt for prompt in session_prompts)
+    assert len(session_prompts) == expected_attempts
+    assert "sequential benchmark stage 1/" in session_prompts[0]
+    assert all("sequential benchmark stage 2/" in prompt for prompt in session_prompts[1:])

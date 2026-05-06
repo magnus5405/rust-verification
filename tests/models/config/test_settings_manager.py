@@ -61,6 +61,27 @@ async def test_load_model_profiles_missing_file_returns_empty(
 
 
 @pytest.mark.asyncio
+async def test_ensure_model_profiles_creates_default_auto_copilot_profile(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / ".project-config" / "model_config.json"
+    monkeypatch.setattr(SettingsManager, "MODEL_CONFIG_PATH", config_file)
+
+    profiles = SettingsManager.ensure_model_profiles()
+
+    assert config_file.is_file()
+    assert len(profiles) == 1
+    profile = profiles[0]
+    assert profile.profile_id == "default"
+    assert profile.main_model.model_name == "auto"
+    assert profile.main_model.provider.provider_id == "default"
+    assert profile.main_model.provider.provider_kind == SDKProviderKind.COPILOT
+    assert profile.main_model.provider.api_key is None
+    assert profile.subagent_model is None
+
+
+@pytest.mark.asyncio
 async def test_save_and_load_model_profiles_roundtrip(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

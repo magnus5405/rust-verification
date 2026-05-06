@@ -30,7 +30,7 @@ class SdkCredentialsForm(Vertical):
     def compose(self) -> ComposeResult:
         with Horizontal(id="provider-profile-row"):
             with Vertical(id="provider-id-field"):
-                yield Label("Profile", id="provider-id-label")
+                yield Label("Profile Name", id="provider-id-label")
                 yield ShortcutInput(placeholder="provider id", id="provider-id")
             with Vertical(id="provider-type-field"):
                 yield Label("Type", id="provider-type-label")

@@ -468,16 +468,17 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
     pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
 
-    
-    profile = SettingsManager.resolve_profile_model_config(args.profile)
+
+    profile_id = args.profile or SettingsManager.DEFAULT_MODEL_PROFILE_ID
+    profile = SettingsManager.resolve_profile_model_config(profile_id)
     if profile is None:
-        logger.error("Model profile with ID '%s' not found in settings.", args.profile)
+        logger.error("Model profile with ID '%s' not found in settings.", profile_id)
         return 1
 
     controller = BenchmarkController(
         callback=lambda msg: logger.debug("%s", msg),
     )
- 
+
     model = profile.main_model.model_name
     reasoning = profile.main_model.reasoning_effort
     model_labels = [model]
@@ -495,7 +496,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     benchmark_started_monotonic = time.monotonic()
     logger.info(
         "Using profile %s model %s reasoning %s",
-        args.profile or "<selected>",
+        profile_id,
         model,
         reasoning if reasoning else "<none>",
     )
@@ -521,7 +522,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 i + 1,
                 args.repeat,
             )
-        
+
 
         t0 = time.monotonic()
         pipeline_step_holder = [1]
@@ -537,7 +538,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             on_pipeline_step=_on_pipeline_step,
             on_visible=_on_visible,
         )
-        
+
 
         ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
         ws = ws_mgr.create(
@@ -548,9 +549,9 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
         #TODO: add retries to cmdline params
         max_retries=3
-        
+
         benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
-            profile_id=args.profile,
+            profile_id=profile_id,
             benchmark_name=run_name,
             pipeline_mode=pipeline_mode,
             verification_method=effective_method,

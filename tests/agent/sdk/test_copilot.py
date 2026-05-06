@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import urllib.request
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -203,17 +202,17 @@ class TestFetchGitHubUser:
 
     def test_returns_login_when_api_responds_successfully(self) -> None:
         fake_resp = self._make_url_response({"login": "octocat"})
-        with patch.object(urllib.request, "urlopen", return_value=fake_resp):
+        with patch("src.models.config.config.urlopen", return_value=fake_resp):
             result = SettingsManager.get_github_user("ghp_token")
         assert result == "octocat"
 
     def test_returns_none_when_api_raises_a_network_error(self) -> None:
-        with patch.object(urllib.request, "urlopen", side_effect=OSError("timeout")):
+        with patch("src.models.config.config.urlopen", side_effect=OSError("timeout")):
             result = SettingsManager.get_github_user("ghp_bad")
         assert result is None
 
     def test_returns_none_when_response_body_has_no_login_field(self) -> None:
         fake_resp = self._make_url_response({"id": 1})  # login key absent
-        with patch.object(urllib.request, "urlopen", return_value=fake_resp):
+        with patch("src.models.config.config.urlopen", return_value=fake_resp):
             result = SettingsManager.get_github_user("ghp_token")
         assert result is None

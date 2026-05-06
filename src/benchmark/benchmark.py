@@ -215,7 +215,7 @@ async def collect_llvm_cov_metrics(
         except ProcessLookupError:
             pass
         try:
-            await asyncio.wait_for(proc.wait(), timeout=30.0)
+            await asyncio.wait_for(proc.wait(), timeout=60.0)
         except TimeoutError:
             pass
         err_msg = f"cargo llvm-cov timed out after {effective_timeout:g}s"

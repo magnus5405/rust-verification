@@ -13,19 +13,20 @@ from src.models.config.config import (
     SDKProviderKind,
     WireApiKind,
 )
+from src.models.model_interface import SDKClientKind
 
 
 def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
     model_configuration = ModelConfiguration(
         model_name="fake-model",
         provider=ProviderConfig(
-            provider_id="fake_client",
+            provider_id="copilot",
             provider_kind=SDKProviderKind.COPILOT,
             wire_api=WireApiKind.COMPLETIONS,
             api_key=None,
             base_url=None,
         ),
-        client_id="fake_client",
+        client_id=SDKClientKind.COPILOT_CLIENT,
     )
     task_configuration = TaskConfiguration(
         task_id="increment",

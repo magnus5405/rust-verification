@@ -5,6 +5,7 @@ from src.models.provider_profiles import (
     normalize_base_url,
     ollama_native_base_url,
     ollama_openai_base_url,
+    provider_display_name,
 )
 from src.tui.models import ResolvedProviderConfig
 
@@ -23,6 +24,10 @@ def test_hosted_copilot_provider_omits_custom_provider_payload() -> None:
     provider = ResolvedProviderConfig(provider_id="copilot", type="copilot")
 
     assert copilot_provider_config_for_provider(provider) is None
+
+
+def test_default_profile_display_name_is_not_blank() -> None:
+    assert provider_display_name("default", "copilot") == "GitHub Copilot"
 
 
 def test_ollama_provider_maps_to_openai_compatible_payload() -> None:

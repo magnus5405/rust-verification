@@ -6,31 +6,31 @@ A Python toolkit for running Rust verification benchmarks through GitHub Copilot
 
 This project builds on the excellent work of the following languages, tools, and verification frameworks:
 
-- **Rust** – https://www.rust-lang.org  
+- **Rust** – https://www.rust-lang.org
   Systems programming language focused on safety, concurrency, and performance.
 
-- **Cargo** – https://doc.rust-lang.org/cargo  
+- **Cargo** – https://doc.rust-lang.org/cargo
   Rust’s package manager and build system.
 
-- **Lean** – https://lean-lang.org  
+- **Lean** – https://lean-lang.org
   A theorem prover and programming language for formal mathematics and verification.
 
-- **Lake** – https://github.com/leanprover/lake  
+- **Lake** – https://github.com/leanprover/lake
   The Lean 4 build system and package manager.
 
-- **hax** – https://hax.cryspen.com  
+- **hax** – https://hax.cryspen.com
   A verification toolchain translating Rust programs to multiple proof backends.
 
 - **Aeneas** – https://github.com/AeneasVerif/aeneas
   A Rust verification tool that extracts a verification-friendly intermediate representation.
 
-- **OCaml** – https://ocaml.org  
+- **OCaml** – https://ocaml.org
   A functional programming language widely used in compilers, formal methods, and verification tooling.
 
-- **Dune** – https://dune.build  
+- **Dune** – https://dune.build
   A fast and reliable build system for OCaml projects.
 
-- **Python** – https://www.python.org  
+- **Python** – https://www.python.org
   The language used to implement the benchmarking framework and orchestration scripts.
 
 ## Overview
@@ -94,8 +94,8 @@ docker login ghcr.io
 
 3. Enter:
 
-- **Username**: your GitHub username  
-- **Password**: your GitHub token, **not** your GitHub password  
+- **Username**: your GitHub username
+- **Password**: your GitHub token, **not** your GitHub password
 
 For Copilot-backed benchmarks, either save the token in the Configuration TUI or set `GITHUB_TOKEN` (see your team’s docs for required Copilot/scopes).
 
@@ -229,7 +229,7 @@ For exact JSON shapes, inspect a completed run under `benchmarks/` or see `src/b
 - `benchmarks/` holds generated workspaces and metrics, not framework source.
 - `examples/` holds predefined tasks; it is not only loose JSON task files.
 - `src/models/model_interface.py` remains the shared contract between the benchmark runner and Copilot-backed tooling where applicable.
-- The configuration TUI persists provider profiles to `.project-config/agent_settings.json` by default. Set `RUST_VERIFICATION_SETTINGS=/path/to/agent_settings.json` to store it somewhere else.
+- The configuration TUI persists model profiles to `.project-config/model_config.json`. If the file has no profiles yet, the app creates one `default` GitHub Copilot profile that uses the Copilot `auto` model.
 
 ## Development
 

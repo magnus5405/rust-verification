@@ -21,7 +21,7 @@ def prompts_for_manual_input(
     verification_method: str,
 ) -> tuple[str, str, str]:
     pipeline_mode = pipeline_mode_for_input(mode, verification_method)
-    if mode == "rust_code":
+    if mode in ("rust_code", "cargo_crate"):
         system_prompt = (
             RUST_CODE_PROMPT_AENEAS.format(max_retries=3)
             if verification_method == "aeneas"

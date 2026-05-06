@@ -60,7 +60,7 @@ class BenchmarkConfigurationFactory:
     ) -> Optional[ModelProfile]:
         """Resolve main and optional subagent model configs for a provider profile."""
 
-        saved_model_profiles = SettingsManager.load_model_profiles()
+        saved_model_profiles = SettingsManager.ensure_model_profiles()
 
         resolved = None
 

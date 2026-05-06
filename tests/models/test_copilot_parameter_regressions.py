@@ -246,7 +246,7 @@ async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
     adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_mock_permission_handler,

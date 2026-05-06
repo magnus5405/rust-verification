@@ -21,7 +21,8 @@ from src.tui.models import ProviderSettings, ResolvedAppConfig, TuiSettings
 from src.tui.settings import (
     DEFAULT_PROVIDER_ID,
     flatten_settings,
-    load_settings,
+    load_legacy_settings,
+    load_user_preferences,
     resolve_runtime_settings,
 )
 
@@ -157,16 +158,32 @@ def _model_profiles_from_legacy_settings(settings: TuiSettings) -> list[ModelPro
     return profiles
 
 
+def _profiles_with_selected_first(
+    profiles: list[ModelProfile],
+    selected_provider: str | None,
+) -> list[ModelProfile]:
+    if not selected_provider:
+        return profiles
+    selected = [profile for profile in profiles if profile.profile_id == selected_provider]
+    if not selected:
+        return profiles
+    return selected + [profile for profile in profiles if profile.profile_id != selected_provider]
+
+
 def _load_model_profiles() -> tuple[list[ModelProfile], str | None, str | None]:
+    preferences = load_user_preferences()
     profiles = SettingsManager.load_model_profiles()
     if profiles:
-        return profiles, None, None
+        return profiles, preferences.selected_provider, preferences.verification_method
 
-    legacy_settings = load_settings()
+    legacy_settings = load_legacy_settings()
     profiles = _model_profiles_from_legacy_settings(legacy_settings)
-    if profiles:
-        SettingsManager.save_model_profiles(profiles)
-    return profiles, legacy_settings.selected_provider, legacy_settings.verification_method
+    if not profiles:
+        profiles = [SettingsManager.default_model_profile()]
+    else:
+        profiles = _profiles_with_selected_first(profiles, preferences.selected_provider)
+    SettingsManager.save_model_profiles(profiles)
+    return profiles, preferences.selected_provider, preferences.verification_method
 
 
 def settings_from_model_profiles(
@@ -178,6 +195,12 @@ def settings_from_model_profiles(
     """Convert SettingsManager model profiles into the TUI view model."""
 
     profile_list = list(profiles)
+    if len(profile_list) > 1:
+        profile_list = [
+            profile
+            for profile in profile_list
+            if not SettingsManager.is_default_auto_profile(profile)
+        ]
     profiles_by_id = {profile.profile_id: profile for profile in profile_list}
     settings = TuiSettings()
     settings.providers = {}

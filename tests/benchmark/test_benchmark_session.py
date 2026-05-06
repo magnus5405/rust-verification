@@ -16,6 +16,7 @@ from src.benchmark.orchestration.benchmark_session import (
     custom_agents_config,
     run_benchmark_session,
 )
+from src.benchmark.orchestration.specialist_runner import SpecialistResponse
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkTurnType,
     PipelineType,
@@ -30,6 +31,7 @@ from src.models.config.config import (
     WireApiKind,
 )
 from src.models.model_interface import SDKSessionEventType, SessionConfiguration
+from src.models.model_interface import SDKClientKind
 from src.models.model_manager import ModelManager
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 from src.models.request_handler import StateAwareToolRequestHandler
@@ -88,7 +90,7 @@ def _make_model_configuration(model_name: str = "gpt-5.3-codex") -> ModelConfigu
     return ModelConfiguration(
         model_name=model_name,
         provider=_make_provider_config(),
-        client_id="copilot",
+        client_id=SDKClientKind.COPILOT_CLIENT,
         reasoning_effort=None,
     )
 
@@ -103,9 +105,14 @@ def _make_task_configuration(
         benchmark_name=benchmark_name,
         task_type=task_type,
         turn_type=BenchmarkTurnType.CONTINUOUS,
+        task_id=benchmark_name,
         verification_method=verification_method,
         input_type=input_type,
     )
+
+
+async def _noop_specialist_runner(_tool: str, _prompt: str) -> SpecialistResponse:
+    return {"content": "", "error": None}
 
 
 def test_stream_handler_displays_permission_denial_instead_of_write_success() -> None:
@@ -367,14 +374,14 @@ async def test_run_benchmark_session_binds_pipeline_before_session_creation(
     )
     outcome = await run_benchmark_session(
         modelManager=model_manager,
-        sdk="copilot",
+        sdk=SDKClientKind.COPILOT_CLIENT,
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         reasoning="low",
         model_configuration=model_configuration,
         task_configuration=task_configuration,
         task_definition_id="addition",
-        specialist_runner=lambda _tool, _prompt: None,
+        specialist_runner=_noop_specialist_runner,
         on_tool_output=lambda _line: None,
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
@@ -414,14 +421,14 @@ async def test_run_benchmark_session_fails_when_lean_workspace_missing(
 
     outcome = await run_benchmark_session(
         modelManager=model_manager,
-        sdk="copilot",
+        sdk=SDKClientKind.COPILOT_CLIENT,
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         reasoning="low",
         model_configuration=model_configuration,
         task_configuration=task_configuration,
         task_definition_id="addition",
-        specialist_runner=lambda _tool, _prompt: None,
+        specialist_runner=_noop_specialist_runner,
         on_tool_output=lambda _line: None,
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
@@ -460,14 +467,14 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
     )
     outcome = await run_benchmark_session(
         modelManager=model_manager,
-        sdk="copilot",
+        sdk=SDKClientKind.COPILOT_CLIENT,
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         reasoning="low",
         model_configuration=model_configuration,
         task_configuration=task_configuration,
         task_definition_id="addition",
-        specialist_runner=lambda _tool, _prompt: None,
+        specialist_runner=_noop_specialist_runner,
         on_tool_output=lambda _line: None,
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,

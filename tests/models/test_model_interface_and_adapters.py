@@ -513,6 +513,7 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
         user_prompt="user",
         agent_name="agent",
         reasoning_effort="xhigh",
+        provider_config=None,
     )
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
@@ -600,6 +601,7 @@ async def test_copilot_client_adapter_adapts_local_mcp_server_config() -> None:
         system_prompt="sys",
         user_prompt="user",
         agent_name="agent",
+        provider_config=None,
         mcp_servers={
             "lean-lsp": {
                 "tools": ["*"],

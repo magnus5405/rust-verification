@@ -488,28 +488,31 @@ class _CopilotClientAdapterImpl(SDKClient):
     def _build_copilot_provider_config(self, session_cfg: SessionConfiguration) -> Optional[CopilotProviderConfig]:
         provider_config = session_cfg.provider_config
         if provider_config is None:
-            raise ValueError("Session configuration must include provider_config for CopilotClientAdapter")
+            return None
+
+        if isinstance(provider_config, dict):
+            return cast(CopilotProviderConfig, provider_config)
 
         provider_kind = provider_config.provider_kind
-        
+        if provider_kind in {SDKProviderKind.COPILOT, SDKProviderKind.GITHUB_COPILOT}:
+            return None
+
         copilot_provider_kind = self._normalize_provider_kind(provider_kind)
 
         api_key = provider_config.api_key
         if not isinstance(api_key, str) or not api_key:
             api_key = ""
-        
+
         wire_api = provider_config.wire_api
         if wire_api is None:
             return None
-
-
 
         base_url = provider_config.base_url
         if not isinstance(base_url, str) or not base_url:
             return None
 
         copilot_provider_config: CopilotProviderConfig = CopilotProviderConfig(
-            type = copilot_provider_kind,
+            type=copilot_provider_kind,
             api_key=api_key,
             wire_api=wire_api.value,
             base_url=base_url,

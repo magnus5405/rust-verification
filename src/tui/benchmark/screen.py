@@ -21,6 +21,7 @@ from textual.widgets import (
     Header,
     Input,
     ProgressBar,
+    RadioButton,
     RadioSet,
     Select,
     Static,
@@ -34,7 +35,7 @@ from src.models.model_manager import ModelManager
 from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.tui.models import ResolvedProviderConfig
 from src.tui.config.services.config_loader import load_flat_runtime_config
-from src.tui.settings import load_settings, save_settings
+from src.tui.settings import load_user_preferences, update_user_preferences
 from src.tui.benchmark import actions
 from src.tui.benchmark.services.benchmark_runner import run_benchmark, run_followup
 from src.tui.benchmark.session_controller import BenchmarkSessionController
@@ -411,6 +412,7 @@ class BenchmarkView:
             self.state.config_error = None
             self._modelManager = ModelManager(self.session_controller.bench_log)
             config = load_flat_runtime_config()
+            preferences = load_user_preferences()
             available_clients = self._modelManager.get_available_clients()
             saved_provider = config.get("selected_provider") or config.get("selected_sdk")
             self.state.provider_id = (
@@ -435,9 +437,8 @@ class BenchmarkView:
 
             self.state.reasoning = _configured_reasoning_effort(config, self.state.provider_id)
             status_message = (
-                "Loaded config: "
-                f"[b]provider={escape(self.state.provider_id)}[/b], "
-                f"[b]model={escape(self.state.model_id or 'default')}[/b]"
+                f"[b]Profile:[/b] {escape(self.state.provider_id)}, "
+                f"[b]Model:[/b] {escape(self.state.model_id or 'default')}"
             )
             if self.state.reasoning:
                 status_message += f", [b]reasoning={escape(self.state.reasoning)}[/b]"
@@ -456,11 +457,17 @@ class BenchmarkView:
             )
             verification_select.value = self.state.selected_verification_method
 
+            self._apply_saved_benchmark_preferences(preferences)
+
             predefined_select = self.query_one("#predefined-select", Select)
             tasks = self._predefined_loader.list_tasks()
             predefined_select.set_options(
                 [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks]
             )
+            if preferences.predefined_task_id:
+                predefined_ids = {task.task_id for task in tasks}
+                if preferences.predefined_task_id in predefined_ids:
+                    predefined_select.value = preferences.predefined_task_id
             self._update_run_button_state()
         except Exception as exc:
             self.state.config_error = str(exc)
@@ -470,6 +477,22 @@ class BenchmarkView:
             self._update_run_button_state()
         finally:
             self._hide_boot_overlay()
+
+    def _apply_saved_benchmark_preferences(self, preferences: Any) -> None:
+        mode = getattr(preferences, "benchmark_type", "")
+        if not isinstance(mode, str) or not mode:
+            return
+        button_id = {
+            "rust_code": "rb-rust",
+            "natural_language": "rb-nl",
+            "cargo_crate": "rb-crate",
+            "predefined_task": "rb-predefined",
+        }.get(mode)
+        if not button_id:
+            return
+        radio_button = self.query_one(f"#{button_id}", RadioButton)
+        radio_button.value = True
+        actions.apply_input_mode(self, button_id)
 
     def _get_benchmark_name(self) -> str:
         return self.query_one("#bench-name", Input).value.strip()
@@ -862,13 +885,20 @@ class BenchmarkView:
             value = event.value
             if isinstance(value, str) and value != self.state.selected_verification_method:
                 self.state.selected_verification_method = value
-                settings = load_settings()
-                settings.verification_method = value
-                settings.selected_provider = self.state.provider_id
-                save_settings(settings)
+                update_user_preferences(
+                    selected_provider=self.state.provider_id,
+                    verification_method=value,
+                )
+        if event.select.id == "predefined-select":
+            if isinstance(event.value, str):
+                update_user_preferences(
+                    benchmark_type="predefined_task",
+                    predefined_task_id=event.value,
+                )
 
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         actions.apply_input_mode(self, event.pressed.id or "")
+        update_user_preferences(benchmark_type=self.state.input_mode)
         self._update_run_button_state()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

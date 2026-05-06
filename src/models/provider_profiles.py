@@ -107,7 +107,9 @@ def provider_display_name(provider_id: str, provider_type: str | None = None) ->
     }
     normalized_type = normalize_provider_type(provider_type or provider_id)
     name = names.get(normalized_type, provider_id)
+
+    # Just return the profile id
     if provider_id not in {"default", normalized_type}:
-        return f"{provider_id} ({name})"
+        return f"{provider_id}"
 
     return name

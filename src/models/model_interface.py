@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
@@ -395,7 +395,7 @@ class SessionConfiguration:
         default_agent_excluded_tools: list[str] | None = None,
         include_sub_agent_streaming_events: bool = True,
         provider_id: str = "",
-        provider_config: Optional[ProviderConfig] = None,
+        provider_config: ProviderConfig | dict[str, Any] | None = None,
         model_capabilities: Any | None = None,
     ) -> None:
         self.permission_handler = permission_handler
@@ -430,7 +430,7 @@ class SessionConfiguration:
         """Return the selected provider profile identifier."""
         return self.provider_id
 
-    def get_provider_config(self) -> ProviderConfig | None:
+    def get_provider_config(self) -> ProviderConfig | dict[str, Any] | None:
         """Return Copilot SDK custom provider configuration, if any."""
         return self.provider_config
 
@@ -483,7 +483,7 @@ class ModelSelectionOption:
 
     id: str
     name: str
-    supported_reasoning_efforts: list[str]
+    supported_reasoning_efforts: list[str] = field(default_factory=list)
     default_reasoning_effort: str | None = None
 
 
