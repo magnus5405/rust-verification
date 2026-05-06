@@ -27,6 +27,7 @@ from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
+from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, CUSTOM_PROVIDER_TYPES, normalize_provider_type
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
@@ -116,6 +117,14 @@ class BenchmarkController:
                 f"Client '{model.client_id}' specified in the configuration is not available. "
                 f"Available clients: {available_clients}"
             )
+        # look into this
+        provider_type = normalize_provider_type(getattr(model.provider, "type", "copilot"))
+        if provider_type in CUSTOM_PROVIDER_TYPES:
+            if not model.model_name:
+                raise RuntimeError(
+                    f"Provider '{model.provider.provider_id}' does not configure a model."
+                )
+            return
 
         client: SDKClient = self._model_manager.get_client(model.client_id)
         available_models: list[ModelSelectionOption] = await client.list_models()
