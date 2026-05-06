@@ -68,30 +68,6 @@ def _load_run_metrics(workspace: Path) -> dict[str, Any] | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _lean_build_success(metrics: dict[str, Any]) -> bool:
-    lean = metrics.get("lean")
-    if not isinstance(lean, dict):
-        return False
-    return bool(
-        lean.get("lean_build_success")
-        or lean.get("lean_build_success_achieved")
-        or lean.get("lean_valid")
-    )
-
-
-def _retry_prompt_after_failed_lean(
-    _workspace: Path,
-    *,
-    attempt: int,
-    max_attempts: int = _MAX_AGENT_TURNS_PER_RUN,
-) -> str:
-    return (
-        f"Lean verification has not succeeded yet. This is manual follow-up "
-        f"{attempt}/{max_attempts}. Inspect the current workspace, fix the remaining "
-        "Lean or translation issues, rerun the relevant build/check commands, and summarize what changed."
-    )
-
-
 def _logging_exc_info(
     exc_type: type[BaseException] | None,
     exc_value: BaseException | None,
@@ -101,80 +77,6 @@ def _logging_exc_info(
     if exc_type is None or exc_value is None:
         return (None, None, None)
     return (exc_type, exc_value, exc_traceback)
-
-
-def _load_selected_sdk_runtime() -> tuple[str, str | None]:
-    try:
-        data = load_config()
-        sdk_id = data.get("selected_sdk")
-        selected_sdk = str(sdk_id) if isinstance(sdk_id, str) and sdk_id else "copilot"
-        reasoning: str | None = None
-
-        raw_sdks = data.get("sdks")
-        if isinstance(raw_sdks, dict):
-            sdk_payload = raw_sdks.get(selected_sdk)
-            if isinstance(sdk_payload, dict):
-                raw_reasoning = sdk_payload.get("reasoning_effort")
-                if raw_reasoning:
-                    reasoning = str(raw_reasoning)
-
-        if reasoning is None:
-            fallback_reasoning = (
-                data.get(f"{selected_sdk}_reasoning_effort")
-                or data.get("copilot_reasoning_effort")
-                or data.get("reasoning_effort")
-            )
-            reasoning = str(fallback_reasoning) if fallback_reasoning else None
-        return selected_sdk, reasoning
-    except Exception:
-        return "copilot", None
-
-
-def _provider_config_from_flat_config(
-    data: dict[str, Any],
-    provider_id: str,
-) -> ResolvedProviderConfig:
-    providers = data.get("providers")
-    payload = providers.get(provider_id) if isinstance(providers, dict) else None
-    provider_payload = payload if isinstance(payload, dict) else {}
-    provider_type = str(provider_payload.get("type", provider_id) or provider_id)
-    if provider_id == "default" and provider_type == "default":
-        provider_type = "copilot"
-    is_hosted_copilot = provider_type == "copilot"
-    fallback_model = data.get(f"{provider_id}_model") or (
-        data.get("copilot_model") if is_hosted_copilot else ""
-    )
-    fallback_reasoning = data.get(f"{provider_id}_reasoning_effort") or (
-        data.get("copilot_reasoning_effort") if is_hosted_copilot else ""
-    )
-    return ResolvedProviderConfig(
-        provider_id=provider_id,
-        type=provider_type,
-        enabled=bool(provider_payload.get("enabled", False)),
-        api_key=str(provider_payload.get("api_key", "") or ""),
-        base_url=str(provider_payload.get("base_url", "") or ""),
-        model=str(provider_payload.get("model", fallback_model) or ""),
-        reasoning_effort=str(provider_payload.get("reasoning_effort", fallback_reasoning) or ""),
-        wire_api=str(provider_payload.get("wire_api", "") or ""),
-        bearer_token=str(provider_payload.get("bearer_token", "") or ""),
-        extra=dict(provider_payload.get("extra", {}))
-        if isinstance(provider_payload.get("extra"), dict)
-        else {},
-    )
-
-
-def _load_selected_provider_runtime() -> tuple[str, ResolvedProviderConfig, str | None]:
-    try:
-        data = load_config()
-        provider_raw = data.get("selected_provider") or data.get("selected_sdk")
-        provider_id = str(provider_raw) if isinstance(provider_raw, str) and provider_raw else "default"
-        provider = _provider_config_from_flat_config(data, provider_id)
-        reasoning = provider.reasoning_effort or None
-        if reasoning is None:
-            _, reasoning = _load_selected_sdk_runtime()
-        return provider_id, provider, reasoning
-    except Exception:
-        return "default", ResolvedProviderConfig(provider_id="default", type="copilot"), None
 
 
 def _sanitize_model_slug(model: str) -> str:
@@ -542,17 +444,6 @@ def _benchmark_batch_dir(
     if disambiguate_reasoning and reasoning_effort:
         model_slug = f"{model_slug}__{_sanitize_model_slug(reasoning_effort)}"
     return out_root / verification_method / task_id / model_slug
-
-
-def _write_benchmark_log_text(log_file: TextIO, text: str, live_logger: logging.Logger | None) -> None:
-    """Write benchmark log text and optionally mirror non-empty lines to live CLI output."""
-    log_file.write(text)
-    log_file.flush()
-    if live_logger is None:
-        return
-    line = text.rstrip("\n")
-    if line:
-        live_logger.info("%s", line)
 
 
 async def _benchmark_run_async(args: argparse.Namespace) -> int:
