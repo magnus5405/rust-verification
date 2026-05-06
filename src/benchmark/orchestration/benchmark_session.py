@@ -994,7 +994,7 @@ async def run_benchmark_session(
     session_cfg = SessionConfiguration(
         client=sdk,
         provider_id=provider_id,
-        provider_config=provider_config.to_dict(),
+        provider_config=provider_config,
         model_capabilities=model_capabilities,
         tools=tools,
         model=model_configuration.model_name,

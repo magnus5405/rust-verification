@@ -27,7 +27,7 @@ from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
-from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, CUSTOM_PROVIDER_TYPES, normalize_provider_type
+from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provider_type
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs

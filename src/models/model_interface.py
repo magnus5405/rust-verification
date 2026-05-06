@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, Generic, List, Literal, Optional, TypeVa
 
 from typing_extensions import NotRequired
 
+from src.models.config.config import ProviderConfig
 from src.models.tools import ToolDef
 
 ToolT = TypeVar("ToolT")
@@ -390,7 +391,7 @@ class SessionConfiguration:
         default_agent_excluded_tools: list[str] | None = None,
         include_sub_agent_streaming_events: bool = True,
         provider_id: str = "",
-        provider_config: dict[str, Any] | None = None,
+        provider_config: Optional[ProviderConfig] = None,
         model_capabilities: Any | None = None,
     ) -> None:
         self.permission_handler = permission_handler
@@ -425,7 +426,7 @@ class SessionConfiguration:
         """Return the selected provider profile identifier."""
         return self.provider_id
 
-    def get_provider_config(self) -> dict[str, Any] | None:
+    def get_provider_config(self) -> ProviderConfig | None:
         """Return Copilot SDK custom provider configuration, if any."""
         return self.provider_config
 

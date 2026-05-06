@@ -490,32 +490,31 @@ class _CopilotClientAdapterImpl(SDKClient):
         if provider_config is None:
             raise ValueError("Session configuration must include provider_config for CopilotClientAdapter")
 
-        provider_kind = provider_config.get("provider_kind")
-        if not isinstance(provider_kind, SDKProviderKind):
-            return None
+        provider_kind = provider_config.provider_kind
         
         copilot_provider_kind = self._normalize_provider_kind(provider_kind)
 
-        api_key = provider_config.get("api_key", None)
+        api_key = provider_config.api_key
         if not isinstance(api_key, str) or not api_key:
             api_key = ""
         
-        wire_api = provider_config.get("wire_api", None)
-
-        if wire_api not in ["completions", "responses"]:
+        wire_api = provider_config.wire_api
+        if wire_api is None:
             return None
 
-        base_url = provider_config.get("base_url", None)
+
+
+        base_url = provider_config.base_url
         if not isinstance(base_url, str) or not base_url:
             return None
 
-        provider_config = CopilotProviderConfig(
+        copilot_provider_config: CopilotProviderConfig = CopilotProviderConfig(
             type = copilot_provider_kind,
             api_key=api_key,
-            wire_api=wire_api,
+            wire_api=wire_api.value,
             base_url=base_url,
         )
-        return provider_config
+        return copilot_provider_config
 
     def _normalize_provider_kind(self, provider_kind: SDKProviderKind) -> Literal["openai", "azure", "anthropic"]:
         match provider_kind:

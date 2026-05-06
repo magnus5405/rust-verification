@@ -12,7 +12,6 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
     ModelSelectionOption,
     SDKClient,
-    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,

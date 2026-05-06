@@ -146,12 +146,10 @@ class SpecialistRunnerFactory:
 
     def get_runner(self) -> SpecialistRunner:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
-            provider_payload = self.provider_config.to_dict()
-
             session_cfg = SessionConfiguration(
                 client=self.client_id,
                 provider_id=self.provider_id,
-                provider_config=provider_payload,
+                provider_config=self.provider_config,
                 model=self.model_id,
                 streaming=True,
                 permission_handler=self.model_manager.get_permission_handler(),
