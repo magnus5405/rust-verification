@@ -13,10 +13,13 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
+from lean_lsp_mcp import main as lean_lsp_mcp_main
 
 from rich.markup import escape
 from textual.widgets import Static
 
+from src.benchmark.orchestration.specialist_runner import SpecialistRunner
+from src.models.config.config import ModelConfiguration
 from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
@@ -24,7 +27,7 @@ from src.benchmark.benchmark import (
     collect_llvm_cov_metrics,
 )
 
-from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType, TaskConfiguration
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.benchmark.orchestration.benchmark_format import (
     LIVE_OUTPUT_TOOLS,
@@ -920,25 +923,22 @@ async def persist_benchmark_metrics(
     workspace_mgr.save_pipeline_log(workspace, pipeline_state)
 
 
-async def run_copilot_benchmark_session(
-    *,
+async def run_benchmark_session(
     modelManager: ModelManager,
-    sdk: str | SDKClientKind,
+    sdk: SDKClientKind,
     workspace: Path,
     workspace_mgr: BenchmarkWorkspace,
-    pipeline_mode: str,
-    model_id: str,
     reasoning: Optional[str],
+    model_configuration: ModelConfiguration,
+    task_configuration: TaskConfiguration,
     task_definition_id: Optional[str],
-    specialist_runner: Callable[[str, str], Any],
+    specialist_runner: SpecialistRunner,
     on_tool_output: Callable[[str], None],
     stream_bridge: BenchmarkSessionBridge,
     running_started_at: Optional[float],
     bench_log_write: Callable[[str], None],
-    provider_id: str = "copilot",
     model_capabilities: Any | None = None,
     send_timeout: float = 2400.0,
-    lean_retry_max_turns: int = 1,
     on_lean_retry: Callable[[int, int], None] | None = None,
     tool_names: set[str] | None = None,
     use_native_custom_agents: bool = True,
@@ -950,20 +950,18 @@ async def run_copilot_benchmark_session(
     skill_names: set[str] | None = None,
     custom_agent_names: set[str] | None = None,
 ) -> BenchmarkSessionOutcome:
-    """Run one SDK-backed tool session for a prepared workspace.
+    """Run one agent session."""
 
-    When *lean_retry_max_turns* > 1, lean recovery reuses the **same** model
-    session (follow-up user messages), matching the TUI. Each turn persists
-    metrics so ``lean_build_success`` can be read from ``results/metrics.json``.
-    """
     outcome = BenchmarkSessionOutcome()
+
+    task_name = task_configuration.benchmark_name
 
     def _blog(text: str) -> None:
         bench_log_write(text + "\n")
 
     try:
         mcp_servers = (
-            aeneas_mcp_server(pipeline_mode, workspace / "proofs") if enable_mcp_servers else {}
+            aeneas_mcp_server(task_name, workspace / "proofs")
         )
     except ValueError as exc:
         outcome.session_error = f"Lean workspace failed to load: {exc}"
@@ -973,11 +971,11 @@ async def run_copilot_benchmark_session(
     metrics_collector = BenchmarkMetricsCollector()
     tools, pipeline = create_benchmark_tools(
         workspace,
-        logger=modelManager._logger,
+        logger=modelManager.get_benchmark_logger(),
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
         metrics=metrics_collector,
-        pipeline_mode=pipeline_mode,
+        pipeline_mode=task_name,
         tool_names=tool_names,
         pipeline_state=pipeline_state,
         turn_type=turn_type,
@@ -988,15 +986,18 @@ async def run_copilot_benchmark_session(
     modelManager.set_permission_logger(_blog)
 
     system_prompt = pipeline.get_system_prompt()
-    user_prompt = user_prompt_override or pipeline.get_user_prompt()
+    user_prompt = pipeline.get_user_prompt()
+
+    provider_config = model_configuration.provider
+    provider_id = provider_config.provider_id
 
     session_cfg = SessionConfiguration(
         client=sdk,
         provider_id=provider_id,
-        provider_config=provider_config,
+        provider_config=provider_config.to_dict(),
         model_capabilities=model_capabilities,
         tools=tools,
-        model=model_id,
+        model=model_configuration.model_name,
         streaming=True,
         system_prompt=system_prompt,
         permission_handler=modelManager.get_permission_handler(),
@@ -1013,7 +1014,7 @@ async def run_copilot_benchmark_session(
     session_cfg.set_config_directory(workspace / "agent")
 
     session_cfg.skill_directories = benchmark_skill_directories(
-        "aeneas" if "aeneas" in pipeline_mode else "hax",
+        "aeneas" if "aeneas" in task_name else "hax",
         skill_names=skill_names,
     )
 
@@ -1022,7 +1023,7 @@ async def run_copilot_benchmark_session(
 
     stream_handler = BenchmarkStreamHandler(
         bridge=stream_bridge,
-        step_mode=pipeline_mode,
+        step_mode=task_name,
         bench_log=_blog,
         pipeline_state=pipeline,
     )
@@ -1063,104 +1064,76 @@ async def run_copilot_benchmark_session(
 
     session.on(_on_event)
 
+
+
+    input_tokens = 0
+    output_tokens = 0
+    t_turn = time.monotonic()
+
     try:
-        for attempt in range(1, lean_retry_max_turns + 1):
-            if attempt > 1:
-                stream_handler.reset_for_follow_up_turn()
-                _blog(f"\n=== Benchmark agent turn {attempt}/{lean_retry_max_turns} ===\n")
-                _blog(
-                    "[session] [lean retry] same SDK session — "
-                    "follow-up user message (recovery prompt).\n"
-                )
+        await send_prompt_and_wait_benchmark_turn(
+            session,
+            {"prompt": current_prompt, "timeout": send_timeout},
+            debug_log=_blog,
+        )
+    except Exception as exc:
+        outcome.session_error = str(exc)
+        _blog(f"ERROR: {exc}")
+        _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
 
-            input_tokens = 0
-            output_tokens = 0
-            t_turn = time.monotonic()
-            turn_error: Exception | None = None
+    turn_elapsed = time.monotonic() - t_turn
+    run_input_tokens_total += input_tokens
+    run_output_tokens_total += output_tokens
 
-            try:
-                await send_prompt_and_wait_benchmark_turn(
-                    session,
-                    {"prompt": current_prompt, "timeout": send_timeout},
-                    debug_log=_blog,
-                )
-            except Exception as exc:
-                turn_error = exc
-                outcome.session_error = str(exc)
-                _blog(f"ERROR: {exc}")
-                _log({"event": "benchmark_error", "error": str(exc)}, source="benchmark")
+    outcome.llm_turn_seconds = turn_elapsed
+    outcome.input_tokens = run_input_tokens_total
+    outcome.output_tokens = run_output_tokens_total
+    outcome.response_text = "".join(stream_handler.state.response_buf)
 
-            turn_elapsed = time.monotonic() - t_turn
-            run_input_tokens_total += input_tokens
-            run_output_tokens_total += output_tokens
+    _log(
+        {
+            "event": "benchmark_session_done",
+            "workspace": str(workspace),
+            "model": model_configuration.model_name,
+            "response_length": len(outcome.response_text),
+            "input_tokens": run_input_tokens_total,
+            "output_tokens": run_output_tokens_total,
+            "elapsed_seconds": round(turn_elapsed, 3),
+        },
+        source="benchmark",
+    )
 
-            outcome.llm_turn_seconds = turn_elapsed
-            outcome.input_tokens = run_input_tokens_total
-            outcome.output_tokens = run_output_tokens_total
-            outcome.response_text = "".join(stream_handler.state.response_buf)
-
-            _log(
-                {
-                    "event": "benchmark_session_done",
-                    "workspace": str(workspace),
-                    "model": model_id,
-                    "response_length": len(outcome.response_text),
-                    "input_tokens": run_input_tokens_total,
-                    "output_tokens": run_output_tokens_total,
-                    "elapsed_seconds": round(turn_elapsed, 3),
-                    "benchmark_turn": attempt,
-                    "benchmark_max_turns": lean_retry_max_turns,
-                },
-                source="benchmark",
-            )
-
-            _blog(
-                "[session] LLM turn ended; persisting metrics (llvm-cov may run here) "
-                "and pipeline_stages.json …"
-            )
-            await persist_benchmark_metrics(
-                workspace=workspace,
-                workspace_mgr=workspace_mgr,
-                pipeline_state=pipeline,
-                collector=metrics_collector,
-                model_id=model_id,
-                reasoning_effort=reasoning,
-                task_definition_id=task_definition_id,
-                running_started_at=running_started_at,
-                run_input_tokens_total=run_input_tokens_total,
-                run_output_tokens_total=run_output_tokens_total,
-                response_length=len(outcome.response_text),
-                last_llm_turn_elapsed_seconds=turn_elapsed,
-                bench_log=_blog,
-            )
-            _blog("[session] Metrics and pipeline log write completed.")
-            _blog(f"\n=== Agent turn finished: {turn_elapsed:.1f}s ===")
-
-            if turn_error is not None:
-                break
+    _blog(
+        "[session] LLM turn ended; persisting metrics (llvm-cov may run here) "
+        "and pipeline_stages.json …"
+    )
+    await persist_benchmark_metrics(
+        workspace=workspace,
+        workspace_mgr=workspace_mgr,
+        pipeline_state=pipeline,
+        collector=metrics_collector,
+        model_id=model_configuration.model_name,
+        reasoning_effort=reasoning,
+        task_definition_id=task_definition_id,
+        running_started_at=running_started_at,
+        run_input_tokens_total=run_input_tokens_total,
+        run_output_tokens_total=run_output_tokens_total,
+        response_length=len(outcome.response_text),
+        last_llm_turn_elapsed_seconds=turn_elapsed,
+        bench_log=_blog,
+    )
+    _blog("[session] Metrics and pipeline log write completed.")
+    _blog(f"\n=== Agent turn finished: {turn_elapsed:.1f}s ===")
 
 
-            if attempt >= lean_retry_max_turns:
-                break
 
-            if on_lean_retry:
-                on_lean_retry(attempt, lean_retry_max_turns)
-
-            if retry_prompt_factory is not None:
-                current_prompt = retry_prompt_factory(
-                    workspace,
-                    attempt + 1,
-                    lean_retry_max_turns,
-                )
-
-    finally:
-        if session is not None:
-            _blog("[session] stopping benchmark session …")
-            try:
-                await modelManager.stop_session()
-            except Exception:
-                pass
-            _blog("[session] benchmark session stopped.")
+    if session is not None:
+        _blog("[session] stopping benchmark session …")
+        try:
+            await modelManager.stop_session()
+        except Exception:
+            pass
+        _blog("[session] benchmark session stopped.")
 
     return outcome
 
@@ -1227,7 +1200,6 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
 
 def run_lean_lsp_mcp() -> int:
     """Run lean-lsp-mcp with benchmark workspace safety hooks installed."""
-    from lean_lsp_mcp import main as lean_lsp_mcp_main
 
     install_lean_lsp_mcp_safety_hooks()
     return int(lean_lsp_mcp_main() or 0)

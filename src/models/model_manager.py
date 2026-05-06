@@ -98,6 +98,9 @@ class ModelManager:
         """Return the currently active model session, if one exists."""
         return self._session
 
+    def get_benchmark_logger(self) -> Callable[[str], None]:
+        return self._logger
+
     async def stop_session(self) -> None:
         """Stop the currently active model session, if one exists."""
         active_client_id = self._active_client_id
