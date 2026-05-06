@@ -29,6 +29,13 @@ class ModelManager:
         self._workspace_mgr = BenchmarkWorkspace()
         self._permission_handler: StateAwareToolRequestHandler | None = None
 
+    async def start_all_clients(self) -> None:
+        """Start all available clients."""
+        for client_id, client in self._clients.items():
+            self._logger(f"Starting client '{client_id}'...")
+            await client.start()
+            self._logger(f"Client '{client_id}' started.")
+
     def get_available_clients(self) -> list[str]:
         """Return a list of available client/backend identifiers."""
         return list(self._clients.keys())

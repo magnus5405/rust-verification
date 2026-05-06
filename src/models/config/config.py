@@ -166,21 +166,19 @@ class SettingsManager():
         
         wire_api_raw = provider.get("wire_api")
         if wire_api_raw is not None and isinstance(wire_api_raw, str):
-            try:
-                wire_api = WireApiKind(wire_api_raw)
-            except ValueError:
-                wire_api = None
+            wire_api = WireApiKind(wire_api_raw)
         else:
             wire_api = None
 
         provider_kind_raw = provider.get("provider_kind")
         if provider_kind_raw is not None and isinstance(provider_kind_raw, str):
-            try:
-                provider_kind = SDKProviderKind(provider_kind_raw)
-            except ValueError:
-                provider_kind = SDKProviderKind.COPILOT
-        else:
-            provider_kind = SDKProviderKind.COPILOT
+            provider_kind = SDKProviderKind(provider_kind_raw)
+        
+        if not isinstance(provider_kind, SDKProviderKind):
+            raise ValueError("Missing or invalid provider_kind in provider configuration")
+
+        if provider_kind ==SDKProviderKind.OPENAI_COMPATIBLE and not isinstance(wire_api, WireApiKind):
+            raise ValueError("provider_kind 'openai-compatible' requires a valid wire_api in provider configuration")
 
         api_key_raw = provider.get("api_key")
         api_key = cls._optional_str(api_key_raw)
