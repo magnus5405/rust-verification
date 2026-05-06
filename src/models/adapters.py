@@ -6,6 +6,7 @@ from copilot import CopilotSession, define_tool as define_copilot_tool
 from copilot.session import SessionConfig as CopilotSessionConfig
 from copilot.generated.session_events import PermissionRequest as CopilotPermissionRequest
 from copilot.generated.session_events import SessionEvent as CopilotSessionEvent
+from copilot.session import ProviderConfig as CopilotProviderConfig
 
 from copilot.session import (
     CustomAgentConfig as CopilotCustomAgentConfig,
@@ -16,6 +17,7 @@ from copilot.session import (
 )
 from copilot.tools import Tool as CopilotTool
 
+from src.models.config.config import SDKProviderKind
 from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
@@ -413,7 +415,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         if model:
             copilot_config_dict["model"] = model
 
-        provider_config = getattr(session_cfg, "provider_config", None)
+        provider_config = self._build_copilot_provider_config(session_cfg)
         if provider_config:
             copilot_config_dict["provider"] = provider_config
 
@@ -482,6 +484,47 @@ class _CopilotClientAdapterImpl(SDKClient):
     def get_tool_factory(self) -> ToolFactoryInterface[Any, Any] | None:
         """Copilot sessions do not expose a separate tool factory on the client."""
         return None
+    
+    def _build_copilot_provider_config(self, session_cfg: SessionConfiguration) -> Optional[CopilotProviderConfig]:
+        provider_config = session_cfg.provider_config
+        if provider_config is None:
+            raise ValueError("Session configuration must include provider_config for CopilotClientAdapter")
+
+        provider_kind = provider_config.get("provider_kind")
+        if not isinstance(provider_kind, SDKProviderKind):
+            return None
+        
+        copilot_provider_kind = self._normalize_provider_kind(provider_kind)
+
+        api_key = provider_config.get("api_key", None)
+        if not isinstance(api_key, str) or not api_key:
+            api_key = ""
+        
+        wire_api = provider_config.get("wire_api", None)
+
+        if wire_api not in ["completions", "responses"]:
+            return None
+
+        base_url = provider_config.get("base_url", None)
+        if not isinstance(base_url, str) or not base_url:
+            return None
+
+        provider_config = CopilotProviderConfig(
+            type = copilot_provider_kind,
+            api_key=api_key,
+            wire_api=wire_api,
+            base_url=base_url,
+        )
+        return provider_config
+
+    def _normalize_provider_kind(self, provider_kind: SDKProviderKind) -> Literal["openai", "azure", "anthropic"]:
+        match provider_kind:
+            case SDKProviderKind.OPENAI_COMPATIBLE | SDKProviderKind.OPENAI | SDKProviderKind.OLLAMA:
+                return "openai"
+            case SDKProviderKind.ANTHROPIC:
+                return "anthropic"
+            case SDKProviderKind.COPILOT | SDKProviderKind.GITHUB_COPILOT:
+                return "openai"
 
 
 class _CopilotSessionAdapterImpl(SDKSession):
