@@ -12,14 +12,7 @@ import urllib.request
 
 from urllib.request import Request, urlopen
 
-from src.tui.models import ResolvedProviderConfig
-from src.tui.settings import (
-    DEFAULT_PROVIDER_ID,
-    flatten_settings,
-    load_settings,
-    save_settings,
-    update_sdk_settings,
-)
+from src.models.model_interface import normalize_sdk_client_id
 
 if TYPE_CHECKING:
     from src.models.model_interface import SDKClientKind
@@ -71,9 +64,9 @@ class SettingsManager():
             return None
 
     @classmethod
-    def load_model_configurations(
+    def load_model_profiles(
         cls
-    ) -> list[ModelConfiguration]:
+    ) -> list[ModelProfile]:
         """Load model configurations from JSON list at .project-config/model_config.json."""
         config_path = cls.MODEL_CONFIG_PATH
         if not config_path.is_file():
@@ -87,17 +80,17 @@ class SettingsManager():
             raise ValueError("Invalid model configuration format: expected a JSON list")
     
 
-        configs: list[ModelConfiguration] = []
+        configs: list[ModelProfile] = []
         for item in payload:
-            config = cls._model_configuration_from_payload(item)
+            config = cls._model_profile_from_payload(item)
             configs.append(config)
 
         return configs
 
     @classmethod
-    def save_model_configurations(
+    def save_model_profiles(
         cls,
-        configurations: list[ModelConfiguration],
+        profiles: list[ModelProfile],
         path: Path | None = None,
     ) -> None:
         """Persist model configurations as a JSON list.
@@ -106,14 +99,47 @@ class SettingsManager():
         """
         config_path = path or cls.MODEL_CONFIG_PATH
         config_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = [cls._model_configuration_to_payload(item) for item in configurations]
+
+
+        
+
+
+        payload = [cls._model_profile_to_json_payload(item) for item in profiles]
         config_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
 
     @classmethod
-    def _model_configuration_from_payload(cls, payload: Any) -> ModelConfiguration:
+    def _model_profile_from_payload(cls, payload: Any) -> ModelProfile:
         if not isinstance(payload, dict):
-            raise ValueError("Invalid model configuration entry: expected a JSON object")
+            raise ValueError("Invalid model profile entry: expected a JSON object")
+
+        profile_id = payload.get("profile_id")
+        if not isinstance(profile_id, str):
+            raise ValueError("Missing or invalid profile_id in model profile")
+
         
+        main_configuration = payload.get("main_model")
+        if not isinstance(main_configuration, dict):
+            raise ValueError("Missing or invalid main_model configuration in model profile")
+        
+        subagent_configuration: Optional[dict[str, Any]] = payload.get("subagent_model")
+        if not isinstance(subagent_configuration, dict) and subagent_configuration is not None:
+            raise ValueError("Invalid subagent_model configuration in model profile")
+
+        main_model_config = cls._model_configuration_from_payload(main_configuration)
+        if subagent_configuration is not None:
+            subagent_model_config = cls._model_configuration_from_payload(subagent_configuration)
+        else:
+            subagent_model_config = None
+
+        return ModelProfile(
+            profile_id=profile_id,
+            main_model=main_model_config,
+            subagent_model=subagent_model_config,
+        )
+
+        
+    @classmethod
+    def _model_configuration_from_payload(cls, payload: dict[str, Any]) -> ModelConfiguration:
         model_name = payload.get("model_name")
         if not isinstance(model_name, str):
             raise ValueError("Missing model_name in configuration")
@@ -172,17 +198,36 @@ class SettingsManager():
         )
 
     @classmethod
-    def _model_configuration_to_payload(
+    def _model_profile_to_json_payload(
         cls,
-        configuration: ModelConfiguration,
+        configuration: ModelProfile,
     ) -> dict[str, Any]:
-        from src.models.model_interface import normalize_sdk_client_id
+
+
+        main_configuration = configuration.main_model
+
+        subagent_configuration = configuration.subagent_model
+
+        main_configuration_payload: dict[str, Any] = {
+            "model_name": main_configuration.model_name,
+            "provider": main_configuration.provider.to_dict(),
+            "client_id": normalize_sdk_client_id(main_configuration.client_id),
+            "reasoning_effort": main_configuration.reasoning_effort,
+        }
+
+        if subagent_configuration is not None:
+            subagent_configuration_payload: Optional[dict[str, Any]] = {
+                "model_name": subagent_configuration.model_name,
+                "provider": subagent_configuration.provider.to_dict(),
+                "client_id": normalize_sdk_client_id(subagent_configuration.client_id),
+                "reasoning_effort": subagent_configuration.reasoning_effort,
+            }
+        else:
+            subagent_configuration_payload = None
 
         return {
-            "model_name": configuration.model_name,
-            "provider": configuration.provider.to_dict(),
-            "client_id": normalize_sdk_client_id(configuration.client_id),
-            "reasoning_effort": configuration.reasoning_effort,
+            "main_model": main_configuration_payload,
+            "subagent_model": subagent_configuration_payload
         }
 
     
@@ -237,10 +282,20 @@ class ProviderConfig:
             "base_url": self.base_url,
         }
 
+#Unique name for a defined model profile, used for selection and lookup.
+ModelProfileId = str
+
+@dataclass
+class ModelProfile:
+    #user-defined unique name for this model profile, defined in the settings UI when creating the profile
+    profile_id: ModelProfileId
+    main_model: ModelConfiguration
+    subagent_model: Optional[ModelConfiguration] = None
+
 @dataclass
 class ModelConfiguration:
     model_name: str
-    provider: ProviderConfig | ResolvedProviderConfig
+    provider: ProviderConfig
     client_id: SDKClientKind | str
     reasoning_effort: Optional[str] = None
 
@@ -253,26 +308,6 @@ class ModelConfiguration:
 CONFIG_PATH = Path(__file__).with_name("config.yaml")
 
 
-def load_config() -> dict[str, Any]:
-    """Return legacy flat config keys backed by the shared TUI settings store."""
-
-    settings = load_settings(legacy_path=CONFIG_PATH)
-    return flatten_settings(settings)
-
-
-def save_config(model: str, reasoning_effort: str | None = None) -> None:
-    """Persist Copilot model preferences through the shared TUI settings store."""
-
-    settings = load_settings(legacy_path=CONFIG_PATH)
-    updated = update_sdk_settings(
-        "copilot",
-        model=model,
-        reasoning_effort=reasoning_effort,
-        selected_sdk="copilot",
-        settings=settings,
-    )
-    updated.selected_provider = DEFAULT_PROVIDER_ID
-    save_settings(updated)
 
 
 def _fetch_github_user(token: str) -> str | None:

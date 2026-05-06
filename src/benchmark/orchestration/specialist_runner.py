@@ -4,7 +4,7 @@
 #This class is responsible for handling the sessions created when a model runs a subagent tool call.
 import asyncio
 from pathlib import Path
-from typing import Any, Callable, Optional, TypedDict, Awaitable
+from typing import Callable, Optional, TypedDict, Awaitable
 
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
 from src.models.config.config import ProviderConfig
@@ -19,11 +19,11 @@ SpecialistRunner = Callable[[str, str], Awaitable[SpecialistResponse]]
 
 class SpecialistRunnerFactory:
     client_id: str
-    model_manager: Any
+    model_manager: ModelManager
     model_id: str
     reasoning: Optional[str]
     provider_id: str
-    provider_config: ProviderConfig | Any
+    provider_config: ProviderConfig
     bench_log: Optional[ Callable[[str], None] ]
     skill_directories: list[str]
     logger: Callable[[str], None]
@@ -31,12 +31,12 @@ class SpecialistRunnerFactory:
 
     def __init__(self,
         client: SDKClientKind | str,
-        model_manager: ModelManager | Any,
+        model_manager: ModelManager,
         event_log: Callable[[SDKSessionEvent], None],
         model_id: str,
         reasoning: Optional[str],
         provider_id: str,
-        provider_config: ProviderConfig | Any,
+        provider_config: ProviderConfig,
         bench_log: Optional[ Callable[[str], None] ],
         skill_directories: list[str],
         logger: Callable[[str], None],
@@ -146,11 +146,8 @@ class SpecialistRunnerFactory:
 
     def get_runner(self) -> SpecialistRunner:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
-            provider_payload = (
-                self.provider_config
-                if isinstance(self.provider_config, dict)
-                else self.provider_config.to_dict()
-            )
+            provider_payload = self.provider_config.to_dict()
+
             session_cfg = SessionConfiguration(
                 client=self.client_id,
                 provider_id=self.provider_id,

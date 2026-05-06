@@ -323,7 +323,7 @@ class _CopilotClientAdapterImpl(SDKClient):
         self._session: SDKSession | None = None
         self.logger = logger
         self._default_permission_handler = permission_handler
-        super().__init__(model_name=copilot_impl.model_name, config=copilot_impl.config)
+        super().__init__()
 
     def get_token_usage(self) -> Optional[Dict[str, int]]:
         """Delegate token usage to the underlying implementation."""

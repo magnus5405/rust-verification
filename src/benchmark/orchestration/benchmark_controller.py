@@ -4,7 +4,7 @@ import asyncio
 import sys
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.orchestration.benchmark_data import (
@@ -13,7 +13,7 @@ from src.benchmark.orchestration.benchmark_data import (
     PipelineType,
     TaskConfiguration,
 )
-from src.models.config.config import ModelConfiguration
+from src.models.config.config import ModelConfiguration, ModelProfile, ModelProfileId, ProviderConfig, SettingsManager
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory, SpecialistRunner
 from src.benchmark.orchestration.benchmark_session import (
@@ -32,78 +32,13 @@ from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
-from src.tui.models import ResolvedProviderConfig
-from src.tui.settings import resolve_runtime_settings
 
 
 
-def _model_configuration_for_provider(provider: ResolvedProviderConfig) -> ModelConfiguration:
-    return ModelConfiguration(
-        model_name=provider.model,
-        provider=provider,
-        client_id="copilot",
-        reasoning_effort=provider.reasoning_effort or None,
-    )
 
 
-def resolve_profile_model_config(
-    profile_id: str | None = None,
-) -> tuple[ModelConfiguration, ModelConfiguration | None]:
-    """Resolve main and optional subagent model configs for a provider profile."""
-
-    resolved = resolve_runtime_settings()
-    selected_profile = profile_id or resolved.selected_provider
-    provider = resolved.providers.get(selected_profile)
-    if provider is None:
-        provider = ResolvedProviderConfig(provider_id=selected_profile, type=selected_profile)
-
-    main = _model_configuration_for_provider(provider)
-    subagent = None
-    if provider.subagent_profile_id:
-        subagent_provider = resolved.providers.get(provider.subagent_profile_id)
-        if subagent_provider is not None:
-            subagent = _model_configuration_for_provider(subagent_provider)
-    return main, subagent
 
 
-def configuration_for_profile(
-    *,
-    profile_id: str | None,
-    benchmark_name: str,
-    pipeline_mode: str,
-    verification_method: str,
-    workspace_root: Path,
-    turn_type: BenchmarkTurnType,
-    task_id: str | None = None,
-    input_type: str = "rust_code",
-    input_text: str = "",
-    prepared_workspace: Path | None = None,
-    repeat_index: int | None = None,
-    stream_bridge: BenchmarkSessionBridge | None = None,
-    max_retries: int = 1,
-) -> BenchmarkConfiguration:
-    """Build a benchmark configuration from the selected runtime provider profile."""
-
-    model, subagent = resolve_profile_model_config(profile_id)
-    return BenchmarkConfiguration(
-        model=model,
-        subagent=subagent,
-        task=TaskConfiguration(
-            benchmark_name=benchmark_name,
-            task_type=PipelineType(pipeline_mode),
-            turn_type=turn_type,
-            verification_method=verification_method,
-            task_id=task_id,
-            input_type=input_type,
-            input_text=input_text,
-            prepared_workspace=prepared_workspace,
-            repeat_index=repeat_index,
-        ),
-        max_retries=max_retries,
-        workspace_root=workspace_root,
-        profile_id=profile_id,
-        stream_bridge=stream_bridge,
-    )
 
 
 class BenchmarkController:
@@ -132,9 +67,9 @@ class BenchmarkController:
     async def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         """Validate configuration, create a view, and start the benchmark task."""
 
-        await self._validate_model(config.model)
-        if config.subagent is not None:
-            await self._validate_model(config.subagent)
+        await self._validate_model(config.models.main_model)
+        if config.models.subagent_model is not None:
+            await self._validate_model(config.models.subagent_model)
 
         benchmark_dir = self._resolve_workspace(config)
         self._initialize_controller_state(config, benchmark_dir)
@@ -230,6 +165,7 @@ class BenchmarkController:
             workspace,
             view,
             pipeline_state=self._pipeline,
+            stage_index=0,
         )
 
     async def run_sequential_benchmark(
@@ -295,29 +231,29 @@ class BenchmarkController:
     ) -> ModelConfiguration:
         """Extract the subagent configuration from a BenchmarkConfiguration, falling back to the main model configuration
         if a subagent profile is not defined"""
-        if config.subagent is not None:
-            return config.subagent
-        return config.model
+        if config.models.subagent_model is not None:
+            return config.models.subagent_model
+        return config.models.main_model
 
     async def _run_single_controller_session(
         self,
         config: BenchmarkConfiguration,
         workspace: Path,
         view: BenchmarkView,
-        *,
-        pipeline_state: Pipeline | None = None,
-        stage_index: int | None = None,
-        user_prompt_override: str | None = None,
-        prepare_workspace: bool = True,
+        pipeline_state: Pipeline,
+        stage_index: int,
+        user_prompt_override: Optional[str] = None,
+        prepare_workspace: Optional[bool] = True,
     ) -> BenchmarkSessionOutcome:
         workspace_mgr = BenchmarkWorkspace(base_dir=workspace.parent)
         bridge = self._stream_bridge(config, view)
         pipeline_mode = config.task.task_type.value
         verification_method = config.task.verification_method
         pipeline = pipeline_state or self._pipeline
-        if stage_index is not None:
-            pipeline.active_step = stage_index
-            pipeline.current_stage_passed = pipeline.current_step().goal == "NONE"
+        
+        pipeline.active_step = stage_index
+        pipeline.current_stage_passed = pipeline.current_step().goal == "NONE"
+        
         self._model_manager.set_pipeline(pipeline)
         bridge.on_pipeline_initialized(pipeline)
         self._available_tools = initialize_tool_defs()
@@ -345,14 +281,16 @@ class BenchmarkController:
             _bench_log_write(line if line.endswith("\n") else f"{line}\n")
             bridge.on_tool_output(line.rstrip("\n"))
 
-        provider_id: str = config.model.provider.provider_id
+        main_model = config.models.main_model
+
+
         system_prompt = pipeline.get_system_prompt()
         _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
         _bench_log_write(f"Workspace: {workspace}\n")
         _bench_log_write(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-        _bench_log_write(f"Provider: {provider_id}\n")
-        _bench_log_write(f"Model: {config.model.model_name}\n")
-        _bench_log_write(f"Reasoning effort: {config.model.reasoning_effort}\n")
+        _bench_log_write(f"Provider: {main_model.provider.provider_id}\n")
+        _bench_log_write(f"Model: {main_model.model_name}\n")
+        _bench_log_write(f"Reasoning effort: {main_model.reasoning_effort}\n")
         _bench_log_write(f"System prompt:\n```md\n{system_prompt}\n```\n\n")
 
         if prepare_workspace:
@@ -378,32 +316,30 @@ class BenchmarkController:
         specialist: SpecialistRunner = specialist_factory.get_runner()
 
         no_subagent_defined: bool
-        if config.subagent is None:
+        if config.models.subagent_model is None:
             no_subagent_defined = True
         else:
             no_subagent_defined = False
 
         outcome = await run_copilot_benchmark_session(
             modelManager=self._model_manager,
-            sdk=config.model.client_id,
+            sdk=main_model.client_id,
             workspace=workspace,
             workspace_mgr=workspace_mgr,
             pipeline_mode=pipeline_mode,
-            model_id=config.model.model_name,
-            reasoning=config.model.reasoning_effort,
+            model_id=main_model.model_name,
+            reasoning=main_model.reasoning_effort,
             task_definition_id=config.task.task_id,
             specialist_runner=specialist,
             on_tool_output=_tool_line,
             stream_bridge=bridge,
             running_started_at=time.monotonic(),
             bench_log_write=_bench_log_write,
-            provider_id=config.model.provider.provider_id,
-            provider_config=copilot_provider_config_for_provider(config.model.provider),
+            provider_id=main_model.provider.provider_id,
             lean_retry_max_turns=1,
             tool_names=tool_names,
             use_native_custom_agents=no_subagent_defined,
             retry_prompt_factory=self._retry_prompt,
-            pipeline_completion_predicate=self._pipeline_complete,
             pipeline_state=pipeline,
             turn_type=config.task.turn_type,
             user_prompt_override=user_prompt_override,

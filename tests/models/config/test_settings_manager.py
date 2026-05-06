@@ -6,6 +6,7 @@ import pytest
 
 from src.models.config.config import (
     ModelConfiguration,
+    ModelProfile,
     ProviderConfig,
     SDKProviderKind,
     SettingsManager,
@@ -33,45 +34,58 @@ def _sample_model_configuration() -> ModelConfiguration:
     )
 
 
+def _sample_model_profile(
+    main_model: ModelConfiguration | None = None,
+    subagent_model: ModelConfiguration | None = None,
+) -> ModelProfile:
+    return ModelProfile(
+        profile_id="test-profile",
+        main_model=main_model or _sample_model_configuration(),
+        subagent_model=subagent_model,
+    )
+
+
 @pytest.mark.asyncio
-async def test_save_and_load_model_configurations_roundtrip(
+async def test_save_and_load_model_profiles_roundtrip(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_file = tmp_path / "model_config.json"
     monkeypatch.setattr(SettingsManager, "MODEL_CONFIG_PATH", config_file)
 
-    original = _sample_model_configuration()
+    original = _sample_model_profile()
 
-    SettingsManager.save_model_configurations([original])
+    SettingsManager.save_model_profiles([original])
     assert config_file.is_file(), "Expected model_config.json to be written"
 
-    loaded = SettingsManager.load_model_configurations()
+    loaded = SettingsManager.load_model_profiles()
 
     assert len(loaded) == 1
     restored = loaded[0]
 
-    assert restored.model_name == original.model_name
-    assert restored.client_id == original.client_id
-    assert restored.reasoning_effort == original.reasoning_effort
+    assert restored.main_model.model_name == original.main_model.model_name
+    assert restored.main_model.client_id == original.main_model.client_id
+    assert restored.main_model.reasoning_effort == original.main_model.reasoning_effort
 
-    assert restored.provider.provider_id == original.provider.provider_id
-    assert restored.provider.wire_api == original.provider.wire_api
-    assert restored.provider.api_key == original.provider.api_key
-    assert restored.provider.base_url == original.provider.base_url
+    assert restored.main_model.provider.provider_id == original.main_model.provider.provider_id
+    assert restored.main_model.provider.wire_api == original.main_model.provider.wire_api
+    assert restored.main_model.provider.api_key == original.main_model.provider.api_key
+    assert restored.main_model.provider.base_url == original.main_model.provider.base_url
+
+    assert restored.subagent_model is None
 
 
 
 @pytest.mark.asyncio
-async def test_save_and_load_multiple_configurations(
+async def test_save_and_load_multiple_profiles(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_file = tmp_path / "model_config.json"
     monkeypatch.setattr(SettingsManager, "MODEL_CONFIG_PATH", config_file)
 
-    first = _sample_model_configuration()
-    second = ModelConfiguration(
+    first_main = _sample_model_configuration()
+    second_main = ModelConfiguration(
         model_name="second-model",
         provider=ProviderConfig(
             provider_id="other-provider",
@@ -83,13 +97,37 @@ async def test_save_and_load_multiple_configurations(
         client_id=SDKClientKind.COPILOT_CLIENT,
         reasoning_effort=None,
     )
+    subagent = ModelConfiguration(
+        model_name="subagent-model",
+        provider=ProviderConfig(
+            provider_id="subagent-provider",
+            wire_api=WireApiKind.RESPONSES,
+            api_key="sk-subagent-key",
+            provider_kind=SDKProviderKind.OPENAI,
+            base_url="https://subagent.example.com/v1",
+        ),
+        client_id=SDKClientKind.COPILOT_CLIENT,
+        reasoning_effort="low",
+    )
 
-    SettingsManager.save_model_configurations([first, second])
+    first = _sample_model_profile(main_model=first_main)
+    second = _sample_model_profile(main_model=second_main, subagent_model=subagent)
 
-    loaded = SettingsManager.load_model_configurations()
+    SettingsManager.save_model_profiles([first, second])
+
+    loaded = SettingsManager.load_model_profiles()
     assert len(loaded) == 2
 
-    assert loaded[0].model_name == "test-model"
-    assert loaded[1].model_name == "second-model"
-    assert loaded[1].provider.base_url == "http://localhost:11434"
-    assert loaded[1].reasoning_effort is None
+    assert loaded[0].main_model.model_name == "test-model"
+    assert loaded[0].subagent_model is None
+
+    assert loaded[1].main_model.model_name == "second-model"
+    assert loaded[1].main_model.provider.base_url == "http://localhost:11434"
+    assert loaded[1].main_model.reasoning_effort is None
+
+    assert loaded[1].subagent_model is not None
+    assert loaded[1].subagent_model.model_name == "subagent-model"
+    assert loaded[1].subagent_model.provider.provider_id == "subagent-provider"
+    assert loaded[1].subagent_model.provider.wire_api == WireApiKind.RESPONSES
+    assert loaded[1].subagent_model.provider.api_key == "sk-subagent-key"
+    assert loaded[1].subagent_model.reasoning_effort == "low"

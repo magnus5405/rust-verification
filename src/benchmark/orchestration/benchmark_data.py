@@ -5,7 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
 
-from src.models.config.config import ModelConfiguration
+from src.models.config.config import ModelConfiguration, ModelProfile
 
 
 # Enum to determine whether the benchmark is continuous or sequential
@@ -37,8 +37,7 @@ class TaskConfiguration:
 
 @dataclass
 class BenchmarkConfiguration:
-    model: ModelConfiguration
-    subagent: Optional[ModelConfiguration]
+    models: ModelProfile
     task: TaskConfiguration
     max_retries: int
     workspace_root: Path

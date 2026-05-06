@@ -1,7 +1,7 @@
 """Model and SDK tool interfaces for AI code generation and configuration."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
@@ -35,7 +35,7 @@ class SDKClient(ABC):
     """Abstract interface for AI models."""
 
     @abstractmethod
-    def __init__(self, model_name: str, config: Optional[Dict[str, Any]] = None):
+    def __init__(self, model_name: Optional[str] = None, config: Optional[Dict[str, Any]] = None):
         """
         Initialize the model.
 
@@ -478,7 +478,7 @@ class ModelSelectionOption:
 
     id: str
     name: str
-    supported_reasoning_efforts: list[str] = field(default_factory=list)
+    supported_reasoning_efforts: list[str]
     default_reasoning_effort: str | None = None
 
 
