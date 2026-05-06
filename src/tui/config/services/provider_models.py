@@ -38,7 +38,7 @@ def _json_request(
 
 
 def _model_option(model_id: str, name: str | None = None) -> ModelSelectionOption:
-    return ModelSelectionOption(id=model_id, name=name or model_id)
+    return ModelSelectionOption(id=model_id, name=name or model_id, supported_reasoning_efforts=[])
 
 
 async def discover_provider_models(

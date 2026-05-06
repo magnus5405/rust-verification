@@ -283,7 +283,7 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path:
     adapted_mock_permission_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_mock_permission_handler,
@@ -326,7 +326,7 @@ async def test_copilot_client_rejects_sdk_session_without_session_id(tmp_path: P
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         with pytest.raises(RuntimeError, match="session_id"):
             await client.create_session({"on_permission_request": adapted_handler})
 
@@ -341,7 +341,7 @@ async def test_copilot_client_rejects_missing_required_workspace_path(tmp_path: 
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         with pytest.raises(RuntimeError, match="workspace_path"):
             await client.create_session(
                 {
@@ -364,7 +364,7 @@ async def test_copilot_client_create_session_allows_missing_optional_mcp_servers
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_handler,

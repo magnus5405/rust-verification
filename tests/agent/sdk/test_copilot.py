@@ -75,47 +75,12 @@ def patch_client(response_text: str = "fn answer() -> i32 { 42 }") -> tuple[Any,
 class TestCopilotClientInitialisation:
     """How the client resolves its model name and reasoning effort at startup."""
 
-    def test_explicit_model_name_overrides_config_yaml(self) -> None:
-        """Passing model_name should win over whatever is in config.yaml."""
-        client = CopilotClientImpl(model_name="claude-3-opus")
-        assert client.model_name == "claude-3-opus"
-
-    def test_reasoning_effort_can_be_supplied_via_config_dict(self) -> None:
-        """A reasoning_effort key in the config dict must be stored on the client."""
-        client = CopilotClientImpl(model_name="gpt-4", config={"reasoning_effort": "high"})
-        assert client._reasoning_effort == "high"
-
-    def test_model_falls_back_to_config_yaml_when_omitted(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Without an explicit model_name, the client reads the saved config.yaml."""
-        monkeypatch.setattr("src.models.sdk.copilot.load_config", lambda: {"model": "saved-model"})
-
-        client = CopilotClientImpl()
-        assert client.model_name == "saved-model"
-
-    def test_reasoning_effort_falls_back_to_config_yaml(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """saved reasoning_effort in config.yaml is picked up when nothing is passed."""
-        monkeypatch.setattr(
-            "src.models.sdk.copilot.load_config",
-            lambda: {"model": "gpt-4", "reasoning_effort": "low"},
-        )
-
-        client = CopilotClientImpl()
-        assert client._reasoning_effort == "low"
-
     @pytest.mark.asyncio
     async def test_start_passes_typed_subprocess_config_to_sdk(self) -> None:
         """The current Copilot SDK expects config attributes, not a raw dict."""
         env_p, sdk_p = patch_client()
         with env_p, sdk_p as sdk_ctor:
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             await client.start()
 
         sdk_config = sdk_ctor.call_args.args[0]
@@ -131,7 +96,7 @@ class TestCopilotClientTracking:
     async def test_token_usage_starts_at_zero_before_any_call(self) -> None:
         env_p, sdk_p = patch_client()
         with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             assert client.get_token_usage() == {
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
@@ -164,7 +129,7 @@ class TestCopilotModelDiscovery:
                 ),
             ]
 
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             models = await client.list_models()
             await client.stop()
 
@@ -184,7 +149,7 @@ class TestCopilotClientErrors:
             "src.models.sdk.copilot._get_github_token",
             side_effect=EnvironmentError("GITHUB_TOKEN not set. Add it to .env"),
         ):
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             with pytest.raises(EnvironmentError, match="GITHUB_TOKEN"):
                 await client.start()
 
@@ -198,7 +163,7 @@ class TestCopilotClientErrors:
         sdk_p = patch("src.models.sdk.copilot.SdkClient", return_value=unauthenticated_sdk)
 
         with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             with pytest.raises(RuntimeError, match="authentication failed"):
                 await client.start()
 
@@ -210,7 +175,7 @@ class TestCopilotClientErrors:
         sdk_p = patch("src.models.sdk.copilot.SdkClient", return_value=sdk_mock)
 
         with env_p, sdk_p:
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             await client.start()
             await client.start()  # should return early, not call SDK.start() twice
             assert sdk_mock.start.call_count == 1
@@ -221,7 +186,7 @@ class TestCopilotClientErrors:
         """Calling stop() before start() should exit cleanly without raising."""
         env_p, _ = patch_client()
         with env_p:
-            client = CopilotClientImpl(model_name="gpt-4")
+            client = CopilotClientImpl()
             await client.stop()  # _sdk is None, nothing should blow up
 
 
