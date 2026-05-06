@@ -48,6 +48,19 @@ def _sample_model_profile(
 
 
 @pytest.mark.asyncio
+async def test_load_model_profiles_missing_file_returns_empty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "model_config.json"
+    monkeypatch.setattr(SettingsManager, "MODEL_CONFIG_PATH", config_file)
+
+    loaded = SettingsManager.load_model_profiles()
+
+    assert loaded == []
+
+
+@pytest.mark.asyncio
 async def test_save_and_load_model_profiles_roundtrip(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

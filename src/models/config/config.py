@@ -70,7 +70,7 @@ class SettingsManager():
         """Load model configurations from JSON list at .project-config/model_config.json."""
         config_path = cls.MODEL_CONFIG_PATH
         if not config_path.is_file():
-            raise FileNotFoundError(f"Model configuration file not found at {config_path}")
+            return []
         try:
             payload = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -297,7 +297,7 @@ class ModelProfile:
 class ModelConfiguration:
     model_name: str
     provider: ProviderConfig
-    client_id: SDKClientKind | str
+    client_id: SDKClientKind
     reasoning_effort: Optional[str] = None
 
     @property
@@ -336,11 +336,8 @@ __all__ = [
     "CONFIG_PATH",
     "ModelConfiguration",
     "ProviderConfig",
-    "ResolvedProviderConfig",
     "SDKProviderKind",
     "SettingsManager",
     "WireApiKind",
     "_fetch_github_user",
-    "load_config",
-    "save_config",
 ]
