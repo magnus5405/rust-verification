@@ -20,7 +20,7 @@ class BenchmarkConfigurationFactory:
         verification_method: str,
         workspace_root: Path,
         turn_type: BenchmarkTurnType,
-        task_id: str | None = None,
+        task_id: str,
         input_type: str = "rust_code",
         input_text: str = "",
         prepared_workspace: Path | None = None,

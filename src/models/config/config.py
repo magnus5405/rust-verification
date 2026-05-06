@@ -45,8 +45,8 @@ class SettingsManager():
     )
 
     @classmethod
-    def get_github_user(cls) -> Optional[str]:
-        token = cls.get_github_token()
+    def get_github_user(cls, token: Optional[str] = None) -> Optional[str]:
+        token = token or cls.get_github_token()
         """Fetch GitHub username using the token via REST API."""
         request = Request(
             "https://api.github.com/user",
@@ -62,6 +62,18 @@ class SettingsManager():
                 return str(login) if isinstance(login, str) else None
         except Exception:
             return None
+
+    @classmethod
+    def resolve_profile_model_config(
+        cls,
+        profile_id: ModelProfileId,
+    ) -> Optional[ModelProfile]:
+        """Helper to resolve a model profile from settings by ID, returning None if not found."""
+        profiles = cls.load_model_profiles()
+        for profile in profiles:
+            if profile.profile_id == profile_id:
+                return profile
+        return None
 
     @classmethod
     def load_model_profiles(

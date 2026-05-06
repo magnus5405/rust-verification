@@ -29,8 +29,8 @@ class TaskConfiguration:
     benchmark_name: str
     task_type: PipelineType
     turn_type: BenchmarkTurnType
+    task_id: str
     verification_method: str = "aeneas"
-    task_id: str | None = None
     input_type: str = "rust_code"
     input_text: str = ""
     prepared_workspace: Path | None = None

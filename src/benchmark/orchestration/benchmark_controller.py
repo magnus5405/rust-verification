@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from src.benchmark.aeneas_util import aeneas_init
+from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
     BenchmarkTurnType,
@@ -70,6 +71,18 @@ class BenchmarkController:
 
         benchmark_dir = self._resolve_workspace(config)
         self._initialize_controller_state(config, benchmark_dir)
+
+        task_loader = PredefinedTaskLoader()
+
+        predefined_task = task_loader.resolve(task_id = config.task.task_id)
+
+ 
+        PredefinedTaskLoader.materialize(
+            workspace=benchmark_dir,
+            task=predefined_task,
+            verification_method=config.task.verification_method,
+        )
+
         view = BenchmarkView(workspace=benchmark_dir, on_end=self.abort)
         self._active_view = view
 

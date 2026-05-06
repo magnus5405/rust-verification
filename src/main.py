@@ -19,11 +19,10 @@ import threading
 import time
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Callable, Iterator, TextIO
+from typing import TYPE_CHECKING, Any, Callable, Iterator
 
-from src.models.config import load_config
-from src.models.model_manager import ModelManager
-from src.tui.models import ResolvedProviderConfig
+from src.benchmark.orchestration.benchmark_configuration import BenchmarkConfigurationFactory
+from src.models.config.config import SettingsManager
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
 from src.benchmark.cli_pretty import (
     format_pretty_meta_line,
@@ -34,8 +33,6 @@ from src.benchmark.cli_pretty import (
 )
 from src.benchmark.orchestration.benchmark_controller import (
     BenchmarkController,
-    configuration_for_profile,
-    resolve_profile_model_config,
 )
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.benchmark.orchestration.benchmark_session import HeadlessBenchmarkBridge
@@ -470,212 +467,180 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
     pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
-    try:
-        main_model, _subagent_model = resolve_profile_model_config(args.profile)
-    except Exception as exc:
-        logger.error("Failed to load profile configuration: %s", exc)
+
+    
+    profile = SettingsManager.resolve_profile_model_config(args.profile)
+    if profile is None:
+        logger.error("Model profile with ID '%s' not found in settings.", args.profile)
         return 1
-    if not main_model.model_name:
-        logger.error("Profile '%s' does not configure a model.", args.profile or "<selected>")
-        return 1
-    model = main_model.model_name
-    reasoning = main_model.reasoning_effort
+
+    controller = BenchmarkController(
+        callback=lambda msg: logger.debug("%s", msg),
+    )
+ 
+    model = profile.main_model.model_name
+    reasoning = profile.main_model.reasoning_effort
     model_labels = [model]
 
     exit_code = 0
 
-    model_manager = ModelManager(lambda msg: logger.debug("%s", msg))
-    available_clients = model_manager.get_available_clients()
-    sdk_id = main_model.client_id
-    if sdk_id not in available_clients:
-        if "copilot" in available_clients:
-            logger.warning(
-                "Configured SDK '%s' is not available; defaulting to 'copilot'.",
-                sdk_id,
-            )
-            sdk_id = "copilot"
-        elif available_clients:
-            fallback_client = available_clients[0]
-            logger.warning(
-                "Configured SDK '%s' is not available; defaulting to '%s'.",
-                sdk_id,
-                fallback_client,
-            )
-            sdk_id = fallback_client
-        else:
-            logger.error("No SDK backends are available.")
-            return 1
-
-    try:
-        await model_manager.start_client(sdk_id)
-    except EnvironmentError as exc:
-        logger.error("%s", exc)
-        return 1
-
-    try:
-        if pretty_mode:
-            print()
-            print(f"{sdk_id} SDK started and authenticated")
-            print()
-        elif args.verification_method is not None:
-            logger.info(
-                "Overriding task verification method for %s: %s -> %s",
-                task.task_id,
-                task.verification_method,
-                effective_method,
-            )
-
-        benchmark_started_monotonic = time.monotonic()
+    if args.verification_method is not None:
         logger.info(
-            "Using profile %s model %s reasoning %s",
-            args.profile or "<selected>",
-            model,
-            reasoning if reasoning else "<none>",
+            "Overriding task verification method for %s: %s -> %s",
+            task.task_id,
+            task.verification_method,
+            effective_method,
         )
 
-        batch_dir = _benchmark_batch_dir(
-            out_root,
-            task_id=task.task_id,
-            verification_method=effective_method,
-            model=model,
-            reasoning_effort=reasoning,
-            disambiguate_reasoning=False,
-        )
-        run_dirs: list[Path] = []
-        next_run_index = _next_run_index(batch_dir)
-        for i in range(args.repeat):
-            run_name = f"run_{next_run_index + i:03d}"
-            if not pretty_mode:
-                logger.info(
-                    "[%s | %s] %s start (%d/%d)",
-                    task.task_id,
-                    model,
-                    run_name,
-                    i + 1,
-                    args.repeat,
-                )
-            ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
-            ws = ws_mgr.create(
+    benchmark_started_monotonic = time.monotonic()
+    logger.info(
+        "Using profile %s model %s reasoning %s",
+        args.profile or "<selected>",
+        model,
+        reasoning if reasoning else "<none>",
+    )
+
+    batch_dir = _benchmark_batch_dir(
+        out_root,
+        task_id=task.task_id,
+        verification_method=effective_method,
+        model=model,
+        reasoning_effort=reasoning,
+        disambiguate_reasoning=False,
+    )
+    run_dirs: list[Path] = []
+    next_run_index = _next_run_index(batch_dir)
+    for i in range(args.repeat):
+        run_name = f"run_{next_run_index + i:03d}"
+        if not pretty_mode:
+            logger.info(
+                "[%s | %s] %s start (%d/%d)",
+                task.task_id,
+                model,
                 run_name,
-                input_type=task.input_type,
-                verification_method=effective_method,
+                i + 1,
+                args.repeat,
             )
-            PredefinedTaskLoader.materialize(
-                ws,
-                task,
-                verification_method=effective_method,
-            )
+        
 
-            t0 = time.monotonic()
-            pipeline_step_holder = [1]
+        t0 = time.monotonic()
+        pipeline_step_holder = [1]
 
-            def _on_pipeline_step(step_index: int) -> None:
-                pipeline_step_holder[0] = step_index
+        def _on_pipeline_step(step_index: int) -> None:
+            pipeline_step_holder[0] = step_index
 
-            def _on_visible(text: str) -> None:
-                if text and not pretty_mode:
-                    logger.info("%s", text)
+        def _on_visible(text: str) -> None:
+            if text and not pretty_mode:
+                logger.info("%s", text)
 
-            bridge = HeadlessBenchmarkBridge(
-                on_pipeline_step=_on_pipeline_step,
-                on_visible=_on_visible,
-            )
-            controller = BenchmarkController(
-                callback=lambda msg: logger.debug("%s", msg),
-                model_manager=model_manager,
-            )
-            config = configuration_for_profile(
-                profile_id=args.profile,
-                benchmark_name=run_name,
-                pipeline_mode=pipeline_mode,
-                verification_method=effective_method,
-                workspace_root=batch_dir,
-                turn_type=BenchmarkTurnType.CONTINUOUS,
-                task_id=task.task_id,
-                input_type=task.input_type,
-                prepared_workspace=ws,
-                stream_bridge=bridge,
-            )
-            view = await controller.start_with_configuration(config)
-            run_label = f"[{run_name}]"
-            if pretty_mode:
-                pretty_title = task.name.strip() if task.name else task.task_id
-                meta = format_pretty_meta_line(
-                    pipeline_mode, model_labels, task.task_id, args.repeat
-                )
-                outcome = await run_with_braille_spinner(
-                    view.wait(),
-                    title=pretty_title,
-                    meta_line=meta,
-                    model=model,
-                    run_index=i + 1,
-                    repeat_total=args.repeat,
-                    run_label=run_label,
-                    get_stage=lambda: pipeline_step_holder[0],
-                    benchmark_started_monotonic=benchmark_started_monotonic,
-                    run_started_monotonic=t0,
-                    log_path=ws / "benchmark.log",
-                )
-            else:
-                outcome = await view.wait()
-            run_elapsed_seconds = time.monotonic() - t0
-            run_dirs.append(ws)
-
-            metrics_data = _load_run_metrics(ws)
-            summary_line = _format_run_summary(
-                ws,
-                elapsed_seconds=run_elapsed_seconds,
-                session_error=outcome.session_error if outcome else None,
-            )
-            if pretty_mode:
-                session_error = outcome.session_error if outcome else None
-                passed = run_passed(metrics_data, session_error)
-                rl = format_reasoning_label(reasoning)
-                if passed:
-                    print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
-                else:
-                    print(f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
-                tok = metrics_data.get("tokens", {}) if metrics_data else {}
-                tok_n = tok.get("tokens_total") if isinstance(tok, dict) else None
-                tok_int = int(tok_n) if isinstance(tok_n, (int, float)) else 0
-                print(
-                    f"Finished in {int(round(run_elapsed_seconds))} seconds "
-                    f"using {tok_int} tokens."
-                )
-                for line in format_run_detail_lines(metrics_data):
-                    print(line)
-                print()
-            else:
-                logger.info(
-                    "[%s | %s] %s done (%d/%d): %s",
-                    task.task_id,
-                    model,
-                    run_name,
-                    i + 1,
-                    args.repeat,
-                    summary_line,
-                )
-            if outcome and outcome.session_error:
-                logger.warning("Run %s model %s: %s", run_name, model, outcome.session_error)
-                exit_code = 1
-
-        payload = aggregate_batch(
-            task_id=task.task_id,
-            model=model,
-            input_type=task.input_type,
-            batch_dir=batch_dir,
-            run_dirs=run_dirs,
+        bridge = HeadlessBenchmarkBridge(
+            on_pipeline_step=_on_pipeline_step,
+            on_visible=_on_visible,
         )
-        write_aggregate_json(batch_dir, payload)
-        if pretty_mode:
-            logger.debug("Wrote %s", batch_dir / "aggregate.json")
-        else:
-            logger.info("Wrote %s", batch_dir / "aggregate.json")
+        
 
+        ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
+        ws = ws_mgr.create(
+            run_name,
+            input_type=task.input_type,
+            verification_method=effective_method,
+        )
+
+        #TODO: add retries to cmdline params
+        max_retries=3
+        
+        benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
+            profile_id=args.profile,
+            benchmark_name=run_name,
+            pipeline_mode=pipeline_mode,
+            verification_method=effective_method,
+            workspace_root=batch_dir,
+            turn_type=BenchmarkTurnType.CONTINUOUS,
+            task_id=task.task_id,
+            input_type=task.input_type,
+            prepared_workspace=ws,
+            stream_bridge = bridge,
+            max_retries=max_retries,
+        )
+
+        view = await controller.start_with_configuration(benchmark_configuration)
+        run_label = f"[{run_name}]"
         if pretty_mode:
-            print("Benchmark finished.")
-    finally:
-        await model_manager.stop_client(sdk_id)
+            pretty_title = task.name.strip() if task.name else task.task_id
+            meta = format_pretty_meta_line(
+                pipeline_mode, model_labels, task.task_id, args.repeat
+            )
+            outcome = await run_with_braille_spinner(
+                view.wait(),
+                title=pretty_title,
+                meta_line=meta,
+                model=model,
+                run_index=i + 1,
+                repeat_total=args.repeat,
+                run_label=run_label,
+                get_stage=lambda: pipeline_step_holder[0],
+                benchmark_started_monotonic=benchmark_started_monotonic,
+                run_started_monotonic=t0,
+                log_path=ws / "benchmark.log",
+            )
+        else:
+            outcome = await view.wait()
+        run_elapsed_seconds = time.monotonic() - t0
+        run_dirs.append(ws)
+
+        metrics_data = _load_run_metrics(ws)
+        summary_line = _format_run_summary(
+            ws,
+            elapsed_seconds=run_elapsed_seconds,
+            session_error=outcome.session_error if outcome else None,
+        )
+        if pretty_mode:
+            session_error = outcome.session_error if outcome else None
+            passed = run_passed(metrics_data, session_error)
+            rl = format_reasoning_label(reasoning)
+            if passed:
+                print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
+            else:
+                print(f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
+            tok = metrics_data.get("tokens", {}) if metrics_data else {}
+            tok_n = tok.get("tokens_total") if isinstance(tok, dict) else None
+            tok_int = int(tok_n) if isinstance(tok_n, (int, float)) else 0
+            print(
+                f"Finished in {int(round(run_elapsed_seconds))} seconds "
+                f"using {tok_int} tokens."
+            )
+            for line in format_run_detail_lines(metrics_data):
+                print(line)
+            print()
+        else:
+            logger.info(
+                "[%s | %s] %s done (%d/%d): %s",
+                task.task_id,
+                model,
+                run_name,
+                i + 1,
+                args.repeat,
+                summary_line,
+            )
+        if outcome and outcome.session_error:
+            logger.warning("Run %s model %s: %s", run_name, model, outcome.session_error)
+            exit_code = 1
+
+    payload = aggregate_batch(
+        task_id=task.task_id,
+        model=model,
+        input_type=task.input_type,
+        batch_dir=batch_dir,
+        run_dirs=run_dirs,
+    )
+    write_aggregate_json(batch_dir, payload)
+    if pretty_mode:
+        logger.debug("Wrote %s", batch_dir / "aggregate.json")
+    else:
+        logger.info("Wrote %s", batch_dir / "aggregate.json")
+
+    if pretty_mode:
+        print("Benchmark finished.")
 
     return exit_code
 

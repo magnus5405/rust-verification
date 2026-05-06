@@ -9,6 +9,7 @@ from typing import Any
 from rich.markup import escape
 from textual.widgets import Static
 
+from src.benchmark.orchestration.benchmark_configuration import BenchmarkConfigurationFactory
 from src.benchmark.orchestration.benchmark_controller import (
     BenchmarkController,
 )
@@ -59,18 +60,21 @@ async def run_benchmark(
         model_manager=app._modelManager,
     )
     app._benchmark_controller = controller
-    config = configuration_for_profile(
+
+    config = BenchmarkConfigurationFactory.build_configuration(
         profile_id=app.state.provider_id,
         benchmark_name=name,
         pipeline_mode=prepared.pipeline_mode,
         verification_method=prepared.verification_method,
         workspace_root=prepared.workspace.parent,
         turn_type=BenchmarkTurnType.CONTINUOUS,
-        task_id=predefined_task_id,
+        task_id=predefined_task_id or "",
         input_type=app.state.input_mode,
+        input_text=text,
         prepared_workspace=prepared.workspace,
         stream_bridge=app.session_controller,
     )
+
     view = await controller.start_with_configuration(config)
     app._benchmark_view = view
     await view.wait()

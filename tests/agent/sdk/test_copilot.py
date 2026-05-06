@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.models.config import _fetch_github_user
+from src.models.config.config import SettingsManager
 from src.models.sdk.copilot import CopilotClientImpl
 
 
@@ -240,16 +240,16 @@ class TestFetchGitHubUser:
     def test_returns_login_when_api_responds_successfully(self) -> None:
         fake_resp = self._make_url_response({"login": "octocat"})
         with patch.object(urllib.request, "urlopen", return_value=fake_resp):
-            result = _fetch_github_user("ghp_token")
+            result = SettingsManager.get_github_user("ghp_token")
         assert result == "octocat"
 
     def test_returns_none_when_api_raises_a_network_error(self) -> None:
         with patch.object(urllib.request, "urlopen", side_effect=OSError("timeout")):
-            result = _fetch_github_user("ghp_bad")
+            result = SettingsManager.get_github_user("ghp_bad")
         assert result is None
 
     def test_returns_none_when_response_body_has_no_login_field(self) -> None:
         fake_resp = self._make_url_response({"id": 1})  # login key absent
         with patch.object(urllib.request, "urlopen", return_value=fake_resp):
-            result = _fetch_github_user("ghp_token")
+            result = SettingsManager.get_github_user("ghp_token")
         assert result is None
