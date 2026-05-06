@@ -3,9 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any
 
-from src.models.config.config import ModelConfiguration, ModelProfile
+if TYPE_CHECKING:
+    from src.models.config.config import ModelConfiguration, ModelProfile
 
 
 # Enum to determine whether the benchmark is continuous or sequential

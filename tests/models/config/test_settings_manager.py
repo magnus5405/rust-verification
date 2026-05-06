@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
@@ -35,13 +36,14 @@ def _sample_model_configuration() -> ModelConfiguration:
 
 
 def _sample_model_profile(
-    main_model: ModelConfiguration | None = None,
-    subagent_model: ModelConfiguration | None = None,
+    profile_id: Optional[str] = None,
+    main_model: Optional[ModelConfiguration] = None,
+    subagent_model: Optional[ModelConfiguration] = None,
 ) -> ModelProfile:
     return ModelProfile(
-        profile_id="test-profile",
+        profile_id=profile_id or "test-profile",
         main_model=main_model or _sample_model_configuration(),
-        subagent_model=subagent_model,
+        subagent_model=subagent_model or None,
     )
 
 
