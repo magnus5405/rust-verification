@@ -187,21 +187,26 @@ class BenchmarkController:
         aggregate = BenchmarkSessionOutcome(pipeline_state=pipeline)
         handoff_context = "No previous stage context yet."
 
-        for step_index, step in enumerate(pipeline.steps):
-            pipeline.active_step = step_index
-            pipeline.current_stage_passed = step.goal == "NONE"
+        number_of_pipeline_stages = pipeline.get_total_steps()
+
+        retries_for_current_step = 0
+
+        while pipeline.get_current_step_index() < number_of_pipeline_stages:
+            current_pipeline_step = pipeline.get_current_step_index()
+            
             self._model_manager.set_pipeline(pipeline)
-            prompt = self._sequential_stage_prompt(pipeline, step_index, handoff_context)
+            prompt = self._sequential_stage_prompt(pipeline, current_pipeline_step, handoff_context)
             view.add_log_entry(
-                f"[session] Sequential stage {step_index + 1}/{pipeline.get_total_steps()}: "
-                f"{step.stage_name}"
+                f"[session] Sequential stage {current_pipeline_step + 1}/{pipeline.get_total_steps()}: "
+                f"{pipeline.current_step().stage_name}"
             )
+
             outcome = await self._run_single_controller_session(
                 config,
                 workspace,
                 view,
                 pipeline_state=pipeline,
-                stage_index=step_index,
+                stage_index=current_pipeline_step,
                 user_prompt_override=prompt,
                 prepare_workspace=False,
             )
@@ -215,10 +220,28 @@ class BenchmarkController:
                 aggregate.session_error = outcome.session_error
                 return aggregate
 
-            handoff_context = self._sequential_handoff_context(pipeline, step_index)
-            if step_index < pipeline.get_total_steps() - 1:
-                pipeline.active_step = step_index + 1
-                pipeline.current_stage_passed = pipeline.current_step().goal == "NONE"
+            handoff_context = self._sequential_handoff_context(pipeline, current_pipeline_step)
+            
+            if pipeline.current_stage_passed:
+                pipeline.change_task(1)
+
+            if pipeline.get_current_step_index() <= current_pipeline_step:
+                view.add_log_entry(
+                    f"[session] Stage {current_pipeline_step + 1} did not pass verification, "
+                    "repeating stage with same task."
+                )
+                # Increment the retry counter since we need to re-attempt this stage
+                retries_for_current_step += 1
+            else:
+                # Since we advanced to a new task, reset the retry counter
+                retries_for_current_step = 0
+
+            if retries_for_current_step > config.max_retries:
+                view.add_log_entry(
+                    f"[session] Stage {current_pipeline_step + 1} has failed verification after "
+                    f"{retries_for_current_step} attempts, aborting benchmark."
+                )
+                break
 
         return aggregate
 

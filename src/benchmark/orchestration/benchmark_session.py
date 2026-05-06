@@ -1031,7 +1031,11 @@ async def run_benchmark_session(
     session = None
     run_input_tokens_total = 0
     run_output_tokens_total = 0
-    current_prompt = user_prompt
+    
+    if user_prompt_override is not None:
+        current_prompt = user_prompt_override
+    else:
+        current_prompt = user_prompt
 
     try:
         await modelManager.create_session(session_cfg)

@@ -375,8 +375,8 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     controller_pipeline: Pipeline = controller._pipeline #type: ignore[method-assign]
 
     assert captured["sdk"] == benchmark_configuration.models.main_model.client_id
-    assert captured["model_configuration"] == benchmark_configuration.models.main_model.provider.provider_id
-    assert captured["model_id"] == benchmark_configuration.models.main_model.model_name
+    assert captured["model_configuration"] == benchmark_configuration.models.main_model
+    assert captured["task_configuration"] == benchmark_configuration.task
     assert captured["pipeline_state"] is controller_pipeline
     assert captured["turn_type"] == benchmark_configuration.task.turn_type
 
