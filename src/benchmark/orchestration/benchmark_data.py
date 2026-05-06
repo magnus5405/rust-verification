@@ -3,13 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Any
 
-from src.benchmark.orchestration.benchmark_session import BenchmarkSessionBridge
-from src.benchmark.workspace import BenchmarkWorkspace
-from src.models.model_interface import SDKClientKind
-from src.models.model_manager import ModelManager
-from src.models.tooldefs.helpers import SpecialistRunner
 
 if TYPE_CHECKING:
     from src.models.config.config import ModelConfiguration, ModelProfile
@@ -40,10 +35,6 @@ class TaskConfiguration:
     input_text: str = ""
     prepared_workspace: Path | None = None
     repeat_index: int | None = None
-
-
-@dataclass
-class BenchmarkSessionParameters:
 
 
 @dataclass

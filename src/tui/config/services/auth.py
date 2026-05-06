@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from src.models.config import _fetch_github_user
+from src.models.config.config import SettingsManager
 from src.models.model_interface import (
     ConfigChatSessionEvent,
     ConfigChatSessionInterface,
@@ -133,7 +133,7 @@ class SdkConfigModelProvider(ConfigModelInterface):
         if user:
             return user
         if self._sdk_id == "copilot":
-            return _fetch_github_user(_get_sdk_api_key("copilot"))
+            return SettingsManager.get_github_user()
         return None
 
     async def list_models(self) -> list[ModelSelectionOption]:

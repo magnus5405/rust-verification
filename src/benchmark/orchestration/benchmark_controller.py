@@ -10,10 +10,8 @@ from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
     BenchmarkTurnType,
-    PipelineType,
-    TaskConfiguration,
 )
-from src.models.config.config import ModelConfiguration, ModelProfile, ModelProfileId, ProviderConfig, SettingsManager
+from src.models.config.config import ModelConfiguration
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory, SpecialistRunner
 from src.benchmark.orchestration.benchmark_session import (
@@ -21,14 +19,13 @@ from src.benchmark.orchestration.benchmark_session import (
     BenchmarkSessionOutcome,
     HeadlessBenchmarkBridge,
     PIPELINE_TOOL_TO_SUBAGENT_AGENTS,
-    run_copilot_benchmark_session,
+    run_benchmark_session,
 )
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
-from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
@@ -321,13 +318,13 @@ class BenchmarkController:
         else:
             no_subagent_defined = False
 
-        outcome = await run_copilot_benchmark_session(
+        outcome = await run_benchmark_session(
             modelManager=self._model_manager,
             sdk=main_model.client_id,
+            task_configuration=config.task,
+            model_configuration=main_model,
             workspace=workspace,
             workspace_mgr=workspace_mgr,
-            pipeline_mode=pipeline_mode,
-            model_id=main_model.model_name,
             reasoning=main_model.reasoning_effort,
             task_definition_id=config.task.task_id,
             specialist_runner=specialist,
@@ -335,8 +332,6 @@ class BenchmarkController:
             stream_bridge=bridge,
             running_started_at=time.monotonic(),
             bench_log_write=_bench_log_write,
-            provider_id=main_model.provider.provider_id,
-            lean_retry_max_turns=1,
             tool_names=tool_names,
             use_native_custom_agents=no_subagent_defined,
             retry_prompt_factory=self._retry_prompt,

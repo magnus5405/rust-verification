@@ -11,7 +11,6 @@ from textual.widgets import Static
 
 from src.benchmark.orchestration.benchmark_controller import (
     BenchmarkController,
-    configuration_for_profile,
 )
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.tui.benchmark.services.workspace_service import (
