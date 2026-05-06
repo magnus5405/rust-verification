@@ -226,6 +226,7 @@ class SettingsManager():
             subagent_configuration_payload = None
 
         return {
+            "profile_id": configuration.profile_id,
             "main_model": main_configuration_payload,
             "subagent_model": subagent_configuration_payload
         }
