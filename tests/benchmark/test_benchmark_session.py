@@ -14,10 +14,21 @@ from src.benchmark.orchestration.benchmark_session import (
     aeneas_mcp_server,
     benchmark_skill_directories,
     custom_agents_config,
-    run_copilot_benchmark_session,
+    run_benchmark_session,
 )
-from src.benchmark.orchestration.benchmark_format import  iter_benchmark_session_trace_lines
+from src.benchmark.orchestration.benchmark_data import (
+    BenchmarkTurnType,
+    PipelineType,
+    TaskConfiguration,
+)
+from src.benchmark.orchestration.benchmark_format import iter_benchmark_session_trace_lines
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.config.config import (
+    ModelConfiguration,
+    ProviderConfig,
+    SDKProviderKind,
+    WireApiKind,
+)
 from src.models.model_interface import SDKSessionEventType, SessionConfiguration
 from src.models.model_manager import ModelManager
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
@@ -61,6 +72,40 @@ class _CollectingBridge(HeadlessBenchmarkBridge):
 
 def _event(event_type: SDKSessionEventType, data: object) -> SimpleNamespace:
     return SimpleNamespace(type=event_type, data=data)
+
+
+def _make_provider_config() -> ProviderConfig:
+    return ProviderConfig(
+        provider_id="test-provider",
+        provider_kind=SDKProviderKind.COPILOT,
+        wire_api=WireApiKind.COMPLETIONS,
+        api_key="sk-test-key",
+        base_url="https://api.example.com/v1",
+    )
+
+
+def _make_model_configuration(model_name: str = "gpt-5.3-codex") -> ModelConfiguration:
+    return ModelConfiguration(
+        model_name=model_name,
+        provider=_make_provider_config(),
+        client_id="copilot",
+        reasoning_effort=None,
+    )
+
+
+def _make_task_configuration(
+    benchmark_name: str,
+    task_type: PipelineType,
+) -> TaskConfiguration:
+    verification_method = "aeneas" if "aeneas" in benchmark_name else "hax"
+    input_type = "natural_language" if "natural_language" in benchmark_name else "rust_code"
+    return TaskConfiguration(
+        benchmark_name=benchmark_name,
+        task_type=task_type,
+        turn_type=BenchmarkTurnType.CONTINUOUS,
+        verification_method=verification_method,
+        input_type=input_type,
+    )
 
 
 def test_stream_handler_displays_permission_denial_instead_of_write_success() -> None:
@@ -294,31 +339,40 @@ class _StubModelManager(ModelManager):
         return None
 
 
-@pytest.mark.parametrize("pipeline_mode", ["rust_code_aeneas", "natural_language_aeneas"])
+@pytest.mark.parametrize(
+    ("benchmark_name", "pipeline_type"),
+    [
+        ("rust_code_aeneas", PipelineType.RUST_CODE_AENEAS),
+        ("natural_language_aeneas", PipelineType.NATURAL_LANGUAGE_AENEAS),
+    ],
+)
 @pytest.mark.asyncio
-async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creation(
+async def test_run_benchmark_session_binds_pipeline_before_session_creation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    pipeline_mode: str,
+    benchmark_name: str,
+    pipeline_type: PipelineType,
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     _make_lean_project(workspace / "proofs")
     pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
+    task_configuration = _make_task_configuration(benchmark_name, pipeline_type)
+    model_configuration = _make_model_configuration()
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
-    outcome = await run_copilot_benchmark_session(
+    outcome = await run_benchmark_session(
         modelManager=model_manager,
         sdk="copilot",
         workspace=workspace,
         workspace_mgr=workspace_mgr,
-        pipeline_mode=pipeline_mode,
-        model_id="gpt-5.3-codex",
         reasoning="low",
+        model_configuration=model_configuration,
+        task_configuration=task_configuration,
         task_definition_id="addition",
         specialist_runner=lambda _tool, _prompt: None,
         on_tool_output=lambda _line: None,
@@ -332,14 +386,14 @@ async def test_run_copilot_benchmark_session_binds_pipeline_before_session_creat
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
     assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
     assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_server(
-        pipeline_mode,
+        benchmark_name,
         str(workspace) + "/proofs",
     )
     assert outcome.session_error == "session stopped for test"
 
 
 @pytest.mark.asyncio
-async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
+async def test_run_benchmark_session_fails_when_lean_workspace_missing(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -347,20 +401,25 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
     workspace = workspace_mgr.create("run_001", overwrite=True)
     pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
+    task_configuration = _make_task_configuration(
+        "rust_code_aeneas",
+        PipelineType.RUST_CODE_AENEAS,
+    )
+    model_configuration = _make_model_configuration()
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
 
-    outcome = await run_copilot_benchmark_session(
+    outcome = await run_benchmark_session(
         modelManager=model_manager,
         sdk="copilot",
         workspace=workspace,
         workspace_mgr=workspace_mgr,
-        pipeline_mode="rust_code_aeneas",
-        model_id="gpt-5.3-codex",
         reasoning="low",
+        model_configuration=model_configuration,
+        task_configuration=task_configuration,
         task_definition_id="addition",
         specialist_runner=lambda _tool, _prompt: None,
         on_tool_output=lambda _line: None,
@@ -374,30 +433,39 @@ async def test_run_copilot_benchmark_session_fails_when_lean_workspace_missing(
     assert model_manager.session_cfg is None
 
 
-@pytest.mark.parametrize("pipeline_mode", ["rust_code", "natural_language"])
+@pytest.mark.parametrize(
+    ("benchmark_name", "pipeline_type"),
+    [
+        ("rust_code_hax", PipelineType.RUST_CODE_HAX),
+        ("natural_language_hax", PipelineType.NATURAL_LANGUAGE_HAX),
+    ],
+)
 @pytest.mark.asyncio
-async def test_run_copilot_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
+async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    pipeline_mode: str,
+    benchmark_name: str,
+    pipeline_type: PipelineType,
 ) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     pipeline: Any = _DummyPipeline()
     model_manager = _StubModelManager(tmp_path)
+    task_configuration = _make_task_configuration(benchmark_name, pipeline_type)
+    model_configuration = _make_model_configuration()
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
         lambda *args, **kwargs: ([], pipeline),
     )
-    outcome = await run_copilot_benchmark_session(
+    outcome = await run_benchmark_session(
         modelManager=model_manager,
         sdk="copilot",
         workspace=workspace,
         workspace_mgr=workspace_mgr,
-        pipeline_mode=pipeline_mode,
-        model_id="gpt-5.3-codex",
         reasoning="low",
+        model_configuration=model_configuration,
+        task_configuration=task_configuration,
         task_definition_id="addition",
         specialist_runner=lambda _tool, _prompt: None,
         on_tool_output=lambda _line: None,

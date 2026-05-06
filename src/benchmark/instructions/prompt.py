@@ -390,6 +390,8 @@ def construct_user_prompt(name: str, workspace: Path) -> str:
 		case "natural_language_hax" | "natural_language_aeneas":
 			body = (workspace / "input.rs").read_text(encoding="utf-8")
 			return f"Problem description:\n\n{body}"
+		case "mock_pipeline":
+			return "Begin the mock pipeline."
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
 

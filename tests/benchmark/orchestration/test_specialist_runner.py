@@ -9,13 +9,14 @@ from src.benchmark.orchestration.specialist_runner import (
     SpecialistResponse,
     SpecialistRunnerFactory,
 )
-from src.models.config.config import ResolvedProviderConfig
+from src.models.config.config import ProviderConfig, SDKProviderKind
 from src.models.model_interface import SDKClientKind, SessionConfiguration, ToolRequestHandler
+from src.models.model_manager import ModelManager
 from tests.benchmark.orchestration.fake_sdk_client import FakeSDKClient, FakeSDKSession
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
 
-class _StubModelManager:
+class _StubModelManager(ModelManager):
     def __init__(self, client: FakeSDKClient, handler: ToolRequestHandler) -> None:
         self._client = client
         self._handler = handler
@@ -31,18 +32,13 @@ class _StubModelManager:
         self.permission_logger = logger
 
 
-def _provider_config() -> ResolvedProviderConfig:
-    return ResolvedProviderConfig(
+def _provider_config() -> ProviderConfig:
+    return ProviderConfig(
         provider_id="copilot",
+        provider_kind=SDKProviderKind.COPILOT,
         wire_api=None,
-        bearer_token=None,
-        type="copilot",
         api_key=None,
         base_url=None,
-        model="fake-model",
-        reasoning_effort=None,
-        subagent_profile_id=None,
-        enabled=True,
     )
 
 

@@ -1,13 +1,30 @@
 from pathlib import Path
 
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, ModelConfiguration, PipelineType, TaskConfiguration
-from src.tui.models import ResolvedProviderConfig
+from src.benchmark.orchestration.benchmark_data import (
+    BenchmarkConfiguration,
+    BenchmarkTurnType,
+    PipelineType,
+    TaskConfiguration,
+)
+from src.models.config.config import (
+    ModelConfiguration,
+    ModelProfile,
+    ProviderConfig,
+    SDKProviderKind,
+    WireApiKind,
+)
 
 
 def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
     model_configuration = ModelConfiguration(
         model_name="fake-model",
-        provider=ResolvedProviderConfig(provider_id="fake_client", type="fake_client"),
+        provider=ProviderConfig(
+            provider_id="fake_client",
+            provider_kind=SDKProviderKind.COPILOT,
+            wire_api=WireApiKind.COMPLETIONS,
+            api_key=None,
+            base_url=None,
+        ),
         client_id="fake_client",
     )
     task_configuration = TaskConfiguration(
@@ -18,9 +35,11 @@ def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:
     )
 
     return BenchmarkConfiguration(
-        model=model_configuration,
-        subagent=None,
+        models=ModelProfile(
+            profile_id="fake_client",
+            main_model=model_configuration,
+        ),
         task=task_configuration,
         workspace_root=workspace,
-        max_retries=3
+        max_retries=3,
     )

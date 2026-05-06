@@ -154,7 +154,7 @@ class _FakeModelManager(ModelManager):
 
     def get_client(self, client_id: str) -> SDKClient:
         models = self._available_models.get(client_id, [])
-        model_options = [ModelSelectionOption(id=model_id, name=model_id) for model_id in models]
+        model_options = [ModelSelectionOption(id=model_id, name=model_id, supported_reasoning_efforts=[]) for model_id in models]
         return _FakeClient(model_name=client_id, models=model_options)
 
     def set_pipeline(self, pipeline: Pipeline) -> None:
@@ -310,7 +310,7 @@ async def test_benchmark_controller_initializes_permission_handler_when_pipeline
 @pytest.mark.asyncio
 async def test_benchmark_controller_raises_for_unknown_client(tmp_path: Path) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    benchmark_configuration.model.client_id = "missing_client"
+    benchmark_configuration.models.main_model.client_id = "missing_client"
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
@@ -328,7 +328,7 @@ async def test_benchmark_controller_raises_for_unknown_client(tmp_path: Path) ->
 @pytest.mark.asyncio
 async def test_benchmark_controller_raises_for_unknown_model(tmp_path: Path) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    benchmark_configuration.model.model_name = "unknown-model"
+    benchmark_configuration.models.main_model.model_name = "unknown-model"
 
     controller = BenchmarkController(callback=lambda x: print(x))
     fake_manager = _FakeModelManager(
@@ -365,7 +365,7 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
         return BenchmarkSessionOutcome()
 
     monkeypatch.setattr(
-        "src.benchmark.orchestration.benchmark_controller.run_copilot_benchmark_session",
+        "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
         _fake_session_run,
     )
 
@@ -374,9 +374,9 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
 
     controller_pipeline: Pipeline = controller._pipeline #type: ignore[method-assign]
 
-    assert captured["sdk"] == benchmark_configuration.model.client_id
-    assert captured["provider_id"] == benchmark_configuration.model.profile_id
-    assert captured["model_id"] == benchmark_configuration.model.model_name
+    assert captured["sdk"] == benchmark_configuration.models.main_model.client_id
+    assert captured["model_configuration"] == benchmark_configuration.models.main_model.provider.provider_id
+    assert captured["model_id"] == benchmark_configuration.models.main_model.model_name
     assert captured["pipeline_state"] is controller_pipeline
     assert captured["turn_type"] == benchmark_configuration.task.turn_type
 
@@ -497,7 +497,7 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
 
     client = _AutoAdvanceClient(
         model_name="fake_client",
-        models=[ModelSelectionOption(id="fake-model", name="fake-model")],
+        models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
         session_tools_log=session_tool_logs,
         session_event_logs=session_event_logs,
         advance_steps=advance_steps,
@@ -564,7 +564,7 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
 
     client = _AutoAdvanceClient(
         model_name="fake_client",
-        models=[ModelSelectionOption(id="fake-model", name="fake-model")],
+        models=[ModelSelectionOption(id="fake-model", name="fake-model", supported_reasoning_efforts=[])],
         session_tools_log=session_tool_logs,
         session_event_logs=session_event_logs,
         advance_steps=advance_steps,
