@@ -1,15 +1,19 @@
 """Model and SDK tool interfaces for AI code generation and configuration."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
 
 from typing_extensions import NotRequired
 
-from src.models.config.config import ProviderConfig
 from src.models.tools import ToolDef
+
+if TYPE_CHECKING:
+    from src.models.config.config import ProviderConfig
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
