@@ -5,9 +5,11 @@ from typing import Any
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
+from src.models.model_interface import ModelSelectionOption, SDKClientKind
+from src.models.tools import GLOBAL_ALLOWED_TOOLS
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 
@@ -24,13 +26,18 @@ class _AdvanceTrackingClient:
     def __init__(
         self,
         model_name: str,
-        models: list[dict],
+        models: list[ModelSelectionOption],
         stage_tool_calls: list[list[str]],
     ) -> None:
         self.model_name = model_name
         self.models = models
         self.stage_tool_calls = stage_tool_calls
         self._session = None
+
+        models[0] = ModelSelectionOption(
+            id=model_name,
+            name=model_name,
+        )
 
     async def list_models(self):
         return self.models
@@ -85,14 +92,14 @@ class _AdvanceTrackingClient:
 class _StageTrackingModelManager:
     def __init__(self, client):
         self._logger = lambda _x: None
-        self._clients = {"test_client": client}
+        self._clients = {SDKClientKind.COPILOT_CLIENT: client}
         self._session = None
         self._active_client_id = None
         self._active_workspace = None
         # We'll mock the permission handler when needed
 
     def get_available_clients(self):
-        return list(self._clients.keys())
+        return list(self._clients.keys()) + [SDKClientKind.COPILOT_CLIENT]
 
     def get_client(self, client_id):
         return self._clients.get(client_id)
@@ -107,6 +114,7 @@ class _StageTrackingModelManager:
             def request(self, *args, **kwargs):
                 return True
         return MockHandler()
+
 
 
 @pytest.mark.asyncio
@@ -142,26 +150,26 @@ steps:
     tools: ["tool_c", "tool_d"]
     skills:
 """
-    (pipeline_dir / "test_pipeline.yaml").write_text(pipeline_yaml.strip())
+    (pipeline_dir / "mock_pipeline.yaml").write_text(pipeline_yaml.strip())
     
-    # Monkeypatch the PIPELINE_DIR to use our temporary directory
     monkeypatch.setattr(
         "src.benchmark.pipeline.PIPELINE_DIR",
         pipeline_dir,
     )
+
     
     # Create benchmark configuration using our custom pipeline
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    benchmark_configuration.task.task_type = "test_pipeline"  # Match the filename without .yaml
+    benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE  # Match the filename without .yaml
     
     # Track tool calls per stage
-    stage_tool_calls = []
+    stage_tool_calls: list[list[str]] = []
     
     # Set up client and model manager
     client = _AdvanceTrackingClient(
-        model_name="test_client",
-        models=[{"id": "test-model", "name": "test-model"}],
+        model_name="fake-model",
+        models=[ModelSelectionOption(id="test-model", name="test-model")],
         stage_tool_calls=stage_tool_calls,
     )
     model_manager = _StageTrackingModelManager(client)
@@ -173,14 +181,16 @@ steps:
     # Initialize controller state (loads pipeline, sets up tools)
     await controller.start_with_configuration(config=benchmark_configuration)
     
-    # Expected global tools (from _method_tool_names when stage_index is not None)
-    # These are the tools that should be available in EVERY stage
-    global_tools = {"read_file", "list_files", "list_tasks", "get_current_task_description"}
+
+    # Monkeypatch the global allowed tools to a known set for testing
+    monkeypatch.setattr(
+        "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks", "get_current_task_description"}
+    )
     
     # Expected tools for each stage (global tools + stage-specific tools + goal if not NONE)
-    expected_stage_0_tools = global_tools.union({"tool_a", "tool_b", "GOAL_A"})
-    expected_stage_1_tools = global_tools.union({"tool_b", "tool_c"})  # Goal is NONE, so not added
-    expected_stage_2_tools = global_tools.union({"tool_c", "tool_d", "GOAL_C"})
+    expected_stage_0_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_a", "tool_b", "GOAL_A"})
+    expected_stage_1_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_b", "tool_c"})  # Goal is NONE, so not added
+    expected_stage_2_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_c", "tool_d", "GOAL_C"})
     
     # Start the benchmark and wait for completion
     view = await controller.start_with_configuration(config=benchmark_configuration)
@@ -221,3 +231,4 @@ steps:
     assert "GOAL_C" not in actual_stage_0_tools
     assert "GOAL_C" not in actual_stage_1_tools
     assert "GOAL_C" in actual_stage_2_tools
+
