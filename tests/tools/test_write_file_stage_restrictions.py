@@ -83,7 +83,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path: Path) 
     assert pipeline.current_stage_name() == "prepare"
     assert 0 <= pipeline.active_step < len(pipeline.steps)
     
-    # Create a write_file request to tests/foo.rs
+    # Create a write_file request to Cargo.toml
     # This path is NOT allowed in the "prepare" stage
     # (prepare allows: src/ and Cargo.toml)
     # (verify allows: tests/)
