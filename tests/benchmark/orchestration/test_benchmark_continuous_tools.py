@@ -159,7 +159,7 @@ async def test_benchmark_controller_continuous_session_tools_exact_match(
     # The single session must expose every stage's tools and goals plus the
     # navigation tools, joined with the global allowed set.
     expected_session_tools = ALLOWED_TOOLS_OVERRIDE.union({
-        "write_file", "cargo_build", "view"
+        "write_file", "cargo_build"
     })
 
     assert actual_session_tools == expected_session_tools, (
