@@ -66,7 +66,7 @@ class BenchmarkController:
     async def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         """Validate configuration, create a view, and start the benchmark task."""
 
-        await self._model_manager.start_all_clients()
+        #await self._model_manager.start_all_clients()
 
         await self._validate_model(config.models.main_model)
         if config.models.subagent_model is not None:
