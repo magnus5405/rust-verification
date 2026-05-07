@@ -65,7 +65,7 @@ def test_native_test_subagents_advance_after_unit_and_property_complete(
     tmp_path: Path,
 ) -> None:
     pipeline = Pipeline.load("rust_code_aeneas", workspace_root=tmp_path)
-    pipeline.active_step = 2
+    pipeline.change_task(2)
     pipeline.current_stage_passed = True
 
     unit = pipeline.record("subagent_write_rust_tests", 0, "tests/test_unit.rs", "")
