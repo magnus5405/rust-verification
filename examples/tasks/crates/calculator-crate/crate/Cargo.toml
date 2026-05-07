@@ -1,5 +1,5 @@
 [package]
-name = "vec_stack_queue"
+name = "calculator-crate"
 version = "0.1.0"
 edition = "2021"
 
