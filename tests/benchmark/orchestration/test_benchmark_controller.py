@@ -744,3 +744,88 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
     assert len(session_prompts) == expected_attempts
     assert "sequential benchmark stage 1/" in session_prompts[0]
     assert all("sequential benchmark stage 2/" in prompt for prompt in session_prompts[1:])
+
+
+@pytest.mark.asyncio
+async def test_benchmark_controller_sequential_stage_tools_match_allowed_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that in sequential benchmark mode, each stage gets exactly the globally allowed tools plus its stage-specific tools."""
+    # Create a temporary pipeline with two stages, each having distinct tools
+    pipeline_dir = tmp_path / "pipelines"
+    pipeline_dir.mkdir()
+    
+    # Stage 1: has tools "stage1_tool_a", "stage1_tool_b"
+    # Stage 2: has tools "stage2_tool_x", "stage2_tool_y"
+    pipeline_yaml = """
+turn_type: sequential
+steps:
+  - stage_name: "Stage 1"
+    goal: "NONE"
+    tools: ["stage1_tool_a", "stage1_tool_b"]
+    skills: []
+  - stage_name: "Stage 2"
+    goal: "NONE"
+    tools: ["stage2_tool_x", "stage2_tool_y"]
+    skills:
+"""
+    (pipeline_dir / "mock_pipeline.yaml").write_text(pipeline_yaml.strip())
+    
+    # Monkeypatch the PIPELINE_DIR to use our temporary directory
+    monkeypatch.setattr(
+        "src.benchmark.pipeline.PIPELINE_DIR",
+        pipeline_dir,
+    )
+    
+    # Create benchmark configuration using our custom pipeline
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+    benchmark_configuration.task.task_type = "mock_pipeline"  # Match the filename without .yaml
+    
+    # Set up controller with fake model manager
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
+        available_clients=["fake_client"],
+        available_models={"fake_client": ["fake-model"]},
+    )
+    
+    # Initialize controller state (loads pipeline, sets up tools)
+    await controller.start_with_configuration(config=benchmark_configuration)
+    
+    # Expected global tools (from _method_tool_names)
+    global_tools = {"read_file", "list_files", "list_tasks", "get_current_task_description"}
+    
+    # Expected tools for each stage
+    expected_stage_0_tools = global_tools.union({"stage1_tool_a", "stage1_tool_b"})
+    expected_stage_1_tools = global_tools.union({"stage2_tool_x", "stage2_tool_y"})
+    
+    # Mock run_benchmark_session to capture the tool_names argument
+    captured_tool_names_per_call = []
+    
+    async def _mock_run_benchmark_session(**kwargs: Any) -> BenchmarkSessionOutcome:
+        # Capture the tool_names argument
+        tool_names = kwargs.get("tool_names", set())
+        captured_tool_names_per_call.append(tool_names)
+        return BenchmarkSessionOutcome()
+    
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
+        _mock_run_benchmark_session,
+    )
+    
+    # Start the benchmark and wait for completion
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+    
+    # Verify that run_benchmark_session was called exactly twice (once per stage)
+    assert len(captured_tool_names_per_call) == 2, f"Expected 2 calls, got {len(captured_tool_names_per_call)}"
+    
+    # Verify that each call received the correct tool set
+    actual_stage_0_tools = captured_tool_names_per_call[0]
+    actual_stage_1_tools = captured_tool_names_per_call[1]
+    
+    assert actual_stage_0_tools == expected_stage_0_tools, \
+        f"Stage 0 tools mismatch.\nExpected: {expected_stage_0_tools}\nActual: {actual_stage_0_tools}"
+    assert actual_stage_1_tools == expected_stage_1_tools, \
+        f"Stage 1 tools mismatch.\nExpected: {expected_stage_1_tools}\nActual: {actual_stage_1_tools}"
