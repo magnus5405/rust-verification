@@ -30,7 +30,7 @@ from src.models.model_manager import ModelManager
 from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provider_type
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
-from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
+from src.models.tools import GLOBAL_ALLOWED_TOOLS, ToolDef, ToolRuntime, initialize_tool_defs
 
 
 
@@ -225,14 +225,19 @@ class BenchmarkController:
                 f"{pipeline.current_step().stage_name}"
             )
 
+            self._available_tools = initialize_tool_defs()
+
+            tools_for_stage = self._pipeline.current_step().tools
+            tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
+
             outcome = await self._run_single_controller_session(
                 config,
                 workspace,
                 view,
                 pipeline_state=pipeline,
-                stage_index=current_pipeline_step,
                 user_prompt_override=prompt,
                 prepare_workspace=False,
+                tool_names=tool_names
             )
 
             aggregate.input_tokens += outcome.input_tokens
@@ -285,7 +290,7 @@ class BenchmarkController:
         workspace: Path,
         view: BenchmarkView,
         pipeline_state: Pipeline,
-        stage_index: int,
+        tool_names: set[str],
         user_prompt_override: Optional[str] = None,
         prepare_workspace: Optional[bool] = True,
     ) -> BenchmarkSessionOutcome:
@@ -293,20 +298,13 @@ class BenchmarkController:
         bridge = self._stream_bridge(config, view)
         pipeline_mode = config.task.task_type.value
         verification_method = config.task.verification_method
-        pipeline = pipeline_state or self._pipeline
+        pipeline = pipeline_state
         
-        pipeline.active_step = stage_index
-        pipeline.current_stage_passed = pipeline.current_step().goal == "NONE"
+        stage_index = pipeline.get_current_step_index()
         
         self._model_manager.set_pipeline(pipeline)
         bridge.on_pipeline_initialized(pipeline)
-        self._available_tools = initialize_tool_defs()
-        tool_names = self._method_tool_names(
-            pipeline_mode,
-            workspace,
-            config.task.turn_type,
-            stage_index=stage_index,
-        )
+ 
         skill_names = self._stage_skill_names(pipeline, stage_index)
         custom_agent_names = self._stage_custom_agent_names(pipeline, stage_index)
         enable_mcp_servers = self._enable_mcp_servers(pipeline, stage_index)
