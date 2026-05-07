@@ -5,7 +5,11 @@ from typing import Any, Callable, Optional, cast
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_data import (
+    BenchmarkConfiguration,
+    BenchmarkTurnType,
+    PipelineType,
+)
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.pipeline import Pipeline
@@ -781,17 +785,14 @@ steps:
     # Create benchmark configuration using our custom pipeline
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    benchmark_configuration.task.task_type = "mock_pipeline"  # Match the filename without .yaml
+    benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
     
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=[SDKClientKind.COPILOT_CLIENT],
+        available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
     )
-    
-    # Initialize controller state (loads pipeline, sets up tools)
-    await controller.start_with_configuration(config=benchmark_configuration)
     
     # Expected global tools (from _method_tool_names)
     global_tools = {"read_file", "list_files", "list_tasks", "get_current_task_description"}
@@ -807,6 +808,9 @@ steps:
         # Capture the tool_names argument
         tool_names = kwargs.get("tool_names", set())
         captured_tool_names_per_call.append(tool_names)
+        pipeline_state = kwargs.get("pipeline_state")
+        if pipeline_state is not None and pipeline_state.get_current_step_index() == 1:
+            pipeline_state.current_stage_passed = False
         return BenchmarkSessionOutcome()
     
     monkeypatch.setattr(
