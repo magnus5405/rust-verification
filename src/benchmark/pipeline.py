@@ -401,8 +401,13 @@ class Pipeline:
                 advanced = False
                 reason = "already_first_stage"
         elif tool_name == "advance_to_next_task":
+            # We called advance_to_next_task and no goal is defined
+            if not self._has_configured_goal():
+                self.change_task(1)
+                advanced = True
+                reason = "no_goal_configured"
             # We called advance_to_next_task without completing the goal
-            if not self.current_stage_passed:
+            elif not self.current_stage_passed:
                 advanced = False
                 reason = "stage_not_passed"
             # We completed the goal for the current stage and we have not reached the end of our tasks
@@ -499,14 +504,14 @@ class Pipeline:
                 f"Pipeline definition {definition_path} has {len(steps_raw)} steps but expected {len(task_summary_list)} based on prompt construction"
             )
 
-        for index, row in enumerate(steps_raw, start=1):
-            prompt = task_summary_list[index - 1]
+        for index, row in enumerate(steps_raw):
+            prompt = task_summary_list[index]
 
             tools = __safe_read_row(row, "tools")
             skills = __safe_read_row(row, "skills")
             allowed_paths = __safe_read_row(row, "allowed_paths")
             allowed_files = __safe_read_row(row, "allowed_files")
-            stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index}")
+            stage_name = str(row.get("stage_name") or row.get("name") or f"step_{index+1}")
             goal = str(row.get("goal") or "")
 
 
