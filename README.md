@@ -149,6 +149,7 @@ python -m src benchmark run \
   --profile <profile_id> \
   --verification-method aeneas \
   --repeat 3 \
+  --max-retries 3 \
   --output /path/to/benchmarks
 
 # Override a task's default verification pipeline for this run
@@ -173,6 +174,7 @@ python -m src benchmark run \
 | `--profile` | Provider profile id. If omitted, the last selected profile is used; missing or invalid selections fall back to `default` |
 | `--verification-method`, `--method` | Override the task's verification method for this run: `hax` or `aeneas` |
 | `--repeat` | Repetitions for the selected profile (default: 1) |
+| `--max-retries`, `--retries` | Retries per benchmark step (default: 3) |
 | `--output` | Root directory for outputs (default: `<repo>/benchmarks`) |
 
 The CLI intentionally has no `--model`, `--models`, or `--subagent-profile` flags. Model, reasoning effort, provider endpoint, and optional subagent profile are saved in the selected profile. Configure these in the Configuration TUI. The `Subagent profile` dropdown can be set to `Use same profile` or any saved provider profile, enabling combinations such as opus-opus, opus-gpt, or gpt-opus without CLI overrides.

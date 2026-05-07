@@ -232,6 +232,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     run_p.add_argument("--repeat", type=int, default=1, help="Repeat count per model")
     run_p.add_argument(
+        "--max-retries",
+        "--retries",
+        dest="max_retries",
+        type=int,
+        default=3,
+        help="Retry count per benchmark step (default: 3)",
+    )
+    run_p.add_argument(
         "--sequential",
         action="store_true",
         default=False,
@@ -467,6 +475,9 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     if args.repeat < 1:
         logger.error("--repeat must be >= 1")
         return 1
+    if args.max_retries < 0:
+        logger.error("--max-retries must be >= 0")
+        return 1
 
     effective_method = args.verification_method or task.verification_method
     pretty_mode = args.repeat > 1 and sys.stdout.isatty()
@@ -553,9 +564,6 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             verification_method=effective_method,
         )
 
-
-        max_retries=3
-
         turn_type = BenchmarkTurnType.SEQUENTIAL if args.sequential else BenchmarkTurnType.CONTINUOUS
 
         benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
@@ -569,7 +577,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             input_type=task.input_type,
             prepared_workspace=ws,
             stream_bridge = bridge,
-            max_retries=max_retries,
+            max_retries=args.max_retries,
         )
 
         view = await controller.start_with_configuration(benchmark_configuration)
