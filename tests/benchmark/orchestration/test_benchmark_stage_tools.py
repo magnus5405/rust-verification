@@ -6,6 +6,7 @@ import pytest
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
 from src.models.model_interface import ModelSelectionOption, SDKClientKind, SessionConfiguration
+from src.models.model_manager import ModelManager
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
@@ -34,6 +35,7 @@ class _AdvanceTrackingClient:
         # Record which tools were made available for this session
         tool_names: list[str] = [tool.name for tool in session_config.tools]
         self.stage_tool_calls.append(tool_names)
+        
         
         # Create a mock session that will auto-advance on first call
         class _AdvancingSession:
@@ -65,7 +67,7 @@ class _AdvanceTrackingClient:
                 for tool in session_config.tools:
                     if tool.name == "advance_to_next_task":
                         return tool
-                print("Warning: advance_to_next_task tool not found in session config!")
+                raise RuntimeError("advance_to_next_task tool not found in session config")
                 return None
                 
             _handlers = []
@@ -78,20 +80,23 @@ class _AdvanceTrackingClient:
         return None
 
 
-class _StageTrackingModelManager:
+class _StageTrackingModelManager(ModelManager):
     def __init__(self, client):
         self._logger = lambda _x: None
         self._clients = {SDKClientKind.COPILOT_CLIENT: client}
         self._session = None
         self._active_client_id = None
         self._active_workspace = None
-        # We'll mock the permission handler when needed
+        self._permission_handler = None
 
     def get_available_clients(self):
         return list(self._clients.keys()) + [SDKClientKind.COPILOT_CLIENT]
 
     def get_client(self, client_id):
         return self._clients.get(client_id)
+    
+    def get_benchmark_logger(self):
+        return lambda _x: None
 
     def set_pipeline(self, pipeline):
         # Mock the permission handler creation
@@ -116,7 +121,7 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
     
     # Monkeypatch the global allowed tools to a known set for testing
     monkeypatch.setattr(
-        "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks", "get_current_task_description"}
+        "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks"}
     )
     
 
@@ -141,7 +146,8 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
     controller._model_manager = model_manager  # type: ignore[assignment]
     
     # Initialize controller state (loads pipeline, sets up tools)
-    await controller.start_with_configuration(config=benchmark_configuration)
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
     
     # Expected tools for each stage (global tools + stage-specific tools + goal if not NONE)
     expected_stage_0_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_a", "tool_b", "GOAL_A"})
