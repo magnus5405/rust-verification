@@ -154,7 +154,7 @@ class Pipeline:
         name: str,
         workspace_root: Path,
         pipeline_steps: list[PipelineStep],
-        current_stage_passed: bool,
+        current_stage_passed: bool = False,
         # TODO: remove this default once all usage of Pipeline is updated
         turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
     ) -> None:
@@ -163,7 +163,6 @@ class Pipeline:
         self.turn_type = turn_type
         self.steps = list(pipeline_steps or [])
         self._active_step = 0
-        self.current_stage_passed = current_stage_passed
         self.log = []
         self.logger = lambda message: None
         self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
@@ -262,8 +261,10 @@ class Pipeline:
         else:
             self.current_stage_passed = False
 
-    def _has_configured_goal(self, goal: str) -> bool:
-        return bool(goal and goal != "NONE")
+    def _has_configured_goal(self) -> bool:
+        goal_tool = self.get_current_step().goal
+        task_has_goal: bool = goal_tool != "NONE"
+        return task_has_goal
 
     def _apply_tool_summary(self, tool_name: str, success: bool) -> None:
         if tool_name == "cargo_build":
@@ -302,29 +303,6 @@ class Pipeline:
                 self.on_src_written()
                 self.hax_annotations_present_once = True
 
-    def _implicit_completion_tool(self, stage_name: str, tool_name: str) -> bool:
-        if stage_name == "read_code" and tool_name in {"read_file", "view"}:
-            return True
-        if stage_name == "generate_code" and tool_name == "write_file":
-            return True
-        if stage_name == "test_writing":
-            if tool_name == "subagent_generate_rust_tests":
-                return True
-            if (
-                tool_name
-                in {"subagent_write_rust_tests", "subagent_write_rust_property_tests"}
-                and self.unit_tests_subagent_ran
-                and self.prop_tests_subagent_ran
-            ):
-                return True
-        return False
-
-    def _completion_reason(self, goal_tool: str, tool_name: str, current_stage: str) -> str:
-        if self._has_configured_goal(goal_tool) and tool_name == goal_tool:
-            return "goal_completed_advanced"
-        if self._implicit_completion_tool(current_stage, tool_name):
-            return "implicit_stage_completed_advanced"
-        return ""
 
     def _make_record_outcome(
         self,
@@ -372,46 +350,7 @@ class Pipeline:
         success = exit_code == 0
         self._apply_tool_summary(tool_name, success)
 
-        if tool_name == "advance_to_next_task" and self._ignore_next_manual_advance:
-            self._ignore_next_manual_advance = False
-            reason = "already_advanced_by_goal"
-        elif exit_code != 0:
-            reason = "nonzero_exit"
-        elif not (0 <= self._active_step < len(self.steps)):
-            reason = "invalid_active_step"
-        elif tool_name == "return_to_previous_task":
-            if self._active_step > 0:
-                self.change_task(-1)
-                self._ignore_next_manual_advance = False
-                reason = "returned_to_previous"
-            else:
-                reason = "already_first_stage"
-        elif tool_name == "advance_to_next_task":
-            if self.current_stage_passed and self._active_step < len(self.steps) - 1:
-                self.change_task(1)
-                advanced = True
-                reason = "manual_advanced"
-            elif self.current_stage_passed:
-                reason = "manual_advance_terminal"
-            else:
-                reason = "stage_not_passed"
-        else:
-            if self._ignore_next_manual_advance:
-                self._ignore_next_manual_advance = False
-            completion_reason = self._completion_reason(goal_tool, tool_name, current_stage)
-            if completion_reason and self._active_step < len(self.steps) - 1:
-                self.current_stage_passed = True
-                self.change_task(1)
-                advanced = True
-                self._ignore_next_manual_advance = True
-                reason = completion_reason
-            elif completion_reason:
-                self.current_stage_passed = True
-                reason = "goal_completed_terminal"
-            elif self._has_configured_goal(goal_tool):
-                reason = "goal_not_matched"
-            else:
-                reason = "no_goal_configured"
+        
 
         outcome = self._make_record_outcome(
             current_stage=current_stage,
@@ -440,6 +379,52 @@ class Pipeline:
         if tool_name == "return_to_previous_task" and reason == "returned_to_previous":
             self.logger(f"Returned to previous task: {self.current_stage_name() or '<none>'}")
         return outcome
+
+    def _advance_step_check(self, tool_name:str, exit_code:int) -> tuple[bool,str]:
+        if tool_name == "advance_to_next_task" and self._ignore_next_manual_advance:
+            self._ignore_next_manual_advance = False
+            advanced = False
+            reason = "already_advanced_by_goal"
+        elif exit_code != 0:
+            advanced = False
+            reason = "nonzero_exit"
+        elif not (0 <= self._active_step < len(self.steps)):
+            advanced = False
+            reason = "invalid_active_step"
+        elif tool_name == "return_to_previous_task":
+            # We called return_to_previous_task, and there is a previous task to return to
+            if self._active_step > 0:
+                self.change_task(-1)
+                self._ignore_next_manual_advance = False
+                advanced = True
+                reason = "returned_to_previous"
+            # We called return_to_previous_task, but there is no previous task to return to
+            else:
+                advanced = False
+                reason = "already_first_stage"
+        elif tool_name == "advance_to_next_task":
+            # We called advance_to_next_task without completing the goal
+            if not self.current_stage_passed:
+                advanced = False
+                reason = "stage_not_passed"
+            # We completed the goal for the current stage and we have not reached the end of our tasks
+            elif self._active_step < len(self.steps) - 1:
+                self.change_task(1)
+                advanced = True
+                reason = "manual_advanced"
+            # We completed the goal, but we have reached the final stage
+            elif self.current_stage_passed:
+                advanced = False
+                reason = "manual_advance_terminal"
+            
+        else:
+            advanced = False
+            if self._has_configured_goal():
+                reason = "goal_not_matched"
+            else:
+                reason = "no_goal_configured"
+
+        return advanced, reason
 
     def on_src_written(self) -> None:
         """Reset build/test/verification state after source edits."""
@@ -537,16 +522,10 @@ class Pipeline:
                 )
             )
 
-        if steps[0].goal == "NONE":
-            first_stage_passed = True
-        else:
-            first_stage_passed = False
-
         name = str(raw.get("name") or definition_path.stem)
         return cls(name=name,
                    workspace_root=workspace_root,
                    pipeline_steps=steps,
-                   current_stage_passed=first_stage_passed,
                    turn_type=turn_type)
 
     @classmethod
