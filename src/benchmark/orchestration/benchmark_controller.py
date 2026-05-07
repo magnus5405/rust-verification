@@ -350,6 +350,7 @@ class BenchmarkController:
 
         subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
 
+        #TODO: Remove all default lambdas and replace them with proper callable loggers
         specialist_factory = SpecialistRunnerFactory(
             client=subagent_model.client_id,
             model_manager=self._model_manager,
