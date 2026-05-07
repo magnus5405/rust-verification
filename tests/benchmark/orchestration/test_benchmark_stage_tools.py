@@ -1,13 +1,10 @@
 from __future__ import annotations
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
-from src.benchmark.orchestration.benchmark_view import BenchmarkView
-from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.models.model_interface import ModelSelectionOption, SDKClientKind
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
@@ -125,41 +122,14 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
     """Test that in sequential benchmark mode, each stage gets exactly the globally allowed tools
     plus its stage-specific tools (including goal if not NONE)."""
     
-    # Create a temporary pipeline with three stages, testing various edge cases
-    pipeline_dir = tmp_path / "pipelines"
-    pipeline_dir.mkdir()
-    
-    # Stage 1: has tools "tool_a", "tool_b"; goal "GOAL_A" (not NONE)
-    # Stage 2: has tools "tool_b", "tool_c"; goal "NONE" 
-    # Stage 3: has tools "tool_c", "tool_d"; goal "GOAL_C" (not NONE)
-    # Note: tool_b appears in both stage 1 and stage 2 (overlap)
-    # Note: tool_c appears in both stage 2 and stage 3 (overlap)
-    pipeline_yaml = """
-turn_type: sequential
-steps:
-  - stage_name: "Stage 1"
-    goal: "GOAL_A"
-    tools: ["tool_a", "tool_b"]
-    skills: []
-  - stage_name: "Stage 2"
-    goal: "NONE"
-    tools: ["tool_b", "tool_c"]
-    skills: []
-  - stage_name: "Stage 3"
-    goal: "GOAL_C"
-    tools: ["tool_c", "tool_d"]
-    skills:
-"""
-    (pipeline_dir / "mock_pipeline.yaml").write_text(pipeline_yaml.strip())
-    
+    # Monkeypatch the global allowed tools to a known set for testing
     monkeypatch.setattr(
-        "src.benchmark.pipeline.PIPELINE_DIR",
-        pipeline_dir,
+        "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks", "get_current_task_description"}
     )
-
     
+
     # Create benchmark configuration using our custom pipeline
-    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path / "workspace")
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE  # Match the filename without .yaml
     
@@ -181,20 +151,11 @@ steps:
     # Initialize controller state (loads pipeline, sets up tools)
     await controller.start_with_configuration(config=benchmark_configuration)
     
-
-    # Monkeypatch the global allowed tools to a known set for testing
-    monkeypatch.setattr(
-        "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks", "get_current_task_description"}
-    )
-    
     # Expected tools for each stage (global tools + stage-specific tools + goal if not NONE)
     expected_stage_0_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_a", "tool_b", "GOAL_A"})
     expected_stage_1_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_b", "tool_c"})  # Goal is NONE, so not added
     expected_stage_2_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_c", "tool_d", "GOAL_C"})
     
-    # Start the benchmark and wait for completion
-    view = await controller.start_with_configuration(config=benchmark_configuration)
-    await view.wait()
     
     # Verify that we got exactly 3 tool call recordings (one per stage)
     assert len(stage_tool_calls) == 3, f"Expected 3 stage tool calls, got {len(stage_tool_calls)}"

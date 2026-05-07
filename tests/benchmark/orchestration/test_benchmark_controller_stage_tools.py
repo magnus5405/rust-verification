@@ -6,7 +6,6 @@ import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
-from src.benchmark.orchestration.benchmark_view import BenchmarkView
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
