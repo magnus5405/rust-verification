@@ -45,6 +45,7 @@ from src.tui.benchmark.widgets.followup_input import FollowupInput
 from src.tui.benchmark.widgets.mode_selector import ModeSelector
 from src.tui.benchmark.widgets.output_log import OutputLog
 from src.tui.benchmark.widgets.predefined_task_select import PredefinedTaskSelect
+from src.tui.benchmark.widgets.retry_count_input import RetryCountInput
 from src.tui.benchmark.widgets.run_button import RunButton
 from src.tui.benchmark.widgets.running_header import RunningHeader
 from src.tui.benchmark.widgets.rust_input import build_rust_input
@@ -161,10 +162,14 @@ class BenchmarkView:
         height: auto;
         padding: 1 2 0 2;
         align: left middle;
+        grid-gutter: 1;
     }
     #mode-selector {
-        width: 1fr;
+        width: 5fr;
         height: auto;
+    }
+    #turn-type-select {
+        padding-right: 1;
     }
     #config-row {
         width: 1fr;
@@ -186,7 +191,7 @@ class BenchmarkView:
     }
     #bench-name {
         width: 1fr;
-        min-width: 24;
+        min-width: 14;
     }
     #mode-radio {
         height: auto;
@@ -216,9 +221,14 @@ class BenchmarkView:
         margin-left: 1;
     }
     #turn-type-select {
-        width: 16;
+        width: 1fr;
         min-width: 14;
-        max-width: 16;
+        margin-left: 1;
+    }
+    #retry-count {
+        width: 8;
+        min-width: 8;
+        max-width: 8;
         margin-left: 1;
     }
     #input-area {
@@ -230,11 +240,13 @@ class BenchmarkView:
     #run-control {
         height: 5;
         padding-right: 1;
-        width: auto;
+        width: 10;
         align: center middle;
     }
     #run-btn {
         margin-right: 2;
+        width: 10;
+        min-width: 10;
     }
     #running-panel {
         width: 1fr;
@@ -381,12 +393,13 @@ class BenchmarkView:
         yield StatusBar("Starting…")
         with Horizontal(id="mode-row"):
             yield ModeSelector(id="mode-selector")
+            yield TurnTypeSelect()
         with Horizontal(id="config-row"):
             with Horizontal(id="idle-panel"):
                 yield BenchmarkNameInput()
                 yield PredefinedTaskSelect()
                 yield VerificationMethodSelect()
-                yield TurnTypeSelect()
+                yield RetryCountInput()
             with RunningHeader(id="running-panel"):
                 pass
             with Horizontal(id="run-control"):
@@ -473,6 +486,10 @@ class BenchmarkView:
             )
             turn_type_select.value = self.state.selected_turn_type
 
+            retry_input = self.query_one("#retry-count", Input)
+            self.state.max_retries = preferences.max_retries
+            retry_input.value = str(self.state.max_retries)
+
             self._apply_saved_benchmark_preferences(preferences)
 
             predefined_select = self.query_one("#predefined-select", Select)
@@ -512,6 +529,24 @@ class BenchmarkView:
 
     def _get_benchmark_name(self) -> str:
         return self.query_one("#bench-name", Input).value.strip()
+
+    def _get_max_retries(self, *, notify: bool = True) -> int | None:
+        raw_value = self.query_one("#retry-count", Input).value.strip()
+        if not raw_value:
+            if notify:
+                self.notify("Enter a retry count.", severity="warning")
+            return None
+        try:
+            max_retries = int(raw_value)
+        except ValueError:
+            if notify:
+                self.notify("Retry count must be a whole number.", severity="warning")
+            return None
+        if max_retries < 0:
+            if notify:
+                self.notify("Retry count cannot be negative.", severity="warning")
+            return None
+        return max_retries
 
     def _update_running_elapsed(self) -> None:
         if self.state.running_started_at is None or not self.state.benchmark_active:
@@ -579,6 +614,8 @@ class BenchmarkView:
         progress_meta = self.query_one("#progress-meta", Static)
         context_usage = self.query_one("#context-usage", Static)
         bench_name = self.query_one("#bench-name", Input)
+        retry_input = self.query_one("#retry-count", Input)
+        turn_type_select = self.query_one("#turn-type-select", Select)
         mode_radio = self.query_one("#mode-radio", RadioSet)
         predefined_select = self.query_one("#predefined-select", Select)
         text_area = self.query_one("#input-area", TextArea)
@@ -600,6 +637,16 @@ class BenchmarkView:
 
         bench_name.disabled = not show_setup
         bench_name.display = show_setup
+        if show_predefined:
+            bench_name.styles.width = "40%"
+            bench_name.styles.max_width = "40%"
+        else:
+            bench_name.styles.width = "1fr"
+            bench_name.styles.max_width = None
+        retry_input.disabled = not show_setup
+        retry_input.display = show_setup
+        turn_type_select.disabled = not show_setup
+        turn_type_select.display = show_setup
         mode_radio.disabled = not show_setup
         mode_radio.display = show_setup
 
@@ -778,6 +825,14 @@ class BenchmarkView:
             self._update_run_button_state()
             return
 
+        max_retries = self._get_max_retries()
+        if max_retries is None:
+            self._update_run_button_state()
+            return
+        self.state.max_retries = max_retries
+        self.query_one("#retry-count", Input).value = str(max_retries)
+        update_user_preferences(max_retries=max_retries)
+
         existing = self._modelManager._workspace_mgr.base_dir / name
         if existing.exists():
             self.notify(
@@ -934,6 +989,10 @@ class BenchmarkView:
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "bench-name":
             self._update_run_button_state()
+        if event.input.id == "retry-count":
+            max_retries = self._get_max_retries(notify=False)
+            if max_retries is not None:
+                self.state.max_retries = max_retries
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "followup-input":

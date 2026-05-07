@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from textual.widgets import Static
 
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.tui.benchmark.services.benchmark_runner import run_benchmark
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
+from src.tui.benchmark.state import PreparedBenchmark
 
 
 class _DummyModelManager:
@@ -70,3 +74,89 @@ async def test_persist_benchmark_result_writes_reasoning_effort(
     payload = json.loads((workspace / "results" / "metrics.json").read_text(encoding="utf-8"))
     assert payload["meta"]["model"] == "chatgpt-5.3-codex"
     assert payload["meta"]["reasoning_effort"] == "xhigh"
+
+
+@pytest.mark.asyncio
+async def test_run_benchmark_passes_retry_count_to_configuration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = tmp_path / "workspaces" / "retry-run"
+    workspace.mkdir(parents=True)
+    captured: dict[str, Any] = {}
+
+    class _Container:
+        async def mount(self, _widget: Static) -> None:
+            return None
+
+    class _SessionController:
+        def bench_log(self, _line: str) -> None:
+            return None
+
+        def scroll_output_container(self, _container: _Container) -> None:
+            return None
+
+    class _View:
+        async def wait(self) -> None:
+            return None
+
+    class _Controller:
+        def __init__(self, **_kwargs: Any) -> None:
+            return None
+
+        async def start_with_configuration(self, config: object) -> _View:
+            captured["config"] = config
+            return _View()
+
+    def _prepare_manual_benchmark(**_kwargs: Any) -> PreparedBenchmark:
+        return PreparedBenchmark(
+            workspace=workspace,
+            system_prompt="",
+            user_prompt="",
+            pipeline_mode="rust_code_aeneas",
+            verification_method="aeneas",
+            banner="benchmark",
+        )
+
+    def _build_configuration(**kwargs: Any) -> object:
+        captured["max_retries"] = kwargs["max_retries"]
+        return object()
+
+    monkeypatch.setattr(
+        "src.tui.benchmark.services.benchmark_runner.prepare_manual_benchmark",
+        _prepare_manual_benchmark,
+    )
+    monkeypatch.setattr(
+        "src.tui.benchmark.services.benchmark_runner.BenchmarkController",
+        _Controller,
+    )
+    monkeypatch.setattr(
+        "src.tui.benchmark.services.benchmark_runner.BenchmarkConfigurationFactory.build_configuration",
+        _build_configuration,
+    )
+
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            input_mode="rust_code",
+            selected_verification_method="aeneas",
+            selected_turn_type="sequential",
+            provider_id="default",
+            max_retries=5,
+            active_workspace=None,
+        ),
+        _modelManager=object(),
+        _predefined_loader=object(),
+        session_controller=_SessionController(),
+        _container=None,
+        _benchmark_controller=None,
+        _benchmark_view=None,
+    )
+
+    await run_benchmark(
+        app,
+        name="retry-run",
+        container=_Container(),
+        text="pub fn f() {}",
+    )
+
+    assert captured["max_retries"] == 5

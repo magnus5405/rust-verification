@@ -79,6 +79,7 @@ async def run_benchmark(
         input_text=text,
         prepared_workspace=prepared.workspace,
         stream_bridge=app.session_controller,
+        max_retries=app.state.max_retries,
     )
 
     view = await controller.start_with_configuration(config)

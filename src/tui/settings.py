@@ -58,6 +58,7 @@ class UserPreferences:
     benchmark_type: str = "rust_code"
     predefined_task_id: str = ""
     turn_type: str = "continuous"
+    max_retries: int = 1
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "UserPreferences":
@@ -79,6 +80,9 @@ class UserPreferences:
         turn_type = data.get("turn_type")
         if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
             prefs.turn_type = turn_type
+        max_retries = data.get("max_retries")
+        if isinstance(max_retries, int) and max_retries >= 0:
+            prefs.max_retries = max_retries
         return prefs
 
     def to_dict(self) -> dict[str, Any]:
@@ -87,6 +91,7 @@ class UserPreferences:
             "verification_method": self.verification_method,
             "benchmark_type": self.benchmark_type,
             "turn_type": self.turn_type,
+            "max_retries": self.max_retries,
         }
         if self.predefined_task_id:
             payload["predefined_task_id"] = self.predefined_task_id
@@ -315,6 +320,7 @@ def update_user_preferences(
     benchmark_type: str | None = None,
     predefined_task_id: str | None = None,
     turn_type: str | None = None,
+    max_retries: int | None = None,
     preferences: UserPreferences | None = None,
 ) -> UserPreferences:
     """Update persisted preferences while preserving unrelated values."""
@@ -330,6 +336,8 @@ def update_user_preferences(
         current.predefined_task_id = predefined_task_id
     if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
         current.turn_type = turn_type
+    if isinstance(max_retries, int) and max_retries >= 0:
+        current.max_retries = max_retries
     save_user_preferences(current)
     return current
 
@@ -551,5 +559,4 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
         if provider.reasoning_effort:
             flat[f"{provider_id}_reasoning_effort"] = provider.reasoning_effort
     return flat
-
 
