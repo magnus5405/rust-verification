@@ -181,12 +181,22 @@ class BenchmarkController:
         workspace: Path,
         view: BenchmarkView,
     ) -> BenchmarkSessionOutcome:
+        
+
+        tools: list[str]  = []
+        total_stages = self._pipeline.get_total_steps()
+        for i in range(total_stages):
+            for tool in self._pipeline.steps[i].tools:
+                tools.append(tool)
+        tool_names = GLOBAL_ALLOWED_TOOLS.union(tools)
+
+
         return await self._run_single_controller_session(
             config,
             workspace,
             view,
             pipeline_state=self._pipeline,
-            stage_index=0,
+            tool_names=tool_names,
         )
 
     async def run_sequential_benchmark(

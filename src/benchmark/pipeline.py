@@ -94,10 +94,10 @@ class PipelineRecordOutcome:
 class PipelineStep:
     """Declarative step metadata loaded from a pipeline YAML file."""
 
+    tools: list[str]
     stage_name: str = ""
     title: str = ""
     prompt: str = ""
-    tools: tuple[str] = ("",)
     skills: tuple[str] = ("",)
     # Allowed relative paths for the current pipeline stage.
     allowed_paths: tuple[str] = ("",)
@@ -109,7 +109,7 @@ class PipelineStep:
         stage_name: str,
         title: str,
         prompt: str,
-        tools: tuple[str] | list[str],
+        tools: list[str],
         skills: tuple[str] | list[str],
         allowed_paths: tuple[str] | list[str],
         allowed_files: tuple[str] | list[str],
