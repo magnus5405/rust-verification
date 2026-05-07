@@ -8,14 +8,6 @@ impl VecStack {
         Self { items: Vec::new() }
     }
 
-    pub fn with_values(values: &[i32]) -> Self {
-        let mut stack = Self::new();
-        for value in values {
-            stack.push(*value);
-        }
-        stack
-    }
-
     pub fn push(&mut self, value: i32) {
         self.items.push(value);
     }
@@ -34,15 +26,5 @@ impl VecStack {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
-    }
-
-    pub fn clear_negative_values(&mut self) -> usize {
-        let before = self.items.len();
-        self.items.retain(|value| *value >= 0);
-        before - self.items.len()
-    }
-
-    pub fn to_vec(&self) -> Vec<i32> {
-        self.items.clone()
     }
 }
