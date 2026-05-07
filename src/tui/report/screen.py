@@ -37,8 +37,7 @@ from src.tui.report.widgets.task_filter_input import TaskFilterInput
 _GENERATE_LABEL = "Generate report"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _REPORT_BINDINGS = [
-    Binding("q", "quit", "Menu", priority=True),
-    Binding("q", "quit", "Menu"),
+    Binding("ctrl+q", "quit", "Menu", priority=True),
     Binding("ctrl+enter", "generate_report", "Generate report", priority=True),
 ]
 

@@ -56,8 +56,6 @@ from src.tui.common.status_bar import StatusBar
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 
 _BENCHMARK_BINDINGS = [
-    Binding("q", "quit", "Menu", priority=True),
-    Binding("q", "quit", "Menu"),
     Binding("ctrl+q", "quit", "Menu", priority=True),
     Binding("ctrl+n", "new_benchmark", "New benchmark"),
     Binding("ctrl+enter", "run_benchmark", "Run benchmark"),
