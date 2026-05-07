@@ -153,10 +153,10 @@ class Pipeline:
         self,
         name: str,
         workspace_root: Path,
+        turn_type: BenchmarkTurnType,
         pipeline_steps: list[PipelineStep],
         current_stage_passed: bool = False,
-        # TODO: remove this default once all usage of Pipeline is updated
-        turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
+        
     ) -> None:
         self.name = name
         self.workspace_root = workspace_root.resolve()

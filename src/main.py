@@ -553,7 +553,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             verification_method=effective_method,
         )
 
-        #TODO: add retries to cmdline params
+
         max_retries=3
 
         turn_type = BenchmarkTurnType.SEQUENTIAL if args.sequential else BenchmarkTurnType.CONTINUOUS

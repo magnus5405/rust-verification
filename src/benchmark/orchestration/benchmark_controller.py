@@ -360,7 +360,6 @@ class BenchmarkController:
             bench_log=lambda line: _bench_log_write(f"{line}\n"),
             workspace=workspace,
             event_log=lambda event: None,
-            #TODO: Add skill directories to subagent configuration
             skill_directories=[],
             logger=lambda line: _bench_log_write(f"{line}\n"),
         )
