@@ -5,7 +5,7 @@ RUST_CODE_AENEAS_TASKS: list[ tuple[str, str]] = [
 	   STAGE_READ_CODE),
 	("Run `cargo_build` to verify that the code compiles.",
 	   STAGE_CARGO_BUILD_RUST_CODE),
-	("Generate unit and property tests by delegating with `task` to `rust-test-writer` and `rust-property-test-writer`, then review/improve them with `write_file`.",
+	("Generate unit and property tests by delegating with `subagent-generate-rust-tests` to test-writing subagents, then review/improve them with `write_file`.",
 	   STAGE_GENERATE_UNIT_TESTS),
     ("Run `cargo_test` to verify that all tests pass. If it fails, use `return_to_previous_task` to return to the previous stage and adjust the tests.",
        STAGE_CARGO_TEST),

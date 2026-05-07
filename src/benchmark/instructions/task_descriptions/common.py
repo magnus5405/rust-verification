@@ -25,7 +25,7 @@ STAGE {stage_number} — CARGO BUILD:
 
 STAGE_GENERATE_UNIT_TESTS = """\
 STAGE {stage_number} — GENERATE AND RUN TESTS:
- - FIRST use the `task` tool to delegate baseline test generation to native custom agents:
+ - FIRST use the `subagent-generate-rust-tests` tool to delegate baseline test generation to native custom agents:
 	- `rust-test-writer` writes unit tests in `tests/test_unit.rs`
 	- `rust-property-test-writer` writes property tests in `tests/test_prop.rs`
  - Wait for both delegated agents to finish before continuing.
@@ -108,7 +108,7 @@ STAGE {stage_number} — CARGO HAX INTO LEAN:
 STAGE_ADD_HAX_ANNOTATIONS = """\
 STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - This stage is REQUIRED. You MUST add hax annotations before proceeding.
- - FIRST use the `task` tool to delegate to the native custom agent `hax-annotator`.
+ - FIRST use the `hax-annotation-subagent` tool to delegate to the native custom agent `hax-annotator`.
 	It applies baseline hax contracts and writes `specs/hax_annotations.txt`.
  - Wait for `hax-annotator` to finish before continuing.
  - This native agent replaces the legacy `subagent_add_hax_annotations` wrapper for normal benchmark runs.

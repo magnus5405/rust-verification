@@ -15,6 +15,7 @@ from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
+    SpecialistRunner,
     annotate_hax_subagent_content,
     default_lake_dir,
     ensure_hax_lakefile,
@@ -130,9 +131,9 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
 def create_benchmark_tools(
     workspace: Path,
     pipeline_mode: str,
+    specialist_runner: SpecialistRunner,
     logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
-    specialist_runner: Callable[[str, str], Awaitable[Any]] | None = None,
     metrics: Any | None = None,
     tool_names: set[str] | None = None,
     pipeline_state: Pipeline | None = None,
