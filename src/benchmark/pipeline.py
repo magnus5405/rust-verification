@@ -422,7 +422,10 @@ class Pipeline:
             else:
                 advanced = False
                 reason = "invalid"
-            
+        elif tool_name == self.current_step().goal:
+            self.change_task(1)
+            advanced = True
+            reason = "goal_completed_advanced"
         else:
             advanced = False
             if self._has_configured_goal():
