@@ -38,7 +38,6 @@ GLOBAL_ALLOWED_TOOLS: set[str] = {
     "list_files",
     "skill",
     "sql",
-    "task",
     "view",
     "list_tasks",
     "get_current_task_description",
