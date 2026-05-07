@@ -5,18 +5,9 @@ import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
-from src.models.model_interface import ModelSelectionOption, SDKClientKind
+from src.models.model_interface import ModelSelectionOption, SDKClientKind, SessionConfiguration
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
-
-
-class _FakeClient:
-    def __init__(self, model_name: str, models: list[str]) -> None:
-        self.model_name = model_name
-        self.models = [{"id": model_id, "name": model_id} for model_id in models]
-
-    async def list_models(self):
-        return self.models
 
 
 class _AdvanceTrackingClient:
@@ -28,7 +19,7 @@ class _AdvanceTrackingClient:
     ) -> None:
         self.model_name = model_name
         self.models = models
-        self.stage_tool_calls = stage_tool_calls
+        self.stage_tool_calls: list[list[str]] = stage_tool_calls
         self._session = None
 
         models[0] = ModelSelectionOption(
@@ -39,9 +30,9 @@ class _AdvanceTrackingClient:
     async def list_models(self):
         return self.models
 
-    async def create_session(self, session_config):
+    async def create_session(self, session_config:SessionConfiguration):
         # Record which tools were made available for this session
-        tool_names = [tool.name for tool in session_config.tools]
+        tool_names: list[str] = [tool.name for tool in session_config.tools]
         self.stage_tool_calls.append(tool_names)
         
         # Create a mock session that will auto-advance on first call
@@ -74,6 +65,7 @@ class _AdvanceTrackingClient:
                 for tool in session_config.tools:
                     if tool.name == "advance_to_next_task":
                         return tool
+                print("Warning: advance_to_next_task tool not found in session config!")
                 return None
                 
             _handlers = []
