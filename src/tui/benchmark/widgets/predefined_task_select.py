@@ -7,7 +7,7 @@ class PredefinedTaskSelect(Select[str]):
     def __init__(self) -> None:
         super().__init__(
             [],
-            prompt="Select predefined task…",
+            prompt="Select task...",
             id="predefined-select",
             disabled=True,
         )

@@ -5,6 +5,7 @@ Tests tha dynamic prompts are generated correctly for each specific benchmarking
 from pathlib import Path
 
 from src.benchmark.instructions.prompt import (
+    CARGO_CRATE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS,
 )
@@ -41,3 +42,12 @@ def test_aeneas_instruction_files_are_exposed_as_loadable_skills() -> None:
     ):
         skill_file = skill_root / skill_name / "SKILL.md"
         assert skill_file.is_file()
+
+
+def test_cargo_crate_aeneas_prompt_targets_only_panic_capable_functions() -> None:
+    assert "proving panic freedom" in CARGO_CRATE_PROMPT_AENEAS
+    assert "Do not write Aeneas theorems for every function by default" in (
+        CARGO_CRATE_PROMPT_AENEAS
+    )
+    assert "only for those panic-capable functions" in CARGO_CRATE_PROMPT_AENEAS
+    assert "Functions that cannot panic" in CARGO_CRATE_PROMPT_AENEAS

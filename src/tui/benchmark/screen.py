@@ -65,6 +65,9 @@ _BENCHMARK_BINDINGS = [
     Binding("ctrl+a", "select_all", "Select All", show=False),
 ]
 
+_VERIFICATION_OPTIONS = [("Hax", "hax"), ("Aeneas", "aeneas")]
+_AENEAS_ONLY_OPTIONS = [("Aeneas", "aeneas")]
+
 
 def _configured_reasoning_effort(config: dict[str, object], sdk_id: str) -> str | None:
     """Return the selected SDK's reasoning effort when one is configured."""
@@ -452,12 +455,11 @@ class BenchmarkView:
                 status_message += f", [b]reasoning={escape(self.state.reasoning)}[/b]"
             status.update(status_message)
 
-            verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
             verification_select = self.query_one("#verification-method-select", Select)
-            verification_select.set_options(verification_options)
+            verification_select.set_options(_VERIFICATION_OPTIONS)
             verification_select.disabled = False
             saved_verification = config.get("verification_method")
-            valid = {value for _, value in verification_options}
+            valid = {value for _, value in _VERIFICATION_OPTIONS}
             self.state.selected_verification_method = (
                 saved_verification
                 if isinstance(saved_verification, str) and saved_verification in valid
@@ -476,16 +478,8 @@ class BenchmarkView:
             turn_type_select.value = self.state.selected_turn_type
 
             self._apply_saved_benchmark_preferences(preferences)
-
-            predefined_select = self.query_one("#predefined-select", Select)
-            tasks = self._predefined_loader.list_tasks()
-            predefined_select.set_options(
-                [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks]
-            )
-            if preferences.predefined_task_id:
-                predefined_ids = {task.task_id for task in tasks}
-                if preferences.predefined_task_id in predefined_ids:
-                    predefined_select.value = preferences.predefined_task_id
+            self._refresh_verification_select()
+            self._refresh_predefined_select(getattr(preferences, "predefined_task_id", ""))
             self._update_run_button_state()
         except Exception as exc:
             self.state.config_error = str(exc)
@@ -511,6 +505,49 @@ class BenchmarkView:
         radio_button = self.query_one(f"#{button_id}", RadioButton)
         radio_button.value = True
         actions.apply_input_mode(self, button_id)
+
+    def _task_selector_options(self) -> tuple[str, list[tuple[str, str]]]:
+        tasks = self._predefined_loader.list_tasks()
+        if self.state.input_mode == "cargo_crate":
+            tasks = [task for task in tasks if task.input_type == "cargo_crate"]
+            return (
+                "Select crate example...",
+                [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks],
+            )
+        if self.state.input_mode == "predefined_task":
+            return (
+                "Select predefined task...",
+                [(f"{task.name} — {task.task_id}", task.task_id) for task in tasks],
+            )
+        return "Select task...", []
+
+    def _refresh_predefined_select(self, preferred_task_id: str = "") -> None:
+        predefined_select = self.query_one("#predefined-select", Select)
+        prompt, options = self._task_selector_options()
+        predefined_select.prompt = prompt
+        predefined_select.set_options(options)
+        option_ids = {value for _, value in options}
+        if preferred_task_id in option_ids:
+            predefined_select.value = preferred_task_id
+
+    def _refresh_verification_select(self) -> None:
+        verification_select = self.query_one("#verification-method-select", Select)
+        if self.state.input_mode == "cargo_crate":
+            verification_select.set_options(_AENEAS_ONLY_OPTIONS)
+            self.state.selected_verification_method = "aeneas"
+            verification_select.value = "aeneas"
+            verification_select.disabled = True
+            update_user_preferences(
+                selected_provider=self.state.provider_id,
+                verification_method="aeneas",
+            )
+            return
+
+        verification_select.set_options(_VERIFICATION_OPTIONS)
+        if self.state.selected_verification_method not in {"hax", "aeneas"}:
+            self.state.selected_verification_method = "aeneas"
+        verification_select.value = self.state.selected_verification_method
+        verification_select.disabled = False
 
     def _get_benchmark_name(self) -> str:
         return self.query_one("#bench-name", Input).value.strip()
@@ -589,7 +626,10 @@ class BenchmarkView:
         followup_send = self.query_one("#followup-send-btn")
 
         show_setup = not self.state.benchmark_active
-        show_predefined = show_setup and self.state.input_mode == "predefined_task"
+        show_predefined = show_setup and self.state.input_mode in {
+            "cargo_crate",
+            "predefined_task",
+        }
         show_followup = self.state.benchmark_active
         enable_followup = (
             show_followup and not self.state.busy and self._has_active_benchmark_session()
@@ -803,6 +843,19 @@ class BenchmarkView:
                 self.notify("Select a predefined task.", severity="warning")
                 return
             predefined_task_id = selected
+        elif self.state.input_mode == "cargo_crate":
+            text = self.query_one("#input-area", TextArea).text.strip()
+            selected = self.query_one("#predefined-select", Select).value
+            if text:
+                predefined_task_id = None
+            elif isinstance(selected, str):
+                predefined_task_id = selected
+            else:
+                self.notify(
+                    "Select a crate example or enter a crate directory path.",
+                    severity="warning",
+                )
+                return
         else:
             text = self.query_one("#input-area", TextArea).text.strip()
             if not text:
@@ -914,13 +967,20 @@ class BenchmarkView:
                 update_user_preferences(turn_type=value)
         if event.select.id == "predefined-select":
             if isinstance(event.value, str):
+                benchmark_type = (
+                    "cargo_crate"
+                    if self.state.input_mode == "cargo_crate"
+                    else "predefined_task"
+                )
                 update_user_preferences(
-                    benchmark_type="predefined_task",
+                    benchmark_type=benchmark_type,
                     predefined_task_id=event.value,
                 )
 
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         actions.apply_input_mode(self, event.pressed.id or "")
+        self._refresh_verification_select()
+        self._refresh_predefined_select()
         update_user_preferences(benchmark_type=self.state.input_mode)
         self._update_run_button_state()
 

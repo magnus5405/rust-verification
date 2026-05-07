@@ -19,6 +19,7 @@ class BenchmarkTurnType(Enum):
 class PipelineType(Enum):
     MOCK_PIPELINE = "mock_pipeline"
     RUST_CODE_AENEAS = "rust_code_aeneas"
+    CARGO_CRATE_AENEAS = "cargo_crate_aeneas"
     NATURAL_LANGUAGE_AENEAS = "natural_language_aeneas"
     RUST_CODE_HAX = "rust_code_hax"
     NATURAL_LANGUAGE_HAX = "natural_language_hax"

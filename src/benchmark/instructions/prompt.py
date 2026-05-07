@@ -13,6 +13,7 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
 
+from src.benchmark.instructions.task_descriptions.cargo_crate_aeneas import CARGO_CRATE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.natural_language_aeneas import NATURAL_LANGUAGE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
@@ -39,6 +40,7 @@ BENCHMARK_PROMPT_BRIEFS: dict[str, str] = {
     "rust_code_hax": "Validate the provided Rust code via build, tests, hax translation, and Lean proof checks.",
     "natural_language_hax": "Generate Rust from the description, then build, test, annotate, and verify Lean proofs.",
     "rust_code_aeneas": "Validate the provided Rust code via build, tests, Aeneas theorems writing, and Lean proof checks.",
+    "cargo_crate_aeneas": "Validate the provided Rust crate via build, crate-level tests, Aeneas theorems writing, and Lean proof checks.",
     "natural_language_aeneas": "Generate Rust from the description, then build, test, write Aeneas theorems, and verify Lean proofs.",
 }
 
@@ -48,6 +50,10 @@ BENCHMARK_PROMPT_BRIEFS: dict[str, str] = {
 RUST_CODE_ROLE = """\
 You are an expert Rust developer and formal-verification engineer.
 The user has provided Rust source code in `src/lib.rs` inside the benchmark workspace.
+"""
+CARGO_CRATE_ROLE = """\
+You are an expert Rust developer and formal-verification engineer.
+The user has provided a complete Rust crate inside the benchmark workspace.
 """
 NATURAL_LANGUAGE_ROLE = """\
 You are an expert Rust developer and formal-verification engineer.
@@ -66,6 +72,16 @@ By generating Rust code, writing unit and property-based tests, adding hax annot
 RUST_CODE_TASK_AENEAS = """\
 The file `src/lib.rs` contains Rust code. Your job is to ensure the code is correct and fully verified by completing the benchmark pipeline stages.
 By writing unit and property-based tests, adding Aeneas theorems, you will ensure the Rust passes tests and verifies with lake build.
+"""
+CARGO_CRATE_TASK_AENEAS = """\
+The workspace contains a complete Rust crate with `Cargo.toml`, `src/lib.rs`, and possibly additional modules. Your job is to benchmark the crate by testing its public API and proving panic freedom for the public functions that can actually panic.
+Do not write Aeneas theorems for every function by default. 
+First inspect the crate and identify functions whose bodies or callees can panic, for example via indexing, 
+unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, or other partial operations. 
+For those panic-capable functions, write Aeneas theorems with the preconditions needed to make execution safe and postconditions 
+that capture the relevant state. Functions that cannot panic should be covered by crate-level unit/property tests,
+and does not need dedicated Aeneas panic-freedom theorems.
+You can consider the proof is sound when no goals is left to solve for each theorem, and the lean file can be build with lake build.
 """
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
@@ -329,6 +345,34 @@ EXAMPLES:
 {RUST_CODE_EXAMPLE_SQUARE_AENEAS}
 """
 ################################################################
+CARGO_CRATE_PROMPT_AENEAS = f"""\
+ROLE:
+{CARGO_CRATE_ROLE}
+
+TASK:
+{CARGO_CRATE_TASK_AENEAS}
+
+{TASK_NAVIGATION}
+
+PIPELINE:
+{RUST_PIPELINE_AENEAS}
+
+STAGES:
+{overview_from_task_list(CARGO_CRATE_AENEAS_TASKS)}
+{full_task_list_without_summaries(CARGO_CRATE_AENEAS_TASKS)}
+
+CONSTRAINTS:
+{CONSTRAINTS_AENEAS}
+
+EVALUATION:
+{AENEAS_EVALUATION}
+
+EXAMPLES:
+{RUST_CODE_EXAMPLE_ARRAY_AENEAS}
+
+{RUST_CODE_EXAMPLE_SQUARE_AENEAS}
+"""
+################################################################
 NATURAL_LANGUAGE_PROMPT_AENEAS = f"""\
 ROLE:
 {NATURAL_LANGUAGE_ROLE}
@@ -362,6 +406,7 @@ __all__ = [
     "BENCHMARK_PROMPT_BRIEFS",
     "NATURAL_LANGUAGE_PROMPT_HAX",
     "RUST_CODE_PROMPT_HAX",
+    "CARGO_CRATE_PROMPT_AENEAS",
     "NATURAL_LANGUAGE_PROMPT_AENEAS",
     "RUST_CODE_PROMPT_AENEAS",
 ]
@@ -375,6 +420,8 @@ def construct_system_prompt(name: str) -> str:
 			return NATURAL_LANGUAGE_PROMPT_HAX
 		case "rust_code_aeneas":
 			return RUST_CODE_PROMPT_AENEAS
+		case "cargo_crate_aeneas":
+			return CARGO_CRATE_PROMPT_AENEAS
 		case "natural_language_aeneas":
 			return NATURAL_LANGUAGE_PROMPT_AENEAS
 		case "mock_pipeline":
@@ -387,6 +434,8 @@ def construct_user_prompt(name: str, workspace: Path) -> str:
 	match (name):
 		case "rust_code_hax" | "rust_code_aeneas":
 			return "The Rust code has been written to src/lib.rs. Begin the pipeline."
+		case "cargo_crate_aeneas":
+			return "The Rust crate has been copied into the workspace. Begin the pipeline."
 		case "natural_language_hax" | "natural_language_aeneas":
 			body = (workspace / "input.rs").read_text(encoding="utf-8")
 			return f"Problem description:\n\n{body}"
@@ -403,6 +452,8 @@ def construct_stage_summary_list(name: str) -> list[str]:
 			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_HAX_TASKS]
 		case "rust_code_aeneas":
 			return [task_summary for task_summary, _ in RUST_CODE_AENEAS_TASKS]
+		case "cargo_crate_aeneas":
+			return [task_summary for task_summary, _ in CARGO_CRATE_AENEAS_TASKS]
 		case "natural_language_aeneas":
 			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
 		case "mock_pipeline":

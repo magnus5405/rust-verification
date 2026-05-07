@@ -9,7 +9,7 @@ from typing import List, Optional
 
 import yaml
 
-from src.benchmark.workspace import BenchmarkWorkspace
+from src.benchmark.workspace import BenchmarkWorkspace, ensure_benchmark_dev_dependencies
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TASKS_ROOT = _REPO_ROOT / "examples" / "tasks"
@@ -42,6 +42,8 @@ def pipeline_mode_for_input(
     verification_method: str = "aeneas",
 ) -> str:
     """Map input type plus verification method to a pipeline definition name."""
+    if input_type == "cargo_crate" and verification_method == "aeneas":
+        return "cargo_crate_aeneas"
     base_mode = "rust_code" if input_type in ("rust_code", "cargo_crate") else "natural_language"
     return f"{base_mode}_{verification_method}"
 
@@ -200,6 +202,7 @@ class PredefinedTaskLoader:
         elif task.input_type == "cargo_crate":
             crate_path = task.task_dir / task.crate_dir
             _merge_copy_tree(crate_path, workspace)
+            ensure_benchmark_dev_dependencies(workspace / "Cargo.toml")
             cfg.input_file = "input.rs"
 
         BenchmarkWorkspace.write_config(workspace, cfg)

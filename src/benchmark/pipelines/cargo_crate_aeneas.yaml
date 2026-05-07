@@ -1,0 +1,80 @@
+name: cargo_crate_aeneas
+steps:
+  - stage_name: read_crate
+    tools: []
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: read_file
+  - stage_name: cargo_build
+    tools:
+      - cargo_build
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: cargo_build
+  - stage_name: test_writing
+    tools:
+      - write_file
+      - subagent_generate_rust_tests
+    skills:
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    allowed_paths:
+      - tests/
+    allowed_files: []
+    goal: NONE
+  - stage_name: cargo_test
+    tools:
+      - cargo_test
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: cargo_test
+  - stage_name: aeneas_proof
+    tools:
+      - skill
+      - write_file
+      - lean-lsp-lean_run_code
+      - lean-lsp-lean_file_outline
+      - lean-lsp-lean_diagnostic_messages
+      - lean-lsp-lean_goal
+      - lean-lsp-lean_term_goal
+      - lean-lsp-lean_hover_info
+      - lean-lsp-lean_declaration_info
+      - lean-lsp-lean_references
+      - lean-lsp-lean_completions
+      - lean-lsp-lean_multi_attempt
+      - lean-lsp-lean_code_actions
+      - lean-lsp-lean_get_widgets
+      - lean-lsp-lean_get_widget_source
+      - lean-lsp-lean_profile_proof
+      - lean-lsp-lean_verify
+      - lean-lsp-lean_local_search
+      - lean-lsp-lean_leansearch
+      - lean-lsp-lean_loogle
+      - lean-lsp-lean_leanfinder
+      - lean-lsp-lean_state_search
+      - lean-lsp-lean_hammer_premise
+    skills:
+      - aeneas-lean-core
+      - aeneas-tactics-quickref
+      - lean-lsp-mcp
+      - proof-patterns
+    allowed_paths:
+      - proofs/
+    allowed_files: []
+    goal: NONE
+  - stage_name: lean_verification
+    tools:
+      - lake_build
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: lake_build
+  - stage_name: completed
+    tools: []
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: NONE
