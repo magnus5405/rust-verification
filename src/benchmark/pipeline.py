@@ -262,7 +262,7 @@ class Pipeline:
             self.current_stage_passed = False
 
     def _has_configured_goal(self) -> bool:
-        goal_tool = self.get_current_step().goal
+        goal_tool = self.current_step().goal
         task_has_goal: bool = goal_tool != "NONE"
         return task_has_goal
 
@@ -334,8 +334,6 @@ class Pipeline:
     ) -> PipelineRecordOutcome:
         current_stage = self.current_stage_name() or tool_name
         goal_tool = self._current_goal() if 0 <= self._active_step < len(self.steps) else ""
-        advanced = False
-        reason = ""
         self.log.append(
             PipelineStageRecord(
                 stage=current_stage,
@@ -350,7 +348,7 @@ class Pipeline:
         success = exit_code == 0
         self._apply_tool_summary(tool_name, success)
 
-        
+        advanced, reason = self._advance_step_check(tool_name, exit_code)
 
         outcome = self._make_record_outcome(
             current_stage=current_stage,
@@ -416,6 +414,9 @@ class Pipeline:
             elif self.current_stage_passed:
                 advanced = False
                 reason = "manual_advance_terminal"
+            else:
+                advanced = False
+                reason = "invalid"
             
         else:
             advanced = False
@@ -423,6 +424,7 @@ class Pipeline:
                 reason = "goal_not_matched"
             else:
                 reason = "no_goal_configured"
+        
 
         return advanced, reason
 
