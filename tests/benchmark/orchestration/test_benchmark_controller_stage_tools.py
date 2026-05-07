@@ -7,6 +7,7 @@ import pytest
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
+from src.models.model_interface import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 
@@ -86,8 +87,8 @@ steps:
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager( #type: ignore[method-assign]
-        available_clients=["fake_client"],
-        available_models={"fake_client": ["fake-model"]},
+        available_clients=[SDKClientKind.COPILOT_CLIENT],
+        available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
     )
     
     # Initialize controller state (loads pipeline, sets up tools)

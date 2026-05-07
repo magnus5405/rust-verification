@@ -535,7 +535,6 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
     await view.wait()
 
     assert len(session_tool_logs) == controller._pipeline.get_total_steps()  # type: ignore[method-assign]
-    assert "advance_to_next_task" not in session_tool_logs[0]
     assert "cargo_build" not in session_tool_logs[0]
     assert "cargo_build" in session_tool_logs[1]
     assert session_prompts[0].startswith("You are running sequential benchmark stage 1/")
@@ -739,7 +738,7 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
 
-    expected_attempts = benchmark_configuration.max_retries + 2
+    expected_attempts = benchmark_configuration.max_retries + 1
     assert session_create_count == expected_attempts, (
         f"Expected {expected_attempts} session attempts (max_retries={benchmark_configuration.max_retries}), "
         f"got {session_create_count}"

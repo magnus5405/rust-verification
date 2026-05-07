@@ -83,7 +83,7 @@ async def test_specialist_runner_sets_session_config_fields(
         _noop_send_wait,
     )
 
-    runner = factory.get_runner()
+    runner = factory.build_runner()
     result: SpecialistResponse = await runner("rust-test-writer", "hello")
 
     assert result["error"] is None
@@ -138,7 +138,7 @@ async def test_specialist_runner_aborts_session_after_run(
         _noop_send_wait,
     )
 
-    runner = factory.get_runner()
+    runner = factory.build_runner()
     _ = await runner("rust-test-writer", "hello")
 
     session = client.get_session()

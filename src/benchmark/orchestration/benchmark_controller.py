@@ -364,7 +364,7 @@ class BenchmarkController:
             logger=lambda line: _bench_log_write(f"{line}\n"),
         )
 
-        specialist: SpecialistRunner = specialist_factory.get_runner()
+        specialist: SpecialistRunner = specialist_factory.build_runner()
 
         no_subagent_defined: bool
         if config.models.subagent_model is None:

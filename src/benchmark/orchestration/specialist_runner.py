@@ -144,7 +144,7 @@ class SpecialistRunnerFactory:
             unsubscribe()
    
 
-    def get_runner(self) -> SpecialistRunner:
+    def build_runner(self) -> SpecialistRunner:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
             session_cfg = SessionConfiguration(
                 client=self.client_id,

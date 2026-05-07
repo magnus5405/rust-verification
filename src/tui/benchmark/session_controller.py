@@ -41,7 +41,6 @@ from src.benchmark.orchestration.benchmark_session import (
     aeneas_mcp_server,
     benchmark_skill_directories,
     custom_agents_config,
-    make_specialist_runner,
     send_prompt_and_wait_benchmark_turn,
     BenchmarkSessionBridge,
 )
@@ -598,20 +597,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self.update_widget(widget, markup)
         return True
 
-    def make_specialist_runner(
-        self, workspace: Path
-    ) -> Callable[[str, str], Awaitable[dict[str, Any]]]:
-        return make_specialist_runner(
-            model_manager=self.app._modelManager,
-            client=self.app.state.saved_sdk_option,
-            model_id=self.app.state.model_id,
-            reasoning=self.app.state.reasoning,
-            provider_id=self.app.state.provider_id,
-            provider_config=self.app.state.provider_config,
-            model_capabilities=self.app.state.model_capabilities,
-            bench_log=self.bench_log,
-            workspace=workspace,
-        )
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
         try:

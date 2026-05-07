@@ -154,39 +154,6 @@ async def send_prompt_and_wait_benchmark_turn(
         unsubscribe()
 
 
-def make_specialist_runner(
-    *,
-    model_manager: ModelManager,
-    client: str | SDKClientKind,
-    model_id: str,
-    reasoning: str | None,
-    provider_id: str,
-    provider_config: Any,
-    model_capabilities: Any | None = None,
-    bench_log: Callable[[str], None] | None = None,
-    workspace: Path | None = None,
-) -> Callable[[str, str], Awaitable[Any]]:
-    """Create the benchmark specialist runner used by legacy TUI code paths."""
-
-    del model_capabilities
-    from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory
-
-    factory = SpecialistRunnerFactory(
-        client=client,
-        model_manager=model_manager,
-        event_log=lambda _event: None,
-        model_id=model_id,
-        reasoning=reasoning,
-        provider_id=provider_id,
-        provider_config=provider_config,
-        bench_log=bench_log,
-        skill_directories=[],
-        logger=bench_log or (lambda _line: None),
-        workspace=workspace,
-    )
-    return factory.get_runner()
-
-
 def benchmark_skill_directories(
     verification_method: str | None = None,
     skill_names: set[str] | None = None,
