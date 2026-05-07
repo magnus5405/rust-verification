@@ -232,6 +232,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     run_p.add_argument("--repeat", type=int, default=1, help="Repeat count per model")
     run_p.add_argument(
+        "--sequential",
+        action="store_true",
+        default=False,
+        help="Use sequential turn type instead of continuous (default: continuous)",
+    )
+    run_p.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -550,13 +556,15 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         #TODO: add retries to cmdline params
         max_retries=3
 
+        turn_type = BenchmarkTurnType.SEQUENTIAL if args.sequential else BenchmarkTurnType.CONTINUOUS
+
         benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
             profile_id=profile_id,
             benchmark_name=run_name,
             pipeline_mode=pipeline_mode,
             verification_method=effective_method,
             workspace_root=batch_dir,
-            turn_type=BenchmarkTurnType.CONTINUOUS,
+            turn_type=turn_type,
             task_id=task.task_id,
             input_type=task.input_type,
             prepared_workspace=ws,
