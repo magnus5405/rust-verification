@@ -3,7 +3,7 @@ from src.benchmark.instructions.task_descriptions.common import STAGE_ADD_AENEAS
 RUST_CODE_AENEAS_TASKS: list[ tuple[str, str]] = [
 	("Read `src/lib.rs` with `read_file`.",
 	   STAGE_READ_CODE),
-	("Run `cargo_build` to verify it that the code compiles.",
+	("Run `cargo_build` to verify that the code compiles.",
 	   STAGE_CARGO_BUILD_RUST_CODE),
 	("Generate unit and property tests by delegating with `task` to `rust-test-writer` and `rust-property-test-writer`, then review/improve them with `write_file`.",
 	   STAGE_GENERATE_UNIT_TESTS),
