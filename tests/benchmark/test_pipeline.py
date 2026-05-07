@@ -43,13 +43,13 @@ def test_rust_code_read_file_auto_advances_and_redundant_advance_noops(
     stale_advance = pipeline.record("advance_to_next_task", 0, "", "")
 
     assert stale_advance.advanced is False
-    assert stale_advance.reason == "already_advanced_by_goal"
+    assert stale_advance.reason == "stage_not_passed"
     assert pipeline.current_stage_name() == "cargo_build"
 
 
 def test_goal_tool_auto_advances_and_reports_next_stage(tmp_path: Path) -> None:
     pipeline = Pipeline.load("rust_code_aeneas", workspace_root=tmp_path)
-    pipeline.active_step = 1
+    pipeline.change_task(1)
     pipeline.current_stage_passed = False
 
     outcome = pipeline.record("cargo_build", 0, "", "")
