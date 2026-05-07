@@ -145,7 +145,7 @@ class Pipeline:
     turn_type: BenchmarkTurnType
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
-    active_step: int = 0
+    _active_step: int = 0
     log: list[PipelineStageRecord] = []
     
 
@@ -162,7 +162,7 @@ class Pipeline:
         self.workspace_root = workspace_root.resolve()
         self.turn_type = turn_type
         self.steps = list(pipeline_steps or [])
-        self.active_step = 0
+        self._active_step = 0
         self.current_stage_passed = current_stage_passed
         self.log = []
         self.logger = lambda message: None
@@ -189,8 +189,8 @@ class Pipeline:
 
     def current_stage_name(self) -> str:
         """Return the current active stage name."""
-        if 0 <= self.active_step < len(self.steps):
-            return self.steps[self.active_step].stage_name
+        if 0 <= self._active_step < len(self.steps):
+            return self.steps[self._active_step].stage_name
         return ""
 
     def get_workspace(self) -> Path:
@@ -199,10 +199,10 @@ class Pipeline:
 
     def current_step(self) -> PipelineStep:
         """Return the configured step for the current active stage."""
-        if 0 <= self.active_step < len(self.steps):
-            return self.steps[self.active_step]
+        if 0 <= self._active_step < len(self.steps):
+            return self.steps[self._active_step]
         raise IndexError(
-            f"Active step index {self.active_step} is out of range for pipeline '{self.name}'"
+            f"Active step index {self._active_step} is out of range for pipeline '{self.name}'"
         )
 
     def get_current_task_description(self) -> str:
@@ -211,7 +211,7 @@ class Pipeline:
 
     def get_current_step_index(self) -> int:
         """Return the current active step index."""
-        return self.active_step
+        return self._active_step
 
     def get_step_descriptions(self) -> list[str]:
         """Return the list of stage descriptions for this pipeline."""
@@ -256,7 +256,7 @@ class Pipeline:
         return self.current_step().allows_write_path(normalized)
 
     def change_task(self, relative_step_index: int) -> None:
-        self.active_step += relative_step_index
+        self._active_step += relative_step_index
         if self._current_goal() == "NONE":
             self.current_stage_passed = True
         else:
@@ -355,7 +355,7 @@ class Pipeline:
         duration_seconds: float | None = None,
     ) -> PipelineRecordOutcome:
         current_stage = self.current_stage_name() or tool_name
-        goal_tool = self._current_goal() if 0 <= self.active_step < len(self.steps) else ""
+        goal_tool = self._current_goal() if 0 <= self._active_step < len(self.steps) else ""
         advanced = False
         reason = ""
         self.log.append(
@@ -377,17 +377,17 @@ class Pipeline:
             reason = "already_advanced_by_goal"
         elif exit_code != 0:
             reason = "nonzero_exit"
-        elif not (0 <= self.active_step < len(self.steps)):
+        elif not (0 <= self._active_step < len(self.steps)):
             reason = "invalid_active_step"
         elif tool_name == "return_to_previous_task":
-            if self.active_step > 0:
+            if self._active_step > 0:
                 self.change_task(-1)
                 self._ignore_next_manual_advance = False
                 reason = "returned_to_previous"
             else:
                 reason = "already_first_stage"
         elif tool_name == "advance_to_next_task":
-            if self.current_stage_passed and self.active_step < len(self.steps) - 1:
+            if self.current_stage_passed and self._active_step < len(self.steps) - 1:
                 self.change_task(1)
                 advanced = True
                 reason = "manual_advanced"
@@ -399,7 +399,7 @@ class Pipeline:
             if self._ignore_next_manual_advance:
                 self._ignore_next_manual_advance = False
             completion_reason = self._completion_reason(goal_tool, tool_name, current_stage)
-            if completion_reason and self.active_step < len(self.steps) - 1:
+            if completion_reason and self._active_step < len(self.steps) - 1:
                 self.current_stage_passed = True
                 self.change_task(1)
                 advanced = True
