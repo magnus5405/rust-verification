@@ -40,7 +40,7 @@ from src.tui.config.widgets.test_chat_log import TestChatLog
 from src.tui.models import ResolvedProviderConfig
 
 _CONFIG_BINDINGS = [
-    Binding("q", "quit", "Menu", priority=True),
+    Binding("ctrl+q", "quit", "Menu", priority=True),
     Binding("ctrl+s", "save_profile", "Save", priority=True),
     Binding("ctrl+delete", "delete_profile", "Delete profile", priority=True),
     Binding("enter", "send_message", "Send message", priority=True),
@@ -741,7 +741,7 @@ class SDKConfigurationView:
         self._request_send_message(event.value)
 
     async def on_key(self, event: events.Key) -> None:
-        if event.key != "q":
+        if event.key != "ctrl+q":
             return
         event.stop()
         await self.action_quit()

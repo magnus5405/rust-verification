@@ -52,7 +52,7 @@ class HomeScreen(Screen[None]):
 
     TITLE = "Rust Verification"
     BINDINGS = [
-        Binding("q", "quit", "Quit"),
+        Binding("ctrl+q", "quit", "Quit"),
         Binding("b", "open_benchmark", "Benchmark"),
         Binding("r", "open_report", "Reports"),
         Binding("c", "open_config", "Config"),
