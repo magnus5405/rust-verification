@@ -31,6 +31,7 @@ class BenchmarkUiState:
     input_mode: str = "rust_code"
     selected_verification_method: str | None = None
     selected_turn_type: str = "continuous"
+    max_retries: int = 1
     busy: bool = False
     benchmark_active: bool = False
     active_benchmark_name: str = ""

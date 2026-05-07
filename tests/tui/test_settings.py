@@ -61,6 +61,22 @@ def test_saved_preferences_round_trip(
     assert reloaded.predefined_task_id == "rust/some-task"
 
 
+def test_retry_count_preferences_round_trip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    preferences_path = tmp_path / "user_preferences.json"
+    monkeypatch.setattr("src.tui.settings.PREFERENCES_PATH", preferences_path)
+    prefs = update_user_preferences(
+        max_retries=4,
+        preferences=load_user_preferences(),
+    )
+    save_user_preferences(prefs, preferences_path)
+
+    reloaded = load_user_preferences()
+    assert reloaded.max_retries == 4
+
+
 def test_legacy_yaml_is_still_readable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
