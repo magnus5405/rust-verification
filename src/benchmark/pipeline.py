@@ -379,6 +379,8 @@ class Pipeline:
         return outcome
 
     def _advance_step_check(self, tool_name:str, exit_code:int) -> tuple[bool,str]:
+        advanced = False
+        reason = "invalid"
         if tool_name == "advance_to_next_task" and self._ignore_next_manual_advance:
             self._ignore_next_manual_advance = False
             advanced = False
@@ -419,9 +421,6 @@ class Pipeline:
             elif self.current_stage_passed:
                 advanced = False
                 reason = "manual_advance_terminal"
-            else:
-                advanced = False
-                reason = "invalid"
         elif tool_name == self.current_step().goal:
             self.change_task(1)
             advanced = True
