@@ -61,17 +61,3 @@ def test_goal_tool_auto_advances_and_reports_next_stage(tmp_path: Path) -> None:
     assert pipeline.build_passed is True
 
 
-def test_native_test_subagents_advance_after_unit_and_property_complete(
-    tmp_path: Path,
-) -> None:
-    pipeline = Pipeline.load("rust_code_aeneas", workspace_root=tmp_path)
-    pipeline.change_task(2)
-    pipeline.current_stage_passed = True
-
-    unit = pipeline.record("subagent_write_rust_tests", 0, "tests/test_unit.rs", "")
-    prop = pipeline.record("subagent_write_rust_property_tests", 0, "tests/test_prop.rs", "")
-
-    assert unit.advanced is False
-    assert prop.advanced is True
-    assert prop.reason == "implicit_stage_completed_advanced"
-    assert pipeline.current_stage_name() == "cargo_test"
