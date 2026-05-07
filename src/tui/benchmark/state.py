@@ -30,6 +30,7 @@ class BenchmarkUiState:
     config_error: str | None = None
     input_mode: str = "rust_code"
     selected_verification_method: str | None = None
+    selected_turn_type: str = "continuous"
     busy: bool = False
     benchmark_active: bool = False
     active_benchmark_name: str = ""

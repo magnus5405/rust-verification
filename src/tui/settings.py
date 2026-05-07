@@ -46,6 +46,7 @@ LEGACY_CONFIG_PATH = _default_legacy_config_path()
 LEGACY_REPO_CONFIG_PATH = Path(__file__).resolve().parents[1] / "models" / "config" / "config.yaml"
 DEFAULT_PROVIDER_ID = "default"
 VALID_BENCHMARK_TYPES = {"rust_code", "natural_language", "cargo_crate", "predefined_task"}
+VALID_TURN_TYPES = {"continuous", "sequential"}
 
 
 @dataclass(slots=True)
@@ -56,6 +57,7 @@ class UserPreferences:
     verification_method: str = "aeneas"
     benchmark_type: str = "rust_code"
     predefined_task_id: str = ""
+    turn_type: str = "continuous"
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "UserPreferences":
@@ -74,6 +76,9 @@ class UserPreferences:
         predefined_task_id = data.get("predefined_task_id")
         if isinstance(predefined_task_id, str):
             prefs.predefined_task_id = predefined_task_id
+        turn_type = data.get("turn_type")
+        if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
+            prefs.turn_type = turn_type
         return prefs
 
     def to_dict(self) -> dict[str, Any]:
@@ -81,6 +86,7 @@ class UserPreferences:
             "selected_provider": self.selected_provider,
             "verification_method": self.verification_method,
             "benchmark_type": self.benchmark_type,
+            "turn_type": self.turn_type,
         }
         if self.predefined_task_id:
             payload["predefined_task_id"] = self.predefined_task_id
@@ -308,6 +314,7 @@ def update_user_preferences(
     verification_method: str | None = None,
     benchmark_type: str | None = None,
     predefined_task_id: str | None = None,
+    turn_type: str | None = None,
     preferences: UserPreferences | None = None,
 ) -> UserPreferences:
     """Update persisted preferences while preserving unrelated values."""
@@ -321,6 +328,8 @@ def update_user_preferences(
         current.benchmark_type = benchmark_type
     if predefined_task_id is not None:
         current.predefined_task_id = predefined_task_id
+    if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
+        current.turn_type = turn_type
     save_user_preferences(current)
     return current
 

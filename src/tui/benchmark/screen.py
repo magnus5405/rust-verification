@@ -48,6 +48,7 @@ from src.tui.benchmark.widgets.predefined_task_select import PredefinedTaskSelec
 from src.tui.benchmark.widgets.run_button import RunButton
 from src.tui.benchmark.widgets.running_header import RunningHeader
 from src.tui.benchmark.widgets.rust_input import build_rust_input
+from src.tui.benchmark.widgets.turn_type_select import TurnTypeSelect
 from src.tui.benchmark.widgets.verification_select import VerificationMethodSelect
 from src.tui.common.boot_overlay import BootOverlay
 from src.tui.common.navigation import close_or_return_home
@@ -216,6 +217,12 @@ class BenchmarkView:
         max-width: 14;
         margin-left: 1;
     }
+    #turn-type-select {
+        width: 16;
+        min-width: 14;
+        max-width: 16;
+        margin-left: 1;
+    }
     #input-area {
         height: 10;
         margin: 0 2;
@@ -381,6 +388,7 @@ class BenchmarkView:
                 yield BenchmarkNameInput()
                 yield PredefinedTaskSelect()
                 yield VerificationMethodSelect()
+                yield TurnTypeSelect()
             with RunningHeader(id="running-panel"):
                 pass
             with Horizontal(id="run-control"):
@@ -456,6 +464,16 @@ class BenchmarkView:
                 else "aeneas"
             )
             verification_select.value = self.state.selected_verification_method
+
+            turn_type_select = self.query_one("#turn-type-select", Select)
+            saved_turn_type = getattr(preferences, "turn_type", "continuous")
+            self.state.selected_turn_type = (
+                saved_turn_type
+                if isinstance(saved_turn_type, str)
+                and saved_turn_type in {"continuous", "sequential"}
+                else "continuous"
+            )
+            turn_type_select.value = self.state.selected_turn_type
 
             self._apply_saved_benchmark_preferences(preferences)
 
@@ -889,6 +907,11 @@ class BenchmarkView:
                     selected_provider=self.state.provider_id,
                     verification_method=value,
                 )
+        if event.select.id == "turn-type-select":
+            value = event.value
+            if isinstance(value, str) and value != self.state.selected_turn_type:
+                self.state.selected_turn_type = value
+                update_user_preferences(turn_type=value)
         if event.select.id == "predefined-select":
             if isinstance(event.value, str):
                 update_user_preferences(

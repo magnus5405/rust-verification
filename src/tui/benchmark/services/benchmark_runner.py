@@ -61,13 +61,19 @@ async def run_benchmark(
     )
     app._benchmark_controller = controller
 
+    turn_type = (
+        BenchmarkTurnType.SEQUENTIAL
+        if app.state.selected_turn_type == "sequential"
+        else BenchmarkTurnType.CONTINUOUS
+    )
+
     config = BenchmarkConfigurationFactory.build_configuration(
         profile_id=app.state.provider_id,
         benchmark_name=name,
         pipeline_mode=prepared.pipeline_mode,
         verification_method=prepared.verification_method,
         workspace_root=prepared.workspace.parent,
-        turn_type=BenchmarkTurnType.CONTINUOUS,
+        turn_type=turn_type,
         task_id=predefined_task_id or "",
         input_type=app.state.input_mode,
         input_text=text,
