@@ -35,7 +35,7 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path: Pat
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.active_step < len(pipeline.steps)
+    assert 0 <= pipeline.current_step() < len(pipeline.steps)
     
     # Create a write_file request to tests/foo.rs
     # This path is NOT allowed in the "prepare" stage
@@ -81,7 +81,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path: Path) 
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.active_step < len(pipeline.steps)
+    assert 0 <= pipeline.current_step() < len(pipeline.steps)
     
     # Create a write_file request to Cargo.toml
     # This path is NOT allowed in the "prepare" stage
