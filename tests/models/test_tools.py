@@ -52,7 +52,7 @@ def test_default_lake_dir_rejects_symlink_escape(tmp_path: Path) -> None:
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
     """A loaded Pipeline should carry workspace-root metadata and step permissions."""
     pipeline = Pipeline.load("rust_code_hax", tmp_path)
-    pipeline.active_step = 2
+    pipeline.change_task(2)
 
     assert pipeline.workspace_root == tmp_path.resolve()
     assert pipeline.current_stage_name() == "test_writing"
@@ -69,7 +69,7 @@ def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None
     assert pipeline.current_stage_name() == "read_code"
     assert pipeline.allows_tool("cargo_build") is False
 
-    pipeline.active_step = 4
+    pipeline.change_task(4)
     assert pipeline.current_stage_name() == "aeneas_proof"
     assert pipeline.allows_tool("skill") is True
     assert pipeline.allows_tool("lean-lsp-lean_run_code") is True

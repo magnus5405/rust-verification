@@ -133,7 +133,7 @@ def test_skill_tool_is_allowed_across_pipeline_stages(tmp_path: Path) -> None:
 def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
     """Subagent target params should be treated as write paths."""
     pipeline = Pipeline.load("rust_code_hax", tmp_path)
-    pipeline.active_step = 2
+    pipeline.change_task(2)
     handler = StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path)
 
     arguments = ToolRequestArgs(
@@ -168,7 +168,7 @@ def test_state_aware_handler_allows_writes_for_allowed_files(tmp_path: Path) -> 
 
 def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
     """Tools should be blocked until the first stage is completed."""
-    model_manager, pipeline, handler = _setup(tmp_path)
+    _, pipeline, handler = _setup(tmp_path)
 
     assert pipeline.current_stage_name() == "prepare"
 

@@ -98,8 +98,9 @@ def test_read_file_is_allowed_in_first_stage_of_mock_pipeline(tmp_path: Path) ->
     )
     
     # Ensure we're in the "prepare" stage (active_step=0)
-    assert pipeline.current_stage_name() == "prepare"
     assert pipeline.get_current_step_index() == 0
+    assert pipeline.current_stage_name() == "prepare"
+    
     
     # Create a read_file request for a file in the workspace
     request = ToolRequest(

@@ -35,7 +35,7 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path: Pat
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.current_step() < len(pipeline.steps)
+    assert pipeline.get_current_step_index() == 0
     
     # Create a write_file request to tests/foo.rs
     # This path is NOT allowed in the "prepare" stage
@@ -81,7 +81,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path: Path) 
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.current_step() < len(pipeline.steps)
+    assert 0 <= pipeline.get_current_step_index() < len(pipeline.steps)
     
     # Create a write_file request to Cargo.toml
     # This path is NOT allowed in the "prepare" stage
@@ -116,7 +116,7 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path: Path
     pipeline = Pipeline.load("mock_pipeline", tmp_path)
     
     # Advance to verify stage (active_step=1)
-    pipeline.active_step = 1
+    pipeline.change_task(1)
     assert pipeline.current_stage_name() == "verify"
     
     # Create handler
@@ -196,7 +196,7 @@ async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path: Path) 
     pipeline = Pipeline.load("mock_pipeline", tmp_path)
     
     # Advance to verify stage (active_step=1)
-    pipeline.active_step = 1
+    pipeline.change_task(1)
     assert pipeline.current_stage_name() == "verify"
     
     # Create handler
