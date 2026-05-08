@@ -4,6 +4,13 @@
     "name": "Rust",
     "image": "ghcr.io/magnus5405/rust-verification-container:latest",
 
+    "containerEnv": {
+        "TZ": "Europe/Copenhagen"
+    },
+    "remoteEnv": {
+        "TZ": "Europe/Copenhagen"
+    },
+
     "remoteUser": "vscode",
     "containerUser": "vscode",
     "updateRemoteUserUID": true,
