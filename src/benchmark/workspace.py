@@ -94,6 +94,35 @@ def ensure_benchmark_dev_dependencies(cargo_toml: Path) -> None:
     cargo_toml.write_text("\n".join(updated) + "\n", encoding="utf-8")
 
 
+def _is_cargo_package_start(character: str) -> bool:
+    return character == "_" or character.isidentifier()
+
+
+def _is_cargo_package_continue(character: str) -> bool:
+    return character in {"_", "-"} or f"_{character}".isidentifier()
+
+
+def benchmark_name_validation_error(name: str) -> str | None:
+    """Return a user-facing error when *name* is not a valid Cargo package name."""
+    if not name:
+        return "Enter a benchmark name."
+
+    first_character = name[0]
+    if first_character.isdigit():
+        return "Benchmark name cannot start with a number."
+    if not _is_cargo_package_start(first_character):
+        return "Benchmark name must start with a letter or underscore."
+    if any(not _is_cargo_package_continue(character) for character in name[1:]):
+        return "Benchmark name can only contain letters, numbers, hyphens, or underscores."
+    return None
+
+
+def validate_benchmark_name(name: str) -> None:
+    error = benchmark_name_validation_error(name)
+    if error:
+        raise ValueError(error)
+
+
 class BenchmarkWorkspace:
     """Create, load, and manage benchmark workspace folders."""
 
@@ -116,6 +145,7 @@ class BenchmarkWorkspace:
 
         Returns the workspace ``Path``.
         """
+        validate_benchmark_name(name)
         self.base_dir.mkdir(parents=True, exist_ok=True)
         ws = self.base_dir / name
         if ws.exists():

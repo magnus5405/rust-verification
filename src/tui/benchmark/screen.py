@@ -55,6 +55,7 @@ from src.tui.common.boot_overlay import BootOverlay
 from src.tui.common.navigation import close_or_return_home
 from src.tui.common.status_bar import StatusBar
 from src.benchmark.loader.predefined import PredefinedTaskLoader
+from src.benchmark.workspace import benchmark_name_validation_error
 from src.utils.client_id import SDKClientKind
 
 _BENCHMARK_BINDINGS = [
@@ -899,6 +900,11 @@ class BenchmarkView:
         name = self._get_benchmark_name()
         if not name:
             self.notify("Enter a benchmark name.", severity="warning")
+            self._update_run_button_state()
+            return
+        name_error = benchmark_name_validation_error(name)
+        if name_error:
+            self.notify(name_error, severity="error")
             self._update_run_button_state()
             return
 

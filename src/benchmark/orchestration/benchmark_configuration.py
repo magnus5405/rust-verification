@@ -5,8 +5,14 @@
 from pathlib import Path
 from typing import Optional
 
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType, TaskConfiguration
+from src.benchmark.orchestration.benchmark_data import (
+    BenchmarkConfiguration,
+    BenchmarkTurnType,
+    PipelineType,
+    TaskConfiguration,
+)
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionBridge
+from src.benchmark.workspace import validate_benchmark_name
 from src.models.config.config import ModelProfile, ModelProfileId, SettingsManager
 
 
@@ -30,6 +36,7 @@ class BenchmarkConfigurationFactory:
     ) -> BenchmarkConfiguration:
         """Build a benchmark configuration from the selected runtime provider profile."""
 
+        validate_benchmark_name(benchmark_name)
         model_profile = cls._resolve_profile_model_config(profile_id)
         if model_profile is None:
             raise ValueError(f"Model profile with ID '{profile_id}' not found in settings.")

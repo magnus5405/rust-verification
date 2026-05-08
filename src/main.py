@@ -40,7 +40,11 @@ from src.benchmark.loader.predefined import (
     PredefinedTaskLoader,
     pipeline_mode_for_predefined,
 )
-from src.benchmark.workspace import BENCHMARKS_ROOT, BenchmarkWorkspace
+from src.benchmark.workspace import (
+    BENCHMARKS_ROOT,
+    BenchmarkWorkspace,
+    benchmark_name_validation_error,
+)
 from src.utils.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -457,6 +461,14 @@ def _benchmark_batch_dir(
     return out_root / verification_method / task_id / model_slug
 
 
+def _log_benchmark_name_error(name: str) -> bool:
+    error = benchmark_name_validation_error(name)
+    if not error:
+        return False
+    logger.error("%s", error)
+    return True
+
+
 async def _benchmark_run_async(args: argparse.Namespace) -> int:
     try:
         from dotenv import load_dotenv
@@ -530,6 +542,8 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     next_run_index = _next_run_index(batch_dir)
     for i in range(args.repeat):
         run_name = f"run_{next_run_index + i:03d}"
+        if _log_benchmark_name_error(run_name):
+            return 1
         if not pretty_mode:
             logger.info(
                 "[%s | %s] %s start (%d/%d)",
@@ -558,27 +572,35 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
 
         ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
-        ws = ws_mgr.create(
-            run_name,
-            input_type=task.input_type,
-            verification_method=effective_method,
-        )
+        try:
+            ws = ws_mgr.create(
+                run_name,
+                input_type=task.input_type,
+                verification_method=effective_method,
+            )
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return 1
 
         turn_type = BenchmarkTurnType.SEQUENTIAL if args.sequential else BenchmarkTurnType.CONTINUOUS
 
-        benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
-            profile_id=profile_id,
-            benchmark_name=run_name,
-            pipeline_mode=pipeline_mode,
-            verification_method=effective_method,
-            workspace_root=batch_dir,
-            turn_type=turn_type,
-            task_id=task.task_id,
-            input_type=task.input_type,
-            prepared_workspace=ws,
-            stream_bridge = bridge,
-            max_retries=args.max_retries,
-        )
+        try:
+            benchmark_configuration = BenchmarkConfigurationFactory.build_configuration(
+                profile_id=profile_id,
+                benchmark_name=run_name,
+                pipeline_mode=pipeline_mode,
+                verification_method=effective_method,
+                workspace_root=batch_dir,
+                turn_type=turn_type,
+                task_id=task.task_id,
+                input_type=task.input_type,
+                prepared_workspace=ws,
+                stream_bridge = bridge,
+                max_retries=args.max_retries,
+            )
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return 1
 
         view = await controller.start_with_configuration(benchmark_configuration)
         run_label = f"[{run_name}]"
