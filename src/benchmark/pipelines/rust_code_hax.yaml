@@ -18,9 +18,7 @@ steps:
     tools:
       - write_file
       - subagent_generate_rust_tests
-    skills:
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
+    skills: []
     allowed_paths: []
     allowed_files:
       - tests/test_unit.rs
@@ -36,8 +34,7 @@ steps:
     tools:
       - write_file
       - subagent_add_hax_annotations
-    skills:
-      - subagent_add_hax_annotations
+    skills: []
     allowed_paths: []
     allowed_files:
       - src/lib.rs
