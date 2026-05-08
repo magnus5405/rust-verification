@@ -1,5 +1,0 @@
-Write a function while_loop that takes parameters a: u8 (mutable) and b: u8, and returns a u8.
-
-Initialize old_a to a. Then, while a > b, repeatedly execute a -= b (subtract b from a). When the condition is false, return a.
-
-This is a tiny fixed simulation; keep the structure as a while loop so behavior matches the reference.

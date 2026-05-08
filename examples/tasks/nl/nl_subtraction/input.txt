@@ -1,3 +1,0 @@
-Create a Rust function `sub` that subtracts one unsigned byte from another.
-
-Use the signature `pub fn sub(x: u8, y: u8) -> u8` and return `x - y`. The tests will only use inputs where `x >= y` so the subtraction does not underflow in the sense required by the harness.

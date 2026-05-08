@@ -1,6 +1,0 @@
-task_id: nl_array_access
-name: Array access by index (Natural Language)
-input_type: natural_language
-nl_input_file: input.txt
-tags: [arrays]
-difficulty: medium

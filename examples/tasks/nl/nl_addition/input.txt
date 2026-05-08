@@ -1,7 +1,0 @@
-Implement a public function `add` that adds two signed 32-bit integers and returns their sum.
-
-Requirements:
-- Signature: `pub fn add(a: i32, b: i32) -> i32`
-- Return `a + b` using normal Rust integer addition (overflow behavior is whatever `i32` arithmetic does in release/debug as appropriate for the tests).
-
-No extra traits or crates; just a small pure function.

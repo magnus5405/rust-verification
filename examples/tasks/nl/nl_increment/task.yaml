@@ -1,6 +1,0 @@
-task_id: nl_increment
-name: Increment a number (Natural Language)
-input_type: natural_language
-nl_input_file: input.txt
-tags: [arithmetic]
-difficulty: easy

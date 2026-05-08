@@ -1,5 +1,0 @@
-Write a `square` function  that returns integers x * x.
-
-Signature: `pub fn square(x: u8) -> u8`
-
-Compute `x * x` in Rust.

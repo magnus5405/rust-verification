@@ -1,5 +1,0 @@
-Note: despite the name, the reference implementation is not a primality test.
-
-Implement `fn_prime` with signature `pub fn fn_prime(x: u8) -> u8` that returns `2 * x` (double the input).
-
-Keep the function name exactly `fn_prime` to match the verification harness. Document in a comment if you like that this doubles `x` rather than testing primes.

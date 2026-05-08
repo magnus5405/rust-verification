@@ -1,5 +1,0 @@
-Write a function `remainder` that returns the remainder after dividing the first `u8` by the second.
-
-Signature: `pub fn remainder(x: u8, y: u8) -> u8`
-
-Compute `x % y` in Rust. Tests will avoid `y == 0`.
