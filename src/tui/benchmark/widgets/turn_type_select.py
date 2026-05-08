@@ -11,4 +11,5 @@ class TurnTypeSelect(Select[str]):
             id="turn-type-select",
             value="continuous",
             allow_blank=False,
+            tooltip="Benchmark mode",
         )
