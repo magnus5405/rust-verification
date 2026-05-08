@@ -233,6 +233,8 @@ class BenchmarkController:
                 self._available_tools = initialize_tool_defs()
 
                 tools_for_stage = self._pipeline.current_step().tools
+                for tool in {"get_task_summary", "task_handoff_summary", "list_previous_task_summaries"}:
+                    tools_for_stage.append(tool)
                 tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
 
                 outcome = await self._run_single_controller_session(
