@@ -45,7 +45,10 @@ GLOBAL_ALLOWED_TOOLS: set[str] = {
     "list_tasks",
     "get_current_task_description",
     "advance_to_next_task",
-    "return_to_previous_task",}
+    "return_to_previous_task",
+    "list_previous_task_summaries",
+    "get_task_summary",
+    "task_handoff_summary"}
 
 class ToolDef:
     def __init__(
@@ -108,6 +111,11 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
         subagent_write_rust_property_tests_tool,
         subagent_write_rust_tests_tool,
     )
+    from src.models.tooldefs.task_handoff_summary import (
+        get_task_summary_tool,
+        list_previous_task_summaries_tool,
+        task_handoff_summary_tool,
+    )
     from src.models.tooldefs.write_file import write_file_tool
 
     tool_defs: list[Callable[[ToolRuntime], ToolDef]] = [
@@ -126,6 +134,9 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
         list_tasks_tool,
         advance_to_next_task_tool,
         return_to_previous_task_tool,
+        list_previous_task_summaries_tool,
+        task_handoff_summary_tool,
+        get_task_summary_tool,
     ]
     return tool_defs
 

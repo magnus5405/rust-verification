@@ -420,8 +420,8 @@ def _construct_sequential_prompts(name: str) -> list[str]:
 			constraints = CONSTRAINTS_AENEAS
 		case "mock_pipeline":
 			return [
-				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1. Then summarise the results and end the session.",
-				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2. Then summarise the results and end the session.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2.",
 			]
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")

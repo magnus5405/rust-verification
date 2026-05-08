@@ -410,6 +410,7 @@ async def test_run_benchmark_session_binds_pipeline_before_session_creation(
         task_definition_id="addition",
         specialist_runner=_noop_specialist_runner,
         system_prompt="You are a helpful verification assistant.",
+        tool_names=set(),
         on_tool_output=lambda _line: None,
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
@@ -458,6 +459,7 @@ async def test_run_benchmark_session_fails_when_lean_workspace_missing(
         task_definition_id="addition",
         specialist_runner=_noop_specialist_runner,
         system_prompt="You are a helpful verification assistant.",
+        tool_names=set(),
         on_tool_output=lambda _line: None,
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
@@ -509,6 +511,7 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
         bench_log_write=lambda _line: None,
+        tool_names=set(),
     )
 
     assert model_manager.session_cfg is not None

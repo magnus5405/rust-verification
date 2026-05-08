@@ -93,14 +93,13 @@ def test_construct_system_prompt_sequential_prompts_contain_summarise_directive(
         "natural_language_hax",
         "rust_code_aeneas",
         "natural_language_aeneas",
-        "mock_pipeline",
     ]
 
     for name in pipeline_names:
         prompts = construct_system_prompt(name, turn_type=BenchmarkTurnType.SEQUENTIAL)
         assert isinstance(prompts, list)
         for i, prompt in enumerate(prompts):
-            assert "summarise the results and end the session" in prompt, (
+            assert "You are running in sequential mode." in prompt, (
                 f"Stage {i} prompt for '{name}' missing summarise directive"
             )
 
