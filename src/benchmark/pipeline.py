@@ -487,7 +487,7 @@ class Pipeline:
     def get_previous_task_summary(self, index: int) -> tuple[str, int]:
         """Get a previous task summary by index, where 0 is the most recent summary."""
         if index < len(self.task_log):
-            return self.task_log[-1 - index]  # Return the (task name, summary) tuple at the requested index.
+            return self.task_log[-1 - index][1], 0  # Return the (task name, summary) tuple at the requested index.
         else:
             return "", 1  # Return an error code if the requested index is out of bounds.
         
