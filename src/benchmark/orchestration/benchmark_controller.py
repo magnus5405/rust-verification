@@ -372,12 +372,6 @@ class BenchmarkController:
 
         specialist: SpecialistRunner = specialist_factory.build_runner()
 
-        no_subagent_defined: bool
-        if config.models.subagent_model is None:
-            no_subagent_defined = True
-        else:
-            no_subagent_defined = False
-
         outcome = await run_benchmark_session(
             modelManager=self._model_manager,
             sdk=main_model.client_id,
@@ -393,7 +387,7 @@ class BenchmarkController:
             running_started_at=time.monotonic(),
             bench_log_write=_bench_log_write,
             tool_names=tool_names,
-            use_native_custom_agents=no_subagent_defined,
+            use_native_custom_agents=False,
             retry_prompt_factory=self._retry_prompt,
             pipeline_state=pipeline,
             turn_type=config.task.turn_type,
@@ -448,10 +442,7 @@ class BenchmarkController:
         if stage_index is None:
             return None
         step = pipeline.steps[stage_index]
-        names = {name for name in step.skills if name}
-        for tool_name in (*step.tools, step.goal):
-            names.update(PIPELINE_TOOL_TO_SUBAGENT_AGENTS.get(tool_name, set()))
-        return names
+        return {name for name in step.skills if name}
 
     @staticmethod
     def _stage_custom_agent_names(pipeline: Pipeline, stage_index: int | None) -> set[str] | None:

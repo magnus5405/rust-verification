@@ -109,9 +109,9 @@ RUST_PIPELINE_HAX = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
-- Use native custom agents through the subagent tools for prerequisites:
-	- Delegate to `subagent-generate-rust-tests` before `cargo_test`
-	- Delegate to `subagent-add-hax-annotations` before `cargo_hax_into_lean`
+- Use the specialist subagent wrapper tools for prerequisites:
+	- Delegate to `subagent_generate_rust_tests` before `cargo_test`
+	- Delegate to `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 """
 
 RUST_PIPELINE_AENEAS = """\

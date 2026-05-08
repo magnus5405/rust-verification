@@ -65,10 +65,6 @@ from src.models.tools import create_benchmark_tools
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _BENCHMARK_SKILLS_ROOT = _REPO_ROOT / ".github" / "skills"
-_PERMISSION_TOOL_NAME_MAP: dict[str, str] = {
-    "read": "read_file",
-    "write": "write_file",
-}
 LEGACY_SUBAGENT_TOOL_NAMES: list[str] = [
     "subagent_generate_rust_tests",
     "subagent_write_rust_tests",
