@@ -5,8 +5,9 @@ from typing import Any
 import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
-from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
+from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
+from src.models.model_interface import ModelSelectionOption
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
@@ -14,7 +15,7 @@ from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_b
 class _FakeClient:
     def __init__(self, model_name: str, models: list[str]) -> None:
         self.model_name = model_name
-        self.models = [{"id": model_id, "name": model_id} for model_id in models]
+        self.models = [ModelSelectionOption(id=model_id, name=model_id) for model_id in models]
 
     async def list_models(self):
         return self.models
@@ -71,7 +72,7 @@ steps:
     tools: ["tool_c", "tool_d"]
     skills:
 """
-    (pipeline_dir / "test_pipeline.yaml").write_text(pipeline_yaml.strip())
+    (pipeline_dir / f"{PipelineType.MOCK_PIPELINE.value}.yaml").write_text(pipeline_yaml.strip())
     
     # Monkeypatch the PIPELINE_DIR to use our temporary directory
     monkeypatch.setattr(
@@ -82,7 +83,7 @@ steps:
     # Create benchmark configuration using our custom pipeline
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    benchmark_configuration.task.task_type = "test_pipeline"  # Match the filename without .yaml
+    benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
     
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
@@ -90,9 +91,6 @@ steps:
         available_clients=[SDKClientKind.COPILOT_CLIENT],
         available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
     )
-    
-    # Initialize controller state (loads pipeline, sets up tools)
-    await controller.start_with_configuration(config=benchmark_configuration)
     
     # Expected global tools (from _method_tool_names when stage_index is not None)
     # These are the tools that should be available in EVERY stage
@@ -110,7 +108,11 @@ steps:
         # Capture the tool_names argument
         tool_names = kwargs.get("tool_names", set())
         captured_tool_names_per_call.append(tool_names)
-        return BenchmarkSessionOutcome()
+        # Mark the stage as passed so the controller advances to the next stage
+        pipeline = kwargs.get("pipeline_state")
+        if pipeline is not None:
+            pipeline.current_stage_passed = True
+        return BenchmarkSessionOutcome(pipeline_state=pipeline)
     
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",

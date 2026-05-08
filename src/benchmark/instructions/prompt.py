@@ -512,7 +512,7 @@ def construct_stage_summary_list(name: str) -> list[str]:
 		case "natural_language_aeneas":
 			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
 		case "mock_pipeline":
-			return ["Mock Stage 1", "Mock Stage 2"] # mock pipeline for testing
+			return ["Mock Stage 1", "Mock Stage 2", "Mock Stage 3"] # mock pipeline for testing
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
