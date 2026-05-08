@@ -256,10 +256,7 @@ class Pipeline:
 
     def change_task(self, relative_step_index: int) -> None:
         self._active_step += relative_step_index
-        if self._current_goal() == "NONE":
-            self.current_stage_passed = True
-        else:
-            self.current_stage_passed = False
+        self.current_stage_passed = False
 
     def _has_configured_goal(self) -> bool:
         goal_tool = self.current_step().goal
