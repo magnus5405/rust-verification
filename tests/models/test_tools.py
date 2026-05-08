@@ -278,7 +278,7 @@ class TestToolStageEnforcement:
 
         tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=GLOBAL_ALLOWED_TOOLS)
         assert isinstance(tools, list)
-        assert len(tools) == 15
+        assert len(tools) == 9
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
@@ -293,24 +293,18 @@ class TestToolStageEnforcement:
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
         tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=set()
+            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=GLOBAL_ALLOWED_TOOLS
         )
         assert {tool.name for tool in tools} == {
-            "subagent_generate_rust_tests",
-            "subagent_write_rust_tests",
-            "subagent_write_rust_property_tests",
-            "subagent_add_hax_annotations",
-            "cargo_build",
-            "cargo_test",
-            "cargo_hax_into_lean",
-            "lake_build",
-            "write_file",
             "read_file",
             "list_files",
             "get_current_task_description",
             "list_tasks",
             "advance_to_next_task",
             "return_to_previous_task",
+            "list_previous_task_summaries",
+            "task_handoff_summary",
+            "get_task_summary",
         }
 
 
