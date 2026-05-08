@@ -305,6 +305,33 @@ def test_permission_trace_lines_include_decision_context() -> None:
     assert "kind='denied-by-rules'" in completed[0]
 
 
+def test_session_trace_skips_streaming_deltas_and_logs_final_reasoning() -> None:
+    message_delta = iter_benchmark_session_trace_lines(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="tok"),
+        )
+    )
+    reasoning_delta = iter_benchmark_session_trace_lines(
+        _event(
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            SimpleNamespace(delta_content="thought"),
+        )
+    )
+    final_reasoning = iter_benchmark_session_trace_lines(
+        _event(
+            SDKSessionEventType.ASSISTANT_REASONING,
+            SimpleNamespace(reasoning_text="combined thought sentence."),
+        )
+    )
+
+    assert message_delta == []
+    assert reasoning_delta == []
+    assert len(final_reasoning) == 1
+    assert "assistant.reasoning" in final_reasoning[0]
+    assert "combined thought sentence." in final_reasoning[0]
+
+
 class _DummyPipeline:
     def __init__(self) -> None:
         self.logger: Callable[[str], None] | None = None

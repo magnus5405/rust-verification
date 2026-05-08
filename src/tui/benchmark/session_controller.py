@@ -573,7 +573,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             buffers = self._stream_state.subagent_reasoning_buffers
             buffers.setdefault(name, []).append(text)
             full = "".join(buffers[name])
-            self.bench_log(f"Subagent {name} thinking: {text}")
             widget = cast(Static | None, self._stream_state.subagent_reasoning_widgets.get(name))
             markup = self._render_subagent_reasoning(name, full)
             if widget is None:
@@ -586,7 +585,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         buffers = self._stream_state.subagent_message_buffers
         buffers.setdefault(name, []).append(text)
         full = "".join(buffers[name])
-        self.bench_log(f"Subagent {name}: {text}")
         widget = cast(Static | None, self._stream_state.subagent_message_widgets.get(name))
         markup = self._render_subagent_message(name, full)
         if widget is None:
@@ -1252,6 +1250,12 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
             self._set_progress_completed_steps()
+            full_msg = "".join(self._stream_state.subagent_message_buffers.get(name, []))
+            if full_msg:
+                self.bench_log(f"Subagent {name}: {full_msg}")
+            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(name, []))
+            if full_thinking:
+                self.bench_log(f"Subagent {name} thinking: {full_thinking}")
             self.mount_output(
                 f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg"
             )
@@ -1266,6 +1270,12 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
             self._set_progress_completed_steps()
+            full_msg = "".join(self._stream_state.subagent_message_buffers.get(name, []))
+            if full_msg:
+                self.bench_log(f"Subagent {name}: {full_msg}")
+            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(name, []))
+            if full_thinking:
+                self.bench_log(f"Subagent {name} thinking: {full_thinking}")
             self.mount_output(
                 f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg"
             )

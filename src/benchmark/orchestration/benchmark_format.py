@@ -660,6 +660,17 @@ def iter_benchmark_session_trace_lines(event: Any) -> list[str]:
             f"content_len={len(content)} preview={truncate(content, 200)!r}"
         ]
 
+    if et == SDKSessionEventType.ASSISTANT_REASONING:
+        content = (
+            getattr(event.data, "content", "")
+            or getattr(event.data, "reasoning_text", "")
+            or ""
+        )
+        return [
+            f"{prefix} assistant.reasoning event_id={eid_s} "
+            f"content_len={len(content)} preview={truncate(content, 200)!r}"
+        ]
+
     if et == SDKSessionEventType.SESSION_IDLE:
         data = event.data
         bt = getattr(data, "background_tasks", None)
