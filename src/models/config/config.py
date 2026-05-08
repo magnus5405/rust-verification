@@ -12,10 +12,8 @@ import urllib.request
 
 from urllib.request import Request, urlopen
 
-from src.models.model_interface import normalize_sdk_client_id
+from src.utils.client_id import SDKClientKind, normalize_sdk_client_id
 
-if TYPE_CHECKING:
-    from src.models.model_interface import SDKClientKind
 
 class WireApiKind(Enum):
     COMPLETIONS = "completions"
@@ -80,7 +78,6 @@ class SettingsManager():
     @classmethod
     def default_model_profile(cls) -> ModelProfile:
         """Return the fallback GitHub Copilot profile used for empty profile stores."""
-        from src.models.model_interface import SDKClientKind as _SDKClientKind
 
         return ModelProfile(
             profile_id=cls.DEFAULT_MODEL_PROFILE_ID,
@@ -93,7 +90,7 @@ class SettingsManager():
                     api_key=None,
                     base_url=None,
                 ),
-                client_id=_SDKClientKind.COPILOT_CLIENT,
+                client_id=SDKClientKind.COPILOT_CLIENT,
                 reasoning_effort=None,
             ),
             subagent_model=None,
@@ -310,16 +307,15 @@ class SettingsManager():
 
     @classmethod
     def _parse_client_id(cls, value: Any) -> SDKClientKind:
-        from src.models.model_interface import SDKClientKind as _SDKClientKind
 
-        if isinstance(value, _SDKClientKind):
+        if isinstance(value, SDKClientKind):
             return value
         if isinstance(value, str):
             try:
-                return _SDKClientKind(value)
+                return SDKClientKind(value)
             except ValueError:
-                return _SDKClientKind.COPILOT_CLIENT
-        return _SDKClientKind.COPILOT_CLIENT
+                return SDKClientKind.COPILOT_CLIENT
+        return SDKClientKind.COPILOT_CLIENT
 
 
 

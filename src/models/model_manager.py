@@ -12,8 +12,8 @@ from src.models.model_interface import (
     SDKSessionEvent,
     ModelSelectionOption,
     SessionConfiguration,
-    normalize_sdk_client_id,
 )
+from src.utils.client_id import normalize_sdk_client_id
 from src.benchmark.pipeline import Pipeline
 from src.models.request_handler import StateAwareToolRequestHandler
 
