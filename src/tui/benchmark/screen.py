@@ -281,8 +281,11 @@ class BenchmarkView:
     #mode-progress,
     #progress-meta,
     #context-usage,
-    #run-meta,
     #running-spacer {
+        margin-top: 1;
+    }
+    #run-meta, {
+        margin-right: 2;
         margin-top: 1;
     }
     #running-progress {
