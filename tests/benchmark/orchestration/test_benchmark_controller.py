@@ -828,6 +828,10 @@ steps:
     goal: "NONE"
     tools: ["stage2_tool_x", "stage2_tool_y"]
     skills:
+  - stage_name: "Stage 3"
+    goal: "NONE"
+    tools: ["stage3_tool_a", "stage3_tool_b"]
+    skills:
 """
     (pipeline_dir / "mock_pipeline.yaml").write_text(pipeline_yaml.strip())
 

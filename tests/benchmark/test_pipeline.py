@@ -14,8 +14,8 @@ def test_from_yaml_loads_mock_pipeline_definition(tmp_path: Path) -> None:
 
     assert pipeline.name == "mock_pipeline"
     assert pipeline.workspace_root == tmp_path.resolve()
-    assert [step.stage_name for step in pipeline.steps] == ["prepare", "verify"]
-    assert [step.title for step in pipeline.steps] == ["Prepare workspace", "Verify output"]
+    assert [step.stage_name for step in pipeline.steps] == ["prepare", "verify", "summarise"]
+    assert [step.title for step in pipeline.steps] == ["Prepare workspace", "Verify output", "Summarise results"]
     assert pipeline.steps[0].prompt == "Mock Stage 1"
     assert set(pipeline.steps[0].tools) == {"view", "write_file"}
     assert set(pipeline.steps[0].allowed_paths) == {"src/"}
