@@ -333,6 +333,12 @@ class BenchmarkController:
             _bench_log_write(line if line.endswith("\n") else f"{line}\n")
             bridge.on_tool_output(line.rstrip("\n"))
 
+        def _bench_log_line(line: str) -> None:
+            _bench_log_write(line if line.endswith("\n") else f"{line}\n")
+
+        def _bench_event_log(event: object) -> None:
+            _bench_log_line(f"[event] {event}")
+
         main_model = config.models.main_model
 
 
@@ -350,7 +356,6 @@ class BenchmarkController:
 
         subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
 
-        #TODO: Remove all default lambdas and replace them with proper callable loggers
         specialist_factory = SpecialistRunnerFactory(
             client=subagent_model.client_id,
             model_manager=self._model_manager,
@@ -358,11 +363,11 @@ class BenchmarkController:
             reasoning=subagent_model.reasoning_effort,
             provider_id=subagent_model.provider.provider_id,
             provider_config=subagent_model.provider,
-            bench_log=lambda line: _bench_log_write(f"{line}\n"),
+            bench_log=_bench_log_line,
             workspace=workspace,
-            event_log=lambda event: None,
+            event_log=_bench_event_log,
             skill_directories=[],
-            logger=lambda line: _bench_log_write(f"{line}\n"),
+            logger=_bench_log_line,
         )
 
         specialist: SpecialistRunner = specialist_factory.build_runner()
