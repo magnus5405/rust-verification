@@ -7,7 +7,9 @@ from pathlib import Path
 from src.benchmark.instructions.prompt import (
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS,
+    construct_system_prompt,
 )
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
 
 def test_aeneas_prompts_load_main_agent_skills_without_proof_subagent() -> None:
@@ -41,3 +43,72 @@ def test_aeneas_instruction_files_are_exposed_as_loadable_skills() -> None:
     ):
         skill_file = skill_root / skill_name / "SKILL.md"
         assert skill_file.is_file()
+
+
+def test_construct_system_prompt_sequential_returns_list_of_strings() -> None:
+    """Sequential mode returns a list of per-stage prompt strings for all pipelines."""
+    pipeline_names = [
+        "rust_code_hax",
+        "natural_language_hax",
+        "rust_code_aeneas",
+        "natural_language_aeneas",
+        "mock_pipeline",
+    ]
+
+    for name in pipeline_names:
+        result = construct_system_prompt(name, turn_type=BenchmarkTurnType.SEQUENTIAL)
+        assert isinstance(result, list), (
+            f"Expected list for SEQUENTIAL mode on '{name}', got {type(result).__name__}"
+        )
+        assert len(result) > 0, f"Expected non-empty list for '{name}'"
+        for i, prompt in enumerate(result):
+            assert isinstance(prompt, str), (
+                f"Expected str at index {i} for '{name}', got {type(prompt).__name__}"
+            )
+            assert len(prompt) > 0, f"Expected non-empty prompt at index {i} for '{name}'"
+
+
+def test_construct_system_prompt_continuous_returns_string() -> None:
+    """Continuous mode returns a single string for all pipelines."""
+    pipeline_names = [
+        "rust_code_hax",
+        "natural_language_hax",
+        "rust_code_aeneas",
+        "natural_language_aeneas",
+        "mock_pipeline",
+    ]
+
+    for name in pipeline_names:
+        result = construct_system_prompt(name, turn_type=BenchmarkTurnType.CONTINUOUS)
+        assert isinstance(result, str), (
+            f"Expected str for CONTINUOUS mode on '{name}', got {type(result).__name__}"
+        )
+        assert len(result) > 0, f"Expected non-empty prompt for '{name}'"
+
+
+def test_construct_system_prompt_sequential_prompts_contain_summarise_directive() -> None:
+    """Each sequential stage prompt ends with a directive to summarise and end the session."""
+    pipeline_names = [
+        "rust_code_hax",
+        "natural_language_hax",
+        "rust_code_aeneas",
+        "natural_language_aeneas",
+        "mock_pipeline",
+    ]
+
+    for name in pipeline_names:
+        prompts = construct_system_prompt(name, turn_type=BenchmarkTurnType.SEQUENTIAL)
+        assert isinstance(prompts, list)
+        for i, prompt in enumerate(prompts):
+            assert "summarise the results and end the session" in prompt, (
+                f"Stage {i} prompt for '{name}' missing summarise directive"
+            )
+
+
+def test_construct_system_prompt_sequential_mock_pipeline_has_two_stages() -> None:
+    """Mock pipeline in sequential mode returns exactly 2 stage prompts."""
+    prompts = construct_system_prompt("mock_pipeline", turn_type=BenchmarkTurnType.SEQUENTIAL)
+    assert isinstance(prompts, list)
+    assert len(prompts) == 2
+    assert "Mock Stage 1" in prompts[0]
+    assert "Mock Stage 2" in prompts[1]
