@@ -10,7 +10,8 @@ from src.tui.benchmark.widgets.progress_display import ProgressDisplay
 class RunningHeader(Horizontal):
     def compose(self) -> ComposeResult:
         yield Static("", id="running-title")
-        yield ProgressDisplay()
-        yield Static("0% ⋅ Stage 0/0", id="progress-meta")
+        with Horizontal(id="running-progress"):
+            yield ProgressDisplay()
+            yield Static("0% ⋅ Stage 0/0", id="progress-meta")
         yield Static("Context: --/--", id="context-usage")
-        yield Static("00:00", id="run-meta")
+        yield Static("", id="running-spacer")
