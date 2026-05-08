@@ -22,6 +22,7 @@ from src.benchmark.orchestration.benchmark_session import (
     BenchmarkSessionOutcome,
     HeadlessBenchmarkBridge,
     PIPELINE_TOOL_TO_SUBAGENT_AGENTS,
+    benchmark_skill_directories,
     run_benchmark_session,
 )
 from src.benchmark.orchestration.benchmark_view import BenchmarkView
@@ -361,7 +362,10 @@ class BenchmarkController:
             )
 
         subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
-
+        skill_dir = benchmark_skill_directories(
+            "aeneas" if verification_method == "aeneas" else "hax",
+            skill_names=skill_names,
+        )
         specialist_factory = SpecialistRunnerFactory(
             client=subagent_model.client_id,
             model_manager=self._model_manager,
@@ -372,7 +376,7 @@ class BenchmarkController:
             bench_log=_bench_log_line,
             workspace=workspace,
             event_log=_bench_event_log,
-            skill_directories=[],
+            skill_directories=skill_dir,
             logger=_bench_log_line,
             subagent_log_factory=bridge.subagent_output_handler,
         )
