@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, cast
 
 import pytest
@@ -10,7 +11,13 @@ from src.benchmark.orchestration.specialist_runner import (
     SpecialistRunnerFactory,
 )
 from src.models.config.config import ProviderConfig, SDKProviderKind
-from src.models.model_interface import SessionConfiguration
+from src.models.model_interface import (
+    SDKClientKind,
+    SDKSessionEvent,
+    SDKSessionEventType,
+    SDKSessionPayload,
+    SessionConfiguration,
+)
 from src.models.model_manager import ModelManager
 from src.models.request_handler import StateAwareToolRequestHandler
 from src.utils.client_id import SDKClientKind
@@ -42,6 +49,41 @@ def _provider_config() -> ProviderConfig:
         api_key=None,
         base_url=None,
     )
+
+
+class _EmittingSDKSession(FakeSDKSession):
+    def __init__(self, events: list[SDKSessionEvent]) -> None:
+        super().__init__()
+        self.events = events
+        self.handlers: list[Callable[[SDKSessionEvent], None]] = []
+
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
+        self.handlers.append(handler)
+
+        def _unsubscribe() -> None:
+            try:
+                self.handlers.remove(handler)
+            except ValueError:
+                pass
+
+        return _unsubscribe
+
+    async def send(self, payload: SDKSessionPayload) -> None:
+        await super().send(payload)
+        for event in self.events:
+            for handler in list(self.handlers):
+                handler(event)
+
+
+class _EmittingSDKClient(FakeSDKClient):
+    def __init__(self, events: list[SDKSessionEvent]) -> None:
+        super().__init__(model_name="fake-model", client_id="copilot")
+        self.events = events
+
+    async def create_session(self, session_cfg: SessionConfiguration) -> FakeSDKSession:
+        self.session_configs.append(session_cfg)
+        self._session = _EmittingSDKSession(self.events)
+        return self._session
 
 
 @pytest.mark.asyncio
@@ -94,7 +136,9 @@ async def test_specialist_runner_sets_session_config_fields(
     assert session_cfg.get_model_id() == "fake-model"
     assert session_cfg.get_permission_handler() is handler
     assert session_cfg.get_working_directory() == tmp_path
-    assert session_cfg.excluded_tools == ["task"]
+    assert session_cfg.available_tools == []
+    assert "task" in (session_cfg.excluded_tools or [])
+    assert "view" in (session_cfg.excluded_tools or [])
     assert session_cfg.skill_directories == ["/tmp/skills"]
     assert session_cfg.get_config_directory() == tmp_path / "agent"
 
@@ -145,3 +189,102 @@ async def test_specialist_runner_aborts_session_after_run(
     session = client.get_session()
     assert isinstance(session, FakeSDKSession)
     assert session.abort_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_specialist_runner_returns_final_assistant_message_content(tmp_path: Path) -> None:
+    _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    events = [
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE,
+            data=SimpleNamespace(content="```rust\n// generated unit tests\n```\n"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.SESSION_IDLE,
+            data=SimpleNamespace(background_tasks=None),
+        ),
+    ]
+    client = _EmittingSDKClient(events)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
+    seen_events: list[SDKSessionEvent] = []
+    visible_lines: list[str] = []
+
+    def _visible_log_factory(title: str) -> Callable[[str], None]:
+        visible_lines.append(f"title:{title}")
+        return visible_lines.append
+
+    factory = SpecialistRunnerFactory(
+        client=SDKClientKind.COPILOT_CLIENT,
+        model_manager=manager,
+        event_log=seen_events.append,
+        model_id="fake-model",
+        reasoning=None,
+        provider_id="copilot",
+        provider_config=_provider_config(),
+        bench_log=None,
+        skill_directories=[],
+        logger=lambda _line: None,
+        workspace=tmp_path,
+        subagent_log_factory=_visible_log_factory,
+    )
+
+    result = await factory.build_runner()("rust-test-writer", "hello")
+
+    assert result["error"] is None
+    assert result["content"] == "```rust\n// generated unit tests\n```"
+    assert seen_events == events
+    assert visible_lines[0] == "title:Subagent rust-test-writer"
+    assert any(line.startswith("assistant.message") for line in visible_lines)
+    assert all("[session]" not in line for line in visible_lines)
+
+
+@pytest.mark.asyncio
+async def test_specialist_runner_prefers_streamed_deltas_over_final_duplicate(
+    tmp_path: Path,
+) -> None:
+    _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    events = [
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="use demo::*;\n"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="#[test]\nfn it_works() {}\n"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE,
+            data=SimpleNamespace(content="this final payload would duplicate streamed content"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.SESSION_IDLE,
+            data=SimpleNamespace(background_tasks=None),
+        ),
+    ]
+    client = _EmittingSDKClient(events)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
+
+    factory = SpecialistRunnerFactory(
+        client=SDKClientKind.COPILOT_CLIENT,
+        model_manager=manager,
+        event_log=lambda _event: None,
+        model_id="fake-model",
+        reasoning=None,
+        provider_id="copilot",
+        provider_config=_provider_config(),
+        bench_log=None,
+        skill_directories=[],
+        logger=lambda _line: None,
+        workspace=tmp_path,
+    )
+
+    result = await factory.build_runner()("rust-test-writer", "hello")
+
+    assert result["error"] is None
+    assert result["content"] == "use demo::*;\n#[test]\nfn it_works() {}"

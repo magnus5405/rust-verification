@@ -216,3 +216,53 @@ def test_tui_subagent_deltas_are_logged_once_on_completion() -> None:
     assert "Subagent rust-test-writer: hello world" in log
     assert "Subagent rust-test-writer: hello \n" not in log
     assert "Subagent rust-test-writer: world\n" not in log
+
+
+def test_tui_subagent_frames_are_keyed_by_instance() -> None:
+    bench_log = StringIO()
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=bench_log,
+            progress_total_steps=0,
+            progress_completed_steps=0,
+            streaming_widget=None,
+            reasoning_widget=None,
+        ),
+        _container=None,
+        _pipeline=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    for call_id, agent_id in (("task_1", "agent_1"), ("task_2", "agent_2")):
+        controller.on_stream_event(
+            SDKSessionEvent(
+                type=SDKSessionEventType.SUBAGENT_STARTED,
+                data=SimpleNamespace(
+                    agent_name="rust-test-writer",
+                    tool_call_id=call_id,
+                    agent_id=agent_id,
+                ),
+            )
+        )
+
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="first", parent_tool_call_id="task_1"),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="second", parent_tool_call_id="task_2"),
+        )
+    )
+
+    first_key = controller._stream_state.subagent_keys_by_call_id["task_1"]
+    second_key = controller._stream_state.subagent_keys_by_call_id["task_2"]
+
+    assert first_key != second_key
+    assert controller._stream_state.subagent_message_buffers[first_key] == ["first"]
+    assert controller._stream_state.subagent_message_buffers[second_key] == ["second"]
+    assert len(controller._stream_state.subagent_log_widgets) == 2

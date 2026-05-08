@@ -145,13 +145,17 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         tool_name = denial.tool_name or self._stream_state.tool_names.get(call_id, "tool")
         self.mount_output(format_permission_denial(tool_name, denial), "error-msg")
 
-    def mount_widget(self, widget: Static) -> None:
+    def mount_widget(self, widget: Static, *, before: Static | None = None) -> None:
         container = getattr(self.app, "_container", None)
         if not container:
             return
 
         async def _do_mount() -> None:
-            await container.mount(widget)
+            before_is_attached = before is not None and bool(getattr(before, "is_attached", False))
+            if before_is_attached:
+                await container.mount(widget, before=before)
+            else:
+                await container.mount(widget)
             self._scroll_output_container(container)
 
         self.app.call_later(_do_mount)
@@ -555,11 +559,32 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         agent_id = subagent_agent_id_from_event_data(data)
         if not name:
             name = agent_id or call_id
+        key = self._subagent_key_for_data(data)
         if name and call_id:
             self._stream_state.subagent_names_by_call_id[call_id] = name
         if name and agent_id:
             self._stream_state.subagent_names_by_agent_id[agent_id] = name
+        if key and call_id:
+            self._stream_state.subagent_keys_by_call_id[call_id] = key
+        if key and agent_id:
+            self._stream_state.subagent_keys_by_agent_id[agent_id] = key
+        if key and name:
+            self._stream_state.subagent_titles_by_key[key] = name
         return name
+
+    def _subagent_key_for_data(self, data: Any) -> str:
+        agent_id = subagent_agent_id_from_event_data(data)
+        call_id = subagent_tool_call_id_from_event_data(data)
+        if agent_id and agent_id in self._stream_state.subagent_keys_by_agent_id:
+            return self._stream_state.subagent_keys_by_agent_id[agent_id]
+        if call_id and call_id in self._stream_state.subagent_keys_by_call_id:
+            return self._stream_state.subagent_keys_by_call_id[call_id]
+        if agent_id:
+            return f"agent:{agent_id}"
+        if call_id:
+            return f"call:{call_id}"
+        name = subagent_name_from_event_data(data)
+        return f"name:{name}" if name else ""
 
     def _subagent_name_for_delta(self, data: Any) -> str:
         direct_name = subagent_name_from_event_data(data)
@@ -578,47 +603,78 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         return ""
 
     @staticmethod
-    def _render_subagent_message(name: str, content: str) -> str:
-        return f"\n[bold blue]Subagent {escape(name)}:[/bold blue] {escape(content)}"
+    def _subagent_status_label(status: str) -> str:
+        if status == "completed":
+            return "[green]completed[/green]"
+        if status == "failed":
+            return "[red]failed[/red]"
+        return "[cyan]running[/cyan]"
 
     @staticmethod
-    def _render_subagent_reasoning(name: str, content: str) -> str:
-        return (
-            f"[bold magenta]Subagent {escape(name)} thinking:[/bold magenta] "
-            f"[dim]{escape(content)}[/dim]"
+    def _trim_subagent_text(content: str, *, max_lines: int = 60) -> str:
+        lines = content.splitlines() or ([content] if content else [])
+        if len(lines) <= max_lines:
+            return "\n".join(lines)
+        return f"... ({len(lines) - max_lines} lines above)\n" + "\n".join(lines[-max_lines:])
+
+    def _render_subagent_frame(self, key: str) -> str:
+        title = self._stream_state.subagent_titles_by_key.get(key, key)
+        status = self._stream_state.subagent_status_by_key.get(key, "running")
+        reasoning = "".join(self._stream_state.subagent_reasoning_buffers.get(key, []))
+        message = "".join(self._stream_state.subagent_message_buffers.get(key, []))
+        parts = [
+            f"[bold blue]Subagent {escape(title)}[/bold blue] {self._subagent_status_label(status)}"
+        ]
+        if reasoning:
+            parts.append(
+                "[bold magenta]Thinking[/bold magenta]\n"
+                f"[dim]{escape(self._trim_subagent_text(reasoning))}[/dim]"
+            )
+        if message:
+            parts.append("[bold]Output[/bold]\n" f"{escape(self._trim_subagent_text(message))}")
+        if len(parts) == 1:
+            parts.append("[dim]Waiting for streamed output...[/dim]")
+        return "\n".join(parts)
+
+    def _ensure_subagent_frame(self, key: str, title: str) -> Static | None:
+        if not key:
+            return None
+        if title and key not in self._stream_state.subagent_titles_by_key:
+            self._stream_state.subagent_titles_by_key[key] = title
+        self._stream_state.subagent_status_by_key.setdefault(key, "running")
+        widget = cast(Static | None, self._stream_state.subagent_log_widgets.get(key))
+        if widget is not None:
+            return widget
+        widget = Static(self._render_subagent_frame(key), classes="tool-result-msg")
+        self._stream_state.subagent_log_widgets[key] = widget
+        before = getattr(self.app.state, "streaming_widget", None) or getattr(
+            self.app.state, "reasoning_widget", None
         )
+        self.mount_widget(widget, before=before)
+        return widget
+
+    def _update_subagent_frame(self, key: str) -> None:
+        widget = cast(Static | None, self._stream_state.subagent_log_widgets.get(key))
+        if widget is not None:
+            self.update_widget(widget, lambda: self._render_subagent_frame(key), scroll=False)
 
     def _handle_subagent_delta(self, event_type: SDKSessionEventType, data: Any) -> bool:
-        name = self._subagent_name_for_delta(data)
-        if not name:
+        key = self._subagent_key_for_data(data)
+        title = self._subagent_name_for_delta(data)
+        if not key and not title:
             return False
         text = subagent_delta_text_from_event_data(data)
         if not text:
             return True
+        if not key:
+            key = f"name:{title}"
+        self._ensure_subagent_frame(key, title)
         if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
-            buffers = self._stream_state.subagent_reasoning_buffers
-            buffers.setdefault(name, []).append(text)
-            full = "".join(buffers[name])
-            widget = cast(Static | None, self._stream_state.subagent_reasoning_widgets.get(name))
-            markup = self._render_subagent_reasoning(name, full)
-            if widget is None:
-                widget = Static(markup, classes="reasoning-msg")
-                self._stream_state.subagent_reasoning_widgets[name] = widget
-                self.mount_widget(widget)
-            else:
-                self.update_widget(widget, markup)
+            self._stream_state.subagent_reasoning_buffers.setdefault(key, []).append(text)
+            self._update_subagent_frame(key)
             return True
-        buffers = self._stream_state.subagent_message_buffers
-        buffers.setdefault(name, []).append(text)
-        full = "".join(buffers[name])
-        widget = cast(Static | None, self._stream_state.subagent_message_widgets.get(name))
-        markup = self._render_subagent_message(name, full)
-        if widget is None:
-            widget = Static(markup, classes="assistant-msg")
-            self._stream_state.subagent_message_widgets[name] = widget
-            self.mount_widget(widget)
-        else:
-            self.update_widget(widget, markup)
+        self._stream_state.subagent_message_buffers.setdefault(key, []).append(text)
+        self._update_subagent_frame(key)
         return True
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
@@ -1259,13 +1315,15 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         if event_type == SDKSessionEventType.SUBAGENT_STARTED:
             name = self._remember_subagent(data) or "?"
-            self.mount_output(
-                f"[bold blue]Subagent started:[/bold blue] {escape(str(name))}", "session-msg"
-            )
+            key = self._subagent_key_for_data(data) or f"name:{name}"
+            self._stream_state.subagent_status_by_key[key] = "running"
+            self._ensure_subagent_frame(key, name)
+            self.bench_log(f"Subagent {name} started")
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_COMPLETED:
             name = self._remember_subagent(data) or "?"
+            key = self._subagent_key_for_data(data) or f"name:{name}"
             record_native_subagent_event(
                 self.app._pipeline,
                 event_type,
@@ -1273,19 +1331,21 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
             self._set_progress_completed_steps()
-            full_msg = "".join(self._stream_state.subagent_message_buffers.get(name, []))
+            self._stream_state.subagent_status_by_key[key] = "completed"
+            self._ensure_subagent_frame(key, name)
+            self._update_subagent_frame(key)
+            full_msg = "".join(self._stream_state.subagent_message_buffers.get(key, []))
             if full_msg:
                 self.bench_log(f"Subagent {name}: {full_msg}")
-            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(name, []))
+            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(key, []))
             if full_thinking:
                 self.bench_log(f"Subagent {name} thinking: {full_thinking}")
-            self.mount_output(
-                f"[bold blue]Subagent completed:[/bold blue] {escape(str(name))}", "session-msg"
-            )
+            self.bench_log(f"Subagent {name} completed")
             return
 
         if event_type == SDKSessionEventType.SUBAGENT_FAILED:
             name = self._remember_subagent(data) or "?"
+            key = self._subagent_key_for_data(data) or f"name:{name}"
             record_native_subagent_event(
                 self.app._pipeline,
                 event_type,
@@ -1293,15 +1353,16 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 recorded_keys=self._stream_state.recorded_native_subagents,
             )
             self._set_progress_completed_steps()
-            full_msg = "".join(self._stream_state.subagent_message_buffers.get(name, []))
+            self._stream_state.subagent_status_by_key[key] = "failed"
+            self._ensure_subagent_frame(key, name)
+            self._update_subagent_frame(key)
+            full_msg = "".join(self._stream_state.subagent_message_buffers.get(key, []))
             if full_msg:
                 self.bench_log(f"Subagent {name}: {full_msg}")
-            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(name, []))
+            full_thinking = "".join(self._stream_state.subagent_reasoning_buffers.get(key, []))
             if full_thinking:
                 self.bench_log(f"Subagent {name} thinking: {full_thinking}")
-            self.mount_output(
-                f"[bold red]Subagent failed:[/bold red] {escape(str(name))}", "error-msg"
-            )
+            self.bench_log(f"Subagent {name} failed")
 
 
 from typing import TYPE_CHECKING
