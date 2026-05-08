@@ -124,7 +124,9 @@ async def send_prompt_and_wait_benchmark_turn(
         raw_type = getattr(event, "type", None)
         event_type = getattr(raw_type, "value", raw_type)
         if event_type == SDKSessionEventType.SESSION_ERROR.value:
-            message = getattr(getattr(event, "data", None), "message", str(getattr(event, "data", "")))
+            message = getattr(
+                getattr(event, "data", None), "message", str(getattr(event, "data", ""))
+            )
             error_event = RuntimeError(f"Session error: {message}")
             idle_event.set()
             return
@@ -225,8 +227,6 @@ def aeneas_mcp_server(
     }
 
 
-
-
 # ---------------------------------------------------------------------------
 # Stream state + bridge
 # ---------------------------------------------------------------------------
@@ -289,6 +289,11 @@ class BenchmarkSessionBridge:
     def on_tool_output(self, line: str) -> None:
         """Forward subprocess tool output (preparation, bash tool, etc.) to the UI."""
         pass
+
+    def background_output_handler(self, title: str) -> Callable[[str], None]:
+        """Return an output handler for long-running background preparation."""
+        del title
+        return self.on_tool_output
 
     def on_pipeline_initialized(self, pipeline: Any) -> None:
         """Called once the pipeline is ready so the UI can display total stages."""
@@ -516,7 +521,6 @@ class BenchmarkStreamHandler:
             self.bridge.on_stream_event(event)
             return
 
-
         if etype == SDKSessionEventType.ASSISTANT_TURN_START:
             self.state.streaming_widget = None
             self.state.response_buf = []
@@ -543,10 +547,7 @@ class BenchmarkStreamHandler:
             if text:
                 self.state.reasoning_buf.append(text)
                 full = "".join(self.state.reasoning_buf)
-                markup = (
-                    f"[bold magenta]Thinking:[/bold magenta] "
-                    f"[dim]{escape(full)}[/dim]"
-                )
+                markup = f"[bold magenta]Thinking:[/bold magenta] " f"[dim]{escape(full)}[/dim]"
                 if self._is_headless():
                     self.bridge.emit_user_visible(
                         f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
@@ -923,9 +924,7 @@ async def run_benchmark_session(
         bench_log_write(text + "\n")
 
     try:
-        mcp_servers = (
-            aeneas_mcp_server(task_name, workspace / "proofs")
-        )
+        mcp_servers = aeneas_mcp_server(task_name, workspace / "proofs")
     except ValueError as exc:
         outcome.session_error = f"Lean workspace failed to load: {exc}"
         _blog(f"Session error: {outcome.session_error}")
@@ -994,7 +993,7 @@ async def run_benchmark_session(
     session = None
     run_input_tokens_total = 0
     run_output_tokens_total = 0
-    
+
     if user_prompt_override is not None:
         current_prompt = user_prompt_override
     else:
@@ -1030,8 +1029,6 @@ async def run_benchmark_session(
         write_benchmark_session_trace(_blog, event)
 
     session.on(_on_event)
-
-
 
     input_tokens = 0
     output_tokens = 0
@@ -1091,8 +1088,6 @@ async def run_benchmark_session(
     )
     _blog("[session] Metrics and pipeline log write completed.")
     _blog(f"\n=== Agent turn finished: {turn_elapsed:.1f}s ===")
-
-
 
     if session is not None:
         _blog("[session] stopping benchmark session …")
@@ -1162,7 +1157,6 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
     if agent_names is None:
         return agents
     return [agent for agent in agents if agent.client in agent_names]
-
 
 
 def run_lean_lsp_mcp() -> int:

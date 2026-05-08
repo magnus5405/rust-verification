@@ -4,9 +4,10 @@ import asyncio
 import sys
 import time
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
-from src.benchmark.aeneas_util import aeneas_init
+from src.benchmark import prewarm as verification_prewarm
+from src.benchmark.aeneas_util import aeneas_init, ensure_aeneas_mcp_project_shell
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
@@ -32,13 +33,6 @@ from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provid
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import GLOBAL_ALLOWED_TOOLS, ToolDef, ToolRuntime, initialize_tool_defs
-
-
-
-
-
-
-
 
 
 class BenchmarkController:
@@ -67,7 +61,7 @@ class BenchmarkController:
     async def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         """Validate configuration, create a view, and start the benchmark task."""
 
-        #await self._model_manager.start_all_clients()
+        # await self._model_manager.start_all_clients()
 
         await self._validate_model(config.models.main_model)
         if config.models.subagent_model is not None:
@@ -78,9 +72,8 @@ class BenchmarkController:
 
         task_loader = PredefinedTaskLoader()
 
-        predefined_task = task_loader.resolve(task_id = config.task.task_id)
+        predefined_task = task_loader.resolve(task_id=config.task.task_id)
 
- 
         PredefinedTaskLoader.materialize(
             workspace=benchmark_dir,
             task=predefined_task,
@@ -182,15 +175,13 @@ class BenchmarkController:
         workspace: Path,
         view: BenchmarkView,
     ) -> BenchmarkSessionOutcome:
-        
 
-        tools: list[str]  = []
+        tools: list[str] = []
         total_stages = self._pipeline.get_total_steps()
         for i in range(total_stages):
             for tool in self._pipeline.steps[i].tools:
                 tools.append(tool)
         tool_names = GLOBAL_ALLOWED_TOOLS.union(tools)
-
 
         return await self._run_single_controller_session(
             config,
@@ -209,81 +200,84 @@ class BenchmarkController:
         bridge = self._stream_bridge(config, view)
         view.add_log_entry("[session] Sequential mode selected; starting one session per stage.")
 
-        def _seq_tool_line(line: str) -> None:
-            view.publish("tool_output", line.rstrip("\n"))
-            bridge.on_tool_output(line.rstrip("\n"))
-
-        await self._prepare_verification_workspace(
+        prewarm_output = self._prewarm_output_handler(bridge, view, workspace)
+        prewarm_task = self._start_verification_workspace_prewarm(
             workspace,
             config.task.verification_method,
-            _seq_tool_line,
+            prewarm_output,
         )
-        pipeline = self._pipeline
-        aggregate = BenchmarkSessionOutcome(pipeline_state=pipeline)
-        handoff_context = "No previous stage context yet."
 
-        number_of_pipeline_stages = pipeline.get_total_steps()
+        try:
+            pipeline = self._pipeline
+            aggregate = BenchmarkSessionOutcome(pipeline_state=pipeline)
+            handoff_context = "No previous stage context yet."
 
-        retries_for_current_step = 0
+            number_of_pipeline_stages = pipeline.get_total_steps()
 
-        while pipeline.get_current_step_index() < number_of_pipeline_stages:
-            current_pipeline_step = pipeline.get_current_step_index()
-            
-            self._model_manager.set_pipeline(pipeline)
-            prompt = self._sequential_stage_prompt(pipeline, current_pipeline_step, handoff_context)
-            view.add_log_entry(
-                f"[session] Sequential stage {current_pipeline_step + 1}/{pipeline.get_total_steps()}: "
-                f"{pipeline.current_step().stage_name}"
-            )
+            retries_for_current_step = 0
 
-            self._available_tools = initialize_tool_defs()
+            while pipeline.get_current_step_index() < number_of_pipeline_stages:
+                current_pipeline_step = pipeline.get_current_step_index()
 
-            tools_for_stage = self._pipeline.current_step().tools
-            tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
-
-            outcome = await self._run_single_controller_session(
-                config,
-                workspace,
-                view,
-                pipeline_state=pipeline,
-                user_prompt_override=prompt,
-                prepare_workspace=False,
-                tool_names=tool_names
-            )
-
-            aggregate.input_tokens += outcome.input_tokens
-            aggregate.output_tokens += outcome.output_tokens
-            aggregate.llm_turn_seconds += outcome.llm_turn_seconds
-            aggregate.response_text = outcome.response_text
-            aggregate.pipeline_state = outcome.pipeline_state or pipeline
-            if outcome.session_error:
-                aggregate.session_error = outcome.session_error
-                return aggregate
-
-            handoff_context = self._sequential_handoff_context(pipeline, current_pipeline_step)
-            
-            if pipeline.current_stage_passed:
-                pipeline.change_task(1)
-
-            if pipeline.get_current_step_index() <= current_pipeline_step:
-                view.add_log_entry(
-                    f"[session] Stage {current_pipeline_step + 1} did not pass verification, "
-                    "repeating stage with same task."
+                self._model_manager.set_pipeline(pipeline)
+                prompt = self._sequential_stage_prompt(
+                    pipeline, current_pipeline_step, handoff_context
                 )
-                # Increment the retry counter since we need to re-attempt this stage
-                retries_for_current_step += 1
-            else:
-                # Since we advanced to a new task, reset the retry counter
-                retries_for_current_step = 0
-
-            if retries_for_current_step > config.max_retries:
                 view.add_log_entry(
-                    f"[session] Stage {current_pipeline_step + 1} has failed verification after "
-                    f"{retries_for_current_step} attempts, aborting benchmark."
+                    f"[session] Sequential stage {current_pipeline_step + 1}/{pipeline.get_total_steps()}: "
+                    f"{pipeline.current_step().stage_name}"
                 )
-                break
 
-        return aggregate
+                self._available_tools = initialize_tool_defs()
+
+                tools_for_stage = self._pipeline.current_step().tools
+                tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
+
+                outcome = await self._run_single_controller_session(
+                    config,
+                    workspace,
+                    view,
+                    pipeline_state=pipeline,
+                    user_prompt_override=prompt,
+                    prepare_workspace=False,
+                    tool_names=tool_names,
+                )
+
+                aggregate.input_tokens += outcome.input_tokens
+                aggregate.output_tokens += outcome.output_tokens
+                aggregate.llm_turn_seconds += outcome.llm_turn_seconds
+                aggregate.response_text = outcome.response_text
+                aggregate.pipeline_state = outcome.pipeline_state or pipeline
+                if outcome.session_error:
+                    aggregate.session_error = outcome.session_error
+                    return aggregate
+
+                handoff_context = self._sequential_handoff_context(pipeline, current_pipeline_step)
+
+                if pipeline.current_stage_passed:
+                    pipeline.change_task(1)
+
+                if pipeline.get_current_step_index() <= current_pipeline_step:
+                    view.add_log_entry(
+                        f"[session] Stage {current_pipeline_step + 1} did not pass verification, "
+                        "repeating stage with same task."
+                    )
+                    # Increment the retry counter since we need to re-attempt this stage
+                    retries_for_current_step += 1
+                else:
+                    # Since we advanced to a new task, reset the retry counter
+                    retries_for_current_step = 0
+
+                if retries_for_current_step > config.max_retries:
+                    view.add_log_entry(
+                        f"[session] Stage {current_pipeline_step + 1} has failed verification after "
+                        f"{retries_for_current_step} attempts, aborting benchmark."
+                    )
+                    break
+
+            return aggregate
+        finally:
+            await self._stop_prewarm_task(prewarm_task, prewarm_output)
 
     def _extract_subagent_configuration_from_benchmark_configuration(
         self,
@@ -310,12 +304,12 @@ class BenchmarkController:
         pipeline_mode = config.task.task_type.value
         verification_method = config.task.verification_method
         pipeline = pipeline_state
-        
+
         stage_index = pipeline.get_current_step_index()
-        
+
         self._model_manager.set_pipeline(pipeline)
         bridge.on_pipeline_initialized(pipeline)
- 
+
         skill_names = self._stage_skill_names(pipeline, stage_index)
         custom_agent_names = self._stage_custom_agent_names(pipeline, stage_index)
         enable_mcp_servers = self._enable_mcp_servers(pipeline, stage_index)
@@ -342,7 +336,6 @@ class BenchmarkController:
 
         main_model = config.models.main_model
 
-
         system_prompt = pipeline.get_system_prompt()
         _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
         _bench_log_write(f"Workspace: {workspace}\n")
@@ -352,8 +345,15 @@ class BenchmarkController:
         _bench_log_write(f"Reasoning effort: {main_model.reasoning_effort}\n")
         _bench_log_write(f"System prompt:\n```md\n{system_prompt}\n```\n\n")
 
+        prewarm_output: Callable[[str], None] | None = None
+        prewarm_task: asyncio.Task[None] | None = None
         if prepare_workspace:
-            await self._prepare_verification_workspace(workspace, verification_method, _tool_line)
+            prewarm_output = self._prewarm_output_handler(bridge, view, workspace)
+            prewarm_task = self._start_verification_workspace_prewarm(
+                workspace,
+                verification_method,
+                prewarm_output,
+            )
 
         subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
 
@@ -373,33 +373,36 @@ class BenchmarkController:
 
         specialist: SpecialistRunner = specialist_factory.build_runner()
 
-        outcome = await run_benchmark_session(
-            modelManager=self._model_manager,
-            sdk=main_model.client_id,
-            task_configuration=config.task,
-            model_configuration=main_model,
-            workspace=workspace,
-            workspace_mgr=workspace_mgr,
-            reasoning=main_model.reasoning_effort,
-            task_definition_id=config.task.task_id,
-            specialist_runner=specialist,
-            on_tool_output=_tool_line,
-            stream_bridge=bridge,
-            running_started_at=time.monotonic(),
-            bench_log_write=_bench_log_write,
-            tool_names=tool_names,
-            use_native_custom_agents=False,
-            retry_prompt_factory=self._retry_prompt,
-            pipeline_state=pipeline,
-            turn_type=config.task.turn_type,
-            user_prompt_override=user_prompt_override,
-            enable_mcp_servers=enable_mcp_servers,
-            skill_names=skill_names,
-            custom_agent_names=custom_agent_names,
-        )
-        if outcome.pipeline_state is not None:
-            self._pipeline = outcome.pipeline_state
-        return outcome
+        try:
+            outcome = await run_benchmark_session(
+                modelManager=self._model_manager,
+                sdk=main_model.client_id,
+                task_configuration=config.task,
+                model_configuration=main_model,
+                workspace=workspace,
+                workspace_mgr=workspace_mgr,
+                reasoning=main_model.reasoning_effort,
+                task_definition_id=config.task.task_id,
+                specialist_runner=specialist,
+                on_tool_output=_tool_line,
+                stream_bridge=bridge,
+                running_started_at=time.monotonic(),
+                bench_log_write=_bench_log_write,
+                tool_names=tool_names,
+                use_native_custom_agents=False,
+                retry_prompt_factory=self._retry_prompt,
+                pipeline_state=pipeline,
+                turn_type=config.task.turn_type,
+                user_prompt_override=user_prompt_override,
+                enable_mcp_servers=enable_mcp_servers,
+                skill_names=skill_names,
+                custom_agent_names=custom_agent_names,
+            )
+            if outcome.pipeline_state is not None:
+                self._pipeline = outcome.pipeline_state
+            return outcome
+        finally:
+            await self._stop_prewarm_task(prewarm_task, prewarm_output)
 
     def _stream_bridge(
         self,
@@ -409,6 +412,104 @@ class BenchmarkController:
         if isinstance(config.stream_bridge, BenchmarkSessionBridge):
             return config.stream_bridge
         return HeadlessBenchmarkBridge(on_visible=lambda text: view.publish("stream", text))
+
+    def _prewarm_output_handler(
+        self,
+        bridge: BenchmarkSessionBridge,
+        view: BenchmarkView,
+        workspace: Path,
+    ) -> Callable[[str], None]:
+        bridge_output = bridge.background_output_handler("Verification prewarm")
+
+        def _line(line: str) -> None:
+            cleaned = line.rstrip("\n")
+            view.publish("tool_output", cleaned)
+            view.add_log_entry(cleaned)
+            log_path = workspace / "benchmark.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as handle:
+                handle.write(cleaned)
+                handle.write("\n")
+            bridge_output(cleaned)
+
+        return _line
+
+    def _start_verification_workspace_prewarm(
+        self,
+        workspace: Path,
+        verification_method: str,
+        on_output: Callable[[str], None],
+    ) -> asyncio.Task[None] | None:
+        if verification_method == "hax":
+            on_output(
+                "Hax mode: starting Lean package prewarm in the background; "
+                "agent session startup will continue immediately."
+            )
+            return asyncio.create_task(
+                self._run_prewarm_safely(
+                    "Hax mode",
+                    lambda: verification_prewarm.run_hax_prewarm(on_output),
+                    on_output,
+                ),
+                name=f"hax-prewarm:{workspace.name}",
+            )
+        if verification_method != "aeneas":
+            return None
+
+        try:
+            ensure_aeneas_mcp_project_shell(workspace)
+        except Exception as exc:
+            on_output(f"Aeneas mode: failed to create Lean project shell for MCP tools: {exc}")
+            return None
+
+        on_output(
+            "Aeneas mode: starting Charon/Aeneas and Lake prewarm in the background; "
+            "agent session startup will continue immediately."
+        )
+        return asyncio.create_task(
+            self._run_prewarm_safely(
+                "Aeneas mode",
+                lambda: verification_prewarm.run_aeneas_prewarm(workspace, on_output),
+                on_output,
+            ),
+            name=f"aeneas-prewarm:{workspace.name}",
+        )
+
+    @staticmethod
+    async def _run_prewarm_safely(
+        label: str,
+        work_factory: Callable[[], Awaitable[None]],
+        on_output: Callable[[str], None],
+    ) -> None:
+        try:
+            await work_factory()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            on_output(f"{label}: background prewarm failed: {exc}")
+
+    @staticmethod
+    async def _stop_prewarm_task(
+        task: asyncio.Task[None] | None,
+        on_output: Callable[[str], None] | None,
+    ) -> None:
+        if task is None:
+            return
+        if task.done():
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            return
+        if on_output is not None:
+            on_output(
+                "Verification prewarm: benchmark session ended before prewarm completed; stopping it."
+            )
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            return
 
     def _method_tool_names(
         self,
@@ -463,7 +564,7 @@ class BenchmarkController:
             return True
         return any(tool.startswith("lean-lsp-") for tool in pipeline.steps[stage_index].tools)
 
-    #TODO: move this to prompt
+    # TODO: move this to prompt
     @staticmethod
     def _sequential_stage_prompt(
         pipeline: Pipeline,
@@ -529,7 +630,7 @@ class BenchmarkController:
                 "Initial 'lake build' failed during pre-session workspace initialization."
             )
 
-    #TODO: Move this to prompt.py?
+    # TODO: Move this to prompt.py?
     @staticmethod
     def _retry_prompt(_workspace: Path, attempt: int, max_attempts: int) -> str:
         return (

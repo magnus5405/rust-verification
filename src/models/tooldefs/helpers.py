@@ -29,6 +29,7 @@ _LEAN_SHARED_BUILD_CACHE_ROOT = Path(
     )
 )
 
+
 def normalize_lean_project_path(project_path: str | Path) -> Path:
     """Return a canonical Lean project root or raise a clear workspace error."""
     candidate = Path(project_path).expanduser()
@@ -273,6 +274,10 @@ async def run_cmd(
 
         try:
             stdout_str = await asyncio.wait_for(tail_log_and_wait(), timeout=timeout)
+        except asyncio.CancelledError:
+            proc.kill()
+            await proc.wait()
+            raise
         except asyncio.TimeoutError:
             proc.kill()
             return with_dur(
@@ -293,6 +298,10 @@ async def run_cmd(
     if on_output is None:
         try:
             stdout_bytes, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.CancelledError:
+            proc.kill()
+            await proc.wait()
+            raise
         except asyncio.TimeoutError:
             proc.kill()
             return with_dur(
@@ -334,6 +343,10 @@ async def run_cmd(
             timeout=timeout,
         )
         await proc.wait()
+    except asyncio.CancelledError:
+        proc.kill()
+        await proc.wait()
+        raise
     except asyncio.TimeoutError:
         proc.kill()
         return with_dur(
@@ -425,12 +438,10 @@ def rust_tests_bypass_library_coverage(tests_src: str) -> bool:
     return False
 
 
-
 _HAX_ANNOTATION_FN_RE = re.compile(
     r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?"
     r"(?:unsafe\s+)?(?:extern\s+\"[^\"]+\"\s+)?fn\s+",
 )
-
 
 
 SpecialistRunner = Callable[[str, str], Awaitable[Dict[str, Any]]]

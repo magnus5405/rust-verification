@@ -1,4 +1,5 @@
 """Session controller for the benchmark TUI."""
+
 # mypy: ignore-errors
 
 from __future__ import annotations
@@ -276,6 +277,31 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         self.app.state.live_output_widget = Static(_live_output_markup(), classes="tool-result-msg")
         self.mount_widget(self.app.state.live_output_widget)
+
+    def background_output_handler(self, title: str) -> Callable[[str], None]:
+        output_lines: list[str] = []
+
+        def _markup() -> str:
+            display_lines = output_lines[-50:]
+            prefix = ""
+            if len(output_lines) > 50:
+                prefix = f"... ({len(output_lines) - 50} lines above)\n"
+            text = prefix + "\n".join(display_lines)
+            if text:
+                return f"[bold]{escape(title)}[/bold]\n[dim]{escape(text)}[/dim]"
+            return f"[bold]{escape(title)}[/bold]"
+
+        widget = Static(_markup(), classes="tool-result-msg")
+        self.mount_widget(widget)
+
+        def _handle(line: str) -> None:
+            self.bench_log(line)
+            if should_hide_benchmark_log_line_from_display(line):
+                return
+            output_lines.append(line)
+            self.update_widget(widget, _markup, scroll=False)
+
+        return _handle
 
     def _set_progress_completed_steps(self) -> None:
         pipeline = self.app._pipeline
@@ -594,7 +620,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         else:
             self.update_widget(widget, markup)
         return True
-
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
         try:
@@ -1138,9 +1163,9 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         if event_type == SDKSessionEventType.PERMISSION_REQUESTED:
             info = permission_request_info_from_event_data(data)
             if info.request_id and info.tool_call_id:
-                self._stream_state.permission_request_tool_call_ids[
-                    info.request_id
-                ] = info.tool_call_id
+                self._stream_state.permission_request_tool_call_ids[info.request_id] = (
+                    info.tool_call_id
+                )
             if info.request_id and info.tool_name:
                 self._stream_state.permission_request_tool_names[info.request_id] = info.tool_name
             if info.tool_call_id and info.tool_name:
@@ -1228,9 +1253,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             if self.app.state.streaming_widget:
                 self.update_widget(
                     self.app.state.streaming_widget,
-                    lambda: self.render_assistant_content(
-                        "".join(self.app.state.response_buffer)
-                    ),
+                    lambda: self.render_assistant_content("".join(self.app.state.response_buffer)),
                 )
             return
 
