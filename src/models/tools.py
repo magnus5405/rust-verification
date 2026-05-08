@@ -133,11 +133,11 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
 def create_benchmark_tools(
     workspace: Path,
     pipeline_mode: str,
+    tool_names: set[str],
     specialist_runner: SpecialistRunner,
     logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
     metrics: Any | None = None,
-    tool_names: set[str] | None = None,
     pipeline_state: Pipeline | None = None,
     turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
 ) -> tuple[list[ToolDef], Pipeline]:
@@ -158,8 +158,8 @@ def create_benchmark_tools(
 
     #Bind the runtime to the defined tools
     tool_defs = [unbound_tool_def(runtime) for unbound_tool_def in unbound_tool_defs]
-    if tool_names is not None:
-        tool_defs = [tool_def for tool_def in tool_defs if tool_def.name in tool_names]
+    
+    tool_defs = [tool_def for tool_def in tool_defs if tool_def.name in tool_names]
 
     return tool_defs, pipeline
 
