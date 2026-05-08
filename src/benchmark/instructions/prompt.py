@@ -14,6 +14,7 @@ from src.benchmark.instructions.examples import (
 )
 
 from src.benchmark.instructions.task_descriptions.cargo_crate_aeneas import CARGO_CRATE_AENEAS_TASKS
+from src.benchmark.instructions.task_descriptions.common import SEQUENTIAL_STAGE_INSTRUCTIONS
 from src.benchmark.instructions.task_descriptions.natural_language_aeneas import NATURAL_LANGUAGE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
@@ -480,7 +481,7 @@ def _construct_sequential_prompts(name: str) -> list[str]:
 			f"TASK:\n{stage_task}\n\n"
 			f"{TASK_NAVIGATION}\n\n"
 			f"CONSTRAINTS:\n{constraints}\n\n"
-			"Then summarise the results and end the session."
+			f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
 		)
 		prompts.append(prompt)
 	return prompts
