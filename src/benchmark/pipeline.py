@@ -137,8 +137,7 @@ class PipelineStep:
 
 
 class Pipeline:
-    """This object tracks the steps and state of a verification pipeline run."""
-
+    """This object tracks the steps and state of a verification pipeline run."""    
     name: str
     logger: Callable[[str], None]
     current_stage_passed: bool = False
@@ -147,6 +146,7 @@ class Pipeline:
     steps: list[PipelineStep] = []
     _active_step: int = 0
     log: list[PipelineStageRecord] = []
+    task_log: list[tuple[str, str]] = []  # List of (task name, task summary) tuples, ordered from oldest to newest.
     
 
     def __init__(
@@ -483,6 +483,23 @@ class Pipeline:
     
     def get_user_prompt(self) -> str:
         return construct_user_prompt(self.name, self.workspace_root)
+    
+    def get_previous_task_summary(self, index: int) -> tuple[str, int]:
+        """Get a previous task summary by index, where 0 is the most recent summary."""
+        if index < len(self.task_log):
+            return self.task_log[-1 - index]  # Return the (task name, summary) tuple at the requested index.
+        else:
+            return "", 1  # Return an error code if the requested index is out of bounds.
+        
+    def record_task_handoff_summary(self, task_name: str, summary: str) -> None:
+        """Record a task summary to the task log."""
+        self.task_log.append((task_name, summary))
+
+    def list_previous_task_summaries(self, amount: int) -> list[tuple[str, str]]:
+        """List summaries of previous tasks, ordered from most recent to least recent."""
+        if amount <= 0:
+            raise ValueError(f"Amount must be greater than 0. Received: {amount}")
+        return self.task_log[-amount:][::-1]  # Return the requested number of summaries in reverse order (most recent first).
 
     @classmethod
     def _from_yaml(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType) -> Pipeline:
