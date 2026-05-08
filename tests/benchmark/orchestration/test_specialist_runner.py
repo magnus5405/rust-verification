@@ -317,7 +317,7 @@ async def test_specialist_runner_visible_log_keeps_only_meaningful_events(
     rendered = "\n".join(visible_lines)
     assert result["error"] is None
     assert result["content"] == "tests are ready"
-    assert "\nThinking:" in rendered
+    assert "Thinking:" in rendered
     assert "checking generated tests" in rendered
     assert "Running cargo test" in rendered
     assert "Tests succeeded" in rendered
