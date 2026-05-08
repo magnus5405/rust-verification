@@ -495,11 +495,11 @@ class Pipeline:
         """Record a task summary to the task log."""
         self.task_log.append((task_name, summary))
 
-    def list_previous_task_summaries(self, amount: int) -> list[tuple[str, str]]:
+    def list_previous_task_summaries(self, amount: int) -> str:
         """List summaries of previous tasks, ordered from most recent to least recent."""
         if amount <= 0:
             raise ValueError(f"Amount must be greater than 0. Received: {amount}")
-        return self.task_log[-amount:][::-1]  # Return the requested number of summaries in reverse order (most recent first).
+        return "\n".join(f"{i}: {name}" for i, (name, _) in enumerate(self.task_log[-amount:][::-1])) 
 
     @classmethod
     def _from_yaml(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType) -> Pipeline:
