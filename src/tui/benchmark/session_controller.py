@@ -1134,9 +1134,9 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         if event_type == SDKSessionEventType.ASSISTANT_TURN_END:
             if self.app.state.reasoning_buffer:
-                self.bench_log(f"Thinking: {''.join(self.app.state.reasoning_buffer)}")
+                self.bench_log(f"\nThinking: {''.join(self.app.state.reasoning_buffer)}")
             if self.app.state.response_buffer:
-                self.bench_log(f"Agent: {''.join(self.app.state.response_buffer)}")
+                self.bench_log(f"\nAgent: {''.join(self.app.state.response_buffer)}")
             self.flush_pending_ui_updates()
             return
 
@@ -1155,7 +1155,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 else:
                     full = "".join(self.app.state.reasoning_buffer)
                     self.app.state.reasoning_widget = Static(
-                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
+                        f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
                         classes="reasoning-msg",
                     )
                     self.mount_widget(self.app.state.reasoning_widget)
@@ -1165,7 +1165,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self.app.state.reasoning_buffer:
                 self.mount_output(
-                    f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                    f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
                     "reasoning-msg",
                 )
             return
