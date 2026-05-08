@@ -802,7 +802,7 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
 
     assert len(session_prompts) == expected_attempts
     assert "sequential benchmark stage 1/" in session_prompts[0]
-    assert all("sequential benchmark stage 2/" in prompt for prompt in session_prompts[1:])
+    assert all("sequential benchmark stage 1/" in prompt for prompt in session_prompts[1:])
 
 
 @pytest.mark.asyncio

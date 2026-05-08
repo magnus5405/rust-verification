@@ -472,8 +472,14 @@ class Pipeline:
             ],
         }
 
-    def get_system_prompt(self) -> str:
-        return construct_system_prompt(self.name)
+    def get_system_prompt(self, turn_type: BenchmarkTurnType | None = None) -> str:
+        effective_turn = turn_type if turn_type is not None else self.turn_type
+        result = construct_system_prompt(self.name, turn_type=effective_turn)
+        if isinstance(result, list):
+            if 0 <= self._active_step < len(result):
+                return result[self._active_step]
+            return result[0] if result else ""
+        return result
     
     def get_user_prompt(self) -> str:
         return construct_user_prompt(self.name, self.workspace_root)
