@@ -295,6 +295,10 @@ class BenchmarkSessionBridge:
         del title
         return self.on_tool_output
 
+    def subagent_output_handler(self, title: str) -> Callable[[str], None]:
+        """Return an output handler for provider sub-session logs."""
+        return self.background_output_handler(title)
+
     def on_pipeline_initialized(self, pipeline: Any) -> None:
         """Called once the pipeline is ready so the UI can display total stages."""
         pass
@@ -345,6 +349,16 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
 
     def on_stream_event(self, event: Any) -> None:
         pass
+
+    def subagent_output_handler(self, title: str) -> Callable[[str], None]:
+        def _handle(rich_markup: str) -> None:
+            if self._on_visible is None:
+                return
+            text = strip_markup(rich_markup).strip()
+            if text:
+                self._on_visible(f"{title}: {text}")
+
+        return _handle
 
 
 class BenchmarkStreamHandler:

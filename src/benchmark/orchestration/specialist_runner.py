@@ -3,17 +3,26 @@ import asyncio
 from pathlib import Path
 from typing import Any, Callable, Optional, TypedDict, Awaitable
 
+from rich.markup import escape
+
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
-from src.benchmark.orchestration.benchmark_format import iter_benchmark_session_trace_lines
+from src.benchmark.orchestration.benchmark_format import (
+    format_permission_denial,
+    format_tool_result,
+    format_tool_start,
+    parse_tool_args,
+    permission_denial_from_completed_event_data,
+    permission_denial_from_tool_completion_data,
+    permission_request_info_from_event_data,
+    truncate,
+)
 from src.models.config.config import ProviderConfig
 from src.models.model_interface import (
-    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
     SDKSessionPayload,
     SessionConfiguration,
-    normalize_sdk_client_id,
 )
 from src.models.model_manager import ModelManager
 from src.utils.client_id import SDKClientKind, normalize_sdk_client_id
@@ -40,6 +49,225 @@ def _event_content(event: SDKSessionEvent, *attrs: str) -> str:
         if value:
             return str(value)
     return ""
+
+
+class _SpecialistVisibleEventLog:
+    """Render sub-session events into the same user-facing shapes as benchmark turns."""
+
+    def __init__(self, emit: Callable[[str], None]) -> None:
+        self.emit = emit
+        self.tool_names: dict[str, str] = {}
+        self.pending_writes: dict[str, str] = {}
+        self.pending_edits: dict[str, dict[str, str]] = {}
+        self.permission_request_tool_call_ids: dict[str, str] = {}
+        self.permission_request_tool_names: dict[str, str] = {}
+        self.denied_tool_calls: dict[str, object] = {}
+        self.displayed_permission_denials: set[str] = set()
+        self.reasoning_parts: list[str] = []
+        self.response_parts: list[str] = []
+        self.saw_reasoning_delta = False
+        self.saw_response_delta = False
+
+    @staticmethod
+    def _data_attr(data: Any, name: str, default: Any = None) -> Any:
+        if data is None:
+            return default
+        if isinstance(data, dict):
+            return data.get(name, default)
+        return getattr(data, name, default)
+
+    @staticmethod
+    def _result_content(data: Any) -> str:
+        result = _SpecialistVisibleEventLog._data_attr(data, "result", None)
+        content = _SpecialistVisibleEventLog._data_attr(result, "content", None)
+        return str(content) if content else ""
+
+    def _flush_reasoning(self) -> None:
+        text = "".join(self.reasoning_parts).strip()
+        self.reasoning_parts = []
+        self.saw_reasoning_delta = False
+        if not text:
+            return
+        self.emit(
+            "[bold magenta]Thinking:[/bold magenta] "
+            f"[dim]{escape(truncate(text, 2400))}[/dim]"
+        )
+
+    def _flush_response(self) -> None:
+        text = "".join(self.response_parts).strip()
+        self.response_parts = []
+        self.saw_response_delta = False
+        if not text:
+            return
+        self.emit(f"[bold green]Agent:[/bold green]\n{escape(truncate(text, 2400))}")
+
+    def _flush_assistant_blocks(self) -> None:
+        self._flush_reasoning()
+        self._flush_response()
+
+    def _discard_pending_tool_preview(self, call_id: str) -> None:
+        if not call_id:
+            return
+        self.pending_writes.pop(call_id, None)
+        self.pending_edits.pop(call_id, None)
+
+    def _show_permission_denial(self, denial: Any) -> None:
+        call_id = getattr(denial, "tool_call_id", "")
+        if call_id:
+            self.denied_tool_calls[call_id] = denial
+            self._discard_pending_tool_preview(call_id)
+            if call_id in self.displayed_permission_denials:
+                return
+            self.displayed_permission_denials.add(call_id)
+        tool_name = getattr(denial, "tool_name", "") or self.tool_names.get(call_id, "tool")
+        self.emit(format_permission_denial(tool_name, denial))
+
+    def __call__(self, event: SDKSessionEvent) -> None:
+        event_type = _event_type_value(event)
+        data = getattr(event, "data", None)
+
+        if event_type in (
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA.value,
+            SDKSessionEventType.ASSISTANT_REASONING.value,
+        ):
+            text = _event_content(event, "delta_content", "reasoning_text", "content")
+            if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA.value and text:
+                self.saw_reasoning_delta = True
+                self.reasoning_parts.append(text)
+            elif text and not self.saw_reasoning_delta and not self.reasoning_parts:
+                self.reasoning_parts.append(text)
+            return
+
+        if event_type in (
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA.value,
+            SDKSessionEventType.ASSISTANT_MESSAGE.value,
+        ):
+            text = _event_content(event, "delta_content", "content")
+            if event_type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA.value and text:
+                self.saw_response_delta = True
+                self.response_parts.append(text)
+            elif text and not self.saw_response_delta and not self.response_parts:
+                self.response_parts.append(text)
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_START.value:
+            self._flush_assistant_blocks()
+            tool_name = self._data_attr(data, "tool_name", "?") or "?"
+            call_id = self._data_attr(data, "tool_call_id", "") or ""
+            if call_id:
+                self.tool_names[call_id] = tool_name
+            args = self._data_attr(data, "arguments", None)
+            args_dict = parse_tool_args(args)
+            if tool_name == "write_file" and call_id:
+                content = args_dict.get("content", "")
+                if content:
+                    self.pending_writes[call_id] = content
+            if tool_name == "edit" and call_id:
+                self.pending_edits[call_id] = {
+                    "old_str": args_dict.get("old_str", ""),
+                    "new_str": args_dict.get("new_str", ""),
+                }
+            self.emit(format_tool_start(tool_name, args))
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_COMPLETE.value:
+            call_id = self._data_attr(data, "tool_call_id", "") or ""
+            tool_name = (
+                self._data_attr(data, "tool_name", None)
+                or self.tool_names.get(call_id, "tool")
+            )
+            if call_id:
+                denial = self.denied_tool_calls.pop(call_id, None)
+                if denial is not None:
+                    self._discard_pending_tool_preview(call_id)
+                    self.displayed_permission_denials.discard(call_id)
+                    return
+            completion_denial = permission_denial_from_tool_completion_data(
+                data,
+                tool_name=tool_name,
+                tool_call_id=call_id,
+            )
+            if completion_denial is not None:
+                self._show_permission_denial(completion_denial)
+                return
+            if tool_name in ("report_intent", "sql", "read_file"):
+                return
+            result_text = self._result_content(data)
+            self.emit(
+                format_tool_result(
+                    tool_name,
+                    result_text,
+                    written_content=self.pending_writes.pop(call_id, ""),
+                    edit_info=self.pending_edits.pop(call_id, {}),
+                )
+            )
+            return
+
+        if event_type == SDKSessionEventType.PERMISSION_REQUESTED.value:
+            info = permission_request_info_from_event_data(data)
+            if info.request_id and info.tool_call_id:
+                self.permission_request_tool_call_ids[info.request_id] = info.tool_call_id
+            if info.request_id and info.tool_name:
+                self.permission_request_tool_names[info.request_id] = info.tool_name
+            if info.tool_call_id and info.tool_name:
+                self.tool_names.setdefault(info.tool_call_id, info.tool_name)
+            return
+
+        if event_type == SDKSessionEventType.PERMISSION_COMPLETED.value:
+            denial = permission_denial_from_completed_event_data(
+                data,
+                request_tool_call_ids=self.permission_request_tool_call_ids,
+                request_tool_names=self.permission_request_tool_names,
+                tool_names=self.tool_names,
+            )
+            if denial is not None:
+                self._show_permission_denial(denial)
+            request_id = self._data_attr(data, "request_id", "") or ""
+            if request_id:
+                self.permission_request_tool_call_ids.pop(request_id, None)
+                self.permission_request_tool_names.pop(request_id, None)
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_PROGRESS.value:
+            tool_name = self._data_attr(data, "tool_name", "?") or "?"
+            progress = self._data_attr(data, "progress_message", "") or ""
+            if progress:
+                self.emit(f"[dim]tool {escape(str(tool_name))}: {escape(str(progress))}[/dim]")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_ERROR.value:
+            message = self._data_attr(data, "message", "") or "Unknown error"
+            err_type = self._data_attr(data, "error_type", "") or ""
+            label = f"[bold red]Error:[/bold red] {escape(str(message))}"
+            if err_type:
+                label += f" [dim]({escape(str(err_type))})[/dim]"
+            self.emit(label)
+            return
+
+        if event_type == SDKSessionEventType.SESSION_WARNING.value:
+            message = self._data_attr(data, "message", "") or str(data)
+            self.emit(f"[bold yellow]Warning:[/bold yellow] {escape(str(message))}")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_COMPACTION_START.value:
+            self.emit("[dim]Context compaction starting...[/dim]")
+            return
+
+        if event_type == SDKSessionEventType.SESSION_COMPACTION_COMPLETE.value:
+            pre = self._data_attr(data, "pre_compaction_tokens", "?")
+            post = self._data_attr(data, "post_compaction_tokens", "?")
+            self.emit(
+                f"[dim]Context compacted: {escape(str(pre))} -> {escape(str(post))} tokens[/dim]"
+            )
+            return
+
+        if event_type in (
+            SDKSessionEventType.ASSISTANT_TURN_START.value,
+            SDKSessionEventType.ASSISTANT_TURN_END.value,
+            SDKSessionEventType.SESSION_IDLE.value,
+        ):
+            self._flush_assistant_blocks()
+            return
 
 
 class SpecialistRunnerFactory:
@@ -222,6 +450,11 @@ class SpecialistRunnerFactory:
                 if self.subagent_log_factory is not None
                 else None
             )
+            visible_event_log = (
+                _SpecialistVisibleEventLog(subagent_log)
+                if subagent_log is not None
+                else None
+            )
             session = None
             client_handle = self.model_manager.get_client(self.client_id)
             try:
@@ -236,18 +469,11 @@ class SpecialistRunnerFactory:
                     f"agent={agent_name!r} session_id={getattr(session, 'session_id', None)!r} "
                     f"workspace_path={getattr(session, 'workspace_path', None)!r}"
                 )
-                if subagent_log is not None:
-                    subagent_log(
-                        "started specialist session "
-                        f"session_id={getattr(session, 'session_id', None)!r}"
-                    )
-
                 def _on_event(event: SDKSessionEvent) -> None:
                     nonlocal saw_streaming_content
                     self.event_log(event)
-                    if subagent_log is not None:
-                        for line in iter_benchmark_session_trace_lines(event):
-                            subagent_log(line.removeprefix("[session] ").strip())
+                    if visible_event_log is not None:
+                        visible_event_log(event)
                     event_type = _event_type_value(event)
                     if event_type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA.value:
                         delta = _event_content(event, "delta_content", "content")

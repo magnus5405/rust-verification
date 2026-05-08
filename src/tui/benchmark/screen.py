@@ -568,7 +568,7 @@ class BenchmarkView:
     def _context_usage_text(self) -> str:
         used = _format_context_token_count(self.state.session_context_current_tokens)
         limit = _format_context_token_count(self.state.session_context_token_limit)
-        return f"Ctx: {used}/{limit}"
+        return f"Context: {used}/{limit}"
 
     def _progress_stage_text(self) -> str:
         total = max(0, self.state.progress_total_steps)
@@ -690,7 +690,7 @@ class BenchmarkView:
             progress_meta.display = False
             progress_meta.update("0% ⋅ Stage 0/0")
             context_usage.display = False
-            context_usage.update("Ctx: --/--")
+            context_usage.update("Context: --/--")
             progress.display = False
             progress.update(total=100, progress=0)
 

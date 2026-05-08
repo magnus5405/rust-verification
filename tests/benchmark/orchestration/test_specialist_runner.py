@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, cast
@@ -12,7 +13,6 @@ from src.benchmark.orchestration.specialist_runner import (
 )
 from src.models.config.config import ProviderConfig, SDKProviderKind
 from src.models.model_interface import (
-    SDKClientKind,
     SDKSessionEvent,
     SDKSessionEventType,
     SDKSessionPayload,
@@ -237,8 +237,93 @@ async def test_specialist_runner_returns_final_assistant_message_content(tmp_pat
     assert result["content"] == "```rust\n// generated unit tests\n```"
     assert seen_events == events
     assert visible_lines[0] == "title:Subagent rust-test-writer"
-    assert any(line.startswith("assistant.message") for line in visible_lines)
+    assert any("[bold green]Agent:[/bold green]" in line for line in visible_lines)
+    assert any("// generated unit tests" in line for line in visible_lines)
     assert all("[session]" not in line for line in visible_lines)
+    assert all(not line.startswith("assistant.") for line in visible_lines)
+
+
+@pytest.mark.asyncio
+async def test_specialist_runner_visible_log_keeps_only_meaningful_events(
+    tmp_path: Path,
+) -> None:
+    _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    events = [
+        SDKSessionEvent(
+            type=SDKSessionEventType.SESSION_INFO,
+            data=SimpleNamespace(message="provider bookkeeping"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.PENDING_MESSAGES_MODIFIED,
+            data=SimpleNamespace(),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_REASONING,
+            data=SimpleNamespace(reasoning_text="checking generated tests"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_START,
+            data=SimpleNamespace(
+                tool_name="cargo_test",
+                tool_call_id="call_1",
+                arguments={},
+            ),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+            data=SimpleNamespace(
+                tool_name="cargo_test",
+                tool_call_id="call_1",
+                result=SimpleNamespace(content=json.dumps({"exit_code": 0})),
+            ),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE,
+            data=SimpleNamespace(content="tests are ready"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.SESSION_IDLE,
+            data=SimpleNamespace(background_tasks=None),
+        ),
+    ]
+    client = _EmittingSDKClient(events)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
+    visible_lines: list[str] = []
+
+    def _visible_log_factory(title: str) -> Callable[[str], None]:
+        visible_lines.append(f"title:{title}")
+        return visible_lines.append
+
+    factory = SpecialistRunnerFactory(
+        client=SDKClientKind.COPILOT_CLIENT,
+        model_manager=manager,
+        event_log=lambda _event: None,
+        model_id="fake-model",
+        reasoning=None,
+        provider_id="copilot",
+        provider_config=_provider_config(),
+        bench_log=None,
+        skill_directories=[],
+        logger=lambda _line: None,
+        workspace=tmp_path,
+        subagent_log_factory=_visible_log_factory,
+    )
+
+    result = await factory.build_runner()("rust-test-writer", "hello")
+
+    rendered = "\n".join(visible_lines)
+    assert result["error"] is None
+    assert result["content"] == "tests are ready"
+    assert "Thinking:" in rendered
+    assert "checking generated tests" in rendered
+    assert "Running cargo test" in rendered
+    assert "Tests succeeded" in rendered
+    assert "tests are ready" in rendered
+    assert "provider bookkeeping" not in rendered
+    assert "pending_messages.modified" not in rendered
 
 
 @pytest.mark.asyncio
@@ -269,6 +354,11 @@ async def test_specialist_runner_prefers_streamed_deltas_over_final_duplicate(
         client=client,
         handler=cast(StateAwareToolRequestHandler, handler),
     )
+    visible_lines: list[str] = []
+
+    def _visible_log_factory(title: str) -> Callable[[str], None]:
+        visible_lines.append(f"title:{title}")
+        return visible_lines.append
 
     factory = SpecialistRunnerFactory(
         client=SDKClientKind.COPILOT_CLIENT,
@@ -282,9 +372,14 @@ async def test_specialist_runner_prefers_streamed_deltas_over_final_duplicate(
         skill_directories=[],
         logger=lambda _line: None,
         workspace=tmp_path,
+        subagent_log_factory=_visible_log_factory,
     )
 
     result = await factory.build_runner()("rust-test-writer", "hello")
 
     assert result["error"] is None
     assert result["content"] == "use demo::*;\n#[test]\nfn it_works() {}"
+    rendered = "\n".join(visible_lines)
+    assert "use demo::*;" in rendered
+    assert "fn it_works() {}" in rendered
+    assert "this final payload would duplicate streamed content" not in rendered
