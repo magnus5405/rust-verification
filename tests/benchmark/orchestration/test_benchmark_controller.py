@@ -18,7 +18,6 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
     ModelSelectionOption,
     SDKClient,
-    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -28,6 +27,7 @@ from src.models.model_interface import (
 from src.models.model_manager import ModelManager
 from src.models.request_handler import StateAwareToolRequestHandler
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import (
     get_mock_benchmark_configuration,
 )

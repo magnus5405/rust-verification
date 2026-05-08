@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.tui.settings import flatten_settings, resolve_runtime_settings
+from src.utils.client_id import SDKClientKind
 
 
 def test_env_can_select_and_fill_ollama_provider(
@@ -103,7 +104,7 @@ def test_config_registry_hides_default_auto_profile_when_other_profiles_exist(
         SettingsManager,
         WireApiKind,
     )
-    from src.models.model_interface import SDKClientKind
+
     from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
 
     config_path = tmp_path / ".project-config" / "model_config.json"
@@ -144,7 +145,6 @@ def test_config_registry_shows_user_named_copilot_auto_profile(
         SettingsManager,
         WireApiKind,
     )
-    from src.models.model_interface import SDKClientKind
     from src.tui.config.services.sdk_registry import AgentConfigProviderRegistry
 
     config_path = tmp_path / ".project-config" / "model_config.json"
@@ -241,7 +241,7 @@ def test_provider_preferences_preserves_user_named_copilot_auto_profile(
         SettingsManager,
         WireApiKind,
     )
-    from src.models.model_interface import SDKClientKind
+
     from src.tui.config.services.settings_persistence import save_provider_preferences
 
     config_path = tmp_path / ".project-config" / "model_config.json"

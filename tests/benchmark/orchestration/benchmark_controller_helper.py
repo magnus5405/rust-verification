@@ -13,7 +13,7 @@ from src.models.config.config import (
     SDKProviderKind,
     WireApiKind,
 )
-from src.models.model_interface import SDKClientKind
+from src.utils.client_id import SDKClientKind
 
 
 def get_mock_benchmark_configuration(workspace: Path) -> BenchmarkConfiguration:

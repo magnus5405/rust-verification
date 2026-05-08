@@ -234,16 +234,16 @@ class BenchmarkController:
                 tools_for_stage = self._pipeline.current_step().tools
                 tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
 
-            outcome = await self._run_single_controller_session(
-                config,
-                workspace,
-                view,
-                pipeline=pipeline,
-                turn_type=BenchmarkTurnType.SEQUENTIAL,
-                user_prompt_override=prompt,
-                prepare_workspace=False,
-                tool_names=tool_names
-            )
+                outcome = await self._run_single_controller_session(
+                    config,
+                    workspace,
+                    view,
+                    pipeline=pipeline,
+                    turn_type=BenchmarkTurnType.SEQUENTIAL,
+                    user_prompt_override=prompt,
+                    prepare_workspace=False,
+                    tool_names=tool_names
+                )
 
                 aggregate.input_tokens += outcome.input_tokens
                 aggregate.output_tokens += outcome.output_tokens

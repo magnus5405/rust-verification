@@ -15,7 +15,6 @@ from src.models.config.config import (
     SettingsManager,
     WireApiKind,
 )
-from src.models.model_interface import SDKClientKind
 from src.models.provider_profiles import normalize_provider_type
 from src.tui.models import ProviderSettings, ResolvedAppConfig, TuiSettings
 from src.tui.settings import (
@@ -25,6 +24,7 @@ from src.tui.settings import (
     load_user_preferences,
     resolve_runtime_settings,
 )
+from src.utils.client_id import SDKClientKind
 
 
 def _wire_api_value(configuration: ModelConfiguration) -> str:

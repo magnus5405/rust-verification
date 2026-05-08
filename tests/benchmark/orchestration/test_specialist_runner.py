@@ -10,9 +10,10 @@ from src.benchmark.orchestration.specialist_runner import (
     SpecialistRunnerFactory,
 )
 from src.models.config.config import ProviderConfig, SDKProviderKind
-from src.models.model_interface import SDKClientKind, SessionConfiguration
+from src.models.model_interface import SessionConfiguration
 from src.models.model_manager import ModelManager
 from src.models.request_handler import StateAwareToolRequestHandler
+from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.fake_sdk_client import FakeSDKClient, FakeSDKSession
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 

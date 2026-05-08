@@ -7,7 +7,7 @@ import pytest
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
-from src.models.model_interface import SDKClientKind
+from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 

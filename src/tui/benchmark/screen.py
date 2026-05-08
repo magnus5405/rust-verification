@@ -30,7 +30,7 @@ from textual.widgets import (
 from textual.worker import WorkerCancelled
 
 from src.models.config.log import log_to_file as _log
-from src.models.model_interface import SDKClientKind, SDKSession
+from src.models.model_interface import SDKSession
 from src.models.model_manager import ModelManager
 from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.tui.models import ResolvedProviderConfig
@@ -55,6 +55,7 @@ from src.tui.common.boot_overlay import BootOverlay
 from src.tui.common.navigation import close_or_return_home
 from src.tui.common.status_bar import StatusBar
 from src.benchmark.loader.predefined import PredefinedTaskLoader
+from src.utils.client_id import SDKClientKind
 
 _BENCHMARK_BINDINGS = [
     Binding("ctrl+q", "quit", "Menu", priority=True),
