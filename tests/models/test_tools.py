@@ -15,6 +15,7 @@ import pytest
 
 from src.benchmark.pipeline import Pipeline
 from src.models.tools import (
+    GLOBAL_ALLOWED_TOOLS,
     PipelineState,
     _annotate_hax_subagent_content,
     _default_lake_dir,
@@ -275,7 +276,7 @@ class TestToolStageEnforcement:
 
 
 
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner)
+        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=GLOBAL_ALLOWED_TOOLS)
         assert isinstance(tools, list)
         assert len(tools) == 15
         assert isinstance(state, PipelineState)
@@ -292,7 +293,7 @@ class TestToolStageEnforcement:
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
         tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner,
+            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=set()
         )
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",

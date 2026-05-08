@@ -29,3 +29,17 @@ steps:
     allowed_files: []
     return_on_fail: prepare
     goal: write_file
+  - stage_name: summarise
+    title: Summarise results
+    prompts:
+      - Generate a result summary.
+    tools:
+      - write_file
+      - cargo_build
+    skills:
+      - subagent_write_rust_tests
+    allowed_paths:
+      - tests/
+    allowed_files: []
+    return_on_fail: prepare
+    goal: write_file
