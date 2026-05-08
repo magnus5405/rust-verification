@@ -11,7 +11,6 @@ import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import (
-    BenchmarkConfiguration,
     BenchmarkTurnType,
     PipelineType,
 )
@@ -20,9 +19,9 @@ from src.benchmark.pipeline import Pipeline
 from src.models.model_interface import (
     ModelSelectionOption,
     SDKClient,
-    SDKClientKind,
 )
 from src.models.model_manager import ModelManager
+from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import (
     get_mock_benchmark_configuration,
 )

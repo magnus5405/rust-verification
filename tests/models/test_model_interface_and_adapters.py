@@ -28,7 +28,6 @@ from src.models.request_handler import StateAwareToolRequestHandler
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClient,
-    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -41,6 +40,7 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
+from src.utils.client_id import SDKClientKind
 
 
 class DummyToolFactory(ToolFactoryInterface[str, dict[str, int]]):

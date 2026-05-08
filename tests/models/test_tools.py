@@ -8,7 +8,7 @@ While making sure it is not allowed to access files outside of the designated be
 import asyncio
 import json
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -27,6 +27,8 @@ from src.models.tools import (
     create_benchmark_tools,
 )
 
+def fake_specialist_runner(x: Any) -> Any:
+    pass
 
 def test_default_lake_dir_prefers_hax_output(tmp_path: Path) -> None:
     """lake build should default to proofs/lean when Hax output exists there."""
@@ -270,13 +272,18 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax")
+
+
+
+        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner)
         assert isinstance(tools, list)
         assert len(tools) == 15
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
         """No arbitrary command execution tool should be exposed."""
+
+
         ws = tmp_path / "bench"
         ws.mkdir()
         (ws / "src").mkdir()
@@ -285,7 +292,7 @@ class TestToolStageEnforcement:
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
         tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax"
+            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner,
         )
         assert {tool.name for tool in tools} == {
             "subagent_generate_rust_tests",

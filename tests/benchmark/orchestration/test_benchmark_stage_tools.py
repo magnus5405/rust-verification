@@ -5,9 +5,10 @@ import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
-from src.models.model_interface import ModelSelectionOption, SDKClientKind, SessionConfiguration
+from src.models.model_interface import ModelSelectionOption, SessionConfiguration
 from src.models.model_manager import ModelManager
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
+from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 

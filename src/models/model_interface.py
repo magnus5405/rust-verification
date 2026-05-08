@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, List, Literal, O
 
 from typing_extensions import NotRequired
 
-from src.models.tools import ToolDef
 from src.utils.client_id import normalize_sdk_client_id
 
 if TYPE_CHECKING:
     from src.models.config.config import ProviderConfig
+    from src.models.tools import ToolDef
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")

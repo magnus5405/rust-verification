@@ -13,7 +13,7 @@ from src.models.config.config import (
     SettingsManager,
     WireApiKind,
 )
-from src.models.model_interface import SDKClientKind
+from src.utils.client_id import SDKClientKind
 
 
 def _sample_provider_config() -> ProviderConfig:

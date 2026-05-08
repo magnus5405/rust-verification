@@ -31,8 +31,8 @@ from src.models.config.config import (
     WireApiKind,
 )
 from src.models.model_interface import SDKSessionEventType, SessionConfiguration
-from src.models.model_interface import SDKClientKind
 from src.models.model_manager import ModelManager
+from src.utils.client_id import SDKClientKind
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 from src.models.request_handler import StateAwareToolRequestHandler
 
