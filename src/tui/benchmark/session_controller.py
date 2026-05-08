@@ -307,6 +307,32 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         return _handle
 
+    def subagent_output_handler(self, title: str) -> Callable[[str], None]:
+        output_blocks: list[str] = []
+
+        def _markup() -> str:
+            display_blocks = output_blocks[-50:]
+            prefix = ""
+            if len(output_blocks) > 50:
+                prefix = f"[dim]... ({len(output_blocks) - 50} entries above)[/dim]\n"
+            body = "\n".join(display_blocks)
+            if body:
+                return f"[bold blue]{escape(title)}[/bold blue]\n{prefix}{body}"
+            return f"[bold blue]{escape(title)}[/bold blue]"
+
+        widget = Static(_markup(), classes="tool-result-msg")
+        self.mount_widget(widget)
+
+        def _handle(rich_markup: str) -> None:
+            plain = self.strip_markup(rich_markup)
+            self.bench_log(plain)
+            if should_hide_benchmark_log_line_from_display(plain):
+                return
+            output_blocks.append(rich_markup)
+            self.update_widget(widget, _markup, scroll=False)
+
+        return _handle
+
     def _set_progress_completed_steps(self) -> None:
         pipeline = self.app._pipeline
         if pipeline is None:

@@ -374,7 +374,7 @@ class BenchmarkController:
             event_log=_bench_event_log,
             skill_directories=[],
             logger=_bench_log_line,
-            subagent_log_factory=bridge.background_output_handler,
+            subagent_log_factory=bridge.subagent_output_handler,
         )
 
         specialist: SpecialistRunner = specialist_factory.build_runner()
