@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Any
 from textual.timer import Timer
 from textual.widgets import Static
 
-from src.models.model_interface import SDKClientKind
+from src.utils.client_id import SDKClientKind
+
 
 if TYPE_CHECKING:
     from src.benchmark.benchmark import BenchmarkMetricsCollector

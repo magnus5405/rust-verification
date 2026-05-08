@@ -55,13 +55,13 @@ from src.models.tooldefs.helpers import (
 )
 from src.models.model_interface import (
     MCPLocalServerConfig,
-    SDKClientKind,
     SDKSessionEventType,
     SessionConfiguration,
     SubagentConfiguration,
 )
 from src.models.model_manager import ModelManager
 from src.models.tools import create_benchmark_tools
+from src.utils.client_id import SDKClientKind
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _BENCHMARK_SKILLS_ROOT = _REPO_ROOT / ".github" / "skills"

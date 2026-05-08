@@ -12,11 +12,11 @@ from src.models.config.config import (
     SettingsManager,
     WireApiKind,
 )
-from src.models.model_interface import SDKClientKind
 from src.models.provider_profiles import normalize_provider_type
 from src.tui.models import TuiSettings
 from src.tui.settings import DEFAULT_PROVIDER_ID, update_user_preferences
 from src.tui.config.services.config_loader import settings_from_model_profiles
+from src.utils.client_id import SDKClientKind
 
 
 def _provider_kind(provider_type: str | None) -> SDKProviderKind:

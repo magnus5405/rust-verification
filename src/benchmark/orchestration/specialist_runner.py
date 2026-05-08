@@ -8,8 +8,10 @@ from typing import Callable, Optional, TypedDict, Awaitable
 
 from src.benchmark.instructions.specialist_prompt import specialist_system_prompt
 from src.models.config.config import ProviderConfig
-from src.models.model_interface import SDKClientKind, SDKSession, SDKSessionEvent, SDKSessionEventType, SDKSessionPayload, SessionConfiguration, normalize_sdk_client_id
+from src.models.model_interface import SDKSession, SDKSessionEvent, SDKSessionEventType, SDKSessionPayload, SessionConfiguration
 from src.models.model_manager import ModelManager
+from src.utils.client_id import SDKClientKind, normalize_sdk_client_id
+
 
 class SpecialistResponse(TypedDict):
     content: str
