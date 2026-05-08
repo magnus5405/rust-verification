@@ -142,3 +142,9 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	  does not depend on the exact result)
  - After writing the annotations, use `advance_to_next_task` to proceed to the next stage.
 """
+
+SEQUENTIAL_STAGE_INSTRUCTIONS = """You are running in sequential mode.
+Each of the tasks is associated with a single session. Whenever you advance to a new task or the pipeline auto-advances, you must produce a short summary of your work, and then end the session.
+The orchestration code will then start a new session with instructions for the next task, and a fresh tool set that includes the global tools and the stage-specific tools for that new task.
+If you encounter issues that require you to revisit a previous stage, use the `return_to_previous_task` tool, then end the session.
+If the get_current_task_description tool mentions tools that are not available to you, you need to produce a summary and end the session, so the orchestration code can start a new session with the proper tools for the current task."""
