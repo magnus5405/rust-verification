@@ -15,6 +15,7 @@ from src.benchmark.orchestration.benchmark_data import (
 from src.models.config.config import ModelConfiguration
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunnerFactory, SpecialistRunner
+from src.benchmark.orchestration.benchmark_format import write_benchmark_session_trace
 from src.benchmark.orchestration.benchmark_session import (
     BenchmarkSessionBridge,
     BenchmarkSessionOutcome,
@@ -337,7 +338,7 @@ class BenchmarkController:
             _bench_log_write(line if line.endswith("\n") else f"{line}\n")
 
         def _bench_event_log(event: object) -> None:
-            _bench_log_line(f"[event] {event}")
+            write_benchmark_session_trace(_bench_log_line, event)
 
         main_model = config.models.main_model
 

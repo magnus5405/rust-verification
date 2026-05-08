@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -9,6 +10,8 @@ import pytest
 from textual.widgets import Static
 
 from src.benchmark.workspace import BenchmarkWorkspace
+from src.models.model_interface import SDKSessionEvent, SDKSessionEventType
+from src.tui.benchmark.session_controller import BenchmarkSessionController
 from src.tui.benchmark.services.benchmark_runner import run_benchmark
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.state import PreparedBenchmark
@@ -160,3 +163,56 @@ async def test_run_benchmark_passes_retry_count_to_configuration(
     )
 
     assert captured["max_retries"] == 5
+
+
+def test_tui_subagent_deltas_are_logged_once_on_completion() -> None:
+    bench_log = StringIO()
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=bench_log,
+            progress_total_steps=0,
+            progress_completed_steps=0,
+        ),
+        _container=None,
+        _pipeline=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.SUBAGENT_STARTED,
+            data=SimpleNamespace(
+                agent_name="rust-test-writer",
+                tool_call_id="task_1",
+                agent_id="agent_1",
+            ),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="hello ", parent_tool_call_id="task_1"),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="world", parent_tool_call_id="task_1"),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.SUBAGENT_COMPLETED,
+            data=SimpleNamespace(
+                agent_name="rust-test-writer",
+                tool_call_id="task_1",
+                agent_id="agent_1",
+            ),
+        )
+    )
+
+    log = bench_log.getvalue()
+    assert "Subagent rust-test-writer: hello world" in log
+    assert "Subagent rust-test-writer: hello \n" not in log
+    assert "Subagent rust-test-writer: world\n" not in log
