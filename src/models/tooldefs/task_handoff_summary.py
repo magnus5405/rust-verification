@@ -37,24 +37,25 @@ async def task_handoff_summary(runtime: ToolRuntime, params: TaskHandoffSummaryP
 
 
 async def list_previous_task_summaries(runtime: ToolRuntime, params: ListPreviousTaskSummariesParams) -> dict[str, Any]:
-    if (params.amount > 0):
-        log = runtime.pipeline.list_previous_task_summaries(params.amount)
 
+    log, exit_code = runtime.pipeline.list_previous_task_summaries(params.amount)
+    if exit_code == 0:
         outcome = runtime.record(
             tool_name="list_previous_task_summaries",
-            exit_code=0,
-            stdout=f"Retrieved {len(log)} previous log entries.",
+            exit_code=exit_code,
+            stdout="Retrieved previous task summaries.",
             stderr="",
         )
-        return add_pipeline_notification({"log": log}, outcome)
+        return add_pipeline_notification({"summaries": log}, outcome)
     else:
         outcome = runtime.record(
             tool_name="list_previous_task_summaries",
-            exit_code=1,
+            exit_code=exit_code,
             stdout="",
-            stderr=f"Invalid amount: {params.amount}. Amount must be greater than 0.",
+            stderr="Error retrieving previous task summaries.",
         )
-        return add_pipeline_notification({"error": f"Invalid amount: {params.amount}. Amount must be greater than 0."}, outcome)
+        return add_pipeline_notification({"error": "Error retrieving previous task summaries."}, outcome)
+
 
 async def get_task_summary(runtime: ToolRuntime, params: GetTaskSummaryParams) -> dict[str, Any]:
     summary, exit_code = runtime.pipeline.get_previous_task_summary(params.index)
