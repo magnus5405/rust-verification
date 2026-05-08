@@ -163,7 +163,7 @@ class BenchmarkView:
     #mode-row {
         width: 1fr;
         height: auto;
-        padding: 1 2 0 2;
+        padding: 1 0 0 2;
         align: left middle;
         grid-gutter: 1;
     }
@@ -177,12 +177,15 @@ class BenchmarkView:
     #config-row {
         width: 1fr;
         height: 6;
-        padding-bottom: 0;
+        padding: 0 2 0 0;
         layout: grid;
         grid-size: 2;
-        grid-columns: 1fr auto;
+        grid-columns: 1fr 10;
         grid-gutter: 1;
         align: left middle;
+    }
+    #config-row.benchmark-active {
+        grid-columns: 1fr 18;
     }
     #idle-panel {
         width: 1fr;
@@ -241,10 +244,17 @@ class BenchmarkView:
         padding-right: 1;
     }
     #run-control {
-        height: 5;
-        padding-right: 1;
+        height: 6;
+        padding-right: 0;
         width: 10;
-        align: center middle;
+        min-width: 10;
+        max-width: 10;
+        align: right middle;
+    }
+    #run-control.benchmark-active {
+        width: 18;
+        min-width: 18;
+        max-width: 18;
     }
     #run-btn {
         margin-right: 2;
@@ -253,44 +263,51 @@ class BenchmarkView:
     }
     #running-panel {
         width: 1fr;
-        min-width: 72;
+        min-width: 66;
         height: 6;
         margin-top: 0;
         margin-bottom: 1;
         padding: 1 0 1 0;
-        align: center middle;
+        align: left middle;
         layout: grid;
-        grid-size: 5;
-        grid-columns: 2fr 34 22 18 auto;
+        grid-size: 4;
+        grid-columns: 2fr 4fr 22 1fr;
         grid-gutter: 1;
         display: none;
     }
     #running-title,
+    #running-progress,
     #mode-progress,
     #progress-meta,
     #context-usage,
-    #run-meta {
-        margin-top: 0;
+    #run-meta,
+    #running-spacer {
+        margin-top: 1;
+    }
+    #running-progress {
+        width: 1fr;
+        height: 1;
+        align: center middle;
     }
     #mode-progress {
-        width: 34;
-        min-width: 28;
-        max-width: 34;
+        width: 22;
+        min-width: 14;
+        max-width: 24;
         height: 1;
         margin-top: 0;
     }
     #running-title {
-        min-width: 24;
         width: 1fr;
-        padding-left: 1;
+        min-width: 0;
+        padding-left: 2;
         text-style: bold;
-        content-align: center middle;
-        text-align: center;
+        content-align: left middle;
+        text-align: left;
     }
     #progress-meta {
         padding-left: 1;
         width: auto;
-        min-width: 20;
+        min-width: 16;
         max-width: 22;
         color: $text;
         content-align: left middle;
@@ -298,12 +315,13 @@ class BenchmarkView:
         display: none;
     }
     #context-usage {
-        width: 18;
-        min-width: 14;
-        max-width: 18;
+        width: 22;
+        min-width: 22;
+        max-width: 22;
+        height: 1;
         color: $text-muted;
-        content-align: right middle;
-        text-align: right;
+        content-align: center middle;
+        text-align: center;
         display: none;
     }
     #run-meta {
@@ -313,6 +331,10 @@ class BenchmarkView:
         content-align: right middle;
         text-align: right;
         padding-right: 1;
+        display: none;
+    }
+    #running-spacer {
+        width: 1fr;
     }
     #output-container {
         height: 1fr;
@@ -409,6 +431,7 @@ class BenchmarkView:
             with RunningHeader(id="running-panel"):
                 pass
             with Horizontal(id="run-control"):
+                yield Static("00:00", id="run-meta")
                 yield RunButton()
         yield build_rust_input()
         with OutputLog():
@@ -609,9 +632,11 @@ class BenchmarkView:
         self.refresh_bindings()
 
     def _update_run_button_state(self) -> None:
+        config_row = self.query_one("#config-row", Horizontal)
         mode_row = self.query_one("#mode-row", Horizontal)
         idle_panel = self.query_one("#idle-panel", Horizontal)
         running_panel = self.query_one("#running-panel", Horizontal)
+        run_control = self.query_one("#run-control", Horizontal)
         run_button = self.query_one("#run-btn", RunButton)
         run_meta = self.query_one("#run-meta", Static)
         running_title = self.query_one("#running-title", Static)
@@ -637,8 +662,10 @@ class BenchmarkView:
         )
 
         mode_row.display = show_setup
+        config_row.set_class(self.state.benchmark_active, "benchmark-active")
         idle_panel.display = show_setup
         running_panel.display = self.state.benchmark_active
+        run_control.set_class(self.state.benchmark_active, "benchmark-active")
         welcome.display = show_setup
 
         bench_name.disabled = not show_setup
@@ -670,7 +697,9 @@ class BenchmarkView:
         if self.state.benchmark_active:
             run_button.label = "■ End"
             run_button.variant = "error"
+            run_button.tooltip = "Stop benchmark"
             run_button.disabled = False
+            run_meta.display = True
             running_title.update(self.state.active_benchmark_name or "Benchmark")
             progress.display = True
             progress_meta.display = True
@@ -682,10 +711,12 @@ class BenchmarkView:
         else:
             run_button.label = "▶ Run"
             run_button.variant = "success"
+            run_button.tooltip = "Start benchmark"
             run_button.disabled = (
                 self.state.busy or bool(self.state.config_error) or not self.state.model_id
             )
             running_title.update("")
+            run_meta.display = False
             run_meta.update("00:00")
             progress_meta.display = False
             progress_meta.update("0% ⋅ Stage 0/0")
