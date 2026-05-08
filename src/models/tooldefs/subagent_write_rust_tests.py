@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -14,6 +15,11 @@ from src.models.tooldefs.helpers import (
 )
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
+
+_RUST_CODE_FENCE_RE = re.compile(
+    r"```(?:rust|rs)?\s*\n(?P<code>.*?)```",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 
 
 class SubagentWriteRustTestsParams(BaseModel):
@@ -45,6 +51,23 @@ class SubagentWriteRustPropertyTestsParams(BaseModel):
         default="tests/test_prop.rs",
         description="Relative path where generated Rust property tests will be written",
     )
+
+
+def _extract_rust_test_code(content: str) -> str:
+    text = content.strip()
+    if not text or text.lower() == "none":
+        return ""
+
+    fenced_blocks = [match.group("code").strip() for match in _RUST_CODE_FENCE_RE.finditer(text)]
+    if fenced_blocks:
+        for block in fenced_blocks:
+            if "#[test]" in block or "proptest!" in block or "use " in block:
+                text = block
+                break
+        else:
+            text = fenced_blocks[0]
+
+    return f"{text.rstrip()}\n" if text.strip() else ""
 
 
 async def subagent_write_rust_property_tests_fn(
@@ -128,7 +151,13 @@ async def _run_subagent_write_rust_tests(
             specialist_result = await runtime.specialist_runner(
                 "rust-test-writer", specialist_prompt
             )
-            tests_content = str(specialist_result.get("content"))
+            specialist_error = specialist_result.get("error")
+            if specialist_error:
+                runtime.logger(
+                    f"Specialist runner rust-test-writer returned error: {specialist_error}"
+                )
+            else:
+                tests_content = _extract_rust_test_code(str(specialist_result.get("content") or ""))
             runtime.logger(
                 f"Specialist runner rust-test-writer completed (chars={len(tests_content)})"
             )
@@ -137,6 +166,16 @@ async def _run_subagent_write_rust_tests(
             tests_content = ""
     else:
         runtime.logger("Specialist runner unavailable for unit test generation.")
+
+    if not tests_content.strip():
+        message = "Specialist runner returned no usable Rust unit test code."
+        runtime.logger(message)
+        return {
+            "exit_code": -1,
+            "error": message,
+            "subagent": "Rust Test Writer",
+            "path": str(tests_target.relative_to(runtime.ws)),
+        }
 
     tests_target.write_text(tests_content, encoding="utf-8")
     runtime.logger(
@@ -198,7 +237,14 @@ async def _run_subagent_write_rust_property_tests(
             specialist_result = await runtime.specialist_runner(
                 "rust-property-test-writer", specialist_prompt
             )
-            tests_content = str(specialist_result.get("content"))
+            specialist_error = specialist_result.get("error")
+            if specialist_error:
+                runtime.logger(
+                    "Specialist runner rust-property-test-writer returned error: "
+                    f"{specialist_error}"
+                )
+            else:
+                tests_content = _extract_rust_test_code(str(specialist_result.get("content") or ""))
             runtime.logger(
                 "Specialist runner rust-property-test-writer completed "
                 f"(chars={len(tests_content)})"
@@ -208,6 +254,16 @@ async def _run_subagent_write_rust_property_tests(
             tests_content = ""
     else:
         runtime.logger("Specialist runner unavailable for property test generation.")
+
+    if not tests_content.strip():
+        message = "Specialist runner returned no usable Rust property test code."
+        runtime.logger(message)
+        return {
+            "exit_code": -1,
+            "error": message,
+            "subagent": "Rust Property Test Writer",
+            "path": str(tests_target.relative_to(runtime.ws)),
+        }
 
     tests_target.write_text(tests_content, encoding="utf-8")
     runtime.logger(
@@ -269,13 +325,16 @@ async def subagent_generate_rust_tests_fn(
         duration_seconds=gen_dt,
     )
 
-    return add_pipeline_notification({
-        "exit_code": 0,
-        "status": "ok",
-        "subagent": "Rust Test Generators",
-        "unit": unit_result,
-        "property": prop_result,
-    }, outcome)
+    return add_pipeline_notification(
+        {
+            "exit_code": 0,
+            "status": "ok",
+            "subagent": "Rust Test Generators",
+            "unit": unit_result,
+            "property": prop_result,
+        },
+        outcome,
+    )
 
 
 def subagent_write_rust_tests_tool(runtime: ToolRuntime) -> ToolDef:

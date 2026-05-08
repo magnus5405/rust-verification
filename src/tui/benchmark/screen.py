@@ -124,9 +124,11 @@ def _provider_config_from_flat(
         ),
         wire_api=str(provider_payload.get("wire_api", "") or ""),
         bearer_token=str(provider_payload.get("bearer_token", "") or ""),
-        extra=dict(provider_payload.get("extra", {}))
-        if isinstance(provider_payload.get("extra"), dict)
-        else {},
+        extra=(
+            dict(provider_payload.get("extra", {}))
+            if isinstance(provider_payload.get("extra"), dict)
+            else {}
+        ),
     )
 
 
@@ -251,7 +253,7 @@ class BenchmarkView:
     }
     #running-panel {
         width: 1fr;
-        min-width: 48;
+        min-width: 72;
         height: 6;
         margin-top: 0;
         margin-bottom: 1;
@@ -259,7 +261,7 @@ class BenchmarkView:
         align: center middle;
         layout: grid;
         grid-size: 5;
-        grid-columns: auto 24 auto 1fr auto;
+        grid-columns: 2fr 34 22 18 auto;
         grid-gutter: 1;
         display: none;
     }
@@ -271,15 +273,16 @@ class BenchmarkView:
         margin-top: 0;
     }
     #mode-progress {
-        width: 24;
-        min-width: 24;
-        max-width: 24;
+        width: 34;
+        min-width: 28;
+        max-width: 34;
         height: 1;
         margin-top: 0;
     }
     #running-title {
-        min-width: 18;
-        width: 24;
+        min-width: 24;
+        width: 1fr;
+        padding-left: 1;
         text-style: bold;
         content-align: center middle;
         text-align: center;
@@ -287,18 +290,20 @@ class BenchmarkView:
     #progress-meta {
         padding-left: 1;
         width: auto;
-        min-width: 16;
+        min-width: 20;
+        max-width: 22;
         color: $text;
         content-align: left middle;
         text-align: left;
         display: none;
     }
     #context-usage {
-        width: 1fr;
-        min-width: 17;
+        width: 18;
+        min-width: 14;
+        max-width: 18;
         color: $text-muted;
-        content-align: center middle;
-        text-align: center;
+        content-align: right middle;
+        text-align: right;
         display: none;
     }
     #run-meta {
@@ -563,7 +568,7 @@ class BenchmarkView:
     def _context_usage_text(self) -> str:
         used = _format_context_token_count(self.state.session_context_current_tokens)
         limit = _format_context_token_count(self.state.session_context_token_limit)
-        return f"Context: {used} / {limit}"
+        return f"Ctx: {used}/{limit}"
 
     def _progress_stage_text(self) -> str:
         total = max(0, self.state.progress_total_steps)
@@ -685,7 +690,7 @@ class BenchmarkView:
             progress_meta.display = False
             progress_meta.update("0% ⋅ Stage 0/0")
             context_usage.display = False
-            context_usage.update("Context: -- / --")
+            context_usage.update("Ctx: --/--")
             progress.display = False
             progress.update(total=100, progress=0)
 
@@ -1033,7 +1038,10 @@ class BenchmarkView:
             self.state.manual_end_requested = True
             self.query_one("#followup-input", Input).value = ""
             self.workers.cancel_group(self, "benchmark")
-        if getattr(self, "_modelManager", None) is not None and self._modelManager.get_active_session() is not None:
+        if (
+            getattr(self, "_modelManager", None) is not None
+            and self._modelManager.get_active_session() is not None
+        ):
             try:
                 await self._modelManager.stop_session()
             except Exception:

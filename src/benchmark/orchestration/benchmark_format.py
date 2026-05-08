@@ -307,7 +307,7 @@ def format_permission_denial(tool_name: str, denial: PermissionDenial) -> str:
     label = (
         f"[bold red]✘ {escape(label_name)} request denied by permission handler[/bold red]"
     )
-    if denial.kind:
+    if denial.kind != "denied-interactively-by-user":
         label += f" [dim]({escape(denial.kind)})[/dim]"
 
     details: list[str] = []
