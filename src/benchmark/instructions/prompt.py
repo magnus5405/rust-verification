@@ -17,6 +17,7 @@ from src.benchmark.instructions.task_descriptions.natural_language_aeneas import
 from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_hax import RUST_CODE_HAX_TASKS
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
 def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
 	"""Generate a concise overview of the pipeline stages from the task list."""
@@ -366,8 +367,17 @@ __all__ = [
     "RUST_CODE_PROMPT_AENEAS",
 ]
 
-def construct_system_prompt(name: str) -> str:
-	"""Construct the system prompt for a given benchmark workflow."""
+
+
+def construct_system_prompt(name: str, turn_type: BenchmarkTurnType) -> str | list[str]:
+	"""Construct the system prompt(s) for a given benchmark workflow.
+
+	For CONTINUOUS turn type, returns a single str with the full pipeline prompt.
+	For SEQUENTIAL turn type, returns a list of per-stage prompts, each containing
+	only the information relevant to that stage's task.
+	"""
+	if turn_type == BenchmarkTurnType.SEQUENTIAL:
+		return _construct_sequential_prompts(name)
 	match (name):
 		case "rust_code_hax":
 			return RUST_CODE_PROMPT_HAX
@@ -382,6 +392,51 @@ def construct_system_prompt(name: str) -> str:
 			return """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
+
+def _construct_sequential_prompts(name: str) -> list[str]:
+	"""Build per-stage prompts for sequential benchmark mode.
+
+	Each prompt contains only the role, the stage-specific task description,
+	navigation instructions, constraints, and a directive to summarise and end.
+	"""
+	match (name):
+		case "rust_code_hax":
+			tasks = RUST_CODE_HAX_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "natural_language_hax":
+			tasks = NATURAL_LANGUAGE_HAX_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "rust_code_aeneas":
+			tasks = RUST_CODE_AENEAS_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "natural_language_aeneas":
+			tasks = NATURAL_LANGUAGE_AENEAS_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "mock_pipeline":
+			return [
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1. Then summarise the results and end the session.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2. Then summarise the results and end the session.",
+			]
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
+	prompts: list[str] = []
+	for i, (_summary, task_template) in enumerate(tasks, start=1):
+		stage_task = task_template.format(stage_number=i) if task_template else _summary
+		prompt = (
+			f"ROLE:\n{role}\n\n"
+			f"TASK:\n{stage_task}\n\n"
+			f"{TASK_NAVIGATION}\n\n"
+			f"CONSTRAINTS:\n{constraints}\n\n"
+			"Then summarise the results and end the session."
+		)
+		prompts.append(prompt)
+	return prompts
 
 def construct_user_prompt(name: str, workspace: Path) -> str:
 	match (name):

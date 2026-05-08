@@ -187,7 +187,8 @@ class BenchmarkController:
             config,
             workspace,
             view,
-            pipeline_state=self._pipeline,
+            turn_type=BenchmarkTurnType.CONTINUOUS,
+            pipeline=self._pipeline,
             tool_names=tool_names,
         )
 
@@ -233,15 +234,16 @@ class BenchmarkController:
                 tools_for_stage = self._pipeline.current_step().tools
                 tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
 
-                outcome = await self._run_single_controller_session(
-                    config,
-                    workspace,
-                    view,
-                    pipeline_state=pipeline,
-                    user_prompt_override=prompt,
-                    prepare_workspace=False,
-                    tool_names=tool_names,
-                )
+            outcome = await self._run_single_controller_session(
+                config,
+                workspace,
+                view,
+                pipeline=pipeline,
+                turn_type=BenchmarkTurnType.SEQUENTIAL,
+                user_prompt_override=prompt,
+                prepare_workspace=False,
+                tool_names=tool_names
+            )
 
                 aggregate.input_tokens += outcome.input_tokens
                 aggregate.output_tokens += outcome.output_tokens
@@ -294,7 +296,8 @@ class BenchmarkController:
         config: BenchmarkConfiguration,
         workspace: Path,
         view: BenchmarkView,
-        pipeline_state: Pipeline,
+        pipeline: Pipeline,
+        turn_type: BenchmarkTurnType,
         tool_names: set[str],
         user_prompt_override: Optional[str] = None,
         prepare_workspace: Optional[bool] = True,
@@ -303,10 +306,12 @@ class BenchmarkController:
         bridge = self._stream_bridge(config, view)
         pipeline_mode = config.task.task_type.value
         verification_method = config.task.verification_method
-        pipeline = pipeline_state
 
+        
         stage_index = pipeline.get_current_step_index()
 
+        system_prompt: str = pipeline.get_system_prompt(turn_type=turn_type)
+        
         self._model_manager.set_pipeline(pipeline)
         bridge.on_pipeline_initialized(pipeline)
 
@@ -336,7 +341,7 @@ class BenchmarkController:
 
         main_model = config.models.main_model
 
-        system_prompt = pipeline.get_system_prompt()
+
         _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
         _bench_log_write(f"Workspace: {workspace}\n")
         _bench_log_write(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -384,7 +389,8 @@ class BenchmarkController:
                 reasoning=main_model.reasoning_effort,
                 task_definition_id=config.task.task_id,
                 specialist_runner=specialist,
-                on_tool_output=_tool_line,
+                system_prompt=system_prompt,
+            on_tool_output=_tool_line,
                 stream_bridge=bridge,
                 running_started_at=time.monotonic(),
                 bench_log_write=_bench_log_write,

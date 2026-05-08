@@ -897,6 +897,7 @@ async def run_benchmark_session(
     task_configuration: TaskConfiguration,
     task_definition_id: Optional[str],
     specialist_runner: SpecialistRunner,
+    system_prompt: str,
     on_tool_output: Callable[[str], None],
     stream_bridge: BenchmarkSessionBridge,
     running_started_at: Optional[float],
@@ -947,7 +948,6 @@ async def run_benchmark_session(
     modelManager.set_pipeline(pipeline)
     modelManager.set_permission_logger(_blog)
 
-    system_prompt = pipeline.get_system_prompt()
     user_prompt = pipeline.get_user_prompt()
 
     provider_config = model_configuration.provider
