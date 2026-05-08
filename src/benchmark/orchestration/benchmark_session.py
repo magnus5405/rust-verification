@@ -549,9 +549,9 @@ class BenchmarkStreamHandler:
 
         if etype == SDKSessionEventType.ASSISTANT_TURN_END:
             if self.state.reasoning_buf:
-                self.bench_log(f"Thinking: {''.join(self.state.reasoning_buf)}")
+                self.bench_log(f"\nThinking: {''.join(self.state.reasoning_buf)}")
             if self.state.response_buf:
-                self.bench_log(f"Agent: {''.join(self.state.response_buf)}")
+                self.bench_log(f"\nAgent: {''.join(self.state.response_buf)}")
             return
 
         if etype == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
@@ -561,10 +561,10 @@ class BenchmarkStreamHandler:
             if text:
                 self.state.reasoning_buf.append(text)
                 full = "".join(self.state.reasoning_buf)
-                markup = f"[bold magenta]Thinking:[/bold magenta] " f"[dim]{escape(full)}[/dim]"
+                markup = f"\n[bold magenta]Thinking:[/bold magenta] " f"[dim]{escape(full)}[/dim]"
                 if self._is_headless():
                     self.bridge.emit_user_visible(
-                        f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                        f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
                         "reasoning-msg",
                     )
                 elif self.state.reasoning_widget is None:
@@ -580,7 +580,7 @@ class BenchmarkStreamHandler:
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self.state.reasoning_buf:
                 self._mount_output(
-                    f"[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                    f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
                     "reasoning-msg",
                 )
             return

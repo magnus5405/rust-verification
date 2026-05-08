@@ -89,7 +89,7 @@ class _SpecialistVisibleEventLog:
         if not text:
             return
         self.emit(
-            "[bold magenta]Thinking:[/bold magenta] "
+            "\n[bold magenta]Thinking:[/bold magenta] "
             f"[dim]{escape(truncate(text, 2400))}[/dim]"
         )
 
