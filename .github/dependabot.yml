@@ -4,6 +4,9 @@ updates:
     directory: "/.devcontainer"
     schedule:
       interval: "weekly"
+      day: "sunday"
+      time: "08:00"
+      timezone: "Europe/Copenhagen"
     labels:
       - "dependencies"
       - "docker"
@@ -18,6 +21,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "sunday"
+      time: "08:00"
+      timezone: "Europe/Copenhagen"
     versioning-strategy: increase
     labels:
       - "dependencies"
@@ -33,6 +39,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "sunday"
+      time: "08:00"
+      timezone: "Europe/Copenhagen"
     labels:
       - "dependencies"
       - "github-actions"
