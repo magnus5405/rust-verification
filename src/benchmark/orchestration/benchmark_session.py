@@ -19,6 +19,7 @@ from rich.markup import escape
 from textual.widgets import Static
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunner
+from src.benchmark.pipeline import PipelineStageRecord
 from src.models.config.config import ModelConfiguration
 from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
@@ -841,6 +842,7 @@ class BenchmarkSessionOutcome:
     llm_turn_seconds: float = 0.0
     response_text: str = ""
     pipeline_state: Any | None = None
+    pipeline_record: list[PipelineStageRecord] = []
 
 
 async def persist_benchmark_metrics(
