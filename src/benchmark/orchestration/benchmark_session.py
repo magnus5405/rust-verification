@@ -916,13 +916,14 @@ class BenchmarkStreamHandler:
 
 @dataclass
 class BenchmarkSessionOutcome:
+    pipeline_record: Optional[list[PipelineStageRecord]] = None
     session_error: Optional[str] = None
     input_tokens: int = 0
     output_tokens: int = 0
     llm_turn_seconds: float = 0.0
     response_text: str = ""
     pipeline_state: Any | None = None
-    pipeline_record: list[PipelineStageRecord] = []
+    
 
 
 def skipped_coverage_info(reason: str) -> dict[str, Any]:
