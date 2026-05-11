@@ -157,3 +157,78 @@ steps:
     assert "GOAL_C" not in actual_stage_0_tools
     assert "GOAL_C" not in actual_stage_1_tools
     assert "GOAL_C" in actual_stage_2_tools
+
+
+@pytest.mark.asyncio
+async def test_sequential_stage_session_gets_only_its_step_specific_tools(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sequential mode should isolate step-specific task tools per stage session."""
+    pipeline_dir = tmp_path / "pipelines"
+    pipeline_dir.mkdir()
+
+    pipeline_yaml = """
+turn_type: sequential
+steps:
+  - stage_name: "Stage 1"
+    goal: "NONE"
+    tools: ["tool_a"]
+    skills: []
+  - stage_name: "Stage 2"
+    goal: "NONE"
+    tools: ["tool_b"]
+    skills: []
+  - stage_name: "Stage 3"
+    goal: "NONE"
+    tools: ["tool_c"]
+    skills: []
+"""
+    (pipeline_dir / f"{PipelineType.MOCK_PIPELINE.value}.yaml").write_text(pipeline_yaml.strip())
+
+    monkeypatch.setattr("src.benchmark.pipeline.PIPELINE_DIR", pipeline_dir)
+
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+    benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
+
+    recorded_tool_names: list[set[str]] = []
+
+    async def _mock_run_benchmark_session(**kwargs: Any) -> BenchmarkSessionOutcome:
+        tool_names = kwargs.get("tool_names", set())
+        recorded_tool_names.append(set(tool_names))
+
+        pipeline = kwargs.get("pipeline_state")
+        if pipeline is not None:
+            pipeline.current_stage_passed = True
+        return BenchmarkSessionOutcome(pipeline_state=pipeline)
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
+        _mock_run_benchmark_session,
+    )
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
+        available_clients=[SDKClientKind.COPILOT_CLIENT],
+        available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    assert len(recorded_tool_names) == 3, f"Expected 3 stage sessions, got {len(recorded_tool_names)}"
+
+    stage_1_tools = recorded_tool_names[0]
+    stage_2_tools = recorded_tool_names[1]
+    stage_3_tools = recorded_tool_names[2]
+
+    assert "tool_a" in stage_1_tools
+    assert "tool_b" not in stage_1_tools
+    assert "tool_c" not in stage_1_tools
+    assert "tool_b" in stage_2_tools
+    assert "tool_a" not in stage_2_tools
+    assert "tool_c" not in stage_2_tools
+    assert "tool_c" in stage_3_tools
+    assert "tool_a" not in stage_3_tools
+    assert "tool_b" not in stage_3_tools
