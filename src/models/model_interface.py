@@ -357,6 +357,7 @@ class SessionConfiguration:
         client: str = "",
         model: str = "",
         streaming: bool = False,
+        available_tool_names: list[str] = [],
         system_prompt: str = "",
         user_prompt: str = "",
         tools: list[ToolDef] = [],
