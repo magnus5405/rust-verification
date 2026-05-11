@@ -423,6 +423,10 @@ class _CopilotClientAdapterImpl(SDKClient):
         if available_tools is not None:
             copilot_config_dict["available_tools"] = available_tools
 
+        available_tool_names = getattr(session_cfg, "available_tool_names", None)
+        if available_tool_names is not None:
+            copilot_config_dict["available_tools"] = available_tool_names
+
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations
         default_agent_excluded_tools = getattr(session_cfg, "default_agent_excluded_tools", None)

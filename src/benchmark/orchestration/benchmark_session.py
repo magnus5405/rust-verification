@@ -972,6 +972,7 @@ async def run_benchmark_session(
         provider_id=provider_id,
         provider_config=provider_config,
         model_capabilities=model_capabilities,
+        available_tool_names=list(tool_names),
         tools=tools,
         model=model_configuration.model_name,
         streaming=True,
