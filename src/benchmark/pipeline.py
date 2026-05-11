@@ -496,10 +496,26 @@ class Pipeline:
         self.task_log.append((task_name, summary))
 
     def list_previous_task_summaries(self, amount: int) -> tuple[str, int]:
-        """List summaries of previous tasks, ordered from most recent to least recent."""
-        if amount <= 0:
+        """List summaries of previous tasks, ordered from most recent to least recent. If amount is zero, list all previous task summaries. Return an error code if amount is negative."""
+        if amount < 0:
             return "", 1
-        return "\n".join(f"{i}: {name}" for i, (name, _) in enumerate(self.task_log[-amount:][::-1])), 0
+        if amount == 0:
+            amount = len(self.task_log)
+
+        task_summaries = self.task_log[-amount:]  # Get the requested number of task summaries, ordered from most recent to least recent.
+
+        return "\n".join(f"{i}: {name}" for i, (name, _) in enumerate(task_summaries)), 0
+
+    def list_previous_task_summaries_full(self, amount: int) -> tuple[str, int]:
+        """List summaries of previous task handoffs, ordered from most recent to least recent. If amount is zero, list all previous task handoff summaries. Return an error code if amount is negative."""
+        if amount < 0:
+            return "", 1
+        if amount == 0:
+            amount = len(self.task_log)
+
+        handoff_summaries = self.task_log[-amount:]  # Get the requested number of task handoff summaries, ordered from most recent to least recent.
+
+        return "\n".join(f"{i}: {name}: {summary}" for i, (name, summary) in enumerate(handoff_summaries)), 0
 
     @classmethod
     def _from_yaml(cls, name: str, workspace_root: Path, turn_type: BenchmarkTurnType) -> Pipeline:

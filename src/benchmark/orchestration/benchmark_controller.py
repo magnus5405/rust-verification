@@ -352,6 +352,8 @@ class BenchmarkController:
         _bench_log_write(f"Model: {main_model.model_name}\n")
         _bench_log_write(f"Reasoning effort: {main_model.reasoning_effort}\n")
         _bench_log_write(f"System prompt:\n```md\n{system_prompt}\n```\n\n")
+        user_prompt = user_prompt_override if user_prompt_override is not None else pipeline.get_user_prompt()
+        _bench_log_write(f"User prompt:\n```md\n{user_prompt}\n```\n\n")
 
         prewarm_output: Callable[[str], None] | None = None
         prewarm_task: asyncio.Task[None] | None = None
@@ -614,7 +616,16 @@ class BenchmarkController:
         if recent_lines:
             lines.append("Recent tool results:")
             lines.extend(recent_lines)
-        return "\n".join(lines)
+
+        prompt_text = "\n".join(lines)
+
+        tasks = pipeline.list_previous_task_summaries_full(0)[0]
+
+        if tasks != "":
+            summary_instruction = "Previous tasks completed in this pipeline:\n"
+            prompt_text += "\n" + summary_instruction + tasks
+
+        return prompt_text
 
     async def _prepare_verification_workspace(
         self,
