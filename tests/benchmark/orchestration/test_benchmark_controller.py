@@ -108,8 +108,11 @@ class _AutoAdvanceSession(SDKSession):
             (tool for tool in session_cfg.tools if tool.name == "advance_to_next_task"),
             None,
         )
+        first_tool = next(iter(session_cfg.tools), None)
         self._pipeline = (
-            self._advance_tool.runtime.pipeline if self._advance_tool is not None else None
+            self._advance_tool.runtime.pipeline
+            if self._advance_tool is not None
+            else (first_tool.runtime.pipeline if first_tool is not None else None)
         )
 
     async def send(self, payload: SDKSessionPayload) -> None:
@@ -536,6 +539,8 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
         payload: SDKSessionPayload,
     ) -> None:
         session_prompts.append(payload["prompt"])
+        if session._pipeline is not None:
+            session._pipeline.current_stage_passed = True
         await original_send(session, payload)
 
     async def _noop_persist_metrics(**_kwargs: object) -> None:
@@ -899,7 +904,15 @@ steps:
     )
 
     # Expected global tools (from _method_tool_names)
-    global_tools = {"read_file", "list_files", "list_tasks", "get_current_task_description"}
+    global_tools = {
+        "read_file",
+        "list_files",
+        "list_tasks",
+        "get_current_task_description",
+        "get_task_summary",
+        "task_handoff_summary",
+        "list_previous_task_summaries",
+    }
 
     # Expected tools for each stage
     expected_stage_0_tools = global_tools.union({"stage1_tool_a", "stage1_tool_b"})
@@ -913,8 +926,8 @@ steps:
         tool_names = kwargs.get("tool_names", set())
         captured_tool_names_per_call.append(tool_names)
         pipeline_state = kwargs.get("pipeline_state")
-        if pipeline_state is not None and pipeline_state.get_current_step_index() == 1:
-            pipeline_state.current_stage_passed = False
+        if pipeline_state is not None:
+            pipeline_state.current_stage_passed = pipeline_state.get_current_step_index() == 0
         return BenchmarkSessionOutcome()
 
     monkeypatch.setattr(

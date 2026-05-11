@@ -1,3 +1,4 @@
+# mypy: disable-error-code="assignment,no-untyped-call,no-untyped-def,var-annotated"
 from __future__ import annotations
 from pathlib import Path
 
@@ -5,9 +6,8 @@ import pytest
 
 from src.benchmark.orchestration.benchmark_controller import BenchmarkController
 from src.benchmark.orchestration.benchmark_data import BenchmarkConfiguration, BenchmarkTurnType, PipelineType
-from src.models.model_interface import ModelSelectionOption, SessionConfiguration
+from src.models.model_interface import ModelSelectionOption, SDKSessionEvent, SDKSessionEventType, SessionConfiguration
 from src.models.model_manager import ModelManager
-from src.models.tools import GLOBAL_ALLOWED_TOOLS
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
@@ -45,31 +45,37 @@ class _AdvanceTrackingClient:
                 
             async def send(self, payload):
                 self.call_count += 1
-                # On first call, simulate advancing to next task by calling the advance tool
-                if self.call_count == 1 and self._advance_tool:
-                    await self._advance_tool.callable(self._advance_tool.paramtypes())
+                # Mark the current stage as passed; the controller advances between sessions.
+                if self.call_count == 1 and self._pipeline is not None:
+                    self._pipeline.current_stage_passed = True
                     
                 # Always send idle event
                 for handler in list(self._handlers):
                     handler(
-                        {
-                            "type": "SESSION_IDLE",
-                            "data": {"background_tasks": {"agents": [], "shells": []}}
-                        }
+                        SDKSessionEvent(
+                            type=SDKSessionEventType.SESSION_IDLE,
+                            data=type(
+                                "IdleData",
+                                (),
+                                {
+                                    "background_tasks": type(
+                                        "BackgroundTasks",
+                                        (),
+                                        {"agents": [], "shells": []},
+                                    )()
+                                },
+                            )(),
+                        )
                     )
             
             def on(self, handler):
                 self._handlers.append(handler)
                 return lambda: self._handlers.remove(handler) if handler in self._handlers else None
                 
-            # Find the advance_to_next_task tool in the session config
             @property
-            def _advance_tool(self):
-                for tool in session_config.tools:
-                    if tool.name == "advance_to_next_task":
-                        return tool
-                raise RuntimeError("advance_to_next_task tool not found in session config")
-                return None
+            def _pipeline(self):
+                first_tool = next(iter(session_config.tools), None)
+                return first_tool.runtime.pipeline if first_tool is not None else None
                 
             _handlers = []
         
@@ -125,6 +131,29 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
         "src.models.tools.GLOBAL_ALLOWED_TOOLS", {"read_file", "list_files", "list_tasks"}
     )
     
+    pipeline_dir = tmp_path / "pipelines"
+    pipeline_dir.mkdir()
+    pipeline_yaml = """
+turn_type: sequential
+steps:
+  - stage_name: "Stage 1"
+    goal: "write_file"
+    tools: ["write_file"]
+    skills: []
+  - stage_name: "Stage 2"
+    goal: "NONE"
+    tools: ["cargo_build"]
+    skills: []
+  - stage_name: "Stage 3"
+    goal: "cargo_test"
+    tools: ["cargo_test"]
+    skills: []
+"""
+    (pipeline_dir / f"{PipelineType.MOCK_PIPELINE.value}.yaml").write_text(
+        pipeline_yaml.strip(),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("src.benchmark.pipeline.PIPELINE_DIR", pipeline_dir)
 
     # Create benchmark configuration using our custom pipeline
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path / "workspace")
@@ -150,10 +179,19 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
     view = await controller.start_with_configuration(config=benchmark_configuration)
     await view.wait()
     
-    # Expected tools for each stage (global tools + stage-specific tools + goal if not NONE)
-    expected_stage_0_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_a", "tool_b", "GOAL_A"})
-    expected_stage_1_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_b", "tool_c"})  # Goal is NONE, so not added
-    expected_stage_2_tools = GLOBAL_ALLOWED_TOOLS.union({"tool_c", "tool_d", "GOAL_C"})
+    # Expected tools for each stage (sequential helper tools + stage-specific tools + goal if not NONE)
+    sequential_tools = {
+        "read_file",
+        "list_files",
+        "list_tasks",
+        "get_current_task_description",
+        "get_task_summary",
+        "task_handoff_summary",
+        "list_previous_task_summaries",
+    }
+    expected_stage_0_tools = sequential_tools.union({"write_file"})
+    expected_stage_1_tools = sequential_tools.union({"cargo_build"})  # Goal is NONE.
+    expected_stage_2_tools = sequential_tools.union({"cargo_test"})
     
     
     # Verify that we got exactly 3 tool call recordings (one per stage)
@@ -172,23 +210,10 @@ async def test_benchmark_controller_sequential_stage_tools_exact_match(
     assert actual_stage_2_tools == expected_stage_2_tools, \
         f"Stage 2 tools mismatch.\nExpected: {expected_stage_2_tools}\nActual: {actual_stage_2_tools}"
         
-    # Additional verification: check that overlapping tools are handled correctly
-    # tool_b should be in stage 0 and stage 1, but not stage 2
-    assert "tool_b" in actual_stage_0_tools
-    assert "tool_b" in actual_stage_1_tools
-    assert "tool_b" not in actual_stage_2_tools
-    
-    # tool_c should be in stage 1 and stage 2, but not stage 0
-    assert "tool_c" not in actual_stage_0_tools
-    assert "tool_c" in actual_stage_1_tools
-    assert "tool_c" in actual_stage_2_tools
-    
-    # Non-NONE goals should be included in their respective stages
-    assert "GOAL_A" in actual_stage_0_tools
-    assert "GOAL_A" not in actual_stage_1_tools
-    assert "GOAL_A" not in actual_stage_2_tools
-    
-    assert "GOAL_C" not in actual_stage_0_tools
-    assert "GOAL_C" not in actual_stage_1_tools
-    assert "GOAL_C" in actual_stage_2_tools
+    assert "write_file" in actual_stage_0_tools
+    assert "write_file" not in actual_stage_1_tools
+    assert "cargo_build" in actual_stage_1_tools
+    assert "cargo_build" not in actual_stage_2_tools
+    assert "cargo_test" in actual_stage_2_tools
+    assert "cargo_test" not in actual_stage_0_tools
 

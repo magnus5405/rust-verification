@@ -33,7 +33,7 @@ from src.models.model_manager import ModelManager
 from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provider_type
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
-from src.models.tools import GLOBAL_ALLOWED_TOOLS, ToolDef, ToolRuntime, initialize_tool_defs
+from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
 
 
 class BenchmarkController:
@@ -177,12 +177,11 @@ class BenchmarkController:
         view: BenchmarkView,
     ) -> BenchmarkSessionOutcome:
 
-        tools: list[str] = []
-        total_stages = self._pipeline.get_total_steps()
-        for i in range(total_stages):
-            for tool in self._pipeline.steps[i].tools:
-                tools.append(tool)
-        tool_names = GLOBAL_ALLOWED_TOOLS.union(tools)
+        tool_names = self._method_tool_names(
+            config.task.task_type.value,
+            workspace,
+            BenchmarkTurnType.CONTINUOUS,
+        )
 
         return await self._run_single_controller_session(
             config,
@@ -232,10 +231,12 @@ class BenchmarkController:
 
                 self._available_tools = initialize_tool_defs()
 
-                tools_for_stage: list[str] = list(self._pipeline.current_step().tools)
-                for tool in {"get_task_summary", "task_handoff_summary", "list_previous_task_summaries"}:
-                    tools_for_stage.append(tool)
-                tool_names = GLOBAL_ALLOWED_TOOLS.union(tools_for_stage)
+                tool_names = self._method_tool_names(
+                    config.task.task_type.value,
+                    workspace,
+                    BenchmarkTurnType.SEQUENTIAL,
+                    stage_index=current_pipeline_step,
+                )
 
                 outcome = await self._run_single_controller_session(
                     config,
@@ -541,13 +542,20 @@ class BenchmarkController:
             "list_tasks",
             "get_current_task_description",
         }
+        handoff_tools = {
+            "get_task_summary",
+            "task_handoff_summary",
+            "list_previous_task_summaries",
+        }
         if stage_index is not None:
+            names.update(handoff_tools)
             step = pipeline.steps[stage_index]
             names.update(step.tools)
             if step.goal and step.goal != "NONE":
                 names.add(step.goal)
             return names
         names.update({"advance_to_next_task", "return_to_previous_task"})
+        names.update(handoff_tools)
         for step in pipeline.steps:
             names.update(step.tools)
             if step.goal and step.goal != "NONE":

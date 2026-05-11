@@ -12,8 +12,10 @@ import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, cast
 
+from rich.console import Group
 from rich.markup import escape
 from rich.markdown import Markdown as RichMarkdown
+from rich.text import Text
 from textual.timer import Timer
 from textual.widgets import ProgressBar, Static
 from textual.worker import WorkerCancelled
@@ -22,7 +24,6 @@ from src.models.config.log import log_to_file as _log
 from src.benchmark.aeneas_util import aeneas_init
 from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.orchestration.benchmark_format import (
-    LIVE_OUTPUT_TOOLS,
     format_permission_denial,
     format_tool_result,
     format_tool_start,
@@ -50,6 +51,7 @@ from src.models.model_interface import SDKSession, SDKSessionEventType, SessionC
 from src.models.tooldefs.helpers import run_cmd
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.tools import create_benchmark_tools
+from src.tui.benchmark.pipeline_progress_ui import pipeline_header_progress
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
 from src.tui.benchmark.services.stream_event_adapter import StreamEventState
 from src.tui.benchmark.widgets.session_messages import assistant_message, session_message
@@ -107,11 +109,27 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
     @staticmethod
     def render_assistant_markdown(content: str) -> str:
-        return f"**Agent:**\n\n{content}"
+        return f"\n**Agent:**\n{content}"
 
     @staticmethod
     def render_assistant_content(content: str) -> RichMarkdown:
         return RichMarkdown(BenchmarkSessionController.render_assistant_markdown(content))
+
+    @staticmethod
+    def render_message_content(content: str, *, title: str | None = None) -> Group | RichMarkdown:
+        if title:
+            return Group(
+                Text(title, style="bold"),
+                RichMarkdown(content),
+            )
+        return RichMarkdown(content)
+
+    @staticmethod
+    def render_reasoning_content(content: str, *, title: str = "\nThinking:") -> Group:
+        return Group(
+            Text(title, style="bold magenta"),
+            RichMarkdown(content, style="dim"),
+        )
 
     @staticmethod
     def _format_command_output(output: dict[str, Any]) -> str:
@@ -177,6 +195,32 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         self.app._pipeline = pipeline
         self._set_progress_completed_steps()
 
+    def on_pipeline_progress_changed(self, pipeline: Any) -> None:
+        self.app._pipeline = pipeline
+        self._set_progress_completed_steps()
+
+    def on_turn_finished(self, outcome: Any) -> None:
+        self.bench_log("[session] turn finished; clearing TUI busy state before metrics.")
+        self.app.state.last_turn_session_error = getattr(outcome, "session_error", None)
+
+        def _clear_busy() -> None:
+            self.app.state.busy = False
+            try:
+                self.app._update_run_button_state()
+            except Exception:
+                return
+
+        self.app.call_later(_clear_busy)
+
+    def await_post_turn_metrics(self) -> bool:
+        return False
+
+    def coverage_timeout_seconds(self) -> float | None:
+        return None
+
+    def stop_session_on_turn_end(self) -> bool:
+        return False
+
     def get_output_container(self) -> Any:
         return getattr(self.app, "_container", None)
 
@@ -184,7 +228,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         if isinstance(widget, Static):
             self.mount_widget(widget)
 
-    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+    def update_streaming_widget(self, widget: Any, full_markup: Any) -> None:
         if isinstance(widget, Static):
             self.update_widget(widget, full_markup)
 
@@ -272,7 +316,8 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             if len(output_lines) > 50:
                 prefix = f"... ({len(output_lines) - 50} lines above)\n"
             text = prefix + "\n".join(display_lines)
-            return f"[dim]{escape(text)}[/dim]"
+            title = getattr(self.app.state, "live_output_title", "") or "Tool output"
+            return f"[bold]{escape(title)}[/bold]\n[dim]{escape(text)}[/dim]"
 
         if self.app.state.live_output_widget is not None:
             widget = self.app.state.live_output_widget
@@ -281,6 +326,11 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
         self.app.state.live_output_widget = Static(_live_output_markup(), classes="tool-result-msg")
         self.mount_widget(self.app.state.live_output_widget)
+
+    def begin_tool_output(self, tool_name: str) -> None:
+        self.app.state.live_output_title = f"{tool_name} output" if tool_name else "Tool output"
+        self.app.state.live_output_lines = []
+        self.app.state.live_output_widget = None
 
     def background_output_handler(self, title: str) -> Callable[[str], None]:
         output_lines: list[str] = []
@@ -308,30 +358,87 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         return _handle
 
     def subagent_output_handler(self, title: str) -> Callable[[str], None]:
-        output_blocks: list[str] = []
+        output_blocks: list[tuple[str | None, Any]] = []
+        block_indexes: dict[str, int] = {}
 
-        def _markup() -> str:
-            display_blocks = output_blocks[-50:]
-            prefix = ""
+        def _render_block(rich_markup: str) -> Any:
+            thinking_prefix = "\n[bold magenta]Thinking:[/bold magenta] [dim]"
+            if rich_markup.startswith(thinking_prefix):
+                body = rich_markup.removeprefix(thinking_prefix)
+                if body.endswith("[/dim]"):
+                    body = body[: -len("[/dim]")]
+                return self.render_reasoning_content(body)
+            agent_prefix = "[bold green]Agent:[/bold green]\n"
+            if rich_markup.startswith(agent_prefix):
+                body = rich_markup.removeprefix(agent_prefix)
+                return self.render_message_content(body, title="\nAgent:")
+            return Text.from_markup(rich_markup)
+
+        def _markup() -> Group:
+            display_blocks = [block for _, block in output_blocks[-50:]]
+            renderables: list[Any] = [Text(title, style="bold blue")]
             if len(output_blocks) > 50:
-                prefix = f"[dim]... ({len(output_blocks) - 50} entries above)[/dim]\n"
-            body = "\n".join(display_blocks)
-            if body:
-                return f"[bold blue]{escape(title)}[/bold blue]\n{prefix}{body}"
-            return f"[bold blue]{escape(title)}[/bold blue]"
+                renderables.append(
+                    Text(f"... ({len(output_blocks) - 50} entries above)", style="dim")
+                )
+            renderables.extend(display_blocks)
+            return Group(*renderables)
 
         widget = Static(_markup(), classes="tool-result-msg")
         self.mount_widget(widget)
 
-        def _handle(rich_markup: str) -> None:
+        def _log_visible_block(rich_markup: str) -> None:
             plain = self.strip_markup(rich_markup)
             self.bench_log(plain)
+
+        def _should_show(rich_markup: str) -> bool:
+            plain = self.strip_markup(rich_markup)
             if should_hide_benchmark_log_line_from_display(plain):
-                return
-            output_blocks.append(rich_markup)
+                return False
+            return True
+
+        class _SubagentOutputHandler:
+            def __call__(self, rich_markup: str) -> None:
+                _log_visible_block(rich_markup)
+                if not _should_show(rich_markup):
+                    return
+                output_blocks.append((None, _render_block(rich_markup)))
+                self._reindex()
+                update_frame()
+
+            def update_block(self, block_id: str, rich_markup: str) -> None:
+                if not _should_show(rich_markup):
+                    return
+                index = block_indexes.get(block_id)
+                if index is None:
+                    output_blocks.append((block_id, _render_block(rich_markup)))
+                    self._reindex()
+                else:
+                    output_blocks[index] = (block_id, _render_block(rich_markup))
+                update_frame()
+
+            def finalize_block(self, block_id: str, rich_markup: str) -> None:
+                _log_visible_block(rich_markup)
+                if not _should_show(rich_markup):
+                    return
+                index = block_indexes.get(block_id)
+                if index is None:
+                    output_blocks.append((block_id, _render_block(rich_markup)))
+                else:
+                    output_blocks[index] = (block_id, _render_block(rich_markup))
+                self._reindex()
+                update_frame()
+
+            def _reindex(self) -> None:
+                block_indexes.clear()
+                for index, (block_id, _) in enumerate(output_blocks):
+                    if block_id is not None:
+                        block_indexes[block_id] = index
+
+        def update_frame() -> None:
             self.update_widget(widget, _markup, scroll=False)
 
-        return _handle
+        return _SubagentOutputHandler()
 
     def _set_progress_completed_steps(self) -> None:
         pipeline = self.app._pipeline
@@ -353,7 +460,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self.app.call_later(_update_empty_progress)
             return
         total = pipeline.get_total_steps()
-        active_step = pipeline.get_current_step_index()
         if total <= 0:
             self.app.state.progress_total_steps = 0
             self.app.state.progress_completed_steps = 0
@@ -366,15 +472,11 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
             self.app.call_later(_update_zero_total_progress)
             return
-        stage_name = getattr(pipeline, "current_stage_name", lambda: "")()
-        if stage_name == "completed":
-            display_step = total
-        else:
-            display_step = active_step + 1
-        clamped = max(0, min(display_step, total))
-        self.app.state.progress_total_steps = total
-        self.app.state.progress_completed_steps = clamped
-        percent = (clamped / total) * 100
+
+        pct, stage_cur, stage_den, _ = pipeline_header_progress(pipeline)
+        self.app.state.progress_total_steps = stage_den
+        self.app.state.progress_completed_steps = stage_cur
+        percent = float(pct)
 
         def _update_progress_widgets() -> None:
             try:
@@ -643,24 +745,30 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             return "\n".join(lines)
         return f"... ({len(lines) - max_lines} lines above)\n" + "\n".join(lines[-max_lines:])
 
-    def _render_subagent_frame(self, key: str) -> str:
+    def _render_subagent_frame(self, key: str) -> Group:
         title = self._stream_state.subagent_titles_by_key.get(key, key)
         status = self._stream_state.subagent_status_by_key.get(key, "running")
         reasoning = "".join(self._stream_state.subagent_reasoning_buffers.get(key, []))
         message = "".join(self._stream_state.subagent_message_buffers.get(key, []))
-        parts = [
-            f"[bold blue]Subagent {escape(title)}[/bold blue] {self._subagent_status_label(status)}"
+        tool_activity = "\n".join(self._stream_state.subagent_tool_buffers.get(key, []))
+        parts: list[Any] = [
+            Text.from_markup(
+                f"[bold blue]Subagent {escape(title)}[/bold blue] "
+                f"{self._subagent_status_label(status)}"
+            )
         ]
         if reasoning:
-            parts.append(
-                "[bold magenta]Thinking[/bold magenta]\n"
-                f"[dim]{escape(self._trim_subagent_text(reasoning))}[/dim]"
-            )
+            parts.append(Text("Thinking", style="bold magenta"))
+            parts.append(RichMarkdown(self._trim_subagent_text(reasoning), style="dim"))
         if message:
-            parts.append("[bold]Output[/bold]\n" f"{escape(self._trim_subagent_text(message))}")
+            parts.append(Text("Output", style="bold"))
+            parts.append(RichMarkdown(self._trim_subagent_text(message)))
+        if tool_activity:
+            parts.append(Text("Tools", style="bold yellow"))
+            parts.append(Text.from_markup(self._trim_subagent_text(tool_activity, max_lines=80)))
         if len(parts) == 1:
-            parts.append("[dim]Waiting for streamed output...[/dim]")
-        return "\n".join(parts)
+            parts.append(Text("Waiting for streamed output...", style="dim"))
+        return Group(*parts)
 
     def _ensure_subagent_frame(self, key: str, title: str) -> Static | None:
         if not key:
@@ -695,12 +803,130 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         if not key:
             key = f"name:{title}"
         self._ensure_subagent_frame(key, title)
-        if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA:
+        if event_type in (
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            SDKSessionEventType.ASSISTANT_REASONING,
+        ):
             self._stream_state.subagent_reasoning_buffers.setdefault(key, []).append(text)
             self._update_subagent_frame(key)
             return True
         self._stream_state.subagent_message_buffers.setdefault(key, []).append(text)
         self._update_subagent_frame(key)
+        return True
+
+    @staticmethod
+    def _tool_call_id_from_data(data: Any) -> str:
+        value = BenchmarkSessionController._event_data_field(data, "tool_call_id")
+        return str(value) if value else ""
+
+    @staticmethod
+    def _tool_result_content(data: Any) -> str:
+        result = BenchmarkSessionController._event_data_field(data, "result")
+        if result is None:
+            return ""
+        content = BenchmarkSessionController._event_data_field(result, "content")
+        if content:
+            return str(content)
+        detailed = BenchmarkSessionController._event_data_field(result, "detailed_content")
+        return str(detailed) if detailed else ""
+
+    def _append_subagent_tool_activity(self, key: str, rich_markup: str) -> None:
+        if not key or not rich_markup:
+            return
+        self._stream_state.subagent_tool_buffers.setdefault(key, []).append(rich_markup)
+        self._update_subagent_frame(key)
+
+    def _handle_subagent_tool_start(self, data: Any) -> bool:
+        parent_call_id = self._event_data_field(data, "parent_tool_call_id")
+        if not parent_call_id:
+            return False
+        key = self._subagent_key_for_data(data)
+        title = self._subagent_name_for_delta(data)
+        if not key and not title:
+            return False
+        if not key:
+            key = f"name:{title}"
+        self._ensure_subagent_frame(key, title)
+
+        child_call_id = self._tool_call_id_from_data(data)
+        tool_name = str(self._event_data_field(data, "tool_name") or "?")
+        arguments = self._event_data_field(data, "arguments")
+        if child_call_id:
+            self._stream_state.tool_names[child_call_id] = tool_name
+            self._stream_state.subagent_tool_call_keys[child_call_id] = key
+        args_dict = parse_tool_args(arguments)
+        if tool_name == "write_file" and child_call_id:
+            content = args_dict.get("content", "")
+            if content:
+                self._stream_state.pending_writes[child_call_id] = content
+        if tool_name == "edit" and child_call_id:
+            self._stream_state.pending_edits[child_call_id] = {
+                "old_str": args_dict.get("old_str", ""),
+                "new_str": args_dict.get("new_str", ""),
+            }
+        self._append_subagent_tool_activity(key, format_tool_start(tool_name, arguments))
+        return True
+
+    def _handle_subagent_tool_progress(self, data: Any) -> bool:
+        child_call_id = self._tool_call_id_from_data(data)
+        key = self._stream_state.subagent_tool_call_keys.get(child_call_id, "")
+        if not key:
+            return False
+        tool_name = (
+            self._event_data_field(data, "tool_name")
+            or self._stream_state.tool_names.get(child_call_id, "?")
+            or "?"
+        )
+        progress = self._event_data_field(data, "progress_message") or self._event_data_field(
+            data,
+            "partial_output",
+        )
+        if progress:
+            self._append_subagent_tool_activity(
+                key,
+                f"[dim]tool {escape(str(tool_name))}: {escape(str(progress))}[/dim]",
+            )
+        return True
+
+    def _handle_subagent_tool_complete(self, data: Any) -> bool:
+        child_call_id = self._tool_call_id_from_data(data)
+        key = self._stream_state.subagent_tool_call_keys.pop(child_call_id, "")
+        if not key:
+            parent_call_id = self._event_data_field(data, "parent_tool_call_id")
+            if parent_call_id:
+                key = self._subagent_key_for_data(data)
+        if not key:
+            return False
+
+        tool_name = (
+            self._event_data_field(data, "tool_name")
+            or self._stream_state.tool_names.get(child_call_id, "tool")
+            or "tool"
+        )
+        completion_denial = permission_denial_from_tool_completion_data(
+            data,
+            tool_name=str(tool_name),
+            tool_call_id=child_call_id,
+        )
+        if completion_denial is not None:
+            self._append_subagent_tool_activity(
+                key,
+                format_permission_denial(str(tool_name), completion_denial),
+            )
+            return True
+
+        result_text = self._tool_result_content(data)
+        written_content = self._stream_state.pending_writes.pop(child_call_id, "")
+        edit_info = self._stream_state.pending_edits.pop(child_call_id, {})
+        self._append_subagent_tool_activity(
+            key,
+            format_tool_result(
+                str(tool_name),
+                result_text,
+                written_content=written_content,
+                edit_info=edit_info,
+            ),
+        )
         return True
 
     async def persist_benchmark_result(self, workspace: Path, pipeline_state: Any) -> None:
@@ -748,6 +974,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                             input_tokens_run=input_tokens_run,
                             output_tokens_run=output_tokens_run,
                             response_length=response_length,
+                            coverage_timeout_seconds=self.coverage_timeout_seconds(),
                         )
                 except Exception as exc:
                     try:
@@ -858,6 +1085,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         self.app.state.last_turn_session_error = None
         self.app.state.live_output_widget = None
         self.app.state.live_output_lines = []
+        self.app.state.live_output_title = ""
         self.bench_log(f"=== Benchmark started: {workspace.name} ({mode}) ===")
         self.bench_log(f"Workspace: {workspace}")
         self.bench_log(f"Time: {time.strftime('%Y-%m-%d %H:%M:%S')}")
@@ -1020,6 +1248,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         self.app.state.output_tokens = 0
         self.app.state.live_output_widget = None
         self.app.state.live_output_lines = []
+        self.app.state.live_output_title = ""
         self._stream_state.reset()
 
         try:
@@ -1037,7 +1266,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self.app.state.last_turn_session_error = str(exc)
             await container.mount(
                 Static(
-                    f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
+                    f"\n[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]",
                     classes="assistant-msg",
                 )
             )
@@ -1074,6 +1303,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self.app.state.step_index = 0
             self.app.state.live_output_widget = None
             self.app.state.live_output_lines = []
+            self.app.state.live_output_title = ""
             self._set_progress_completed_steps()
             self.app._container = None
 
@@ -1130,6 +1360,8 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             self._stream_state.subagent_message_buffers.clear()
             self._stream_state.subagent_reasoning_widgets.clear()
             self._stream_state.subagent_reasoning_buffers.clear()
+            self._stream_state.subagent_tool_buffers.clear()
+            self._stream_state.subagent_tool_call_keys.clear()
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_TURN_END:
@@ -1149,28 +1381,38 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                 if self.app.state.reasoning_widget:
                     self.update_widget(
                         self.app.state.reasoning_widget,
-                        lambda: "[bold magenta]Thinking:[/bold magenta] "
-                        f"[dim]{escape(''.join(self.app.state.reasoning_buffer))}[/dim]",
+                        lambda: self.render_reasoning_content(
+                            "".join(self.app.state.reasoning_buffer)
+                        ),
                     )
                 else:
                     full = "".join(self.app.state.reasoning_buffer)
                     self.app.state.reasoning_widget = Static(
-                        f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(full)}[/dim]",
+                        self.render_reasoning_content(full),
                         classes="reasoning-msg",
                     )
                     self.mount_widget(self.app.state.reasoning_widget)
             return
 
         if event_type == SDKSessionEventType.ASSISTANT_REASONING:
+            if self._handle_subagent_delta(event_type, data):
+                return
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self.app.state.reasoning_buffer:
-                self.mount_output(
-                    f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
-                    "reasoning-msg",
+                self.bench_log(f"\nThinking: {text}")
+                self.mount_widget(
+                    Static(self.render_reasoning_content(text), classes="reasoning-msg")
                 )
             return
 
+        if event_type == SDKSessionEventType.ASSISTANT_MESSAGE:
+            if self._handle_subagent_delta(event_type, data):
+                return
+            return
+
         if event_type == SDKSessionEventType.TOOL_EXECUTION_START:
+            if self._handle_subagent_tool_start(data):
+                return
             tool_name = getattr(data, "tool_name", "?") or "?"
             call_id = getattr(data, "tool_call_id", None)
             if call_id:
@@ -1194,13 +1436,13 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
                         "old_str": args_dict.get("old_str", ""),
                         "new_str": args_dict.get("new_str", ""),
                     }
-            if tool_name in LIVE_OUTPUT_TOOLS:
-                self.app.state.live_output_lines = []
-                self.app.state.live_output_widget = None
+            self.begin_tool_output(str(tool_name))
             self.mount_output(format_tool_start(tool_name, arguments), "tool-msg")
             return
 
         if event_type == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
+            if self._handle_subagent_tool_complete(data):
+                return
             self._set_progress_completed_steps()
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None) or self._stream_state.tool_names.get(
@@ -1224,8 +1466,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
 
             if tool_name in ("report_intent", "sql", "read_file"):
                 return
-            if tool_name in LIVE_OUTPUT_TOOLS:
-                self.app.state.live_output_widget = None
+            self.app.state.live_output_widget = None
 
             result = getattr(data, "result", None)
             result_text = str(getattr(result, "content", None) or "")
@@ -1270,12 +1511,21 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             return
 
         if event_type == SDKSessionEventType.TOOL_EXECUTION_PROGRESS:
+            if self._handle_subagent_tool_progress(data):
+                return
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
-                self.mount_output(
-                    f"[dim]tool {escape(tool_name)}: {escape(progress)}[/dim]", "tool-msg"
-                )
+                self.on_tool_output(f"{tool_name}: {progress}")
+            return
+
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_PARTIAL_RESULT:
+            if self._handle_subagent_tool_progress(data):
+                return
+            partial = getattr(data, "partial_output", "") or ""
+            if partial:
+                for line in str(partial).splitlines() or [str(partial)]:
+                    self.on_tool_output(line)
             return
 
         if event_type == SDKSessionEventType.SESSION_ERROR:

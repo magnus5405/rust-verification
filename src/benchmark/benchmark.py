@@ -9,8 +9,11 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 import shutil
+import signal
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -112,6 +115,27 @@ def scan_extraction_for_sorry(workspace: Path, proofs_subdir: str = "proofs") ->
 LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS = 600.0
 
 
+def _compact_cargo_stderr(text: str, max_chars: int = 2000) -> str:
+    """Shorten long ``cargo``/``llvm-cov`` stderr for metrics; keep the failure tail.
+
+    Successful runs are quiet; failures often print pages of ``Compiling …`` first
+    and put ``error:`` / ``failures:`` / ``test result: FAILED`` near the end.
+    Truncating the *start* (the old behaviour) hid the real error in ``metrics.json``.
+    """
+    raw_len = len(text)
+    s = text.strip()
+    if not s or len(s) <= max_chars:
+        return s
+    for marker in ("\nfailures:", "\ntest result: FAILED", "\nerror[", "\nerror: "):
+        j = s.rfind(marker)
+        if j >= 0:
+            s = s[j:]
+            break
+    if len(s) <= max_chars:
+        return s
+    return f"…({raw_len} chars in full stderr; tail below)\n" + s[-max_chars:]
+
+
 async def collect_llvm_cov_metrics(
     workspace: Path,
     *,
@@ -192,6 +216,7 @@ async def collect_llvm_cov_metrics(
         f"--manifest-path {cargo_toml!s} (cwd={ws!s}, timeout={effective_timeout:g}s)"
     )
     _log(f"[cov] {cov_cmd}")
+    cov_started = time.monotonic()
 
     proc = await asyncio.create_subprocess_exec(
         "cargo",
@@ -203,6 +228,7 @@ async def collect_llvm_cov_metrics(
         cwd=str(ws),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
     try:
         out_b, err_b = await asyncio.wait_for(
@@ -210,6 +236,14 @@ async def collect_llvm_cov_metrics(
             timeout=effective_timeout,
         )
     except TimeoutError:
+        elapsed = time.monotonic() - cov_started
+        _log(f"[cov] timeout reached after {elapsed:.1f}s; killing cargo llvm-cov")
+        pid = getattr(proc, "pid", None)
+        if pid is not None and pid > 0:
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
         try:
             proc.kill()
         except ProcessLookupError:
@@ -217,6 +251,7 @@ async def collect_llvm_cov_metrics(
         try:
             await asyncio.wait_for(proc.wait(), timeout=60.0)
         except TimeoutError:
+            _log("[cov] cargo llvm-cov did not exit within 60s after kill")
             pass
         err_msg = f"cargo llvm-cov timed out after {effective_timeout:g}s"
         _log(f"[cov] {err_msg}")
@@ -235,11 +270,13 @@ async def collect_llvm_cov_metrics(
 
     stdout = out_b.decode("utf-8", errors="replace")
     stderr = err_b.decode("utf-8", errors="replace")
+    elapsed = time.monotonic() - cov_started
 
     if proc.returncode != 0:
-        err_text = (stderr or stdout or f"exit {proc.returncode}").strip()[:2000]
+        raw_err = (stderr or stdout or f"exit {proc.returncode}").strip()
+        err_text = _compact_cargo_stderr(raw_err, max_chars=2000)
         preview = err_text[:500] + ("…" if len(err_text) > 500 else "")
-        _log(f"[cov] exit {proc.returncode}: {preview!r}")
+        _log(f"[cov] exit {proc.returncode} after {elapsed:.1f}s: {preview!r}")
         _append_llvm_cov_file(f"exit_{proc.returncode}", out_b, err_b)
         return {
             "coverage_tool": "cargo-llvm-cov",
@@ -262,7 +299,7 @@ async def collect_llvm_cov_metrics(
             "coverage_region_pct": None,
         }
 
-    _log("[cov] llvm-cov JSON parsed OK")
+    _log(f"[cov] llvm-cov JSON parsed OK after {elapsed:.1f}s")
 
     line_pct, region_pct = _parse_llvm_cov_summary_json(data)
     cov01 = line_pct if line_pct is not None else region_pct

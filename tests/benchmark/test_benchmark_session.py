@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
+from rich.markdown import Markdown as RichMarkdown
 
 from src.benchmark.orchestration.benchmark_session import (
     BenchmarkStreamHandler,
@@ -14,8 +16,10 @@ from src.benchmark.orchestration.benchmark_session import (
     aeneas_mcp_server,
     benchmark_skill_directories,
     custom_agents_config,
+    persist_benchmark_metrics,
     run_benchmark_session,
 )
+from src.benchmark.benchmark import BenchmarkMetricsCollector
 from src.benchmark.orchestration.specialist_runner import SpecialistResponse
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkTurnType,
@@ -67,9 +71,21 @@ class _CollectingBridge(HeadlessBenchmarkBridge):
     def __init__(self) -> None:
         super().__init__()
         self.visible: list[tuple[str, str]] = []
+        self.progress_calls: list[Any] = []
+        self.tool_output_begins: list[str] = []
+        self.tool_output_lines: list[str] = []
 
     def emit_user_visible(self, rich_markup: str, css_class: str) -> None:
         self.visible.append((rich_markup, css_class))
+
+    def begin_tool_output(self, tool_name: str) -> None:
+        self.tool_output_begins.append(tool_name)
+
+    def on_tool_output(self, line: str) -> None:
+        self.tool_output_lines.append(line)
+
+    def on_pipeline_progress_changed(self, pipeline: Any) -> None:
+        self.progress_calls.append(pipeline)
 
 
 def _event(event_type: SDKSessionEventType, data: object) -> SimpleNamespace:
@@ -222,6 +238,48 @@ def test_stream_handler_routes_subagent_deltas_outside_root_response() -> None:
     assert "Subagent rust-test-writer: writing tests" in "\n".join(log_lines)
 
 
+def test_stream_handler_message_renderers_use_markdown() -> None:
+    handler = BenchmarkStreamHandler(
+        bridge=_CollectingBridge(),
+        step_mode="rust_code_hax",
+        bench_log=lambda _line: None,
+    )
+
+    assistant = handler._render_assistant_content("```rust\nfn demo() {}\n```")
+    assert isinstance(assistant, RichMarkdown)
+
+    subagent = handler._render_subagent_message_content(
+        "rust-test-writer",
+        "```rust\nfn generated() {}\n```",
+    )
+    assert any(isinstance(renderable, RichMarkdown) for renderable in subagent.renderables)
+
+
+def test_stream_handler_starts_live_output_for_all_tool_calls() -> None:
+    bridge = _CollectingBridge()
+    handler = BenchmarkStreamHandler(
+        bridge=bridge,
+        step_mode="rust_code_hax",
+        bench_log=lambda _line: None,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.TOOL_EXECUTION_START,
+            SimpleNamespace(tool_name="cargo_test", tool_call_id="call_1", arguments={}),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.TOOL_EXECUTION_PARTIAL_RESULT,
+            SimpleNamespace(tool_call_id="call_1", partial_output="unit line\nprop line"),
+        )
+    )
+
+    assert bridge.tool_output_begins == ["cargo_test"]
+    assert bridge.tool_output_lines == ["unit line", "prop line"]
+
+
 def test_stream_handler_records_native_subagent_completion_as_pipeline_tool() -> None:
     class FakePipeline:
         def __init__(self) -> None:
@@ -273,6 +331,71 @@ def test_stream_handler_records_native_subagent_completion_as_pipeline_tool() ->
             "duration_seconds": 1.5,
         }
     ]
+
+
+def test_stream_handler_notifies_bridge_after_pipeline_events() -> None:
+    pipeline = SimpleNamespace()
+    bridge = _CollectingBridge()
+    handler = BenchmarkStreamHandler(
+        bridge=bridge,
+        step_mode="rust_code_hax",
+        bench_log=lambda _line: None,
+        pipeline_state=pipeline,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+            SimpleNamespace(
+                tool_call_id="call_1",
+                tool_name="cargo_build",
+                result=SimpleNamespace(content='{"exit_code": 0}'),
+            ),
+        )
+    )
+
+    assert bridge.progress_calls == [pipeline]
+
+
+@pytest.mark.asyncio
+async def test_persist_benchmark_metrics_skips_coverage_when_requested(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    async def fail_collect(*_args: object, **_kwargs: object) -> dict[str, Any]:
+        raise AssertionError("coverage collection should be skipped")
+
+    class FakePipeline:
+        log: list[Any] = []
+
+        def summary(self) -> dict[str, Any]:
+            return {"stages": []}
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_session.collect_llvm_cov_metrics",
+        fail_collect,
+    )
+    workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
+    workspace = workspace_mgr.create("run_001", overwrite=True)
+
+    await persist_benchmark_metrics(
+        workspace=workspace,
+        workspace_mgr=workspace_mgr,
+        pipeline_state=FakePipeline(),
+        collector=BenchmarkMetricsCollector(),
+        model_id="test-model",
+        reasoning_effort=None,
+        task_definition_id="task",
+        running_started_at=None,
+        run_input_tokens_total=0,
+        run_output_tokens_total=0,
+        response_length=0,
+        last_llm_turn_elapsed_seconds=0.0,
+        skip_coverage_reason="skipped after session error",
+    )
+
+    metrics = json.loads((workspace / "results" / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["coverage"]["coverage_error"] == "skipped after session error"
 
 
 def test_permission_trace_lines_include_decision_context() -> None:

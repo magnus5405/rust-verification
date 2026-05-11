@@ -2,9 +2,10 @@
 This tests isolates a bug with sequential-mode benchmarks where some steps are skipped after a new sequential session starts
 """
 
+# mypy: disable-error-code="attr-defined,assignment,truthy-function"
 from __future__ import annotations
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 from dataclasses import dataclass
 
 import pytest
@@ -122,7 +123,7 @@ class _GoalToolSessionDouble:
         # Record the goal tool with exit code 0 (success)
         if goal_tool and goal_tool != "NONE":
             # Call record on the pipeline, which will handle the advancement
-            outcome = self._pipeline.record(
+            self._pipeline.record(
                 tool_name=goal_tool,
                 exit_code=0,  # Success
                 stdout="tool executed successfully",
@@ -134,8 +135,8 @@ class _GoalToolSessionDouble:
             self._pipeline.current_stage_passed = True
 
         # Capture the stage after recording
-        stage_name_after = self._pipeline.current_stage_name()
-        step_index_after = self._pipeline.get_current_step_index()
+        self._pipeline.current_stage_name()
+        self._pipeline.get_current_step_index()
 
         # Record the snapshot
         snapshot = StageSnapshot(
@@ -280,7 +281,7 @@ async def test_sequential_stage_advancement_one_stage_per_session(
     stage_names_visited = [snapshot.stage_name for snapshot in session_snapshots]
     
     # Build expected stage names from expected progression
-    expected_stage_names = [stage_name for stage_name, _ in expected_progression[:len(actual_progression)]]
+    [stage_name for stage_name, _ in expected_progression[:len(actual_progression)]]
     
     # The bug: test_writing is skipped after cargo_build
     assert "test_writing" in stage_names_visited, (

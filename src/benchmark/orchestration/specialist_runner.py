@@ -67,6 +67,9 @@ class _SpecialistVisibleEventLog:
         self.response_parts: list[str] = []
         self.saw_reasoning_delta = False
         self.saw_response_delta = False
+        self._block_seq = 0
+        self._reasoning_block_id: str | None = None
+        self._response_block_id: str | None = None
 
     @staticmethod
     def _data_attr(data: Any, name: str, default: Any = None) -> Any:
@@ -82,24 +85,76 @@ class _SpecialistVisibleEventLog:
         content = _SpecialistVisibleEventLog._data_attr(result, "content", None)
         return str(content) if content else ""
 
+    def _next_block_id(self, prefix: str) -> str:
+        self._block_seq += 1
+        return f"{prefix}:{self._block_seq}"
+
+    def _update_live_block(self, block_id: str, rich_markup: str) -> None:
+        updater = getattr(self.emit, "update_block", None)
+        if callable(updater):
+            updater(block_id, rich_markup)
+
+    def _finalize_live_block(self, block_id: str | None, rich_markup: str) -> bool:
+        if not block_id:
+            return False
+        finalizer = getattr(self.emit, "finalize_block", None)
+        if callable(finalizer):
+            finalizer(block_id, rich_markup)
+            return True
+        updater = getattr(self.emit, "update_block", None)
+        if callable(updater):
+            updater(block_id, rich_markup)
+            return True
+        return False
+
+    def _reasoning_markup(self, text: str) -> str:
+        return (
+            "\n[bold magenta]Thinking:[/bold magenta] "
+            f"[dim]{escape(truncate(text, 2400))}[/dim]"
+        )
+
+    def _response_markup(self, text: str) -> str:
+        return f"\n[bold green]Agent:[/bold green]\n{escape(truncate(text, 2400))}"
+
+    def _update_reasoning_live(self) -> None:
+        text = "".join(self.reasoning_parts).strip()
+        if not text:
+            return
+        if self._reasoning_block_id is None:
+            self._reasoning_block_id = self._next_block_id("reasoning")
+        self._update_live_block(self._reasoning_block_id, self._reasoning_markup(text))
+
+    def _update_response_live(self) -> None:
+        text = "".join(self.response_parts).strip()
+        if not text:
+            return
+        if self._response_block_id is None:
+            self._response_block_id = self._next_block_id("response")
+        self._update_live_block(self._response_block_id, self._response_markup(text))
+
     def _flush_reasoning(self) -> None:
         text = "".join(self.reasoning_parts).strip()
         self.reasoning_parts = []
         self.saw_reasoning_delta = False
+        block_id = self._reasoning_block_id
+        self._reasoning_block_id = None
         if not text:
             return
-        self.emit(
-            "\n[bold magenta]Thinking:[/bold magenta] "
-            f"[dim]{escape(truncate(text, 2400))}[/dim]"
-        )
+        markup = self._reasoning_markup(text)
+        if not self._finalize_live_block(block_id, markup):
+            self.emit(markup)
 
     def _flush_response(self) -> None:
         text = "".join(self.response_parts).strip()
         self.response_parts = []
         self.saw_response_delta = False
+        block_id = self._response_block_id
+        self._response_block_id = None
         if not text:
             return
-        self.emit(f"[bold green]Agent:[/bold green]\n{escape(truncate(text, 2400))}")
+        markup = self._response_markup(text)
+        if not self._finalize_live_block(block_id, markup):
+            self.emit(markup)
 
     def _flush_assistant_blocks(self) -> None:
         self._flush_reasoning()
@@ -134,8 +189,10 @@ class _SpecialistVisibleEventLog:
             if event_type == SDKSessionEventType.ASSISTANT_REASONING_DELTA.value and text:
                 self.saw_reasoning_delta = True
                 self.reasoning_parts.append(text)
+                self._update_reasoning_live()
             elif text and not self.saw_reasoning_delta and not self.reasoning_parts:
                 self.reasoning_parts.append(text)
+                self._update_reasoning_live()
             return
 
         if event_type in (
@@ -146,8 +203,10 @@ class _SpecialistVisibleEventLog:
             if event_type == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA.value and text:
                 self.saw_response_delta = True
                 self.response_parts.append(text)
+                self._update_response_live()
             elif text and not self.saw_response_delta and not self.response_parts:
                 self.response_parts.append(text)
+                self._update_response_live()
             return
 
         if event_type == SDKSessionEventType.TOOL_EXECUTION_START.value:

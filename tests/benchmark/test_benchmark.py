@@ -199,6 +199,27 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path: Path) -> None:
     assert "reasoning_effort" not in payload["meta"]
 
 
+def test_compact_cargo_stderr_keeps_failure_tail() -> None:
+    from src.benchmark.benchmark import _compact_cargo_stderr
+
+    head = "\n".join(f"   Compiling crate{i} v1" for i in range(120))
+    tail = "failures:\n  dot_product -- FAILED\n\ntest result: FAILED. 0 passed; 1 failed"
+    blob = head + "\n\n" + tail
+    out = _compact_cargo_stderr(blob, max_chars=500)
+    assert "crate0" not in out
+    assert "test result: FAILED" in out
+
+
+def test_compact_cargo_stderr_truncates_very_long_tail() -> None:
+    from src.benchmark.benchmark import _compact_cargo_stderr
+
+    filler = "x" * 4000
+    err = "preamble\nfailures:\n" + filler + "\nEND_MARKER"
+    out = _compact_cargo_stderr(err, max_chars=200)
+    assert "chars in full stderr" in out
+    assert "END_MARKER" in out
+
+
 @pytest.mark.asyncio
 async def test_collect_llvm_cov_metrics_subprocess_timeout(
     tmp_path: Path,
@@ -209,6 +230,7 @@ async def test_collect_llvm_cov_metrics_subprocess_timeout(
     class FakeProc:
         def __init__(self) -> None:
             self.returncode: int | None = None
+            self.pid = 99999
 
         async def communicate(self) -> tuple[bytes, bytes]:
             await asyncio.sleep(3600.0)
@@ -224,6 +246,8 @@ async def test_collect_llvm_cov_metrics_subprocess_timeout(
     async def fake_exec(*_args: object, **_kwargs: object) -> FakeProc:
         return FakeProc()
 
+    monkeypatch.setattr("src.benchmark.benchmark.os.killpg", lambda *_a, **_k: None)
+    monkeypatch.setattr("src.benchmark.benchmark.os.getpgid", lambda _p: 99999)
     monkeypatch.setattr("src.benchmark.benchmark.asyncio.create_subprocess_exec", fake_exec)
     monkeypatch.setattr(
         "src.benchmark.benchmark.shutil.which",

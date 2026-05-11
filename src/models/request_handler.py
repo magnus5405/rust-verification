@@ -11,6 +11,7 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 from src.benchmark.pipeline import Pipeline
+from src.models.path_permissions import is_copilot_tool_output_temp_file, unescape_model_path
 
 _WRITE_TOOL_NAMES: set[str] = {
     "write_file",
@@ -32,12 +33,10 @@ _PATH_ARGUMENT_KEYS: tuple[str, ...] = (
 )
 _PATH_LIST_ARGUMENT_KEYS: tuple[str, ...] = ("paths", "possiblePaths")
 
+_READ_TOOLS_ALLOW_COPILOT_TEMP: frozenset[str] = frozenset(
+    {"view", "read_file", "glob", "rg"}
+)
 
-def _unescape_model_path(path: str) -> str:
-    """Tolerate shell-style escaped spaces in paths emitted by model tool calls."""
-    if "\\ " not in path:
-        return path
-    return path.replace("\\ ", " ")
 
 class StateAwareToolRequestHandler(ToolRequestHandler):
     def __init__(
@@ -98,7 +97,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         workspace_root = self._current_workspace_root()
         if workspace_root is None:
             return None
-        candidate = Path(_unescape_model_path(rel_or_abs_path))
+        candidate = Path(unescape_model_path(rel_or_abs_path))
         resolved = (
             candidate.resolve()
             if candidate.is_absolute()
@@ -163,33 +162,11 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         state_name = self._pipeline.current_stage_name()
 
         all_allowed_tools: set[str] = self._allowed_tools_for_state().union(GLOBAL_ALLOWED_TOOLS)
-
         tool_is_allowed: bool = tool_name in all_allowed_tools
 
         result = ToolRequestResult()
 
         self._logger(f"Handling tool permission request stage={state_name} tool={tool_name}")
-
-        if not tool_is_allowed:
-            result.kind = ToolRequestResultKind.REJECTED_REQUEST
-            result.rules = [
-                "Only tools relevant to the current verification pipeline stage are allowed.",
-                f"Current stage: {state_name}",
-            ]
-            allowed_tools_string = (
-                f"Allowed tools for stage '{state_name}': {', '.join(all_allowed_tools)}."
-            )
-
-            result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"
-            result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
-            result.path = "/"
-            self._log_request_result(
-                state_name=state_name,
-                tool_name=tool_name,
-                result=result,
-                detail="tool_not_allowed_for_stage",
-            )
-            return result
 
         tool_paths = request.get_arguments().paths
 
@@ -199,9 +176,18 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             self._logger(f"No request file paths to validate for tool={tool_name}")
 
         for tool_path in tool_paths:
-            normalized_tool_path = _unescape_model_path(tool_path)
+            normalized_tool_path = unescape_model_path(tool_path)
             workspace_relative_path = self._workspace_relative_path(normalized_tool_path)
             if workspace_relative_path is None:
+                if tool_name in _READ_TOOLS_ALLOW_COPILOT_TEMP and is_copilot_tool_output_temp_file(
+                    normalized_tool_path
+                ):
+                    self._logger(
+                        "Tool permission decision "
+                        f"stage={state_name} tool={tool_name} "
+                        f"detail=copilot_temp_tool_output_allowed path={tool_path!r}"
+                    )
+                    continue
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     "Read/write access is limited to files inside the active benchmark workspace.",
@@ -216,12 +202,44 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     detail=f"path_outside_workspace path={tool_path!r}",
                 )
                 return result
-            elif self._is_write_tool(tool_name) and not self._is_write_allowed(
+
+        if not tool_is_allowed:
+            result.kind = ToolRequestResultKind.ALLOWED_REQUEST
+            result.rules = [
+                "Stage-mismatched benchmark tools are handled as recoverable tool results.",
+                f"Current stage: {state_name}",
+            ]
+            allowed_tools_string = (
+                f"Allowed tools for stage '{state_name}': {', '.join(sorted(all_allowed_tools))}."
+            )
+
+            result.feedback = (
+                f"Tool '{tool_name}' is not relevant to stage '{state_name}'. "
+                "The benchmark tool guard will return this as normal tool feedback instead "
+                f"of ending the session. {allowed_tools_string}"
+            )
+            result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
+            result.path = "/"
+            self._log_request_result(
+                state_name=state_name,
+                tool_name=tool_name,
+                result=result,
+                detail="recoverable_tool_not_allowed_for_stage",
+            )
+            return result
+
+        for tool_path in tool_paths:
+            normalized_tool_path = unescape_model_path(tool_path)
+            workspace_relative_path = self._workspace_relative_path(normalized_tool_path)
+            if workspace_relative_path is not None and self._is_write_tool(
+                tool_name
+            ) and not self._is_write_allowed(
                 workspace_relative_path
             ):
-                result.kind = ToolRequestResultKind.REJECTED_REQUEST
+                result.kind = ToolRequestResultKind.ALLOWED_REQUEST
                 result.rules = [
                     f"Writes are restricted by pipeline stage: {state_name}",
+                    "Stage write-target mismatches are handled as recoverable tool results.",
                 ]
                 result.feedback = f"Denied write to '{tool_path}' during stage '{state_name}'."
                 result.message = "Requested write target is not allowed in the current stage."
@@ -230,7 +248,7 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     state_name=state_name,
                     tool_name=tool_name,
                     result=result,
-                    detail=f"write_path_not_allowed path={tool_path!r}",
+                    detail=f"recoverable_write_path_not_allowed path={tool_path!r}",
                 )
                 return result
 

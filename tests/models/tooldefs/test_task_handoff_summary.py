@@ -80,7 +80,7 @@ class TestTaskHandoffSummary:
             summary="Wrote 5 unit tests covering edge cases.",
         )
 
-        result = await task_handoff_summary(runtime, params)
+        await task_handoff_summary(runtime, params)
 
         assert len(runtime.pipeline.task_log) == 1
         assert runtime.pipeline.task_log[0] == (

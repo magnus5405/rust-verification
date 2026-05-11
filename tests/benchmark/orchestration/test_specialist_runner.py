@@ -237,7 +237,7 @@ async def test_specialist_runner_returns_final_assistant_message_content(tmp_pat
     assert result["content"] == "```rust\n// generated unit tests\n```"
     assert seen_events == events
     assert visible_lines[0] == "title:Subagent rust-test-writer"
-    assert any("[bold green]Agent:[/bold green]" in line for line in visible_lines)
+    assert any("\n[bold green]Agent:[/bold green]" in line for line in visible_lines)
     assert any("// generated unit tests" in line for line in visible_lines)
     assert all("[session]" not in line for line in visible_lines)
     assert all(not line.startswith("assistant.") for line in visible_lines)
@@ -383,3 +383,88 @@ async def test_specialist_runner_prefers_streamed_deltas_over_final_duplicate(
     assert "use demo::*;" in rendered
     assert "fn it_works() {}" in rendered
     assert "this final payload would duplicate streamed content" not in rendered
+
+
+@pytest.mark.asyncio
+async def test_specialist_runner_updates_visible_blocks_while_streaming(
+    tmp_path: Path,
+) -> None:
+    _, handler, _, _ = build_mock_pipeline_handler_runtime_runner(tmp_path)
+    events = [
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            data=SimpleNamespace(delta_content="checking "),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            data=SimpleNamespace(delta_content="edge cases"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_START,
+            data=SimpleNamespace(
+                tool_name="cargo_test",
+                tool_call_id="call_1",
+                arguments={},
+            ),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="use demo::*;\n"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(delta_content="#[test]\nfn it_works() {}\n"),
+        ),
+        SDKSessionEvent(
+            type=SDKSessionEventType.SESSION_IDLE,
+            data=SimpleNamespace(background_tasks=None),
+        ),
+    ]
+    client = _EmittingSDKClient(events)
+    manager = _StubModelManager(
+        client=client,
+        handler=cast(StateAwareToolRequestHandler, handler),
+    )
+    visible_events: list[tuple[str, str, str]] = []
+
+    class _LiveSink:
+        def __call__(self, rich_markup: str) -> None:
+            visible_events.append(("append", "", rich_markup))
+
+        def update_block(self, block_id: str, rich_markup: str) -> None:
+            visible_events.append(("update", block_id, rich_markup))
+
+        def finalize_block(self, block_id: str, rich_markup: str) -> None:
+            visible_events.append(("finalize", block_id, rich_markup))
+
+    def _visible_log_factory(_title: str) -> Callable[[str], None]:
+        return cast(Callable[[str], None], _LiveSink())
+
+    factory = SpecialistRunnerFactory(
+        client=SDKClientKind.COPILOT_CLIENT,
+        model_manager=manager,
+        event_log=lambda _event: None,
+        model_id="fake-model",
+        reasoning=None,
+        provider_id="copilot",
+        provider_config=_provider_config(),
+        bench_log=None,
+        skill_directories=[],
+        logger=lambda _line: None,
+        workspace=tmp_path,
+        subagent_log_factory=_visible_log_factory,
+    )
+
+    result = await factory.build_runner()("rust-test-writer", "hello")
+
+    assert result["error"] is None
+    assert result["content"] == "use demo::*;\n#[test]\nfn it_works() {}"
+    assert any(
+        kind == "update" and block_id.startswith("reasoning:") and "checking edge cases" in markup
+        for kind, block_id, markup in visible_events
+    )
+    assert any(
+        kind == "update" and block_id.startswith("response:") and "fn it_works" in markup
+        for kind, block_id, markup in visible_events
+    )
+    assert any(kind == "append" and "Running cargo test" in markup for kind, _, markup in visible_events)
