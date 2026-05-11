@@ -48,6 +48,7 @@ from src.tui.benchmark.widgets.predefined_task_select import PredefinedTaskSelec
 from src.tui.benchmark.widgets.retry_count_input import RetryCountInput
 from src.tui.benchmark.widgets.run_button import RunButton
 from src.tui.benchmark.widgets.running_header import RunningHeader
+from src.tui.benchmark.pipeline_progress_ui import pipeline_header_progress
 from src.tui.benchmark.widgets.rust_input import build_rust_input
 from src.tui.benchmark.widgets.turn_type_select import TurnTypeSelect
 from src.tui.benchmark.widgets.verification_select import VerificationMethodSelect
@@ -207,13 +208,6 @@ class BenchmarkView:
         layout: horizontal;
         padding: 0;
     }
-    #mode-progress {
-        height: 1;
-        width: 1fr;
-        min-width: 20;
-        margin: 0;
-        display: none;
-    }
     #predefined-select {
         width: 1fr;
         min-width: 24;
@@ -271,13 +265,12 @@ class BenchmarkView:
         padding: 1 0 1 0;
         align: left middle;
         layout: grid;
-        grid-size: 4;
-        grid-columns: 2fr 4fr 22 1fr;
+        grid-size: 5;
+        grid-columns: 2fr 22 1fr 22 1fr;
         grid-gutter: 1;
         display: none;
     }
     #running-title,
-    #running-progress,
     #mode-progress,
     #progress-meta,
     #context-usage,
@@ -288,17 +281,12 @@ class BenchmarkView:
         margin-right: 2;
         margin-top: 1;
     }
-    #running-progress {
-        width: 1fr;
-        height: 1;
-        align: center middle;
-    }
     #mode-progress {
-        width: 22;
+        width: 20;
         min-width: 14;
-        max-width: 24;
+        max-width: 20;
         height: 1;
-        margin-top: 0;
+        margin-top: 1;
     }
     #running-title {
         width: 1fr;
@@ -309,14 +297,12 @@ class BenchmarkView:
         text-align: left;
     }
     #progress-meta {
-        padding-left: 1;
-        width: auto;
-        min-width: 16;
-        max-width: 22;
+        padding-left: 0;
+        width: 1fr;
+        min-width: 24;
         color: $text;
         content-align: left middle;
         text-align: left;
-        display: none;
     }
     #context-usage {
         width: 22;
@@ -598,6 +584,12 @@ class BenchmarkView:
         return f"Context: {used}/{limit}"
 
     def _progress_stage_text(self) -> str:
+        pipeline = getattr(self, "_pipeline", None)
+        if pipeline is not None:
+            percent, stage_cur, stage_den, _ = pipeline_header_progress(pipeline)
+            if stage_den <= 0:
+                return "0% ⋅ Stage 0/0"
+            return f"{percent:d}% ⋅ Stage {stage_cur}/{stage_den}"
         total = max(0, self.state.progress_total_steps)
         completed = max(0, min(self.state.progress_completed_steps, total))
         percent = round((completed / total) * 100) if total else 0
@@ -924,6 +916,7 @@ class BenchmarkView:
         self.state.benchmark_turns_completed = 0
         self.state.live_output_widget = None
         self.state.live_output_lines = []
+        self.state.live_output_title = ""
         self._set_benchmark_active(True, benchmark_name=name)
 
         try:

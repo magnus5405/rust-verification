@@ -4,6 +4,7 @@ This includes testing that the tools can generate the expected Rust and Lean cod
 As well as basic functionality such as reading, writing, and manipulating files and directories.
 While making sure it is not allowed to access files outside of the designated benchmark work directory.
 """
+# mypy: disable-error-code="arg-type"
 
 import asyncio
 import json

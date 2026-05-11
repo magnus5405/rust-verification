@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
+from src.models.path_permissions import is_copilot_tool_output_temp_file, unescape_model_path
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
     annotate_hax_subagent_content,
@@ -49,6 +50,111 @@ GLOBAL_ALLOWED_TOOLS: set[str] = {
     "list_previous_task_summaries",
     "get_task_summary",
     "task_handoff_summary"}
+
+_WRITE_TOOL_NAMES: set[str] = {
+    "write_file",
+    "write",
+    "subagent_generate_rust_tests",
+    "subagent_write_rust_tests",
+    "subagent_write_rust_property_tests",
+    "subagent_add_hax_annotations",
+}
+_PATH_ARGUMENT_KEYS: tuple[str, ...] = (
+    "path",
+    "fileName",
+    "tests_path",
+    "unit_tests_path",
+    "prop_tests_path",
+    "spec_path",
+    "src_path",
+    "proof_path",
+)
+_PATH_LIST_ARGUMENT_KEYS: tuple[str, ...] = ("paths", "possiblePaths")
+
+
+def _params_mapping(params: Any) -> dict[str, Any]:
+    if isinstance(params, dict):
+        return params
+    model_dump = getattr(params, "model_dump", None)
+    if callable(model_dump):
+        dumped = model_dump()
+        return dumped if isinstance(dumped, dict) else {}
+    dict_method = getattr(params, "dict", None)
+    if callable(dict_method):
+        dumped = dict_method()
+        return dumped if isinstance(dumped, dict) else {}
+    return {}
+
+
+def _paths_from_params(params: Any) -> list[str]:
+    args = _params_mapping(params)
+    paths: list[str] = []
+    for key in _PATH_ARGUMENT_KEYS:
+        value = args.get(key)
+        if isinstance(value, str):
+            paths.append(value)
+    for key in _PATH_LIST_ARGUMENT_KEYS:
+        values = args.get(key)
+        if isinstance(values, list):
+            paths.extend(value for value in values if isinstance(value, str))
+    return paths
+
+
+def _workspace_relative_path(workspace: Path, rel_or_abs_path: str) -> str | None:
+    candidate = Path(unescape_model_path(rel_or_abs_path))
+    resolved = (
+        candidate.resolve()
+        if candidate.is_absolute()
+        else (workspace / candidate).resolve()
+    )
+    try:
+        return str(resolved.relative_to(workspace)).replace("\\", "/")
+    except ValueError:
+        return None
+
+
+def _current_allowed_tools(pipeline: Pipeline) -> set[str]:
+    try:
+        return set(pipeline.current_allowed_tools()).union(GLOBAL_ALLOWED_TOOLS)
+    except Exception:
+        return set(GLOBAL_ALLOWED_TOOLS)
+
+
+def _stage_name(pipeline: Pipeline) -> str:
+    try:
+        return pipeline.current_stage_name()
+    except Exception:
+        return "<unknown>"
+
+
+def _denied_tool_result(
+    runtime: "ToolRuntime",
+    *,
+    tool_name: str,
+    message: str,
+    detail: str,
+) -> dict[str, Any]:
+    runtime.logger(
+        "Recoverable benchmark tool denial "
+        f"stage={_stage_name(runtime.pipeline)} tool={tool_name} detail={detail} "
+        f"message={message!r}"
+    )
+    outcome = runtime.record(
+        tool_name=tool_name,
+        exit_code=1,
+        stdout="",
+        stderr=message,
+    )
+    result: dict[str, Any] = {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": message,
+        "error": message,
+    }
+    pipeline = outcome.as_dict()
+    if pipeline.get("message"):
+        result["pipeline"] = pipeline
+    return result
 
 class ToolDef:
     def __init__(
@@ -93,6 +199,61 @@ class ToolRuntime:
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
+
+
+def _guard_tool_callable(tool_def: ToolDef, runtime: ToolRuntime) -> ToolDef:
+    original = tool_def.callable
+    tool_name = tool_def.name
+
+    async def guarded(params: Any) -> dict[str, Any]:
+        stage_name = _stage_name(runtime.pipeline)
+        allowed_tools = _current_allowed_tools(runtime.pipeline)
+        if tool_name not in allowed_tools:
+            allowed = ", ".join(sorted(allowed_tools))
+            return _denied_tool_result(
+                runtime,
+                tool_name=tool_name,
+                detail="tool_not_allowed_for_stage",
+                message=(
+                    f"Tool '{tool_name}' is not allowed during stage '{stage_name}'. "
+                    f"Allowed tools for this stage: {allowed}."
+                ),
+            )
+
+        for raw_path in _paths_from_params(params):
+            relative_path = _workspace_relative_path(runtime.ws, raw_path)
+            if relative_path is None:
+                if tool_name == "read_file" and is_copilot_tool_output_temp_file(raw_path):
+                    continue
+                return _denied_tool_result(
+                    runtime,
+                    tool_name=tool_name,
+                    detail=f"path_outside_workspace path={raw_path!r}",
+                    message=(
+                        f"Tool '{tool_name}' cannot access '{raw_path}' because it is "
+                        "outside the active benchmark workspace."
+                    ),
+                )
+            if tool_name in _WRITE_TOOL_NAMES and not runtime.pipeline.allows_write_path(
+                relative_path
+            ):
+                allowed_targets = ", ".join(runtime.pipeline.write_targets()) or "<none>"
+                return _denied_tool_result(
+                    runtime,
+                    tool_name=tool_name,
+                    detail=f"write_path_not_allowed path={raw_path!r}",
+                    message=(
+                        f"Tool '{tool_name}' cannot write '{raw_path}' during stage "
+                        f"'{stage_name}'. Allowed write targets for this stage: "
+                        f"{allowed_targets}."
+                    ),
+                )
+
+        return await original(params)
+
+    tool_def.callable = guarded
+    return tool_def
+
 
 def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
     from src.models.tooldefs.cargo_build import cargo_build_tool
@@ -167,8 +328,11 @@ def create_benchmark_tools(
 
     unbound_tool_defs = initialize_tool_defs()
 
-    #Bind the runtime to the defined tools
-    tool_defs = [unbound_tool_def(runtime) for unbound_tool_def in unbound_tool_defs]
+    # Bind the runtime to the defined tools and guard stage/path invariants.
+    tool_defs = [
+        _guard_tool_callable(unbound_tool_def(runtime), runtime)
+        for unbound_tool_def in unbound_tool_defs
+    ]
     
     tool_defs = [tool_def for tool_def in tool_defs if tool_def.name in tool_names]
 

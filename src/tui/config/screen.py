@@ -797,7 +797,7 @@ class SDKConfigurationView:
                 self.refresh_bindings()
                 return
 
-        widget = Static("[bold green]Agent:[/bold green] [dim].[/dim]", classes="assistant-msg")
+        widget = Static("\n[bold green]Agent:[/bold green] [dim].[/dim]", classes="assistant-msg")
         await container.mount(widget)
         container.scroll_end(animate=False)
         self.state.streaming_widget = widget
@@ -812,7 +812,7 @@ class SDKConfigurationView:
         try:
             await self.state.session.send_and_wait(prompt)
         except Exception as exc:
-            widget.update(f"[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]")
+            widget.update(f"\n[bold green]Agent:[/bold green] [red]{escape(str(exc))}[/red]")
         finally:
             elapsed = time.monotonic() - chat_started
             if self.state.dot_timer:
@@ -854,7 +854,7 @@ class SDKConfigurationView:
                     self.state.dot_timer = None
             self.state.response_buffer.append(event.delta_content)
             full = "".join(self.state.response_buffer)
-            self.state.streaming_widget.update(f"[bold green]Agent:[/bold green] {escape(full)}")
+            self.state.streaming_widget.update(f"\n[bold green]Agent:[/bold green] {escape(full)}")
             try:
                 self.query_one("#chat-container", TestChatLog).scroll_end(animate=False)
             except Exception:

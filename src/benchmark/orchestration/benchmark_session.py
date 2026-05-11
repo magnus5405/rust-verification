@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from lean_lsp_mcp import main as lean_lsp_mcp_main
 
+from rich.console import Group
 from rich.markup import escape
+from rich.markdown import Markdown as RichMarkdown
+from rich.text import Text
 from textual.widgets import Static
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunner
@@ -31,7 +34,6 @@ from src.benchmark.benchmark import (
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType, TaskConfiguration
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.benchmark.orchestration.benchmark_format import (
-    LIVE_OUTPUT_TOOLS,
     PermissionDenial,
     _event_str_attr,
     format_permission_denial,
@@ -284,12 +286,16 @@ class BenchmarkSessionBridge:
         """Schedule ``await container.mount(widget)`` when the UI has a container."""
         raise NotImplementedError
 
-    def update_streaming_widget(self, widget: Any, full_markup: str) -> None:
+    def update_streaming_widget(self, widget: Any, full_markup: Any) -> None:
         raise NotImplementedError
 
     def on_tool_output(self, line: str) -> None:
         """Forward subprocess tool output (preparation, bash tool, etc.) to the UI."""
         pass
+
+    def begin_tool_output(self, tool_name: str) -> None:
+        """Start a fresh live output frame for a tool call."""
+        del tool_name
 
     def background_output_handler(self, title: str) -> Callable[[str], None]:
         """Return an output handler for long-running background preparation."""
@@ -303,6 +309,26 @@ class BenchmarkSessionBridge:
     def on_pipeline_initialized(self, pipeline: Any) -> None:
         """Called once the pipeline is ready so the UI can display total stages."""
         pass
+
+    def on_pipeline_progress_changed(self, pipeline: Any) -> None:
+        """Called after a tool/subagent event may have advanced the pipeline."""
+        del pipeline
+
+    def on_turn_finished(self, outcome: "BenchmarkSessionOutcome") -> None:
+        """Called when the LLM turn has ended, before post-turn metrics run."""
+        del outcome
+
+    def await_post_turn_metrics(self) -> bool:
+        """Return whether session completion should wait for slow metrics."""
+        return True
+
+    def coverage_timeout_seconds(self) -> float | None:
+        """Optional coverage timeout override for this bridge."""
+        return None
+
+    def stop_session_on_turn_end(self) -> bool:
+        """Return whether the SDK session should be stopped after the turn."""
+        return True
 
     def on_stream_event(self, event: Any) -> None:
         """Optional hook to handle raw session events (e.g., usage info)."""
@@ -351,6 +377,15 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     def on_stream_event(self, event: Any) -> None:
         pass
 
+    def on_pipeline_progress_changed(self, pipeline: Any) -> None:
+        if self._on_pipeline_step is None:
+            return
+        total = int(getattr(pipeline, "get_total_steps", lambda: 0)() or 0)
+        active_step = int(getattr(pipeline, "get_current_step_index", lambda: 0)() or 0)
+        stage_name = getattr(pipeline, "current_stage_name", lambda: "")()
+        display_step = total if stage_name == "completed" else active_step + 1
+        self._on_pipeline_step(max(0, min(display_step, total)))
+
     def subagent_output_handler(self, title: str) -> Callable[[str], None]:
         def _handle(rich_markup: str) -> None:
             if self._on_visible is None:
@@ -398,6 +433,17 @@ class BenchmarkStreamHandler:
     def _is_headless(self) -> bool:
         return self.bridge.get_output_container() is None
 
+    @staticmethod
+    def _render_reasoning_content(content: str, *, title: str = "\nThinking:") -> Group:
+        return Group(
+            Text(title, style="bold magenta"),
+            RichMarkdown(content, style="dim"),
+        )
+
+    @staticmethod
+    def _render_assistant_content(content: str) -> RichMarkdown:
+        return RichMarkdown(f"\n**Agent:**\n{content}")
+
     def _discard_pending_tool_preview(self, call_id: str) -> None:
         if not call_id:
             return
@@ -415,11 +461,15 @@ class BenchmarkStreamHandler:
         tool_name = denial.tool_name or self.state.tool_names.get(call_id, "tool")
         self._mount_output(format_permission_denial(tool_name, denial), "error-msg")
 
-    def _start_assistant_stream_widget(self, full_markup: str) -> None:
+    def _notify_pipeline_progress(self) -> None:
+        if self.pipeline_state is not None:
+            self.bridge.on_pipeline_progress_changed(self.pipeline_state)
+
+    def _start_assistant_stream_widget(self, full_markup: str, content: str = "") -> None:
         if self._is_headless():
             self.bridge.emit_user_visible(full_markup, "assistant-msg")
             return
-        w = Static(full_markup, classes="assistant-msg")
+        w = Static(self._render_assistant_content(content), classes="assistant-msg")
         self.state.streaming_widget = w
         self.bridge.mount_widget_async(w)
 
@@ -454,17 +504,29 @@ class BenchmarkStreamHandler:
     def _render_subagent_message(self, name: str, content: str) -> str:
         return f"\n[bold blue]Subagent {escape(name)}:[/bold blue] {escape(content)}"
 
+    def _render_subagent_message_content(self, name: str, content: str) -> Group:
+        return Group(
+            Text(f"Subagent {name}:", style="bold blue"),
+            RichMarkdown(content),
+        )
+
     def _render_subagent_reasoning(self, name: str, content: str) -> str:
         return (
             f"[bold magenta]Subagent {escape(name)} thinking:[/bold magenta] "
             f"[dim]{escape(content)}[/dim]"
         )
 
+    def _render_subagent_reasoning_content(self, name: str, content: str) -> Group:
+        return self._render_reasoning_content(
+            content,
+            title=f"Subagent {name} thinking:",
+        )
+
     def _update_subagent_widget(
         self,
         widgets: dict[str, Any],
         name: str,
-        full_markup: str,
+        full_markup: Any,
         *,
         css_class: str,
     ) -> None:
@@ -497,7 +559,7 @@ class BenchmarkStreamHandler:
             self._update_subagent_widget(
                 self.state.subagent_reasoning_widgets,
                 name,
-                self._render_subagent_reasoning(name, full),
+                self._render_subagent_reasoning_content(name, full),
                 css_class="reasoning-msg",
             )
             self.bridge.scroll_output()
@@ -515,7 +577,7 @@ class BenchmarkStreamHandler:
         self._update_subagent_widget(
             self.state.subagent_message_widgets,
             name,
-            self._render_subagent_message(name, full),
+            self._render_subagent_message_content(name, full),
             css_class="assistant-msg",
         )
         self.bridge.scroll_output()
@@ -562,28 +624,36 @@ class BenchmarkStreamHandler:
             if text:
                 self.state.reasoning_buf.append(text)
                 full = "".join(self.state.reasoning_buf)
-                markup = f"\n[bold magenta]Thinking:[/bold magenta] " f"[dim]{escape(full)}[/dim]"
                 if self._is_headless():
                     self.bridge.emit_user_visible(
                         f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
                         "reasoning-msg",
                     )
                 elif self.state.reasoning_widget is None:
-                    w = Static(markup, classes="reasoning-msg")
+                    w = Static(self._render_reasoning_content(full), classes="reasoning-msg")
                     self.state.reasoning_widget = w
                     self.bridge.mount_widget_async(w)
                 else:
-                    self.bridge.update_streaming_widget(self.state.reasoning_widget, markup)
+                    self.bridge.update_streaming_widget(
+                        self.state.reasoning_widget,
+                        self._render_reasoning_content(full),
+                    )
                 self.bridge.scroll_output()
             return
 
         if etype == SDKSessionEventType.ASSISTANT_REASONING:
             text = getattr(data, "reasoning_text", "") or ""
             if text and not self.state.reasoning_buf:
-                self._mount_output(
-                    f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
-                    "reasoning-msg",
-                )
+                self.bench_log(f"\nThinking: {text}")
+                if self._is_headless():
+                    self.bridge.emit_user_visible(
+                        f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                        "reasoning-msg",
+                    )
+                else:
+                    self.bridge.mount_widget_async(
+                        Static(self._render_reasoning_content(text), classes="reasoning-msg")
+                    )
             return
 
         if etype == SDKSessionEventType.TOOL_EXECUTION_START:
@@ -616,13 +686,13 @@ class BenchmarkStreamHandler:
 
             label = format_tool_start(tool_name, args)
             self._mount_output(label, "tool-msg")
-
-            if tool_name in LIVE_OUTPUT_TOOLS:
-                self.state.live_output_lines = []
-                self.state.live_output_widget = None
+            self.state.live_output_lines = []
+            self.state.live_output_widget = None
+            self.bridge.begin_tool_output(tool_name)
             return
 
         if etype == SDKSessionEventType.TOOL_EXECUTION_COMPLETE:
+            self._notify_pipeline_progress()
             call_id = getattr(data, "tool_call_id", None)
             tool_name = getattr(data, "tool_name", None)
             if not tool_name and call_id:
@@ -650,8 +720,7 @@ class BenchmarkStreamHandler:
             if tool_name == "read_file":
                 return
 
-            if tool_name in LIVE_OUTPUT_TOOLS:
-                self.state.live_output_widget = None
+            self.state.live_output_widget = None
 
             result = getattr(data, "result", None)
             result_text = ""
@@ -706,10 +775,16 @@ class BenchmarkStreamHandler:
             tool_name = getattr(data, "tool_name", "?") or "?"
             progress = getattr(data, "progress_message", "") or ""
             if progress:
-                self._mount_output(
-                    f"[dim]⚙ {escape(tool_name)}: {escape(progress)}[/dim]",
-                    "tool-msg",
-                )
+                self.bridge.on_tool_output(f"{tool_name}: {progress}")
+                self.bridge.scroll_output()
+            return
+
+        if etype == SDKSessionEventType.TOOL_EXECUTION_PARTIAL_RESULT:
+            partial = getattr(data, "partial_output", "") or ""
+            if partial:
+                for line in str(partial).splitlines() or [str(partial)]:
+                    self.bridge.on_tool_output(line)
+                self.bridge.scroll_output()
             return
 
         if etype == SDKSessionEventType.SESSION_ERROR:
@@ -753,7 +828,7 @@ class BenchmarkStreamHandler:
                 self.state.got_first_token = True
                 self.state.response_buf = [content]
                 full_markup = f"\n[bold green]Agent:[/bold green] {escape(content)}"
-                self._start_assistant_stream_widget(full_markup)
+                self._start_assistant_stream_widget(full_markup, content)
             return
 
         if etype == SDKSessionEventType.ASSISTANT_MESSAGE_DELTA:
@@ -766,7 +841,7 @@ class BenchmarkStreamHandler:
                 self.state.got_first_token = True
                 self.state.response_buf = [delta]
                 full_markup = f"\n[bold green]Agent:[/bold green] {escape(delta)}"
-                self._start_assistant_stream_widget(full_markup)
+                self._start_assistant_stream_widget(full_markup, delta)
                 return
             self.state.response_buf.append(delta)
             full = "".join(self.state.response_buf)
@@ -776,7 +851,10 @@ class BenchmarkStreamHandler:
                 self.bridge.scroll_output()
                 return
             if self.state.streaming_widget:
-                self.bridge.update_streaming_widget(self.state.streaming_widget, full_markup)
+                self.bridge.update_streaming_widget(
+                    self.state.streaming_widget,
+                    self._render_assistant_content(full),
+                )
             self.bridge.scroll_output()
             return
 
@@ -799,6 +877,7 @@ class BenchmarkStreamHandler:
                 data,
                 recorded_keys=self.state.recorded_native_subagents,
             )
+            self._notify_pipeline_progress()
             full_msg = "".join(self.state.subagent_message_buffers.get(name, []))
             if full_msg:
                 self.bench_log(f"Subagent {name}: {full_msg}")
@@ -819,6 +898,7 @@ class BenchmarkStreamHandler:
                 data,
                 recorded_keys=self.state.recorded_native_subagents,
             )
+            self._notify_pipeline_progress()
             full_msg = "".join(self.state.subagent_message_buffers.get(name, []))
             if full_msg:
                 self.bench_log(f"Subagent {name}: {full_msg}")
@@ -845,6 +925,16 @@ class BenchmarkSessionOutcome:
     pipeline_record: list[PipelineStageRecord] = []
 
 
+def skipped_coverage_info(reason: str) -> dict[str, Any]:
+    return {
+        "coverage_tool": "cargo-llvm-cov",
+        "coverage_error": reason,
+        "coverage": None,
+        "coverage_line_pct": None,
+        "coverage_region_pct": None,
+    }
+
+
 async def persist_benchmark_metrics(
     *,
     workspace: Path,
@@ -860,23 +950,40 @@ async def persist_benchmark_metrics(
     response_length: int,
     last_llm_turn_elapsed_seconds: float,
     bench_log: Callable[[str], None] | None = None,
+    skip_coverage_reason: str | None = None,
+    coverage_timeout_seconds: float | None = None,
 ) -> None:
     cfg = BenchmarkWorkspace.load_config(workspace)
     cov_t0 = time.monotonic()
-    if bench_log:
-        bench_log("[session] collect_llvm_cov_metrics starting …")
 
     def _cov_log(msg: str) -> None:
         if bench_log:
             bench_log(msg.rstrip("\n"))
 
-    cov_info = await collect_llvm_cov_metrics(
-        workspace,
-        log_line=_cov_log if bench_log else None,
-    )
-    if bench_log:
-        bench_log("[session] collect_llvm_cov_metrics finished …")
-    collector.add_coverage_time(time.monotonic() - cov_t0)
+    if skip_coverage_reason is not None:
+        cov_info = skipped_coverage_info(skip_coverage_reason)
+        if bench_log:
+            bench_log(f"[session] collect_llvm_cov_metrics skipped: {skip_coverage_reason}")
+    else:
+        if bench_log:
+            timeout_label = (
+                f", timeout={coverage_timeout_seconds:g}s"
+                if coverage_timeout_seconds is not None
+                else ""
+            )
+            bench_log(f"[session] collect_llvm_cov_metrics starting{timeout_label} …")
+        cov_info = await collect_llvm_cov_metrics(
+            workspace,
+            timeout_seconds=coverage_timeout_seconds,
+            log_line=_cov_log if bench_log else None,
+        )
+        coverage_elapsed = time.monotonic() - cov_t0
+        if bench_log:
+            bench_log(
+                "[session] collect_llvm_cov_metrics finished "
+                f"in {coverage_elapsed:.1f}s …"
+            )
+        collector.add_coverage_time(coverage_elapsed)
 
     wall: Optional[float] = None
     if running_started_at is not None:
@@ -948,13 +1055,14 @@ async def run_benchmark_session(
         return outcome
 
     metrics_collector = BenchmarkMetricsCollector()
+    pipeline_mode = task_configuration.task_type.value
     tools, pipeline = create_benchmark_tools(
         workspace,
         logger=modelManager.get_benchmark_logger(),
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
         metrics=metrics_collector,
-        pipeline_mode=task_name,
+        pipeline_mode=pipeline_mode,
         tool_names=tool_names,
         pipeline_state=pipeline_state,
         turn_type=turn_type,
@@ -1088,7 +1196,20 @@ async def run_benchmark_session(
         "[session] LLM turn ended; persisting metrics (llvm-cov may run here) "
         "and pipeline_stages.json …"
     )
-    await persist_benchmark_metrics(
+    stream_bridge.on_pipeline_progress_changed(pipeline)
+    stream_bridge.on_turn_finished(outcome)
+
+    if outcome.session_error and session is not None:
+        _blog("[session] stopping benchmark session after turn error …")
+        try:
+            await modelManager.stop_session()
+        except Exception as exc:
+            _blog(f"[session] benchmark session stop after error failed: {exc}")
+        else:
+            _blog("[session] benchmark session stopped after turn error.")
+        session = None
+
+    metrics_coro = persist_benchmark_metrics(
         workspace=workspace,
         workspace_mgr=workspace_mgr,
         pipeline_state=pipeline,
@@ -1102,11 +1223,25 @@ async def run_benchmark_session(
         response_length=len(outcome.response_text),
         last_llm_turn_elapsed_seconds=turn_elapsed,
         bench_log=_blog,
+        coverage_timeout_seconds=stream_bridge.coverage_timeout_seconds(),
     )
-    _blog("[session] Metrics and pipeline log write completed.")
+    if stream_bridge.await_post_turn_metrics():
+        await metrics_coro
+        _blog("[session] Metrics and pipeline log write completed.")
+    else:
+        async def _persist_metrics_background() -> None:
+            try:
+                await metrics_coro
+            except Exception as exc:
+                _blog(f"[session] background metrics persistence failed: {exc}")
+            else:
+                _blog("[session] Background metrics and pipeline log write completed.")
+
+        stream_bridge.schedule_coro(_persist_metrics_background())
+        _blog("[session] Metrics persistence scheduled in background.")
     _blog(f"\n=== Agent turn finished: {turn_elapsed:.1f}s ===")
 
-    if session is not None:
+    if session is not None and stream_bridge.stop_session_on_turn_end():
         _blog("[session] stopping benchmark session …")
         try:
             await modelManager.stop_session()

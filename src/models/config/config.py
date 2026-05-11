@@ -7,7 +7,7 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 import urllib.request
 
 from urllib.request import Request, urlopen

@@ -1,3 +1,4 @@
+# mypy: disable-error-code="arg-type"
 from __future__ import annotations
 
 import json
@@ -7,6 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rich.console import Group
+from rich.markdown import Markdown as RichMarkdown
 from textual.widgets import Static
 
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -266,3 +269,183 @@ def test_tui_subagent_frames_are_keyed_by_instance() -> None:
     assert controller._stream_state.subagent_message_buffers[first_key] == ["first"]
     assert controller._stream_state.subagent_message_buffers[second_key] == ["second"]
     assert len(controller._stream_state.subagent_log_widgets) == 2
+
+
+def test_tui_subagent_frame_tracks_nested_tool_activity() -> None:
+    bench_log = StringIO()
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=bench_log,
+            progress_total_steps=0,
+            progress_completed_steps=0,
+            streaming_widget=None,
+            reasoning_widget=None,
+        ),
+        _container=None,
+        _pipeline=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.SUBAGENT_STARTED,
+            data=SimpleNamespace(
+                agent_name="rust-test-writer",
+                tool_call_id="task_1",
+            ),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_START,
+            data=SimpleNamespace(
+                tool_name="read_file",
+                tool_call_id="tool_1",
+                parent_tool_call_id="task_1",
+                arguments={"path": "src/lib.rs"},
+            ),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_PROGRESS,
+            data=SimpleNamespace(
+                tool_call_id="tool_1",
+                progress_message="reading source",
+            ),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
+            data=SimpleNamespace(
+                tool_call_id="tool_1",
+                parent_tool_call_id="task_1",
+                result=SimpleNamespace(content="pub fn f() {}"),
+            ),
+        )
+    )
+
+    key = controller._stream_state.subagent_keys_by_call_id["task_1"]
+    activity = "\n".join(controller._stream_state.subagent_tool_buffers[key])
+
+    assert "Reading" in activity
+    assert "src/lib.rs" in activity
+    assert "reading source" in activity
+    assert "read_file" in activity
+    assert "pub fn f()" in activity
+
+
+def test_tui_reasoning_renderers_use_markdown() -> None:
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=StringIO(),
+            progress_total_steps=0,
+            progress_completed_steps=0,
+            streaming_widget=None,
+            reasoning_widget=None,
+        ),
+        _container=None,
+        _pipeline=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    reasoning = controller.render_reasoning_content("Use **bold** and `code`.")
+    assert any(isinstance(renderable, RichMarkdown) for renderable in reasoning.renderables)
+
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.SUBAGENT_STARTED,
+            data=SimpleNamespace(agent_name="rust-test-writer", tool_call_id="task_1"),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            data=SimpleNamespace(
+                delta_content="Check **edge cases** with `dot`.",
+                parent_tool_call_id="task_1",
+            ),
+        )
+    )
+
+    key = controller._stream_state.subagent_keys_by_call_id["task_1"]
+    frame = controller._render_subagent_frame(key)
+    assert any(isinstance(renderable, RichMarkdown) for renderable in frame.renderables)
+
+
+def test_tui_message_renderers_use_markdown() -> None:
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=StringIO(),
+            progress_total_steps=0,
+            progress_completed_steps=0,
+            streaming_widget=None,
+            reasoning_widget=None,
+        ),
+        _container=None,
+        _pipeline=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    message = controller.render_message_content("```rust\nfn demo() {}\n```", title="\nAgent:")
+    assert isinstance(message, Group)
+    assert any(isinstance(renderable, RichMarkdown) for renderable in message.renderables)
+
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.SUBAGENT_STARTED,
+            data=SimpleNamespace(agent_name="rust-test-writer", tool_call_id="task_1"),
+        )
+    )
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            data=SimpleNamespace(
+                delta_content="```rust\nfn generated() {}\n```",
+                parent_tool_call_id="task_1",
+            ),
+        )
+    )
+
+    key = controller._stream_state.subagent_keys_by_call_id["task_1"]
+    frame = controller._render_subagent_frame(key)
+    assert any(isinstance(renderable, RichMarkdown) for renderable in frame.renderables)
+
+
+def test_tui_live_output_frame_resets_for_each_tool_call() -> None:
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            bench_log_file=StringIO(),
+            live_output_widget=None,
+            live_output_lines=[],
+            live_output_title="",
+        ),
+        _container=None,
+        call_later=lambda _callback: None,
+    )
+    controller = BenchmarkSessionController(app)
+
+    controller.begin_tool_output("cargo_build")
+    controller.on_tool_output("build line")
+    build_render = str(app.state.live_output_widget.render())
+    assert "cargo_build output" in build_render
+    assert "build line" in build_render
+
+    controller.begin_tool_output("cargo_test")
+    controller.on_stream_event(
+        SDKSessionEvent(
+            type=SDKSessionEventType.TOOL_EXECUTION_PARTIAL_RESULT,
+            data=SimpleNamespace(partial_output="unit line\nprop line"),
+        )
+    )
+    controller.flush_pending_ui_updates()
+
+    test_render = str(app.state.live_output_widget.render())
+    assert "cargo_test output" in test_render
+    assert "unit line" in test_render
+    assert "prop line" in test_render
+    assert "build line" not in test_render

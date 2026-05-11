@@ -421,6 +421,25 @@ def test_copilot_permission_handler_extracts_custom_tool_args_path(
     assert result.kind == "reject"
 
 
+def test_copilot_permission_handler_approves_recoverable_stage_write_denial(
+    tmp_path: Path,
+) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.CUSTOM_TOOL,
+            tool_name="write_file",
+            args={"path": "tests/foo.rs", "content": "x"},
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "approve-once"
+
+
 
 def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:
     """Session adapter should forward adapted events and honor unsubscribe."""

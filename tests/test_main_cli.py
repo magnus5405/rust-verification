@@ -1,4 +1,5 @@
 """Tests for top-level CLI argument parsing."""
+# mypy: disable-error-code="arg-type,attr-defined"
 
 from __future__ import annotations
 

@@ -107,7 +107,7 @@ def subagent_name_from_event_data(data: Any) -> str:
 
 def subagent_tool_call_id_from_event_data(data: Any) -> str:
     """Extract subagent tool call ID from event data."""
-    return _event_str_attr(data, "tool_call_id") or _event_str_attr(data, "parent_tool_call_id")
+    return _event_str_attr(data, "parent_tool_call_id") or _event_str_attr(data, "tool_call_id")
 
 
 def subagent_agent_id_from_event_data(data: Any) -> str:

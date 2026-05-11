@@ -47,6 +47,7 @@ class BenchmarkUiState:
     reasoning_buffer: list[str] = field(default_factory=list)
     live_output_widget: Static | None = None
     live_output_lines: list[str] = field(default_factory=list)
+    live_output_title: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
     step_mode: str | None = None

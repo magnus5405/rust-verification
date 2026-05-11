@@ -27,6 +27,8 @@ class StreamEventState:
     subagent_message_buffers: dict[str, list[str]] = field(default_factory=dict)
     subagent_reasoning_widgets: dict[str, object] = field(default_factory=dict)
     subagent_reasoning_buffers: dict[str, list[str]] = field(default_factory=dict)
+    subagent_tool_buffers: dict[str, list[str]] = field(default_factory=dict)
+    subagent_tool_call_keys: dict[str, str] = field(default_factory=dict)
     recorded_native_subagents: set[str] = field(default_factory=set)
 
     def reset(self) -> None:
@@ -48,4 +50,6 @@ class StreamEventState:
         self.subagent_message_buffers.clear()
         self.subagent_reasoning_widgets.clear()
         self.subagent_reasoning_buffers.clear()
+        self.subagent_tool_buffers.clear()
+        self.subagent_tool_call_keys.clear()
         self.recorded_native_subagents.clear()

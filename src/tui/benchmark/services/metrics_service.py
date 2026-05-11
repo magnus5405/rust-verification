@@ -30,6 +30,8 @@ async def persist_benchmark_result(
     reasoning_effort: str | None = None,
     pipeline_summary: Any | None = None,
     save_pipeline_log_state: Any | None = None,
+    skip_coverage_reason: str | None = None,
+    coverage_timeout_seconds: float | None = None,
 ) -> None:
     """Persist metrics and pipeline state for a benchmark workspace."""
 
@@ -37,14 +39,34 @@ async def persist_benchmark_result(
     config = BenchmarkWorkspace.load_config(workspace)
     collector = metrics_collector or BenchmarkMetricsCollector()
     coverage_started = time.monotonic()
-    bench_log("[session] collect_llvm_cov_metrics starting …")
 
     def _coverage_line(message: str) -> None:
         bench_log(message.rstrip("\n"))
 
-    coverage_info = await collect_llvm_cov_metrics(workspace, log_line=_coverage_line)
-    bench_log("[session] collect_llvm_cov_metrics finished …")
-    collector.add_coverage_time(time.monotonic() - coverage_started)
+    if skip_coverage_reason is not None:
+        bench_log(f"[session] collect_llvm_cov_metrics skipped: {skip_coverage_reason}")
+        coverage_info = {
+            "coverage_tool": "cargo-llvm-cov",
+            "coverage_error": skip_coverage_reason,
+            "coverage": None,
+            "coverage_line_pct": None,
+            "coverage_region_pct": None,
+        }
+    else:
+        timeout_label = (
+            f", timeout={coverage_timeout_seconds:g}s"
+            if coverage_timeout_seconds is not None
+            else ""
+        )
+        bench_log(f"[session] collect_llvm_cov_metrics starting{timeout_label} …")
+        coverage_info = await collect_llvm_cov_metrics(
+            workspace,
+            timeout_seconds=coverage_timeout_seconds,
+            log_line=_coverage_line,
+        )
+        coverage_elapsed = time.monotonic() - coverage_started
+        bench_log(f"[session] collect_llvm_cov_metrics finished in {coverage_elapsed:.1f}s …")
+        collector.add_coverage_time(coverage_elapsed)
 
     elapsed_total: float | None = None
     if running_started_at is not None:
