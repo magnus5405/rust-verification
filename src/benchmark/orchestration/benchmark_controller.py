@@ -399,7 +399,7 @@ class BenchmarkController:
                 task_definition_id=config.task.task_id,
                 specialist_runner=specialist,
                 system_prompt=system_prompt,
-            on_tool_output=_tool_line,
+                on_tool_output=_tool_line,
                 stream_bridge=bridge,
                 running_started_at=time.monotonic(),
                 bench_log_write=_bench_log_write,
