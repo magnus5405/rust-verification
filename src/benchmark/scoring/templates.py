@@ -8,7 +8,13 @@ to need.
 from __future__ import annotations
 
 
-class HaxScoreTemplate():
+
+class CommonScoreTemplate():
+    def score(cls, benchmark_logs: list[BenchmarkSessionOutcome]) -> BenchmarkScore:
+        """Compute a score from benchmark logs."""
+        raise NotImplementedError("This method should be implemented by subclasses.")
+
+class HaxScoreTemplate(CommonScoreTemplate):
     """Template for a future Hax scorer.
 
     Likely Hax evidence:
@@ -27,7 +33,7 @@ class HaxScoreTemplate():
         """Compute Hax-specific quality and score from ``evidence``."""
 
 
-class AeneasScoreTemplate():
+class AeneasScoreTemplate(CommonScoreTemplate):
     """Template for a future Aeneas scorer.
 
     Likely Aeneas evidence:
