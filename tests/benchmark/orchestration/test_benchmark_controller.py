@@ -806,6 +806,51 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
 
 
 @pytest.mark.asyncio
+async def test_benchmark_controller_sequential_passes_handoff_context_to_next_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
+    benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
+
+    controller = BenchmarkController(callback=lambda _x: None)
+    controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
+        available_clients=[SDKClientKind.COPILOT_CLIENT],
+        available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
+    )
+
+    session_prompts: list[str] = []
+
+    async def _mock_run_benchmark_session(**kwargs: Any) -> BenchmarkSessionOutcome:
+        session_prompts.append(kwargs.get("user_prompt_override", ""))
+        pipeline_state = kwargs.get("pipeline_state")
+        if pipeline_state is not None:
+            if pipeline_state.get_current_step_index() == 0:
+                pipeline_state.record_task_handoff_summary("stage_one", "Stage 1 done.")
+                pipeline_state.record("cargo_build", 0, "ok", "")
+                pipeline_state.record("advance_to_next_task", 0, "ok", "")
+            pipeline_state.current_stage_passed = True
+        return BenchmarkSessionOutcome(pipeline_state=pipeline_state)
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
+        _mock_run_benchmark_session,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    assert len(session_prompts) == 2
+    assert "Handoff context from previous stages:\nNo previous stage context yet." in (
+        session_prompts[0]
+    )
+    assert "0: stage_one" in session_prompts[1]
+
+
+@pytest.mark.asyncio
 async def test_benchmark_controller_sequential_stage_tools_match_allowed_set(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

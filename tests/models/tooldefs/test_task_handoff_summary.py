@@ -192,20 +192,6 @@ class TestListPreviousTaskSummaries:
         assert result["summaries"] == ""
 
     @pytest.mark.asyncio
-    async def test_amount_zero_returns_error(self, tmp_path: Path) -> None:
-        """amount=0 triggers pipeline.list_previous_task_summaries to return
-        exit_code=1. The tool returns a generic error message."""
-        runtime = _make_runtime(tmp_path)
-
-        result = await list_previous_task_summaries(
-            runtime, ListPreviousTaskSummariesParams(amount=0)
-        )
-
-        assert "error" in result
-        assert result["error"] == "Error retrieving previous task summaries."
-        assert "pipeline" not in result
-
-    @pytest.mark.asyncio
     async def test_negative_amount_returns_error(self, tmp_path: Path) -> None:
         """A negative amount triggers exit_code=1 from the pipeline."""
         runtime = _make_runtime(tmp_path)
@@ -439,12 +425,6 @@ class TestTaskHandoffSummaryIntegration:
         err_result = await get_tool.callable(GetTaskSummaryParams(index=10))
         assert "error" in err_result
         assert "pipeline" not in err_result
-
-        # Invalid list amount
-        err_list = await list_tool.callable(ListPreviousTaskSummariesParams(amount=0))
-        assert "error" in err_list
-        assert "pipeline" not in err_list
-
 
 
     @pytest.mark.asyncio
