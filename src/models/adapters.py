@@ -111,14 +111,6 @@ def _string_value(mapping: dict[str, Any], key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _normalize_permission_tool_name(request_dict: dict[str, Any]) -> str:
-    tool_name = _string_value(request_dict, "toolName")
-    if tool_name:
-        return _COPILOT_NATIVE_TOOL_NAME_MAP.get(tool_name, tool_name)
-    kind = _string_value(request_dict, "kind")
-    return _COPILOT_NATIVE_TOOL_NAME_MAP.get(kind, kind)
-
-
 def _append_path(paths: list[str], value: Any) -> None:
     if isinstance(value, str) and value:
         paths.append(value)
@@ -156,7 +148,7 @@ def CopilotRequestHandler(
         context: dict[str, str],
     ) -> CopilotPermissionRequestResult:
         copilot_request_dict: dict[str, Any] = copilot_request.to_dict()
-        tool_name = _normalize_permission_tool_name(copilot_request_dict)
+        tool_name = _string_value(copilot_request_dict, "toolName")
         tool_call_id = _string_value(copilot_request_dict, "toolCallId")
         args = _normalized_permission_args(copilot_request_dict)
         description = _string_value(copilot_request_dict, "toolDescription") or _string_value(
@@ -379,12 +371,6 @@ class _CopilotClientAdapterImpl(SDKClient):
                 agent_config["skills"] = list(skills)
             copilot_subagent_configurations.append(cast(CopilotCustomAgentConfig, agent_config))
 
-        get_config_directory = getattr(session_cfg, "get_config_directory", None)
-        if callable(get_config_directory):
-            config_directory = get_config_directory()
-        else:
-            config_directory = getattr(session_cfg, "config_directory", None)
-
         get_working_directory = getattr(session_cfg, "get_working_directory", None)
         if callable(get_working_directory):
             working_directory = get_working_directory()
@@ -400,16 +386,13 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
-            "excluded_tools": getattr(session_cfg, "excluded_tools", None)
-            or EXCLUDED_COPILOT_TOOLS,
+            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "include_sub_agent_streaming_events": bool(
                 getattr(session_cfg, "include_sub_agent_streaming_events", True)
             ),
             "skill_directories": getattr(session_cfg, "skill_directories", None) or [],
             "on_permission_request": copilot_permission_handler,
-            # Keep these raw fields for adapter-level tests and lightweight fakes.
-            "config_dir": config_directory,
         }
         model = getattr(session_cfg, "model", None)
         if model:
@@ -434,15 +417,14 @@ class _CopilotClientAdapterImpl(SDKClient):
             copilot_config_dict["default_agent"] = {
                 "excluded_tools": list(default_agent_excluded_tools)
             }
-        if config_directory is not None:
-            copilot_config_dict["config_dir"] = str(config_directory)
+
         if working_directory is not None:
             copilot_config_dict["working_directory"] = str(working_directory)
 
         if copilot_mcp_servers:
             copilot_config_dict["mcp_servers"] = copilot_mcp_servers
-        if isinstance(permission_handler, ToolRequestHandler):
-            copilot_config_dict["on_permission_request"] = copilot_permission_handler
+        
+        copilot_config_dict["on_permission_request"] = copilot_permission_handler
 
         reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
         if reasoning_effort_raw:
