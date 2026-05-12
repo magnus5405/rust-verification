@@ -383,7 +383,7 @@ def test_copilot_permission_handler_extracts_native_write_file_name(
         {},
     )
 
-    assert result.kind == "approve-once"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> None:
@@ -437,7 +437,7 @@ def test_copilot_permission_handler_approves_recoverable_stage_write_denial(
         {},
     )
 
-    assert result.kind == "approve-once"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_rejects_native_write_to_src_lib_rs(

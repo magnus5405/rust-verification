@@ -33,7 +33,6 @@ def _request_with_args(tool_name: str, arguments: ToolRequestArgs) -> ToolReques
 
 
 def test_state_aware_handler_enforces_stage_relevant_tools(tmp_path: Path) -> None:
-    """Stage-irrelevant tools should be recoverable tool results, not SDK rejects."""
     _, _, handler = _setup(tmp_path)
     
 
@@ -43,8 +42,8 @@ def test_state_aware_handler_enforces_stage_relevant_tools(tmp_path: Path) -> No
     )
 
     assert testing_ok.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert translation_blocked.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert "normal tool feedback" in translation_blocked.feedback
+    assert translation_blocked.kind == ToolRequestResultKind.REJECTED_REQUEST
+    assert "Denied" in translation_blocked.feedback
 
 
 def test_state_aware_handler_blocks_file_access_outside_workspace(tmp_path: Path) -> None:
@@ -117,7 +116,7 @@ def test_state_aware_handler_allows_stage_writes_only(tmp_path: Path) -> None:
         logger=lambda _msg: None,
     )
 
-    assert rejected_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert rejected_write.message == "Requested write target is not allowed in the current stage."
 
 
@@ -134,8 +133,8 @@ def test_write_file_not_globally_allowed_when_stage_omits_tool(tmp_path: Path) -
     )
 
     assert pipeline.current_stage_name() == "read_code"
-    assert rejected_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert "normal tool feedback" in rejected_write.feedback
+    assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
+    assert "Denied" in rejected_write.feedback
 
 
 def test_skill_tool_is_allowed_across_pipeline_stages(tmp_path: Path) -> None:
@@ -173,7 +172,7 @@ def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
     )
 
     assert pipeline.current_stage_name() == "test_writing"
-    assert rejected_subagent.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert rejected_subagent.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert rejected_subagent.message == "Requested write target is not allowed in the current stage."
 
 
@@ -204,8 +203,8 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
         logger=lambda _msg: None,
     )
 
-    assert rejected_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert "normal tool feedback" in rejected_write.feedback
+    assert rejected_write.kind == ToolRequestResultKind.REJECTED_REQUEST
+    assert "Denied" in rejected_write.feedback
 
     pipeline.record(
             tool_name="view",
@@ -224,12 +223,12 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
 
     arguments = ToolRequestArgs(paths=[], skills=[])
 
-    rejected_write = handler.handle_request(
+    allowed_write = handler.handle_request(
         _request_with_args("cargo_build", arguments),
         logger=lambda _msg: None,
     )
 
-    assert rejected_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert allowed_write.kind == ToolRequestResultKind.ALLOWED_REQUEST
 
 
 def test_model_manager_accepts_pipeline_objects(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

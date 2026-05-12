@@ -60,8 +60,7 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path: Pat
     # Handle the request
     result = handler.handle_request(request)
     
-    # Assert the request is approved so the guarded tool returns recoverable feedback.
-    assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert result.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert result.message == "Requested write target is not allowed in the current stage."
     assert "Denied write to 'tests/foo.rs'" in result.feedback
     assert "prepare" in result.feedback
@@ -148,8 +147,7 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path: Path
     # Handle the request
     result = handler.handle_request(request)
     
-    # Assert the request is approved so the guarded tool returns recoverable feedback.
-    assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
+    assert result.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert result.message == "Requested write target is not allowed in the current stage."
     assert "Denied write to 'src/lib.rs'" in result.feedback
     assert "verify" in result.feedback
@@ -192,23 +190,7 @@ async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path: Path)
     assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
 
 
-@pytest.mark.asyncio
-async def test_write_file_tool_guard_returns_recoverable_stage_error(tmp_path: Path) -> None:
-    tools, _pipeline = create_benchmark_tools(
-        tmp_path,
-        pipeline_mode="mock_pipeline",
-        tool_names={"write_file"},
-        specialist_runner=_noop_specialist_runner,
-    )
-    write_file_tool = next(tool for tool in tools if tool.name == "write_file")
 
-    result = await write_file_tool.callable(
-        WriteFileParams(path="tests/foo.rs", content="should not be written")
-    )
-
-    assert result["exit_code"] == 1
-    assert "cannot write" in result["stderr"]
-    assert not (tmp_path / "tests" / "foo.rs").exists()
 
 
 @pytest.mark.asyncio
