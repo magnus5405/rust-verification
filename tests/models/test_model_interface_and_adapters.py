@@ -440,6 +440,26 @@ def test_copilot_permission_handler_approves_recoverable_stage_write_denial(
     assert result.kind == "approve-once"
 
 
+def test_copilot_permission_handler_rejects_native_write_to_src_lib_rs(
+    tmp_path: Path,
+) -> None:
+    handler, pipeline = _pipeline_permission_handler(tmp_path, "rust_code_hax")
+    pipeline.change_task(4)
+    assert pipeline.current_stage_name() == "hax_annotation"
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.WRITE,
+            file_name=str(tmp_path / "src" / "lib.rs"),
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "reject"
+
+
 
 def test_copilot_session_adapter_on_forwards_and_unsubscribes() -> None:
     """Session adapter should forward adapted events and honor unsubscribe."""
