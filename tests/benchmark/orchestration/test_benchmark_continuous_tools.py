@@ -10,6 +10,7 @@ from src.models.model_interface import ModelSelectionOption, SessionConfiguratio
 from src.models.model_manager import ModelManager
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
+from tests.benchmark.orchestration.benchmark_controller_helper import prepare_workspace
 
 
 class _ContinuousTrackingClient:
@@ -133,10 +134,7 @@ async def test_benchmark_controller_continuous_session_tools_exact_match(
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path / "workspace")
     benchmark_configuration.task.turn_type = BenchmarkTurnType.CONTINUOUS
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
-    prepared_workspace = tmp_path / "workspace" / benchmark_configuration.task.benchmark_name
-    prepared_workspace.mkdir(parents=True, exist_ok=True)
-    (prepared_workspace / "metrics").mkdir(parents=True, exist_ok=True)
-    benchmark_configuration.task.prepared_workspace = prepared_workspace
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     session_tool_calls: list[list[str]] = []
 
