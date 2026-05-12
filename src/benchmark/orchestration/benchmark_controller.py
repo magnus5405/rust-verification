@@ -160,10 +160,11 @@ class BenchmarkController:
         view: BenchmarkView,
     ) -> BenchmarkSessionOutcome:
         if config.task.turn_type == BenchmarkTurnType.SEQUENTIAL:
-            outcome = await self.run_sequential_benchmark(config, workspace, view)
+            awaitable_outcome = self.run_sequential_benchmark(config, workspace, view)
         else:
-            outcome = await self.run_continuous_benchmark(config, workspace, view)
-        view.outcome = outcome
+            awaitable_outcome = self.run_continuous_benchmark(config, workspace, view)
+        outcome = await awaitable_outcome
+        view.set_benchmark_outcome(outcome)
         view.session_error = outcome.session_error
         view.completed = True
         view.is_active = False

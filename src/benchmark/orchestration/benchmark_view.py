@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Callable, Optional
 
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 
@@ -28,7 +28,7 @@ class BenchmarkView:
         self.is_active = True
         self._benchmark_log = []
         self.workspace = workspace
-        self.outcome: Any | None = None
+        self._outcome: Optional[BenchmarkSessionOutcome] = None
         self.session_error: str | None = None
         self.completed = False
         self._task: asyncio.Task[Any] | None = None
@@ -52,8 +52,13 @@ class BenchmarkView:
         self._benchmark_log.append(entry)
         self.publish("log", entry)
 
-    def get_benchmark_outcome(self) -> Awaitable[BenchmarkSessionOutcome]:
-        raise NotImplementedError("Not implemented yet!")
+    def get_benchmark_outcome(self) -> BenchmarkSessionOutcome:
+        if self._outcome is None:
+            raise ValueError("Benchmark outcome not set yet.")
+        return self._outcome
+    
+    def set_benchmark_outcome(self, outcome: BenchmarkSessionOutcome) -> None:
+        self._outcome = outcome
 
     def publish(
         self,
