@@ -609,23 +609,23 @@ class BenchmarkController:
 
     @staticmethod
     def _sequential_handoff_context(pipeline: Pipeline, step_index: int) -> str:
-        summary = pipeline.summary()
-        recent = summary.get("stages", [])[-6:]
-        recent_lines = [
-            f"- {item.get('stage')}: {item.get('tool_name')} exit={item.get('exit_code')}"
-            for item in recent
-            if isinstance(item, dict)
-        ]
-        flags = ", ".join(
-            f"{key}={value}"
-            for key, value in summary.items()
-            if key != "stages" and isinstance(value, bool)
-        )
         stage_name = pipeline.steps[step_index].stage_name
-        lines = [f"Completed stage: {stage_name}", f"Pipeline flags: {flags}"]
-        if recent_lines:
+        lines = [f"Completed stage: {stage_name}"]
+
+        recent_records = list(pipeline.log)
+        if recent_records:
             lines.append("Recent tool results:")
-            lines.extend(recent_lines)
+            for record in recent_records:
+                tail = ""
+                if record.advanced:
+                    tail = f" advanced next={record.next_stage}"
+                elif record.reason:
+                    tail = f" reason={record.reason}"
+                lines.append(
+                    f"- {record.stage}: {record.tool_name} exit={record.exit_code}{tail}"
+                )
+        else:
+            lines.append("Recent tool results: none")
 
         prompt_text = "\n".join(lines)
 
