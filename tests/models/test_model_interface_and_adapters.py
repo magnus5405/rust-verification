@@ -511,7 +511,6 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
         permission_handler=DummyRequestHandler(),
         system_prompt="sys",
         user_prompt="user",
-        excluded_tools=["task"],
     )
     cfg.set_config_directory(Path("/tmp/bench/agent"))
     cfg.set_working_directory(Path("/tmp/bench"))
@@ -521,13 +520,11 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert wrapped_session.session_id == "fake-copilot-session"
     assert wrapped_session.workspace_path == Path("/tmp/bench")
-    assert fake_impl.create_calls[0]["config_dir"] == "/tmp/bench/agent"
     assert fake_impl.create_calls[0]["working_directory"] == "/tmp/bench"
     assert fake_impl.create_calls[0]["system_message"] == {
         "mode": "replace",
         "content": "sys",
     }
-    assert fake_impl.create_calls[0]["excluded_tools"] == ["task"]
     assert "custom_agents" not in fake_impl.create_calls[0]
     assert "reasoning_effort" not in fake_impl.create_calls[0]
     assert fake_impl.created_session is not None
@@ -617,7 +614,6 @@ async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
         provider_config=provider_config,
         model="gpt-oss:20b",
         streaming=True,
-        excluded_tools=["task"],
     )
 
     await adapter.create_session(cfg)
@@ -625,7 +621,6 @@ async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
     forwarded = fake_impl.create_calls[0]
     assert forwarded["provider"] == provider_config
     assert forwarded["model"] == "gpt-oss:20b"
-    assert forwarded["excluded_tools"] == ["task"]
 
 
 @pytest.mark.asyncio

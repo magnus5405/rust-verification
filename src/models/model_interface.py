@@ -367,7 +367,6 @@ class SessionConfiguration:
         mcp_servers: dict[str, MCPLocalServerConfig] | None = None,
         working_directory: Path | None = None,
         available_tools: list[str] | None = None,
-        excluded_tools: list[str] | None = None,
         default_agent_excluded_tools: list[str] | None = None,
         include_sub_agent_streaming_events: bool = True,
         provider_id: str = "",
@@ -387,7 +386,6 @@ class SessionConfiguration:
         self.mcp_servers = mcp_servers or {}
         self.working_directory = working_directory
         self.available_tools = available_tools
-        self.excluded_tools = excluded_tools
         self.default_agent_excluded_tools = default_agent_excluded_tools
         self.include_sub_agent_streaming_events = include_sub_agent_streaming_events
         self.provider_id = provider_id

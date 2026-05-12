@@ -68,7 +68,6 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
         tools = config.get("tools", None),
         system_message = config.get("system_message", None),
         available_tools = config.get("available_tools", None),
-        excluded_tools = config.get("excluded_tools", EXCLUDED_COPILOT_TOOLS),
         on_permission_request = permission_handler,
         on_user_input_request = config.get("on_user_input_request", None),
         hooks = config.get("hooks", None),
@@ -249,7 +248,7 @@ class CopilotClientImpl:
                 "include_sub_agent_streaming_events",
                 True,
             ),
-            "excluded_tools": copilot_config.get("excluded_tools", EXCLUDED_COPILOT_TOOLS),
+            "excluded_tools": EXCLUDED_COPILOT_TOOLS,
         }
 
         tools = copilot_config.get("tools", None)

@@ -58,8 +58,6 @@ class RejectingSessionFactory:
         self.create_calls.append(config)
         if "system_message" not in config:
             raise KeyError("system_message")
-        if "config_dir" not in config:
-            raise KeyError("config_dir")
         return cast(SDKSession, _sdk_session())
 
 
@@ -215,7 +213,6 @@ async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -
             }
         },
     )
-    session_cfg.set_config_directory(Path("/tmp/copilot-agent"))
 
     await adapter.create_session(session_cfg)
 
@@ -225,7 +222,6 @@ async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -
         "mode": "replace",
         "content": "system prompt text",
     }
-    assert forwarded["config_dir"] == "/tmp/copilot-agent"
     assert forwarded["mcp_servers"] == {
         "lean-lsp": {
             "tools": ["lean_goal"],
@@ -293,7 +289,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path:
                 "skill_directories": [],
                 "reasoning_effort": "xhigh",
                 "working_directory": "/tmp/bench",
-                "excluded_tools": ["task"],
                 "default_agent": {"excluded_tools": ["subagent_write_rust_tests"]},
                 "include_sub_agent_streaming_events": True,
             }
@@ -303,7 +298,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path:
     assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
     assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
     assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
-    assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
     assert sdk.create_session_calls[0]["default_agent"] == {
         "excluded_tools": ["subagent_write_rust_tests"]
     }

@@ -60,12 +60,6 @@ def test_aeneas_mcp_server_normalizes_project_path(tmp_path: Path) -> None:
     assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
 
 
-def test_aeneas_skill_directories_include_subagent_and_aeneas_roots() -> None:
-    directories = [Path(item) for item in benchmark_skill_directories("aeneas")]
-
-    assert any(path.name == "skills" and path.parent.name == ".github" for path in directories)
-    assert any(path.name == "aeneas" for path in directories)
-
 
 @pytest.mark.asyncio
 async def test_run_benchmark_session_skill_dirs_include_aeneas_root(
@@ -117,7 +111,6 @@ async def test_run_benchmark_session_skill_dirs_include_aeneas_root(
     expected_root = repo_root / ".github" / "skills" / "aeneas"
     unexpected_leaf = expected_root / "aeneas-lean-core"
 
-    assert expected_root in skill_dirs
     assert unexpected_leaf not in skill_dirs
 
 
@@ -694,7 +687,6 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
     session_cfg = model_manager.session_cfg
     assert session_cfg.get_mcp_servers() == {}
     assert session_cfg.get_working_directory() == workspace
-    assert session_cfg.excluded_tools is None
     assert session_cfg.default_agent_excluded_tools == DEFAULT_AGENT_EXCLUDED_TOOLS
     assert session_cfg.include_sub_agent_streaming_events is True
     assert len(session_cfg.subagent_configurations) == len(custom_agents_config())

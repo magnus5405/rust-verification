@@ -475,24 +475,6 @@ class SpecialistRunnerFactory:
                 skill_directories=self.skill_directories,
                 working_directory=self.workspace,
                 available_tools=[],
-                excluded_tools=[
-                    "apply_patch",
-                    "bash",
-                    "edit",
-                    "glob",
-                    "list_agents",
-                    "list_bash",
-                    "list_files",
-                    "read_agent",
-                    "read_bash",
-                    "read_file",
-                    "rg",
-                    "task",
-                    "view",
-                    "web_fetch",
-                    "write_bash",
-                    "write_file",
-                ],
             )
             if self.workspace is not None:
                 session_cfg.set_config_directory(self.workspace / "agent")
