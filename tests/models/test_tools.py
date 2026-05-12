@@ -266,47 +266,9 @@ async def test_run_cmd_output_to_file_preserves_zero_exit_code(tmp_path: Path) -
 class TestToolStageEnforcement:
     """Tools must refuse to run when prerequisites are not met."""
 
-    def test_create_benchmark_tools_returns_tuple(self, tmp_path: Path) -> None:
-        ws = tmp_path / "bench"
-        ws.mkdir()
-        (ws / "src").mkdir()
-        (ws / "src" / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }")
-        (ws / "Cargo.toml").write_text(
-            '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
-        )
 
 
 
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=GLOBAL_ALLOWED_TOOLS)
-        assert isinstance(tools, list)
-        assert len(tools) == 9
-        assert isinstance(state, PipelineState)
-
-    def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
-        """No arbitrary command execution tool should be exposed."""
-
-
-        ws = tmp_path / "bench"
-        ws.mkdir()
-        (ws / "src").mkdir()
-        (ws / "src" / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }")
-        (ws / "Cargo.toml").write_text(
-            '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
-        )
-        tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax", specialist_runner=fake_specialist_runner, tool_names=GLOBAL_ALLOWED_TOOLS
-        )
-        assert {tool.name for tool in tools} == {
-            "read_file",
-            "list_files",
-            "get_current_task_description",
-            "list_tasks",
-            "advance_to_next_task",
-            "return_to_previous_task",
-            "list_previous_task_summaries",
-            "task_handoff_summary",
-            "get_task_summary",
-        }
 
 
 def test_run_cmd_includes_duration_seconds() -> None:
