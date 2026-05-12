@@ -22,7 +22,7 @@ from rich.text import Text
 from textual.widgets import Static
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunner
-from src.benchmark.pipeline import PipelineStageRecord
+from src.benchmark.pipeline import PipelineRecordOutcome
 from src.models.config.config import ModelConfiguration
 from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
@@ -916,7 +916,7 @@ class BenchmarkStreamHandler:
 
 @dataclass
 class BenchmarkSessionOutcome:
-    pipeline_record: Optional[list[PipelineStageRecord]] = None
+    pipeline_record: Optional[list[PipelineRecordOutcome]] = None
     session_error: Optional[str] = None
     input_tokens: int = 0
     output_tokens: int = 0
