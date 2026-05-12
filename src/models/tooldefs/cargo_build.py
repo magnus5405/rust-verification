@@ -40,7 +40,7 @@ async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict[str, An
         raw["stderr"],
         duration_seconds=bd,
     )
-    raw["pipeline"] = outcome.as_dict()
+    raw["pipeline"] = outcome.to_dict()
     return format_result(raw)
 
 

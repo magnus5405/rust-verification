@@ -69,7 +69,7 @@ class PipelineRecordOutcome:
     duration_seconds: float
     timestamp_milliseconds: int
 
-    def as_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         message = ""
         if self.advanced:
             message = (
@@ -91,7 +91,23 @@ class PipelineRecordOutcome:
             "next_stage": self.next_stage,
             "reason": self.reason,
             "message": message,
+            "duration_seconds": self.duration_seconds,
+            "timestamp_milliseconds": self.timestamp_milliseconds,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PipelineRecordOutcome:
+        return PipelineRecordOutcome(
+            stage=data["stage"],
+            tool_name=data["tool_name"],
+            exit_code=data["exit_code"],
+            goal=data.get("goal") or "",
+            advanced=data["advanced"],
+            next_stage=data["next_stage"],
+            reason=data["reason"],
+            duration_seconds=data["duration_seconds"],
+            timestamp_milliseconds=data["timestamp_milliseconds"],
+        )
 
 
 @dataclass(frozen=True)

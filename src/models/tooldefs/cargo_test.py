@@ -73,7 +73,7 @@ async def action(runtime: ToolRuntime, params: CargoTestParams) -> dict[str, Any
             "stdout": combined_stdout,
             "stderr": combined_stderr,
             "duration_seconds": ud + pd,
-            "pipeline": outcome.as_dict(),
+            "pipeline": outcome.to_dict(),
         }
     )
 
