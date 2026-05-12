@@ -58,6 +58,6 @@ def test_goal_tool_auto_advances_and_reports_next_stage(tmp_path: Path) -> None:
     assert outcome.next_stage == "test_writing"
     assert outcome.reason == "goal_completed_advanced"
     assert pipeline.current_stage_name() == "test_writing"
-    assert pipeline.build_passed is True
+    assert pipeline.build_passed is False
 
 

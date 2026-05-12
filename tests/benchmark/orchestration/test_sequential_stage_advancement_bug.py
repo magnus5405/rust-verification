@@ -28,6 +28,14 @@ from tests.benchmark.orchestration.benchmark_controller_helper import (
 )
 
 
+def _prepare_workspace(config: Any, tmp_path: Path) -> Path:
+    workspace = tmp_path / "workspace" / config.task.benchmark_name
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
+    config.task.prepared_workspace = workspace
+    return workspace
+
+
 @dataclass
 class StageSnapshot:
     """Capture of pipeline state after a session."""
@@ -128,6 +136,7 @@ class _GoalToolSessionDouble:
                 exit_code=0,  # Success
                 stdout="tool executed successfully",
                 stderr="",
+                duration_seconds=0.0,
             )
             self._has_recorded_tool = True
         else:
@@ -149,7 +158,7 @@ class _GoalToolSessionDouble:
         self._session_snapshots.append(snapshot)
 
         # Return outcome with the updated pipeline
-        outcome_obj = BenchmarkSessionOutcome(pipeline_state=self._pipeline)
+        outcome_obj = BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=self._pipeline)
         return outcome_obj
 
 
@@ -179,6 +188,7 @@ async def test_sequential_stage_advancement_one_stage_per_session(
     benchmark_configuration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.RUST_CODE_AENEAS
+    _prepare_workspace(benchmark_configuration, tmp_path)
 
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
@@ -200,17 +210,17 @@ async def test_sequential_stage_advancement_one_stage_per_session(
         
         pipeline = kwargs.get("pipeline_state")
         if not pipeline:
-            return BenchmarkSessionOutcome()
+            return BenchmarkSessionOutcome(pipeline_record=[])
 
         # Stop if we've reached the end of the pipeline
         current_index = pipeline.get_current_step_index()
         total_steps = pipeline.get_total_steps()
         if current_index >= total_steps:
-            return BenchmarkSessionOutcome(pipeline_state=pipeline)
+            return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
 
         # Stop after max_sessions to prevent infinite loops
         if session_count >= max_sessions:
-            return BenchmarkSessionOutcome(pipeline_state=pipeline)
+            return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
 
         session_double = _GoalToolSessionDouble(
             pipeline=pipeline,

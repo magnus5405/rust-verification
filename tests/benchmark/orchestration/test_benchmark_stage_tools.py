@@ -12,6 +12,14 @@ from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
 
 
+def _prepare_workspace(config: BenchmarkConfiguration, tmp_path: Path) -> Path:
+    workspace = tmp_path / "workspace" / config.task.benchmark_name
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
+    config.task.prepared_workspace = workspace
+    return workspace
+
+
 class _AdvanceTrackingClient:
     def __init__(
         self,
@@ -159,6 +167,7 @@ steps:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path / "workspace")
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE  # Match the filename without .yaml
+    _prepare_workspace(benchmark_configuration, tmp_path)
     
     # Track tool calls per stage
     stage_tool_calls: list[list[str]] = []
