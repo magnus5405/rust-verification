@@ -51,6 +51,7 @@ def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
         use_logged_in_user = False,
         github_token = token,
         session_idle_timeout_seconds = 60,
+        log_level = "debug",
     )
 
 
@@ -187,7 +188,8 @@ class CopilotClientImpl:
         if self._started:
             return
         token = _get_github_token()
-        self._sdk = SdkClient(_copilot_client_config(token))
+        self._sdk = SdkClient(
+            _copilot_client_config(token))
         await self._sdk.start()
         auth = await self._sdk.get_auth_status()
         if not auth.isAuthenticated:

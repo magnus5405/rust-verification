@@ -40,6 +40,9 @@ class ModelManager:
         """Return a list of available client/backend identifiers."""
         return list(self._clients.keys())
 
+    def set_logger(self, logger: Callable[[str], None]) -> None:
+        self._logger = logger
+
     def get_client(self, client_id: str) -> SDKClient:
         """Return a configured backend client by identifier."""
         normalized = normalize_sdk_client_id(client_id)
