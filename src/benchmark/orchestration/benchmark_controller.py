@@ -240,6 +240,13 @@ class BenchmarkController:
                     stage_index=current_pipeline_step,
                 )
 
+                tool_names.update({
+                    "get_task_summary",
+                    "task_handoff_summary",
+                    "list_previous_task_summaries",
+                })
+
+
                 outcome = await self._run_single_controller_session(
                     config,
                     workspace,
@@ -534,7 +541,6 @@ class BenchmarkController:
         pipeline_mode: str,
         workspace: Path,
         turn_type: BenchmarkTurnType,
-        *,
         stage_index: int | None = None,
     ) -> set[str]:
         pipeline = Pipeline.load(pipeline_mode, workspace_root=workspace, turn_type=turn_type)
@@ -544,20 +550,16 @@ class BenchmarkController:
             "list_tasks",
             "get_current_task_description",
         }
-        handoff_tools = {
-            "get_task_summary",
-            "task_handoff_summary",
-            "list_previous_task_summaries",
-        }
+        
+        names.update({"advance_to_next_task", "return_to_previous_task"})
+
         if stage_index is not None:
-            names.update(handoff_tools)
             step = pipeline.steps[stage_index]
             names.update(step.tools)
             if step.goal and step.goal != "NONE":
                 names.add(step.goal)
             return names
-        names.update({"advance_to_next_task", "return_to_previous_task"})
-        names.update(handoff_tools)
+        
         for step in pipeline.steps:
             names.update(step.tools)
             if step.goal and step.goal != "NONE":
