@@ -101,6 +101,7 @@ async def test_run_benchmark_session_skill_dirs_include_aeneas_root(
             running_started_at=None,
             bench_log_write=lambda _line: None,
             skill_names=skill_names,
+            pipeline_state=pipeline,
         )
     finally:
         monkeypatcher.undo()
@@ -584,6 +585,7 @@ async def test_run_benchmark_session_binds_pipeline_before_session_creation(
         stream_bridge=HeadlessBenchmarkBridge(),
         running_started_at=None,
         bench_log_write=lambda _line: None,
+        pipeline_state=pipeline,
     )
 
     assert model_manager.pipeline is pipeline
@@ -681,6 +683,7 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
         running_started_at=None,
         bench_log_write=lambda _line: None,
         tool_names=set(),
+        pipeline_state = pipeline,
     )
 
     assert model_manager.session_cfg is not None

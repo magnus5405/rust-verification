@@ -163,7 +163,8 @@ def create_benchmark_tools(
     )
 
     unbound_tool_defs = initialize_tool_defs()
-    tool_defs = [tool_def_fn(runtime) for tool_def_fn in unbound_tool_defs if tool_def_fn.__name__ in tool_names]
+    initialized_tool_defs = [tool_def_fn(runtime) for tool_def_fn in unbound_tool_defs]
+    tool_defs = [tool_def for tool_def in initialized_tool_defs if tool_def.name in tool_names]
 
     return tool_defs, pipeline
 
