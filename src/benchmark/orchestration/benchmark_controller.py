@@ -220,8 +220,17 @@ class BenchmarkController:
 
             retries_for_current_step = 0
 
-            while pipeline.get_current_step_index() < number_of_pipeline_stages:
+            pipeline_complete = False
+
+            while not pipeline_complete:
                 current_pipeline_step = pipeline.get_current_step_index()
+
+                if current_pipeline_step >= (number_of_pipeline_stages - 1):
+                    view.add_log_entry(
+                        f"[session] Current pipeline step {current_pipeline_step + 1} is the last step; "
+                        "running final verification session."
+                    )
+                    pipeline_complete = True
 
                 self._model_manager.set_pipeline(pipeline)
                 prompt = self._sequential_stage_prompt(
