@@ -190,6 +190,8 @@ steps:
         "get_task_summary",
         "task_handoff_summary",
         "list_previous_task_summaries",
+        "advance_to_next_task",
+        "return_to_previous_task",
     }
     expected_stage_0_tools = sequential_tools.union({"write_file"})
     expected_stage_1_tools = sequential_tools.union({"cargo_build"})  # Goal is NONE.
