@@ -380,7 +380,7 @@ def format_result(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def add_pipeline_notification(result: Dict[str, Any], outcome: Any) -> Dict[str, Any]:
     """Attach pipeline transition info only when it has a user-visible message."""
-    pipeline = outcome.as_dict()
+    pipeline = outcome.to_dict()
     if pipeline.get("message"):
         result["pipeline"] = pipeline
     return result

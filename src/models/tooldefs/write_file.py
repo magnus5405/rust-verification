@@ -108,11 +108,6 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
     target.write_text(params.content, encoding="utf-8")
     bump_lean_lsp_invalidation(runtime.ws, target)
 
-    if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
-        runtime.pipeline.on_src_written()
-    elif normalized_path.startswith("tests/") and hasattr(runtime.pipeline, "on_tests_written"):
-        runtime.pipeline.on_tests_written()
-
     outcome = runtime.record(
         tool_name="write_file",
         exit_code=0,

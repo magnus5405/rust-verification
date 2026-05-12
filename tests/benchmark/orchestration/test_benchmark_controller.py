@@ -840,7 +840,7 @@ async def test_benchmark_controller_sequential_passes_handoff_context_to_next_se
                 pipeline_state.record("cargo_build", 0, "ok", "")
                 pipeline_state.record("advance_to_next_task", 0, "ok", "")
             pipeline_state.current_stage_passed = True
-        return BenchmarkSessionOutcome(pipeline_state=pipeline_state)
+        return BenchmarkSessionOutcome(pipeline_state=pipeline_state, pipeline_record=[])
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",

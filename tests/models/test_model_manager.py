@@ -179,7 +179,7 @@ def test_subagent_write_targets_are_stage_checked(tmp_path: Path) -> None:
 
 def test_state_aware_handler_allows_writes_for_allowed_files(tmp_path: Path) -> None:
     """src/lib.rs should be writable during hax annotation/translation/lean verification."""
-    model_manager, pipeline, handler = _setup(tmp_path)
+    _, _, handler = _setup(tmp_path)
 
     arguments = ToolRequestArgs(paths=["src/lib.rs"], skills=[])
 
@@ -211,12 +211,14 @@ def test_tool_blocked_until_first_stage_completion(tmp_path: Path) -> None:
             tool_name="view",
             exit_code=0,
             stdout="",
-            stderr="",)
+            stderr="",
+            duration_seconds=0.1)
     pipeline.record(
             tool_name="advance_to_next_task",
             exit_code=0,
             stdout="",
-            stderr="",)
+            stderr="",
+            duration_seconds=0.1)
 
     assert pipeline.current_stage_name() == "verify"
 

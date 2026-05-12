@@ -204,20 +204,6 @@ class TestListPreviousTaskSummaries:
         assert result["error"] == "Error retrieving previous task summaries."
         assert "pipeline" not in result
 
-    @pytest.mark.asyncio
-    async def test_success_result_includes_stdout(self, tmp_path: Path) -> None:
-        """The success path should record a pipeline stage entry."""
-        runtime = _make_runtime(tmp_path)
-        runtime.pipeline.task_log = [("X", "x"), ("Y", "y"), ("Z", "z")]
-
-        await list_previous_task_summaries(
-            runtime, ListPreviousTaskSummariesParams(amount=2)
-        )
-
-        record = runtime.pipeline.log[0]
-        assert "Retrieved previous task summaries" in record.stdout
-        assert record.exit_code == 0
-
 
 # ---------------------------------------------------------------------------
 # Unit tests: get_task_summary

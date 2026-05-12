@@ -458,6 +458,7 @@ def test_session_trace_skips_streaming_deltas_and_logs_final_reasoning() -> None
 class _DummyPipeline:
     def __init__(self) -> None:
         self.logger: Callable[[str], None] | None = None
+        self.log = []
 
     def set_logger(self, logger: Callable[[str], None]) -> None:
         self.logger = logger
@@ -481,8 +482,6 @@ class _StubModelManager(ModelManager):
         self.pipeline = pipeline
 
     def get_permission_handler(self) -> StateAwareToolRequestHandler:
-        if self.permission_handler is None:
-            raise RuntimeError("Permission handler is not configured; set a pipeline first.")
         return self.permission_handler  # type: ignore[return-value]
 
     def set_permission_logger(self, logger: Callable[[str], None]) -> None:
