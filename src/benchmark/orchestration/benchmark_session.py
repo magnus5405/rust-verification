@@ -1098,6 +1098,9 @@ async def run_benchmark_session(
         _blog(f"Session error: {outcome.session_error}")
         return outcome
 
+    if pipeline_state is None:
+        raise RuntimeError("Pipeline not passed into run_benchmark_session")
+
     pipeline_mode = task_configuration.task_type.value
     tools, pipeline = create_benchmark_tools(
         workspace,
@@ -1106,8 +1109,7 @@ async def run_benchmark_session(
         specialist_runner=specialist_runner,
         pipeline_mode=pipeline_mode,
         tool_names=tool_names,
-        pipeline_state=pipeline_state,
-        turn_type=turn_type,
+        pipeline=pipeline_state,
     )
     outcome.pipeline_record += pipeline.log
     pipeline.set_logger(_blog)
