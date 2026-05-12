@@ -165,13 +165,12 @@ def benchmark_skill_directories(
     if not _BENCHMARK_SKILLS_ROOT.is_dir():
         return []
 
-    skill_directories = []
+    skill_directories: list[str] = []
     skill_groups = {p for p in _BENCHMARK_SKILLS_ROOT.iterdir() if p.is_dir()}
-    skill_names: list[str] = []
     for group in skill_groups:
         for skill_name in group.iterdir():
             if skill_name.is_dir() and skill_name.name in allowed_skills:
-                skill_directories.append(_BENCHMARK_SKILLS_ROOT / group / skill_name)
+                skill_directories.append(str(_BENCHMARK_SKILLS_ROOT / group / skill_name))
     
     return skill_directories
 
