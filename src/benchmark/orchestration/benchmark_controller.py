@@ -12,6 +12,7 @@ from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
     BenchmarkTurnType,
+    TaskConfiguration,
 )
 from src.models.config.config import ModelConfiguration
 
@@ -320,7 +321,6 @@ class BenchmarkController:
         pipeline_mode = config.task.task_type.value
         verification_method = config.task.verification_method
 
-        
         stage_index = pipeline.get_current_step_index()
 
         system_prompt: str = pipeline.get_system_prompt(turn_type=turn_type)
@@ -328,7 +328,9 @@ class BenchmarkController:
         self._model_manager.set_pipeline(pipeline)
         bridge.on_pipeline_initialized(pipeline)
 
-        skill_names = self._stage_skill_names(pipeline, stage_index)
+        enabled_skills = self._get_enabled_skills_for_task(config.task)
+        skill_directories = benchmark_skill_directories(enabled_skills)
+
         custom_agent_names = self._stage_custom_agent_names(pipeline, stage_index)
         enable_mcp_servers = self._enable_mcp_servers(pipeline, stage_index)
 
@@ -376,10 +378,8 @@ class BenchmarkController:
             )
 
         subagent_model = self._extract_subagent_configuration_from_benchmark_configuration(config)
-        skill_dir = benchmark_skill_directories(
-            "aeneas" if verification_method == "aeneas" else "hax",
-            skill_names=skill_names,
-        )
+        
+
         specialist_factory = SpecialistRunnerFactory(
             client=subagent_model.client_id,
             model_manager=self._model_manager,
@@ -390,7 +390,7 @@ class BenchmarkController:
             bench_log=_bench_log_line,
             workspace=workspace,
             event_log=_bench_event_log,
-            skill_directories=skill_dir,
+            skill_directories=skill_directories,
             logger=_bench_log_line,
             subagent_log_factory=bridge.subagent_output_handler,
         )
@@ -420,7 +420,7 @@ class BenchmarkController:
                 turn_type=config.task.turn_type,
                 user_prompt_override=user_prompt_override,
                 enable_mcp_servers=enable_mcp_servers,
-                skill_names=skill_names,
+                skill_directories=skill_directories,
                 custom_agent_names=custom_agent_names,
             )
             if outcome.pipeline_state is not None:
@@ -428,6 +428,19 @@ class BenchmarkController:
             return outcome
         finally:
             await self._stop_prewarm_task(prewarm_task, prewarm_output)
+
+    def _get_enabled_skills_for_task(self, task: TaskConfiguration) -> set[str]:
+        skills: list[str] = []
+        match task.turn_type:
+            case BenchmarkTurnType.CONTINUOUS:
+                for index in range(self._pipeline.get_total_steps()):
+                    skills_for_task = self._pipeline.get_step(index).skills
+                    skills += skills_for_task
+            case BenchmarkTurnType.SEQUENTIAL:
+                skills_for_task = self._pipeline.current_step().skills
+                skills += skills_for_task
+
+        return set(skills)
 
     def _stream_bridge(
         self,
