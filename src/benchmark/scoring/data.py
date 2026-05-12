@@ -4,54 +4,124 @@ from typing import Optional
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 
 
+@dataclass
+class CommonBenchmarkDataPayload:
+    """Payload containing all calculated benchmark data for scoring."""
+    benchmark_name: str
+    input_type: str
+    model: str
+    timestamp: str
+    task_id: str
+    verification_method: str
+    elapsed_seconds_total: float
+    elapsed_seconds_llm_turn: float
+    elapsed_seconds_read: float
+    elapsed_seconds_test: float
+    elapsed_seconds_verification: float
+    elapsed_seconds_coverage: float
+    input_tokens: int
+    output_tokens: int
+    tokens_total: int
+    unit_pass: int
+    unit_total: int
+    prop_pass: int
+    prop_total: int
+    coverage: float
+    coverage_line_pct: float
+    coverage_region_pct: float
+    coverage_tool: str
+    coverage_error: Optional[str]
+    lean_attempts: int
+    lean_build_success: bool
+    lean_build_success_achieved: bool
+    lean_has_sorry: bool
+    lean_valid: bool
+    response_length: int
+    build_passed: bool
+    tests_passed: bool
+    lake_passed: bool
+    tests_subagent_ran: bool
+    unit_tests_subagent_ran: bool
+    prop_tests_subagent_ran: bool
+    tests_present_once: bool
+    tests_passed_once: bool
 
-class CommonBenchmarkDataCalculator():
-  benchmark_name: str
-  input_type: str
-  model: str
-  timestamp: str
-  task_id: str
-  verification_method: str
-  elapsed_seconds_total: float
-  elapsed_seconds_llm_turn: float
-  elapsed_seconds_read: float
-  elapsed_seconds_test: float
-  elapsed_seconds_verification: float
-  elapsed_seconds_coverage: float
-  input_tokens: int
-  output_tokens: int
-  tokens_total: int
-  unit_pass: int
-  unit_total: int
-  prop_pass: int
-  prop_total: int
-  coverage: float
-  coverage_line_pct: float
-  coverage_region_pct: float
-  coverage_tool: str
-  coverage_error: Optional[str]
-  lean_attempts: int
-  lean_build_success: bool
-  lean_build_success_achieved: bool
-  lean_has_sorry: bool
-  lean_valid: bool
-  response_length: int
-  build_passed: bool
-  tests_passed: bool
-  lake_passed: bool
-  tests_subagent_ran: bool
-  unit_tests_subagent_ran: bool
-  prop_tests_subagent_ran: bool
-  tests_present_once: bool
-  tests_passed_once: bool
 
-  def __init__(
-    self,
-    outcome: BenchmarkSessionOutcome,
-  ) -> None:
-    self.input_tokens = outcome.input_tokens
-    self.output_tokens = outcome.output_tokens
-    self.tokens_total = outcome.input_tokens + outcome.output_tokens
-    self.elapsed_seconds_llm_turn = outcome.llm_turn_elapsed_seconds
-    
+class CommonBenchmarkDataCalculator:
+    """Calculate benchmark data items from a BenchmarkSessionOutcome."""
+
+    def __init__(
+        self,
+        outcome: BenchmarkSessionOutcome,
+    ) -> None:
+        self.outcome = outcome
+        self.pipeline_record = outcome.pipeline_record
+        self.pipeline_state = outcome.pipeline_state
+
+        # Token metrics
+        self.input_tokens = outcome.input_tokens
+        self.output_tokens = outcome.output_tokens
+        self.tokens_total = outcome.input_tokens + outcome.output_tokens
+
+        # Timing metrics
+        self.elapsed_seconds_llm_turn = outcome.llm_turn_elapsed_seconds
+
+        # Pipeline flags calculated from pipeline_record
+        self.build_passed = self._calculate_build_passed()
+
+    def _calculate_build_passed(self) -> bool:
+        """Calculate whether cargo_build succeeded at least once.
+        
+        Returns True if there is at least one successful cargo_build tool call
+        (exit_code == 0) in the pipeline record.
+        """
+        for record in self.pipeline_record:
+            if record.tool_name == "cargo_build" and record.exit_code == 0:
+                return True
+        return False
+
+    def to_payload(self) -> CommonBenchmarkDataPayload:
+        """Convert calculated data to a CommonBenchmarkDataPayload."""
+        # TODO: Calculate remaining fields from pipeline_record and pipeline_state
+        return CommonBenchmarkDataPayload(
+            benchmark_name="",
+            input_type="",
+            model="",
+            timestamp="",
+            task_id="",
+            verification_method="",
+            elapsed_seconds_total=0.0,
+            elapsed_seconds_llm_turn=self.elapsed_seconds_llm_turn,
+            elapsed_seconds_read=0.0,
+            elapsed_seconds_test=0.0,
+            elapsed_seconds_verification=0.0,
+            elapsed_seconds_coverage=0.0,
+            input_tokens=self.input_tokens,
+            output_tokens=self.output_tokens,
+            tokens_total=self.tokens_total,
+            unit_pass=0,
+            unit_total=0,
+            prop_pass=0,
+            prop_total=0,
+            coverage=0.0,
+            coverage_line_pct=0.0,
+            coverage_region_pct=0.0,
+            coverage_tool="",
+            coverage_error=None,
+            lean_attempts=0,
+            lean_build_success=False,
+            lean_build_success_achieved=False,
+            lean_has_sorry=False,
+            lean_valid=False,
+            response_length=0,
+            build_passed=self.build_passed,
+            tests_passed=False,
+            lake_passed=False,
+            tests_subagent_ran=False,
+            unit_tests_subagent_ran=False,
+            prop_tests_subagent_ran=False,
+            tests_present_once=False,
+            tests_passed_once=False,
+        )
+
 
