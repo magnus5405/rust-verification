@@ -22,7 +22,7 @@ from rich.text import Text
 from textual.widgets import Static
 
 from src.benchmark.orchestration.specialist_runner import SpecialistRunner
-from src.benchmark.pipeline import PipelineRecordOutcome
+from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
 from src.models.config.config import ModelConfiguration
 from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
@@ -916,13 +916,14 @@ class BenchmarkStreamHandler:
 
 @dataclass
 class BenchmarkSessionOutcome:
-    pipeline_record: Optional[list[PipelineRecordOutcome]] = None
+    pipeline_record: list[PipelineRecordOutcome]
+    response_text: Optional[str] = None
     session_error: Optional[str] = None
     input_tokens: int = 0
     output_tokens: int = 0
-    llm_turn_seconds: float = 0.0
-    response_text: str = ""
-    pipeline_state: Any | None = None
+    llm_turn_elapsed_seconds: float = 0.0
+    pipeline_state: Optional[Pipeline] = None
+    
     
 
 
@@ -1032,7 +1033,7 @@ async def run_benchmark_session(
     on_lean_retry: Callable[[int, int], None] | None = None,
     use_native_custom_agents: bool = True,
     retry_prompt_factory: Callable[[Path, int, int], str] | None = None,
-    pipeline_state: Any | None = None,
+    pipeline_state: Optional[Pipeline] = None,
     turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
     user_prompt_override: str | None = None,
     enable_mcp_servers: bool = True,
@@ -1041,7 +1042,9 @@ async def run_benchmark_session(
 ) -> BenchmarkSessionOutcome:
     """Run one agent session."""
 
-    outcome = BenchmarkSessionOutcome()
+    outcome = BenchmarkSessionOutcome(
+        pipeline_record=[],
+    )
 
     task_name = task_configuration.benchmark_name
 
@@ -1055,20 +1058,18 @@ async def run_benchmark_session(
         _blog(f"Session error: {outcome.session_error}")
         return outcome
 
-    metrics_collector = BenchmarkMetricsCollector()
     pipeline_mode = task_configuration.task_type.value
     tools, pipeline = create_benchmark_tools(
         workspace,
         logger=modelManager.get_benchmark_logger(),
         on_output=on_tool_output,
         specialist_runner=specialist_runner,
-        metrics=metrics_collector,
         pipeline_mode=pipeline_mode,
         tool_names=tool_names,
         pipeline_state=pipeline_state,
         turn_type=turn_type,
     )
-    outcome.pipeline_state = pipeline
+    outcome.pipeline_record += pipeline.log
     pipeline.set_logger(_blog)
     modelManager.set_pipeline(pipeline)
     modelManager.set_permission_logger(_blog)
@@ -1175,9 +1176,10 @@ async def run_benchmark_session(
     run_input_tokens_total += input_tokens
     run_output_tokens_total += output_tokens
 
-    outcome.llm_turn_seconds = turn_elapsed
     outcome.input_tokens = run_input_tokens_total
     outcome.output_tokens = run_output_tokens_total
+    outcome.llm_turn_elapsed_seconds = turn_elapsed
+
     outcome.response_text = "".join(stream_handler.state.response_buf)
 
     _log(
@@ -1210,45 +1212,6 @@ async def run_benchmark_session(
             _blog("[session] benchmark session stopped after turn error.")
         session = None
 
-    metrics_coro = persist_benchmark_metrics(
-        workspace=workspace,
-        workspace_mgr=workspace_mgr,
-        pipeline_state=pipeline,
-        collector=metrics_collector,
-        model_id=model_configuration.model_name,
-        reasoning_effort=reasoning,
-        task_definition_id=task_definition_id,
-        running_started_at=running_started_at,
-        run_input_tokens_total=run_input_tokens_total,
-        run_output_tokens_total=run_output_tokens_total,
-        response_length=len(outcome.response_text),
-        last_llm_turn_elapsed_seconds=turn_elapsed,
-        bench_log=_blog,
-        coverage_timeout_seconds=stream_bridge.coverage_timeout_seconds(),
-    )
-    if stream_bridge.await_post_turn_metrics():
-        await metrics_coro
-        _blog("[session] Metrics and pipeline log write completed.")
-    else:
-        async def _persist_metrics_background() -> None:
-            try:
-                await metrics_coro
-            except Exception as exc:
-                _blog(f"[session] background metrics persistence failed: {exc}")
-            else:
-                _blog("[session] Background metrics and pipeline log write completed.")
-
-        stream_bridge.schedule_coro(_persist_metrics_background())
-        _blog("[session] Metrics persistence scheduled in background.")
-    _blog(f"\n=== Agent turn finished: {turn_elapsed:.1f}s ===")
-
-    if session is not None and stream_bridge.stop_session_on_turn_end():
-        _blog("[session] stopping benchmark session …")
-        try:
-            await modelManager.stop_session()
-        except Exception:
-            pass
-        _blog("[session] benchmark session stopped.")
 
     return outcome
 
