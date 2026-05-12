@@ -1094,12 +1094,13 @@ async def run_benchmark_session(
     )
 
     task_name = task_configuration.benchmark_name
+    task_type = task_configuration.task_type.value
 
     def _blog(text: str) -> None:
         bench_log_write(text + "\n")
 
     try:
-        mcp_servers = aeneas_mcp_server(task_name, workspace / "proofs")
+        mcp_servers = aeneas_mcp_server(task_type, workspace / "proofs")
     except ValueError as exc:
         outcome.session_error = f"Lean workspace failed to load: {exc}"
         _blog(f"Session error: {outcome.session_error}")
