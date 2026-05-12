@@ -32,15 +32,8 @@ from src.benchmark.workspace import BenchmarkWorkspace
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import (
     get_mock_benchmark_configuration,
+    prepare_workspace,
 )
-
-
-def _prepare_workspace(config: BenchmarkConfiguration, tmp_path: Path) -> Path:
-    workspace = tmp_path / "workspace" / config.task.benchmark_name
-    workspace.mkdir(parents=True, exist_ok=True)
-    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
-    config.task.prepared_workspace = workspace
-    return workspace
 
 
 class _FakeClient(SDKClient):
@@ -385,7 +378,7 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
     manager = _SessionSpyModelManager(
@@ -440,7 +433,7 @@ async def test_benchmark_controller_uses_continuous_task_when_turn_type_continuo
     tmp_path: Path,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
@@ -483,7 +476,7 @@ async def test_benchmark_controller_uses_sequential_task_when_turn_type_sequenti
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     controller = BenchmarkController(callback=lambda x: print(x))
     controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
@@ -527,7 +520,7 @@ async def test_benchmark_controller_sequential_runs_one_session_per_stage_with_s
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     session_tool_logs: list[list[str]] = []
     session_event_logs: list[list[str]] = []
@@ -631,7 +624,7 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     session_tool_logs: list[list[str]] = []
     session_event_logs: list[list[str]] = []
@@ -703,7 +696,7 @@ async def test_benchmark_controller_sequential_retries_each_stage_max_retries_ti
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.max_retries = 3
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     session_create_count = 0
     session_prompts: list[str] = []
@@ -836,7 +829,7 @@ async def test_benchmark_controller_sequential_passes_handoff_context_to_next_se
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     controller = BenchmarkController(callback=lambda _x: None)
     controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
@@ -878,7 +871,7 @@ async def test_run_with_configuration_outcome_captures_tools_tokens_and_duration
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     controller = BenchmarkController(callback=lambda _x: None)
     controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
@@ -975,7 +968,7 @@ steps:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))

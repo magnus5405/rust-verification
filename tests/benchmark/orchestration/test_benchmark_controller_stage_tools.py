@@ -11,14 +11,7 @@ from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcom
 from src.models.model_interface import ModelSelectionOption
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import get_mock_benchmark_configuration
-
-
-def _prepare_workspace(config: BenchmarkConfiguration, tmp_path: Path) -> Path:
-    workspace = tmp_path / "workspace" / config.task.benchmark_name
-    workspace.mkdir(parents=True, exist_ok=True)
-    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
-    config.task.prepared_workspace = workspace
-    return workspace
+from tests.benchmark.orchestration.benchmark_controller_helper import prepare_workspace
 
 
 class _FakeClient:
@@ -93,7 +86,7 @@ steps:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
     
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
@@ -201,7 +194,7 @@ steps:
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.MOCK_PIPELINE
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     recorded_tool_names: list[set[str]] = []
 

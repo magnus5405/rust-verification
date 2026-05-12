@@ -25,15 +25,8 @@ from src.models.model_manager import ModelManager
 from src.utils.client_id import SDKClientKind
 from tests.benchmark.orchestration.benchmark_controller_helper import (
     get_mock_benchmark_configuration,
+    prepare_workspace,
 )
-
-
-def _prepare_workspace(config: Any, tmp_path: Path) -> Path:
-    workspace = tmp_path / "workspace" / config.task.benchmark_name
-    workspace.mkdir(parents=True, exist_ok=True)
-    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
-    config.task.prepared_workspace = workspace
-    return workspace
 
 
 @dataclass
@@ -188,7 +181,7 @@ async def test_sequential_stage_advancement_one_stage_per_session(
     benchmark_configuration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL
     benchmark_configuration.task.task_type = PipelineType.RUST_CODE_AENEAS
-    _prepare_workspace(benchmark_configuration, tmp_path)
+    prepare_workspace(benchmark_configuration, tmp_path)
 
     # Set up controller with fake model manager
     controller = BenchmarkController(callback=lambda x: print(x))
