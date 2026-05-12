@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+import time
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -24,6 +25,7 @@ class GetTaskSummaryParams(BaseModel):
     index: int = Field(description="The index of the task summary to retrieve, where 1 is the most recent, 2 is the second most recent, etc.")
 
 async def task_handoff_summary(runtime: ToolRuntime, params: TaskHandoffSummaryParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
 
     runtime.pipeline.record_task_handoff_summary(params.name, params.summary)
 
@@ -32,11 +34,14 @@ async def task_handoff_summary(runtime: ToolRuntime, params: TaskHandoffSummaryP
         exit_code=0,
         stdout=f"Task handoff summary recorded for task: {params.name}",
         stderr="",
+        duration_seconds=time.monotonic() - start_time_seconds,
+
     )
     return add_pipeline_notification({"message": f"Task handoff summary recorded for task: {params.name}"}, outcome)
 
 
 async def list_previous_task_summaries(runtime: ToolRuntime, params: ListPreviousTaskSummariesParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
 
     log, exit_code = runtime.pipeline.list_previous_task_summaries(params.amount)
     if exit_code == 0:
@@ -45,6 +50,7 @@ async def list_previous_task_summaries(runtime: ToolRuntime, params: ListPreviou
             exit_code=exit_code,
             stdout="Retrieved previous task summaries.",
             stderr="",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({"summaries": log}, outcome)
     else:
@@ -53,11 +59,13 @@ async def list_previous_task_summaries(runtime: ToolRuntime, params: ListPreviou
             exit_code=exit_code,
             stdout="",
             stderr="Error retrieving previous task summaries.",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({"error": "Error retrieving previous task summaries."}, outcome)
 
 
 async def get_task_summary(runtime: ToolRuntime, params: GetTaskSummaryParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
     summary, exit_code = runtime.pipeline.get_previous_task_summary(params.index)
 
     if exit_code == 0:
@@ -66,6 +74,7 @@ async def get_task_summary(runtime: ToolRuntime, params: GetTaskSummaryParams) -
             exit_code=exit_code,
             stdout=f"Retrieved task summary at index {params.index}.",
             stderr="",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({"summary": summary}, outcome)
     else:
@@ -74,6 +83,7 @@ async def get_task_summary(runtime: ToolRuntime, params: GetTaskSummaryParams) -
             exit_code=exit_code,
             stdout="",
             stderr=f"Error retrieving task summary at index {params.index}.",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({"error": f"Error retrieving task summary at index {params.index}."}, outcome)
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
-
+import time
 from pydantic import BaseModel, Field
 
 
@@ -70,6 +70,8 @@ def only_adds_hax_annotations(existing_lines: list[str], new_lines: list[str]) -
 
 
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
+
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
@@ -96,6 +98,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
                 stdout=normalized_path,
                 stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n"
                 "        Hax-annotation should only be done by inserting new lines containing the annotations.",
+                duration_seconds=time.monotonic() - start_time_seconds,
             )
             return add_pipeline_notification(
                 {"status": "error", "path": normalized_path},
@@ -115,6 +118,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
         exit_code=0,
         stdout=normalized_path,
         stderr="",
+        duration_seconds=time.monotonic() - start_time_seconds,
     )
     return add_pipeline_notification({"status": "ok", "path": normalized_path}, outcome)
 

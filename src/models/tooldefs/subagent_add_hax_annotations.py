@@ -29,17 +29,18 @@ class SubagentAddHaxAnnotationsParams(BaseModel):
 async def subagent_add_hax_annotations(
     runtime: ToolRuntime, params: SubagentAddHaxAnnotationsParams
 ) -> dict[str, Any]:
-    hax_t0 = time.monotonic()
+    start_time_seconds = time.monotonic()
     lib_rs = runtime.ws / "src" / "lib.rs"
     if not lib_rs.exists() or not lib_rs.read_text(encoding="utf-8").strip():
         if runtime.metrics is not None:
-            runtime.metrics.add_hax_annotation_time(time.monotonic() - hax_t0)
+            runtime.metrics.add_hax_annotation_time(time.monotonic() - start_time_seconds)
 
         outcome = runtime.record(
             tool_name="subagent_add_hax_annotations",
             exit_code=-1,
             stdout="",
             stderr="src/lib.rs is missing or empty. Cannot add hax annotations.",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({
             "exit_code": -1,
@@ -91,7 +92,7 @@ async def subagent_add_hax_annotations(
     if notes_changed:
         spec_target.write_text(notes, encoding="utf-8")
 
-    hax_dt = time.monotonic() - hax_t0
+    hax_dt = time.monotonic() - start_time_seconds
     if runtime.metrics is not None:
         runtime.metrics.add_hax_annotation_time(hax_dt)
     outcome = runtime.record(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+import time
 
 from pydantic import BaseModel, Field
 
@@ -19,6 +20,8 @@ class ListFilesParams(BaseModel):
 
 
 async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
+
     target = safe_resolve(runtime.ws, params.path)
     if not target.is_dir():
         outcome = runtime.record(
@@ -26,6 +29,7 @@ async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict[str,
             exit_code=1,
             stdout="",
             stderr=f"Not a directory: {params.path}",
+            duration_seconds=time.monotonic() - start_time_seconds,
         )
         return add_pipeline_notification({"error": f"Not a directory: {params.path}"}, outcome)
 
@@ -39,6 +43,7 @@ async def list_files(runtime: ToolRuntime, params: ListFilesParams) -> dict[str,
         exit_code=0,
         stdout="\n".join(entries),
         stderr="",
+        duration_seconds=time.monotonic() - start_time_seconds,
     )
     return add_pipeline_notification({"path": params.path, "entries": entries}, outcome)
 
