@@ -63,11 +63,63 @@ class CommonBenchmarkDataCalculator:
         self.output_tokens = outcome.output_tokens
         self.tokens_total = outcome.input_tokens + outcome.output_tokens
 
+        self.tests_subagent_ran = self._calculate_test_subagent_ran()
+        self.unit_tests_subagent_ran = self._calculate_unit_test_subagent_ran()
+        self.prop_tests_subagent_ran = self._calculate_prop_test_subagent_ran()
+
+        self.tests_passed_once = self._calculate_tests_passed_once()
+
         # Timing metrics
         self.elapsed_seconds_llm_turn = outcome.llm_turn_elapsed_seconds
 
         # Pipeline flags calculated from pipeline_record
         self.build_passed = self._calculate_build_passed()
+
+    def _calculate_tests_passed_once(self) -> bool:
+        """Calculate whether tests passed at least once in the pipeline record."""
+        for record in self.pipeline_record:
+            if record.tool_name == "cargo_test" and record.exit_code == 0:
+                return True
+        return False
+
+    def _calculate_test_subagent_ran(self) -> bool:
+        """Calculate whether any test-writing subagent ran.
+        
+        Returns True if there is at least one tool call with a skill of "subagent_write_rust_tests"
+        in the pipeline record.
+        """
+        for record in self.pipeline_record:
+            if (
+                "subagent_generate_rust_tests" in record.tool_name
+            ):
+                return True
+        return False
+
+    def _calculate_unit_test_subagent_ran(self) -> bool:
+        """Calculate whether the unit test subagent ran.
+        
+        Returns True if there is at least one tool call with a skill of "subagent_write_rust_tests"
+        and a tool name that includes "unit" in the pipeline record.
+        """
+        for record in self.pipeline_record:
+            if (
+                "subagent_write_rust_tests" in record.tool_name
+            ):
+                return True
+        return False
+    
+    def _calculate_prop_test_subagent_ran(self) -> bool:
+        """Calculate whether the property test subagent ran.
+        
+        Returns True if there is at least one tool call with a skill of "subagent_write_rust_tests"
+        and a tool name that includes "prop" in the pipeline record.
+        """
+        for record in self.pipeline_record:
+            if (
+                "subagent_write_rust_property_tests" in record.tool_name
+            ):
+                return True
+        return False
 
     def _calculate_build_passed(self) -> bool:
         """Calculate whether cargo_build succeeded at least once.
