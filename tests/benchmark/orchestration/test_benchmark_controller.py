@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any, Callable, Optional, cast
 
@@ -25,6 +26,7 @@ from src.models.model_interface import (
     SessionConfiguration,
 )
 from src.models.model_manager import ModelManager
+from src.models.tools import ToolRuntime
 from src.models.request_handler import StateAwareToolRequestHandler
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.utils.client_id import SDKClientKind
@@ -853,6 +855,68 @@ async def test_benchmark_controller_sequential_passes_handoff_context_to_next_se
         session_prompts[0]
     )
     assert "0: stage_one" in session_prompts[1]
+
+
+@pytest.mark.asyncio
+async def test_run_with_configuration_outcome_captures_tools_tokens_and_duration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+
+    controller = BenchmarkController(callback=lambda _x: None)
+    controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
+        available_clients=[SDKClientKind.COPILOT_CLIENT],
+        available_models={SDKClientKind.COPILOT_CLIENT: ["fake-model"]},
+    )
+
+    expected_tools = ["read_file", "write_file"]
+    expected_input_tokens = 12
+    expected_output_tokens = 34
+    expected_min_duration = 0.02
+    expected_max_duration = 0.25
+
+    async def _mock_run_benchmark_session(**kwargs: Any) -> BenchmarkSessionOutcome:
+        workspace = kwargs["workspace"]
+        pipeline_state = kwargs["pipeline_state"]
+        runtime = ToolRuntime(workspace=workspace, pipeline=pipeline_state)
+
+        start = time.monotonic()
+        await asyncio.sleep(expected_min_duration)
+        for tool_name in expected_tools:
+            runtime.record(
+                tool_name=tool_name,
+                exit_code=0,
+                stdout="ok",
+                stderr="",
+                duration_seconds=0.001,
+            )
+        elapsed = time.monotonic() - start
+
+        return BenchmarkSessionOutcome(
+            pipeline_record=list(pipeline_state.log),
+            input_tokens=expected_input_tokens,
+            output_tokens=expected_output_tokens,
+            llm_turn_elapsed_seconds=elapsed,
+            pipeline_state=pipeline_state,
+        )
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
+        _mock_run_benchmark_session,
+    )
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    outcome = view.get_benchmark_outcome()
+    recorded_tools = [record.tool_name for record in outcome.pipeline_record]
+
+    assert recorded_tools == expected_tools
+    assert outcome.input_tokens == expected_input_tokens
+    assert outcome.output_tokens == expected_output_tokens
+    assert outcome.llm_turn_elapsed_seconds >= expected_min_duration
+    assert outcome.llm_turn_elapsed_seconds <= expected_max_duration
 
 
 @pytest.mark.asyncio
