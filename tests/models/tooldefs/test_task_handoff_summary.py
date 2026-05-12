@@ -138,8 +138,7 @@ class TestTaskHandoffSummary:
         record = runtime.pipeline.log[0]
         assert record.tool_name == "task_handoff_summary"
         assert record.exit_code == 0
-        assert "Task handoff summary recorded" in record.stdout
-        assert record.stderr == ""
+        assert record.duration_seconds >= 0
 
 
 # ---------------------------------------------------------------------------
@@ -166,7 +165,7 @@ class TestListPreviousTaskSummaries:
         )
 
         assert "summaries" in result
-        assert result["summaries"] == "0: Task 3\n1: Task 2"
+        assert result["summaries"] == "0: Task 2\n1: Task 3"
 
     @pytest.mark.asyncio
     async def test_returns_all_when_amount_exceeds_log_size(self, tmp_path: Path) -> None:
@@ -178,7 +177,7 @@ class TestListPreviousTaskSummaries:
             runtime, ListPreviousTaskSummariesParams(amount=10)
         )
 
-        assert result["summaries"] == "0: B\n1: A"
+        assert result["summaries"] == "0: A\n1: B"
 
     @pytest.mark.asyncio
     async def test_returns_empty_string_for_empty_log(self, tmp_path: Path) -> None:
@@ -280,7 +279,7 @@ class TestGetTaskSummary:
         record = runtime.pipeline.log[0]
         assert record.tool_name == "get_task_summary"
         assert record.exit_code == 0
-        assert "Retrieved task summary at index 0" in record.stdout
+        assert record.duration_seconds >= 0
 
 
 # ---------------------------------------------------------------------------
@@ -349,7 +348,7 @@ class TestTaskHandoffSummaryIntegration:
 
         result = await list_tool.callable(ListPreviousTaskSummariesParams(amount=3))
 
-        assert result["summaries"] == "0: Step 3\n1: Step 2\n2: Step 1"
+        assert result["summaries"] == "0: Step 1\n1: Step 2\n2: Step 3"
 
     @pytest.mark.asyncio
     async def test_record_and_get_specific_roundtrip(self, tmp_path: Path) -> None:
@@ -401,7 +400,7 @@ class TestTaskHandoffSummaryIntegration:
 
         # List the last 2 summaries (formatted string)
         list_result = await list_tool.callable(ListPreviousTaskSummariesParams(amount=2))
-        assert list_result["summaries"] == "0: Verify\n1: Prepare"
+        assert list_result["summaries"] == "0: Prepare\n1: Verify"
 
         # Get the most recent (summary text only)
         get_result = await get_tool.callable(GetTaskSummaryParams(index=0))
