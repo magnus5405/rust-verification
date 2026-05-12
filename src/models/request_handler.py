@@ -1,8 +1,9 @@
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
 import json
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
+from src.models.path_permissions import is_copilot_tool_output_temp_file
 
 from src.models.model_interface import (
     ToolRequest,
@@ -117,7 +118,9 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
             return None
         return str(resolved.relative_to(workspace_root)).replace("\\", "/")
 
-    def _is_write_allowed(self, relative_path: str) -> bool:
+    def _is_write_allowed(self, relative_path: Optional[str]) -> bool:
+        if relative_path is None:
+            return False
         return self._pipeline.allows_write_path(relative_path)
 
     def _is_write_tool(self, name: str) -> bool:
@@ -201,24 +204,8 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
         for tool_path in tool_paths:
             normalized_tool_path = _unescape_model_path(tool_path)
             workspace_relative_path = self._workspace_relative_path(normalized_tool_path)
-            if workspace_relative_path is None:
-                result.kind = ToolRequestResultKind.REJECTED_REQUEST
-                result.rules = [
-                    "Read/write access is limited to files inside the active benchmark workspace.",
-                ]
-                result.feedback = f"Denied '{tool_name}' path outside workspace: {tool_path}"
-                result.message = "File access outside the benchmark workspace is not allowed."
-                result.path = "/"
-                self._log_request_result(
-                    state_name=state_name,
-                    tool_name=tool_name,
-                    result=result,
-                    detail=f"path_outside_workspace path={tool_path!r}",
-                )
-                return result
-            elif self._is_write_tool(tool_name) and not self._is_write_allowed(
-                workspace_relative_path
-            ):
+            path_is_copilot_temp = is_copilot_tool_output_temp_file(normalized_tool_path)
+            if self._is_write_tool(tool_name) and not self._is_write_allowed(workspace_relative_path):
                 result.kind = ToolRequestResultKind.REJECTED_REQUEST
                 result.rules = [
                     f"Writes are restricted by pipeline stage: {state_name}",
@@ -233,6 +220,22 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                     detail=f"write_path_not_allowed path={tool_path!r}",
                 )
                 return result
+            elif workspace_relative_path is None and not path_is_copilot_temp:
+                result.kind = ToolRequestResultKind.REJECTED_REQUEST
+                result.rules = [
+                    "Read/write access is limited to files inside the active benchmark workspace.",
+                ]
+                result.feedback = f"Denied '{tool_name}' path outside workspace: {tool_path}"
+                result.message = "File access outside the benchmark workspace is not allowed."
+                result.path = "/"
+                self._log_request_result(
+                    state_name=state_name,
+                    tool_name=tool_name,
+                    result=result,
+                    detail=f"path_outside_workspace path={tool_path!r}",
+                )
+                return result
+            
 
         result.kind = ToolRequestResultKind.ALLOWED_REQUEST
         result.rules = [f"Allowed for current pipeline stage: {state_name}"]
