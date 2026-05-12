@@ -6,15 +6,21 @@ to need.
 """
 
 from __future__ import annotations
+from pathlib import Path
+
+from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
+from src.benchmark.scoring.data import CommonBenchmarkDataPayload
 
 
 
-class CommonScoreTemplate():
-    def score(cls, benchmark_logs: list[BenchmarkSessionOutcome]) -> BenchmarkScore:
+class CommonBenchmarkScoreBuilder():
+
+    @classmethod
+    def score(cls, benchmark_logs: list[BenchmarkSessionOutcome], workspace: Path) -> CommonBenchmarkDataPayload:
         """Compute a score from benchmark logs."""
         raise NotImplementedError("This method should be implemented by subclasses.")
 
-class HaxScoreTemplate(CommonScoreTemplate):
+class HaxScoreTemplate(CommonBenchmarkScoreBuilder):
     """Template for a future Hax scorer.
 
     Likely Hax evidence:
@@ -29,11 +35,13 @@ class HaxScoreTemplate(CommonScoreTemplate):
     verification_method = "hax"
     formula_version = "hax-unimplemented-template"
 
-    def score(self) -> None:
+    @classmethod
+    def score(cls, benchmark_logs: list[BenchmarkSessionOutcome], workspace: Path) -> CommonBenchmarkDataPayload:
         """Compute Hax-specific quality and score from ``evidence``."""
+        raise NotImplementedError("This method should be implemented by subclasses.")
 
 
-class AeneasScoreTemplate(CommonScoreTemplate):
+class AeneasScoreTemplate(CommonBenchmarkScoreBuilder):
     """Template for a future Aeneas scorer.
 
     Likely Aeneas evidence:

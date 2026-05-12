@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from time import time
 from typing import Any, Callable
 
 import yaml
@@ -48,6 +49,7 @@ class PipelineStageRecord:
     stage: str
     tool_name: str
     exit_code: int
+    timestamp_milliseconds: int
     stdout: str
     stderr: str
     duration_seconds: float | None = None
@@ -64,6 +66,8 @@ class PipelineRecordOutcome:
     advanced: bool
     next_stage: str
     reason: str
+    duration_seconds: float
+    timestamp_milliseconds: int
 
     def as_dict(self) -> dict[str, Any]:
         message = ""
@@ -300,6 +304,9 @@ class Pipeline:
                 self.on_src_written()
                 self.hax_annotations_present_once = True
 
+    def get_timestamp_milliseconds(self) -> int:
+        """Get the current timestamp in milliseconds since the epoch."""
+        return int(time() * 1000)
 
     def _make_record_outcome(
         self,
@@ -310,6 +317,8 @@ class Pipeline:
         goal_tool: str,
         advanced: bool,
         reason: str,
+        duration_seconds: float,
+        timestamp_milliseconds: int,
     ) -> PipelineRecordOutcome:
         return PipelineRecordOutcome(
             stage=current_stage,
@@ -319,6 +328,8 @@ class Pipeline:
             advanced=advanced,
             next_stage=self.current_stage_name() or "<none>",
             reason=reason,
+            duration_seconds=duration_seconds,
+            timestamp_milliseconds=timestamp_milliseconds,
         )
 
     def record(
@@ -327,8 +338,11 @@ class Pipeline:
         exit_code: int,
         stdout: str,
         stderr: str,
-        duration_seconds: float | None = None,
+        duration_seconds: float,
     ) -> PipelineRecordOutcome:
+
+        timestamp = self.get_timestamp_milliseconds()
+
         current_stage = self.current_stage_name() or tool_name
         goal_tool = self._current_goal() if 0 <= self._active_step < len(self.steps) else ""
         self.log.append(
@@ -339,6 +353,7 @@ class Pipeline:
                 stdout=stdout,
                 stderr=stderr,
                 duration_seconds=duration_seconds,
+                timestamp_milliseconds=timestamp,
             )
         )
 
@@ -354,6 +369,8 @@ class Pipeline:
             goal_tool=goal_tool,
             advanced=advanced,
             reason=reason,
+            duration_seconds=duration_seconds,
+            timestamp_milliseconds=timestamp,
         )
         self.logger(
             "Pipeline record "

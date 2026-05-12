@@ -26,6 +26,7 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict[str, A
             exit_code=1,
             stdout="",
             stderr=f"File not found: {params.path}",
+            duration_seconds=time.monotonic() - read_t0,
         )
         return add_pipeline_notification({"error": f"File not found: {params.path}"}, outcome)
     content = target.read_text(encoding="utf-8", errors="replace")
@@ -36,6 +37,7 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict[str, A
         exit_code=0,
         stdout=content,
         stderr="",
+        duration_seconds=time.monotonic() - read_t0,
     )
     return add_pipeline_notification({"content": content, "path": params.path}, outcome)
 

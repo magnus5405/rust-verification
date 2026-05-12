@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
+import time
 
 from pydantic import BaseModel
 
@@ -134,6 +135,7 @@ def _denied_tool_result(
     message: str,
     detail: str,
 ) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
     runtime.logger(
         "Recoverable benchmark tool denial "
         f"stage={_stage_name(runtime.pipeline)} tool={tool_name} detail={detail} "
@@ -144,6 +146,7 @@ def _denied_tool_result(
         exit_code=1,
         stdout="",
         stderr=message,
+        duration_seconds=time.monotonic() - start_time_seconds,
     )
     result: dict[str, Any] = {
         "exit_code": 1,
