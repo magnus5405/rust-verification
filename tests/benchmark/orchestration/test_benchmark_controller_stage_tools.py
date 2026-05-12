@@ -97,7 +97,15 @@ steps:
     
     # Expected global tools (from _method_tool_names when stage_index is not None)
     # These are the tools that should be available in EVERY stage
-    global_tools = {"read_file", "list_files", "list_tasks", "get_current_task_description", "get_task_summary", "task_handoff_summary", "list_previous_task_summaries"}
+    global_tools = {"read_file",
+                    "list_files",
+                    "list_tasks",
+                    "get_current_task_description",
+                    "get_task_summary",
+                    "task_handoff_summary",
+                    "list_previous_task_summaries",
+                    "advance_to_next_task",
+                    "return_to_previous_task",}
     
     # Expected tools for each stage (global tools + stage-specific tools + goal if not NONE)
     expected_stage_0_tools = global_tools.union({"tool_a", "tool_b", "GOAL_A"})

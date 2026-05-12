@@ -986,6 +986,8 @@ steps:
         "get_task_summary",
         "task_handoff_summary",
         "list_previous_task_summaries",
+        "advance_to_next_task",
+        "return_to_previous_task",
     }
 
     # Expected tools for each stage

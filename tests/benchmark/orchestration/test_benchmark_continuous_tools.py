@@ -125,7 +125,7 @@ async def test_benchmark_controller_continuous_session_tools_exact_match(
         `return_to_previous_task`) so the agent can move between stages.
     """
 
-    ALLOWED_TOOLS_OVERRIDE = {"read_file", "list_files", "list_tasks", "advance_to_next_task", "return_to_previous_task", "get_current_task_description", "get_task_summary", "task_handoff_summary", "list_previous_task_summaries"}
+    ALLOWED_TOOLS_OVERRIDE = {"read_file", "list_files", "list_tasks", "advance_to_next_task", "return_to_previous_task", "get_current_task_description"}
 
     monkeypatch.setattr(
         "src.models.tools.GLOBAL_ALLOWED_TOOLS", ALLOWED_TOOLS_OVERRIDE
@@ -162,7 +162,7 @@ async def test_benchmark_controller_continuous_session_tools_exact_match(
     # The single session must expose every stage's tools and goals plus the
     # navigation tools, joined with the global allowed set.
     expected_session_tools = ALLOWED_TOOLS_OVERRIDE.union({
-        "write_file", "cargo_build"
+        "write_file", "cargo_build", "advance_to_next_task", "return_to_previous_task",
     })
 
     assert actual_session_tools == expected_session_tools, (
