@@ -92,14 +92,55 @@ PIPELINE_TOOL_TO_SUBAGENT_AGENTS: dict[str, set[str]] = {
 }
 
 
-def session_idle_benchmark_turn_complete(event: Any) -> bool:
+def session_idle_benchmark_turn_complete(event: Any, logger: Callable[[str], None]) -> bool:
     """Return whether a session.idle event means no background work remains."""
+
+    def _dump_dict(data: Any, prefix: str = "") -> None:
+        """Recursively dump dict-like key-value pairs via logger."""
+        if data is None:
+            logger(f"{prefix}<None>")
+            return
+        if isinstance(data, dict):
+            for key, value in data.items():
+                key_path = f"{prefix}.{key}" if prefix else key
+                if isinstance(value, dict):
+                    _dump_dict(value, key_path)
+                else:
+                    logger(f"{key_path} = {value!r}")
+        else:
+            # Try to iterate attributes if it looks like an object/dict hybrid
+            try:
+                items = getattr(data, "items", None)
+                if callable(items):
+                    _dump_dict(dict(items()), prefix)
+                    return
+            except Exception:
+                pass
+            # Fallback: dump public attributes
+            for attr in dir(data):
+                if attr.startswith("_"):
+                    continue
+                try:
+                    value = getattr(data, attr)
+                    if callable(value):
+                        continue
+                except Exception:
+                    continue
+                key_path = f"{prefix}.{attr}" if prefix else attr
+                if isinstance(value, dict):
+                    _dump_dict(value, key_path)
+                else:
+                    logger(f"{key_path} = {value!r}")
 
     raw_type = getattr(event, "type", None)
     event_type = getattr(raw_type, "value", raw_type)
     if event_type != SDKSessionEventType.SESSION_IDLE.value:
         return False
+
+    logger(f"Received session event: {getattr(event, 'type', None)}")
     data = getattr(event, "data", None)
+    _dump_dict(data, "event.data")
+
     background_tasks = getattr(data, "background_tasks", None)
     if background_tasks is None:
         return True
@@ -128,13 +169,14 @@ async def send_prompt_and_wait_benchmark_turn(
         raw_type = getattr(event, "type", None)
         event_type = getattr(raw_type, "value", raw_type)
         if event_type == SDKSessionEventType.SESSION_ERROR.value:
+            _log("[session] benchmark_turn: session error event received - unblocking wait with error")
             message = getattr(
                 getattr(event, "data", None), "message", str(getattr(event, "data", ""))
             )
             error_event = RuntimeError(f"Session error: {message}")
             idle_event.set()
             return
-        if session_idle_benchmark_turn_complete(event):
+        if session_idle_benchmark_turn_complete(event, _log):
             _log("[session] benchmark_turn: terminal session.idle - unblocking wait")
             idle_event.set()
         elif event_type == SDKSessionEventType.SESSION_IDLE.value:

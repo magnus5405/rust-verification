@@ -82,6 +82,17 @@ class BenchmarkController:
             verification_method=config.task.verification_method,
         )
 
+        def _bench_log_write(text: str) -> None:
+            view.add_log_entry(text.rstrip("\n"))
+            log_path = benchmark_dir / "benchmark.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as handle:
+                handle.write(text)
+                if not text.endswith("\n"):
+                    handle.write("\n")
+
+        self._model_manager.set_logger(_bench_log_write)
+
         view = BenchmarkView(workspace=benchmark_dir, on_end=self.abort)
         self._active_view = view
 
@@ -334,7 +345,10 @@ class BenchmarkController:
 
         system_prompt: str = pipeline.get_system_prompt(turn_type=turn_type)
         
+        
+
         self._model_manager.set_pipeline(pipeline)
+        
         bridge.on_pipeline_initialized(pipeline)
 
         enabled_skills = self._get_enabled_skills_for_task(config.task)

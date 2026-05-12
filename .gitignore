@@ -230,3 +230,4 @@ src/models/config/config.yaml
 .project-config/
 src/agent/config.yaml
 .vscode/settings.json
+.copilot

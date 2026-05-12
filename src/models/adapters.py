@@ -202,7 +202,11 @@ def CopilotRequestHandler(
             if not attr.startswith("_") and not callable(getattr(result, attr)):
                 logger(f"ToolRequestResult attribute: {attr} = {getattr(result, attr)}")
 
-        copilot_kind: Literal["approve-once", "reject"]
+        copilot_kind: Literal[
+            "approve-once",
+            "reject",
+            "user-not-available",
+            "no-result",]
 
         match result.kind:
             case ToolRequestResultKind.ALLOWED_REQUEST:
@@ -304,7 +308,7 @@ class _CopilotClientAdapterImpl(SDKClient):
     def __init__(
         self,
         copilot_impl: CopilotClientImpl,
-        logger: Any = None,
+        logger: Callable[[str], None],
         *,
         permission_handler: Any = None,
     ) -> None:
