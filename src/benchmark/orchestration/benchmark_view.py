@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
+
+from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 
 
 @dataclass(slots=True)
@@ -49,6 +51,9 @@ class BenchmarkView:
     def add_log_entry(self, entry: str) -> None:
         self._benchmark_log.append(entry)
         self.publish("log", entry)
+
+    def get_benchmark_outcome(self) -> Awaitable[BenchmarkSessionOutcome]:
+        raise NotImplementedError("Not implemented yet!")
 
     def publish(
         self,
