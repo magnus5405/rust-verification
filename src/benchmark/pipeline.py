@@ -282,43 +282,6 @@ class Pipeline:
         task_has_goal: bool = goal_tool != "NONE"
         return task_has_goal
 
-    def _apply_tool_summary(self, tool_name: str, success: bool) -> None:
-        if tool_name == "cargo_build":
-            self.build_passed = success
-        elif tool_name == "cargo_test":
-            self.tests_passed = success
-            self.tests_present_once = True
-            if success:
-                self.tests_passed_once = True
-        elif tool_name == "cargo_hax_into_lean":
-            self.hax_passed = success
-        elif tool_name == "lake_build":
-            self.lake_passed = success
-        elif tool_name == "subagent_generate_rust_tests":
-            self.tests_subagent_ran = True
-            self.unit_tests_subagent_ran = True
-            self.prop_tests_subagent_ran = True
-            if success:
-                self.on_tests_written()
-                self.tests_present_once = True
-        elif tool_name == "subagent_write_rust_tests":
-            self.tests_subagent_ran = True
-            self.unit_tests_subagent_ran = True
-            if success:
-                self.on_tests_written()
-                self.tests_present_once = True
-        elif tool_name == "subagent_write_rust_property_tests":
-            self.tests_subagent_ran = True
-            self.prop_tests_subagent_ran = True
-            if success:
-                self.on_tests_written()
-                self.tests_present_once = True
-        elif tool_name == "subagent_add_hax_annotations":
-            self.hax_subagent_ran = True
-            if success:
-                self.on_src_written()
-                self.hax_annotations_present_once = True
-
     def get_timestamp_milliseconds(self) -> int:
         """Get the current timestamp in milliseconds since the epoch."""
         return int(time() * 1000)
@@ -372,9 +335,6 @@ class Pipeline:
                 timestamp_milliseconds=timestamp,
             )
         )
-
-        success = exit_code == 0
-        self._apply_tool_summary(tool_name, success)
 
         advanced, reason = self._advance_step_check(tool_name, exit_code)
 

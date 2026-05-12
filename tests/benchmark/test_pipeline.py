@@ -33,14 +33,14 @@ def test_rust_code_read_file_auto_advances_and_redundant_advance_noops(
 
     assert pipeline.current_stage_name() == "read_code"
 
-    outcome = pipeline.record("read_file", 0, "pub fn f() {}", "")
+    outcome = pipeline.record("read_file", 0, "pub fn f() {}", "", duration_seconds=0.1)
 
     assert outcome.advanced is True
     assert outcome.next_stage == "cargo_build"
     assert outcome.reason == "goal_completed_advanced"
     assert pipeline.current_stage_name() == "cargo_build"
 
-    stale_advance = pipeline.record("advance_to_next_task", 0, "", "")
+    stale_advance = pipeline.record("advance_to_next_task", 0, "", "", duration_seconds=0.1)
 
     assert stale_advance.advanced is False
     assert stale_advance.reason == "stage_not_passed"
@@ -52,7 +52,7 @@ def test_goal_tool_auto_advances_and_reports_next_stage(tmp_path: Path) -> None:
     pipeline.change_task(1)
     pipeline.current_stage_passed = False
 
-    outcome = pipeline.record("cargo_build", 0, "", "")
+    outcome = pipeline.record("cargo_build", 0, "", "", duration_seconds=0.1)
 
     assert outcome.advanced is True
     assert outcome.next_stage == "test_writing"

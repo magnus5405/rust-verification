@@ -135,6 +135,7 @@ def test_advance_to_next_task_is_allowed_initially_when_goal_is_NONE(tmp_path: P
         exit_code=0,
         stdout="",
         stderr="",
+        duration_seconds=0.1,
     )
     
     # Assert that we advance to the next stage

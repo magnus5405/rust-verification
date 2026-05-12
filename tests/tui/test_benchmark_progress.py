@@ -43,7 +43,7 @@ async def test_benchmark_progress_header_tracks_pipeline_stage(tmp_path: Path) -
             progress_meta = app.query_one("#progress-meta", Static)
             assert "Stage 1/7" in str(progress_meta.render())
 
-            pipeline.record("read_file", 0, "pub fn f() {}", "")
+            pipeline.record("read_file", 0, "pub fn f() {}", "", duration_seconds=0.1)
             app.session_controller._set_progress_completed_steps()
             await pilot.pause(0.2)
 
@@ -74,7 +74,7 @@ async def test_benchmark_progress_header_updates_from_stream_event(tmp_path: Pat
                 bench_log=lambda _line: None,
                 pipeline_state=pipeline,
             )
-            pipeline.record("read_file", 0, "pub fn f() {}", "")
+            pipeline.record("read_file", 0, "pub fn f() {}", "", duration_seconds=0.1)
             handler(
                 SimpleNamespace(
                     type=SDKSessionEventType.TOOL_EXECUTION_COMPLETE,
