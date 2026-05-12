@@ -173,3 +173,78 @@ async def test_sequential_aeneas_proof_stage_exposes_lean_lsp_tools(
     # Expect lean-lsp MCP servers during the Aeneas proof stage. This assertion
     # fails today because the session config does not include them.
     assert "lean-lsp" in session_cfg.get_mcp_servers()
+
+
+@pytest.mark.asyncio
+async def test_continuous_aeneas_exposes_lean_lsp_tools(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Continuous Aeneas runs should include lean-lsp MCP servers."""
+
+    workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
+    workspace = workspace_mgr.create("run_001", overwrite=True)
+    (workspace / "metrics").mkdir(parents=True, exist_ok=True)
+    _make_lean_project(workspace / "proofs")
+
+    model_configuration = ModelConfiguration(
+        model_name="fake-model",
+        provider=ProviderConfig(
+            provider_id="copilot",
+            provider_kind=SDKProviderKind.COPILOT,
+            wire_api=WireApiKind.COMPLETIONS,
+            api_key=None,
+            base_url=None,
+        ),
+        client_id=SDKClientKind.COPILOT_CLIENT,
+    )
+    task_configuration = TaskConfiguration(
+        benchmark_name="run_001",
+        task_type=PipelineType.RUST_CODE_AENEAS,
+        turn_type=BenchmarkTurnType.CONTINUOUS,
+        task_id="increment",
+        verification_method="aeneas",
+        input_type="rust_code",
+        prepared_workspace=workspace,
+    )
+    config = BenchmarkConfiguration(
+        models=ModelProfile(profile_id="fake", main_model=model_configuration),
+        task=task_configuration,
+        max_retries=0,
+        workspace_root=tmp_path,
+    )
+
+    class _FakeTaskLoader:
+        def resolve(self, task_id: str) -> SimpleNamespace:
+            return SimpleNamespace(
+                task_id=task_id,
+                name="Increment",
+                input_type="rust_code",
+                verification_method="aeneas",
+            )
+
+        @staticmethod
+        def materialize(**_kwargs: object) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.PredefinedTaskLoader",
+        _FakeTaskLoader,
+    )
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.BenchmarkController._start_verification_workspace_prewarm",
+        lambda *_args, **_kwargs: None,
+    )
+
+    controller = BenchmarkController(callback=lambda _msg: None)
+    controller._model_manager = _CapturingModelManager()  # type: ignore[assignment]
+
+    view = await controller.start_with_configuration(config)
+    await view.wait()
+
+    session_cfg = controller._model_manager.session_cfg
+    assert session_cfg is not None
+
+    # Expect lean-lsp MCP servers in continuous Aeneas sessions.
+    assert "lean-lsp" in session_cfg.get_mcp_servers()
