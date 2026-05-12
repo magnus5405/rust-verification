@@ -210,7 +210,7 @@ class BenchmarkController:
 
         try:
             pipeline = self._pipeline
-            aggregate = BenchmarkSessionOutcome(pipeline_state=pipeline)
+            aggregate = BenchmarkSessionOutcome(pipeline_record=[])
             handoff_context = "No previous stage context yet."
 
             number_of_pipeline_stages = pipeline.get_total_steps()
@@ -249,11 +249,11 @@ class BenchmarkController:
                     tool_names=tool_names
                 )
 
+                aggregate.pipeline_record += outcome.pipeline_record
                 aggregate.input_tokens += outcome.input_tokens
                 aggregate.output_tokens += outcome.output_tokens
-                aggregate.llm_turn_seconds += outcome.llm_turn_seconds
-                aggregate.response_text = outcome.response_text
-                aggregate.pipeline_state = outcome.pipeline_state or pipeline
+                aggregate.llm_turn_elapsed_seconds += outcome.llm_turn_elapsed_seconds
+
                 if outcome.session_error:
                     aggregate.session_error = outcome.session_error
                     return aggregate

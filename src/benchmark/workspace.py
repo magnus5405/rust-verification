@@ -236,8 +236,8 @@ class BenchmarkWorkspace:
             row: Dict[str, Any] = {
                 "stage": record.stage,
                 "exit_code": record.exit_code,
-                "stdout": record.stdout,
-                "stderr": record.stderr,
+                "tool_name": record.tool_name,
+                
             }
             if record.duration_seconds is not None:
                 row["duration_seconds"] = record.duration_seconds

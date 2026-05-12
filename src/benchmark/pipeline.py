@@ -149,7 +149,7 @@ class Pipeline:
     workspace_root: Path = Path(".")
     steps: list[PipelineStep] = []
     _active_step: int = 0
-    log: list[PipelineStageRecord] = []
+    log: list[PipelineRecordOutcome] = []
     task_log: list[tuple[str, str]] = []  # List of (task name, task summary) tuples, ordered from oldest to newest.
     
 
@@ -159,7 +159,6 @@ class Pipeline:
         workspace_root: Path,
         turn_type: BenchmarkTurnType,
         pipeline_steps: list[PipelineStep],
-        current_stage_passed: bool = False,
         
     ) -> None:
         self.name = name
@@ -346,12 +345,13 @@ class Pipeline:
         current_stage = self.current_stage_name() or tool_name
         goal_tool = self._current_goal() if 0 <= self._active_step < len(self.steps) else ""
         self.log.append(
-            PipelineStageRecord(
-                stage=current_stage,
+            self._make_record_outcome(
+                current_stage=current_stage,
                 tool_name=tool_name,
                 exit_code=exit_code,
-                stdout=stdout,
-                stderr=stderr,
+                goal_tool=goal_tool,
+                advanced=False,
+                reason="",
                 duration_seconds=duration_seconds,
                 timestamp_milliseconds=timestamp,
             )
@@ -449,45 +449,6 @@ class Pipeline:
 
         return advanced, reason
 
-    def on_src_written(self) -> None:
-        """Reset build/test/verification state after source edits."""
-        self.build_passed = False
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def on_tests_written(self) -> None:
-        """Reset test-dependent verification state after test edits."""
-        self.tests_passed = False
-        self.hax_passed = False
-        self.lake_passed = False
-
-    def summary(self) -> dict[str, Any]:
-        """Return the pipeline state in the legacy metrics/test shape."""
-        return {
-            "build_passed": self.build_passed,
-            "tests_passed": self.tests_passed,
-            "hax_passed": self.hax_passed,
-            "lake_passed": self.lake_passed,
-            "tests_subagent_ran": self.tests_subagent_ran,
-            "unit_tests_subagent_ran": self.unit_tests_subagent_ran,
-            "prop_tests_subagent_ran": self.prop_tests_subagent_ran,
-            "hax_subagent_ran": self.hax_subagent_ran,
-            "tests_present_once": self.tests_present_once,
-            "tests_passed_once": self.tests_passed_once,
-            "hax_annotations_present_once": self.hax_annotations_present_once,
-            "stages": [
-                {
-                    "stage": record.stage,
-                    "tool_name": record.tool_name,
-                    "exit_code": record.exit_code,
-                    "stdout": record.stdout,
-                    "stderr": record.stderr,
-                    "duration_seconds": record.duration_seconds,
-                }
-                for record in self.log
-            ],
-        }
 
     def get_system_prompt(self, turn_type: BenchmarkTurnType | None = None) -> str:
         effective_turn = turn_type if turn_type is not None else self.turn_type
