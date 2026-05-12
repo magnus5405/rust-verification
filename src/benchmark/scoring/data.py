@@ -33,9 +33,7 @@ class CommonBenchmarkDataPayload:
     coverage_error: Optional[str]
     lean_attempts: int
     lean_build_success: bool
-    lean_build_success_achieved: bool
     lean_has_sorry: bool
-    lean_valid: bool
     response_length: int
     build_passed: bool
     tests_passed: bool
@@ -63,6 +61,9 @@ class CommonBenchmarkDataCalculator:
         self.output_tokens = outcome.output_tokens
         self.tokens_total = outcome.input_tokens + outcome.output_tokens
 
+        self.lean_attempts = self._calculate_lake_build_attempts()
+        self.lean_build_success = self._calculate_lake_build_success()
+
         self.tests_subagent_ran = self._calculate_test_subagent_ran()
         self.unit_tests_subagent_ran = self._calculate_unit_test_subagent_ran()
         self.prop_tests_subagent_ran = self._calculate_prop_test_subagent_ran()
@@ -74,6 +75,24 @@ class CommonBenchmarkDataCalculator:
 
         # Pipeline flags calculated from pipeline_record
         self.build_passed = self._calculate_build_passed()
+
+    def _calculate_lake_build_attempts(self) -> int:
+        """Calculate the number of Lake build attempts in the pipeline record."""
+        attempts = 0
+        for record in self.pipeline_record:
+            if record.tool_name == "lake_build":
+                attempts += 1
+        return attempts
+
+    def _calculate_lake_build_success(self) -> bool:
+        """Calculate whether any Lake build succeeded in the pipeline record."""
+        for record in self.pipeline_record:
+            if record.tool_name == "lake_build" and record.exit_code == 0:
+                return True
+        return False
+    
+    def _calculate_lake_has_sorry(self) -> bool:
+        """"""
 
     def _calculate_tests_passed_once(self) -> bool:
         """Calculate whether tests passed at least once in the pipeline record."""
