@@ -13,7 +13,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Literal, Optional
 from lean_lsp_mcp import main as lean_lsp_mcp_main
 
 from rich.console import Group
@@ -157,31 +157,23 @@ async def send_prompt_and_wait_benchmark_turn(
 
 
 def benchmark_skill_directories(
-    verification_method: str | None = None,
-    skill_names: set[str] | None = None,
-) -> list[str]:
-    """Return SDK skill directories for the selected verification method."""
+        allowed_skills: set[str]
+    ) -> list[str]:
+    """Return a list of all benchmark skill directories."""
+
+    
     if not _BENCHMARK_SKILLS_ROOT.is_dir():
         return []
-    if skill_names is not None:
-        directories: list[str] = []
-        for skill_name in sorted(skill_names):
-            candidates = [
-                _BENCHMARK_SKILLS_ROOT / skill_name,
-                _BENCHMARK_SKILLS_ROOT / (verification_method or "") / skill_name,
-            ]
-            for candidate in candidates:
-                if candidate.is_dir():
-                    directories.append(str(candidate))
-                    break
-        return directories
-    if verification_method == "aeneas":
-        aeneas_skills = _BENCHMARK_SKILLS_ROOT / "aeneas"
-        directories = [str(_BENCHMARK_SKILLS_ROOT)]
-        if aeneas_skills.is_dir():
-            directories.append(str(aeneas_skills))
-        return directories
-    return [str(_BENCHMARK_SKILLS_ROOT)]
+
+    skill_directories = []
+    skill_groups = {p for p in _BENCHMARK_SKILLS_ROOT.iterdir() if p.is_dir()}
+    skill_names: list[str] = []
+    for group in skill_groups:
+        for skill_name in group.iterdir():
+            if skill_name.is_dir() and skill_name.name in allowed_skills:
+                skill_directories.append(_BENCHMARK_SKILLS_ROOT / group / skill_name)
+    
+    return skill_directories
 
 
 def aeneas_mcp_server(
@@ -1076,6 +1068,7 @@ async def run_benchmark_session(
     running_started_at: Optional[float],
     bench_log_write: Callable[[str], None],
     model_capabilities: Any | None = None,
+    skill_directories: Optional[list[str]] = None,
     send_timeout: float = 2400.0,
     on_lean_retry: Callable[[int, int], None] | None = None,
     use_native_custom_agents: bool = True,
@@ -1133,6 +1126,7 @@ async def run_benchmark_session(
         provider_config=provider_config,
         model_capabilities=model_capabilities,
         available_tool_names=list(tool_names),
+        skill_directories=skill_directories or [],
         tools=tools,
         model=model_configuration.model_name,
         streaming=True,
@@ -1149,11 +1143,6 @@ async def run_benchmark_session(
         include_sub_agent_streaming_events=True,
     )
     session_cfg.set_config_directory(workspace / "agent")
-
-    session_cfg.skill_directories = benchmark_skill_directories(
-        "aeneas" if "aeneas" in task_name else "hax",
-        skill_names=skill_names,
-    )
 
     if reasoning:
         session_cfg.reasoning_effort = reasoning

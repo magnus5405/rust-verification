@@ -223,6 +223,14 @@ class Pipeline:
             f"Active step index {self._active_step} is out of range for pipeline '{self.name}'"
         )
 
+    def get_step(self, index: int) -> PipelineStep:
+        """Return the configured step for a given stage index."""
+        if 0 <= index < len(self.steps):
+            return self.steps[index]
+        raise IndexError(
+            f"Requested step index {index} is out of range for pipeline '{self.name}'"
+        )
+
     def get_current_task_description(self) -> str:
         """Return the current stage's prompt as the task description."""
         return self.current_step().prompt

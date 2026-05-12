@@ -67,6 +67,60 @@ def test_aeneas_skill_directories_include_subagent_and_aeneas_roots() -> None:
     assert any(path.name == "aeneas" for path in directories)
 
 
+@pytest.mark.asyncio
+async def test_run_benchmark_session_skill_dirs_include_aeneas_root(
+    tmp_path: Path,
+) -> None:
+    """Skill directories should include the Aeneas category root, not only leaf skills."""
+    workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
+    workspace = workspace_mgr.create("run_001", overwrite=True)
+    _make_lean_project(workspace / "proofs")
+    pipeline: Any = _DummyPipeline()
+    model_manager = _StubModelManager(tmp_path)
+    task_configuration = _make_task_configuration(
+        "rust_code_aeneas",
+        PipelineType.RUST_CODE_AENEAS,
+    )
+    model_configuration = _make_model_configuration()
+    skill_names = {"aeneas-lean-core", "lean-lsp-mcp"}
+
+    monkeypatcher = pytest.MonkeyPatch()
+    monkeypatcher.setattr(
+        "src.benchmark.orchestration.benchmark_session.create_benchmark_tools",
+        lambda *args, **kwargs: ([], pipeline),
+    )
+    try:
+        await run_benchmark_session(
+            modelManager=model_manager,
+            sdk=SDKClientKind.COPILOT_CLIENT,
+            workspace=workspace,
+            workspace_mgr=workspace_mgr,
+            reasoning="low",
+            model_configuration=model_configuration,
+            task_configuration=task_configuration,
+            task_definition_id="addition",
+            specialist_runner=_noop_specialist_runner,
+            system_prompt="You are a helpful verification assistant.",
+            tool_names=set(),
+            on_tool_output=lambda _line: None,
+            stream_bridge=HeadlessBenchmarkBridge(),
+            running_started_at=None,
+            bench_log_write=lambda _line: None,
+            skill_names=skill_names,
+        )
+    finally:
+        monkeypatcher.undo()
+
+    assert model_manager.session_cfg is not None
+    skill_dirs = [Path(item) for item in model_manager.session_cfg.skill_directories]
+    repo_root = Path(__file__).resolve().parents[3]
+    expected_root = repo_root / ".github" / "skills" / "aeneas"
+    unexpected_leaf = expected_root / "aeneas-lean-core"
+
+    assert expected_root in skill_dirs
+    assert unexpected_leaf not in skill_dirs
+
+
 class _CollectingBridge(HeadlessBenchmarkBridge):
     def __init__(self) -> None:
         super().__init__()
