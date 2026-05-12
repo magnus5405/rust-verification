@@ -13,19 +13,6 @@ from src.benchmark.instructions.prompt import construct_stage_summary_list, cons
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
 PIPELINE_DIR: Path = Path(__file__).resolve().parent / "pipelines"
-_SUMMARY_FLAG_NAMES = (
-    "build_passed",
-    "tests_passed",
-    "hax_passed",
-    "lake_passed",
-    "tests_subagent_ran",
-    "unit_tests_subagent_ran",
-    "prop_tests_subagent_ran",
-    "hax_subagent_ran",
-    "tests_present_once",
-    "tests_passed_once",
-    "hax_annotations_present_once",
-)
 
 
 def _normalize_relative_path(path: str) -> str:
@@ -184,21 +171,12 @@ class Pipeline:
         self._active_step = 0
         self.log = []
         self.logger = lambda message: None
-        self._summary_state = {name: False for name in _SUMMARY_FLAG_NAMES}
         self._ignore_next_manual_advance = False
 
     def __post_init__(self) -> None:
         self.workspace_root = self.workspace_root.resolve()
 
-    def __getattr__(self, name: str) -> Any:
-        if name in _SUMMARY_FLAG_NAMES:
-            return self._summary_state[name]
-        raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
-
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in _SUMMARY_FLAG_NAMES and "_summary_state" in self.__dict__:
-            self._summary_state[name] = bool(value)
-            return
         super().__setattr__(name, value)
 
     def set_logger(self, logger: Callable[[str], None]) -> None:
