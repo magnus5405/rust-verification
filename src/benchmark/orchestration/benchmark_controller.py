@@ -169,6 +169,7 @@ class BenchmarkController:
         view.completed = True
         view.is_active = False
         self._play_completion_sound(outcome.session_error is None)
+        outcome.save_as_json(workspace / "metrics/outcome.json")
         return outcome
 
     async def run_continuous_benchmark(

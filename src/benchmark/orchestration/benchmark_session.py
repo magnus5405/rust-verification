@@ -7,6 +7,7 @@ Used by the benchmark TUI and headless CLI repeats. UI differences are bridged v
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 import time
@@ -914,7 +915,7 @@ class BenchmarkStreamHandler:
 # ---------------------------------------------------------------------------
 
 
-@dataclass
+
 class BenchmarkSessionOutcome:
     pipeline_record: list[PipelineRecordOutcome]
     response_text: Optional[str] = None
@@ -924,6 +925,52 @@ class BenchmarkSessionOutcome:
     llm_turn_elapsed_seconds: float = 0.0
     pipeline_state: Optional[Pipeline] = None
     
+    def __init__(
+            self,
+            pipeline_record: list[PipelineRecordOutcome],
+            response_text: Optional[str] = None,
+            session_error: Optional[str] = None,
+            input_tokens: int = 0,
+            output_tokens: int = 0,
+            llm_turn_elapsed_seconds: float = 0.0,
+            pipeline_state: Optional[Pipeline] = None,
+    ):
+        self.pipeline_record = pipeline_record
+        self.response_text = response_text
+        self.session_error = session_error
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+        self.llm_turn_elapsed_seconds = llm_turn_elapsed_seconds
+        self.pipeline_state = pipeline_state
+
+    def save_as_json(self, path: Path) -> None:
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "pipeline_record": [record.to_dict() for record in self.pipeline_record],
+                    "response_text": self.response_text,
+                    "session_error": self.session_error,
+                    "input_tokens": self.input_tokens,
+                    "output_tokens": self.output_tokens,
+                    "llm_turn_elapsed_seconds": self.llm_turn_elapsed_seconds,
+                },
+                f,
+                indent=2,
+            )
+
+    @classmethod
+    def load_from_json(cls, path: Path) -> "BenchmarkSessionOutcome":
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+            pipeline_record = [PipelineRecordOutcome.from_dict(record) for record in data.get("pipeline_record", [])]
+            return cls(
+                pipeline_record=pipeline_record,
+                response_text=data.get("response_text"),
+                session_error=data.get("session_error"),
+                input_tokens=data.get("input_tokens", 0),
+                output_tokens=data.get("output_tokens", 0),
+                llm_turn_elapsed_seconds=data.get("llm_turn_elapsed_seconds", 0.0),
+            )
     
 
 
