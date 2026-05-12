@@ -146,21 +146,17 @@ def create_benchmark_tools(
     workspace: Path,
     pipeline_mode: str,
     tool_names: set[str],
+    pipeline: Pipeline,
     specialist_runner: SpecialistRunner,
     logger: Callable[[str], None] | None = None,
     on_output: Callable[[str], None] | None = None,
-    metrics: Any | None = None,
-    pipeline_state: Pipeline | None = None,
-    turn_type: BenchmarkTurnType = BenchmarkTurnType.CONTINUOUS,
 ) -> tuple[list[ToolDef], Pipeline]:
     """Return benchmark tools bound to *workspace* and the pipeline state."""
     ws = workspace.resolve()
-    pipeline = pipeline_state or Pipeline.load(pipeline_mode, ws, turn_type=turn_type)
 
     runtime = ToolRuntime(
         workspace=ws,
         specialist_runner=specialist_runner,
-        metrics=metrics,
         on_output=on_output,
         logger=logger or _noop_logger,
         pipeline=pipeline,
