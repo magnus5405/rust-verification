@@ -154,7 +154,7 @@ def _denied_tool_result(
         "stderr": message,
         "error": message,
     }
-    pipeline = outcome.as_dict()
+    pipeline = outcome.to_dict()
     if pipeline.get("message"):
         result["pipeline"] = pipeline
     return result

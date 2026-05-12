@@ -202,7 +202,7 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict[str,
         raw["stderr"],
         duration_seconds=lake_dt,
     )
-    raw["pipeline"] = outcome.as_dict()
+    raw["pipeline"] = outcome.to_dict()
     return format_result(raw)
 
 

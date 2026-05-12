@@ -42,7 +42,7 @@ async def cargo_hax_into_lean(
         raw["stderr"],
         duration_seconds=hd,
     )
-    raw["pipeline"] = outcome.as_dict()
+    raw["pipeline"] = outcome.to_dict()
     result = format_result(raw)
     if raw["exit_code"] == 0:
         lean_dir = default_lake_dir(runtime.ws, "proofs")
