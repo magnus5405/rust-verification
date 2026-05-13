@@ -25,6 +25,7 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 ## Forbidden behavior
 - Never output smoke-only tests (e.g., only `assert!(true)`).
 - Never emit call-only tests without assertions when semantics are inferable.
+- Never assert tautologies like `assert_eq!(x, x)` or compare a value only to itself.
 - Never leave placeholders or malformed Rust (e.g., `let arr: = ;`, `vec!;`).
 - Do not edit files outside test outputs.
 - Do not use wrapper functions like wrapping_sub, wrapping_add, etc. in tests unless they are part of the crate under test. Tests should call the actual functions from the library directly.
