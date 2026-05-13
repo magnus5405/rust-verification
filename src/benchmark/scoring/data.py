@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from src.benchmark.benchmark import scan_extraction_for_sorry
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 
 
@@ -100,7 +101,9 @@ class CommonBenchmarkDataCalculator:
         # and use other code already defined to scan for sorry declarations in the
         # generated code (avoid scanning for sorry in the Lean dependencies)
         #fake it
-        return False
+        work_space = self.pipeline_state.get_workspace()
+        proofs_sub_dir = work_space / "proofs"
+        return scan_extraction_for_sorry(work_space, proofs_sub_dir)
 
     def _calculate_tests_passed_once(self) -> bool:
         """Calculate whether tests passed at least once in the pipeline record."""
