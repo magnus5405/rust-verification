@@ -22,27 +22,34 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.models.provider_profiles import copilot_provider_config_for_provider
-from src.tui.config.services.config_loader import load_screen_settings
+from src.models.provider_profiles import copilot_provider_config_for_provider, normalize_provider_type
 from src.tui.config.services.provider_models import discover_provider_models
 from src.tui.models import ResolvedProviderConfig
 
 
-def _get_sdk_api_key(sdk_id: str) -> str:
-    """Resolve an SDK token from persistent settings or environment fallback."""
-
-    _, resolved = load_screen_settings()
-    token = resolved.sdks.get(sdk_id, None)
-    if token and token.api_key:
-        return token.api_key
-    provider = resolved.providers.get(sdk_id, None)
-    if provider and provider.api_key:
-        return provider.api_key
-    if sdk_id == "copilot":
-        raise EnvironmentError(
-            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
-        )
-    raise EnvironmentError(f"{sdk_id} credentials are not configured.")
+def _validate_provider_credentials(provider: ResolvedProviderConfig) -> None:
+    """Validate that required credentials are configured for the provider type.
+    
+    Raises EnvironmentError if required credentials are missing.
+    """
+    provider_type = normalize_provider_type(provider.type)
+    
+    if provider_type == "copilot":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+            )
+    elif provider_type == "openai":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "OpenAI API key is required. Add it in the Configuration screen or set OPENAI_API_KEY environment variable."
+            )
+    elif provider_type == "anthropic":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "Anthropic API key is required. Add it in the Configuration screen or set ANTHROPIC_API_KEY environment variable."
+            )
+    # ollama and openai-compatible don't require API keys (just need endpoint/base_url)
 
 
 class _AllowAllToolRequestHandler(ToolRequestHandler):
@@ -113,7 +120,11 @@ class SdkConfigModelProvider(ConfigModelInterface):
     async def start(self) -> None:
         if self._started:
             return
-        await self._client.start()
+        # Only start the Copilot SDK client for Copilot provider type
+        # For custom providers (Ollama, OpenAI, etc.), the client doesn't need to be started
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            await self._client.start()
         self._started = True
 
     async def stop(self) -> None:
@@ -121,36 +132,52 @@ class SdkConfigModelProvider(ConfigModelInterface):
             await self._client.stop_session()
         except Exception:
             pass
-        await self._client.stop()
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            await self._client.stop()
         self._started = False
 
     async def get_authenticated_user(self) -> str | None:
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type != "copilot":
+            return None
         if not self._started:
             await self.start()
         user = await self._client.get_authenticated_user()
         if user:
             return user
-        if self._sdk_id == "copilot":
-            return SettingsManager.get_github_user()
-        return None
+        return SettingsManager.get_github_user()
 
     async def list_models(self) -> list[ModelSelectionOption]:
-        if not self._started:
-            await self.start()
-        return await discover_provider_models(
-            self._provider,
-            hosted_model_discovery=self._client.list_models,
-        )
+        # Validate provider credentials before attempting to list models
+        _validate_provider_credentials(self._provider)
+        
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            if not self._started:
+                await self.start()
+            return await discover_provider_models(
+                self._provider,
+                hosted_model_discovery=self._client.list_models,
+            )
+        else:
+            # For non-copilot providers, discover models without needing client startup
+            return await discover_provider_models(
+                self._provider,
+                hosted_model_discovery=self._client.list_models,
+            )
 
     async def create_chat_session(
         self,
         model_id: str,
         reasoning_effort: str | None = None,
     ) -> ConfigChatSessionInterface:
-        if not self._started:
-            await self.start()
-        if self._client.get_session() is not None:
-            await self._client.stop_session()
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            if not self._started:
+                await self.start()
+            if self._client.get_session() is not None:
+                await self._client.stop_session()
         session_cfg = SessionConfiguration(
             client=self._sdk_id,
             model=model_id,
