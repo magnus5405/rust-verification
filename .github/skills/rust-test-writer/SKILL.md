@@ -16,7 +16,10 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 - Prefer semantic assertions with `assert_eq!` whenever expected output can be inferred.
 - Add deterministic behavior checks (`let first = ...; let second = ...; assert_eq!(first, second);`).
 - Cover edge/boundary values when relevant (e.g., index 0 and last index for array access).
-- When writing a unit test which can happen to panic, use `#[should_panic]` to assert that the panic occurs as expected.
+- When the source code has an intentional or likely panic path, write a dedicated `#[should_panic]` test for that invalid input.
+- Prefer `#[should_panic(expected = "...")]` when the panic message is visible in the source code.
+- For functions involving indexing, slicing, division, parsing, `unwrap`, `expect`, or explicit `panic!`, inspect the source for panic paths and test them when meaningful.
+- Test valid boundary values separately from invalid panic cases.
 - Use concrete literals, not placeholders.
 
 ## Forbidden behavior
@@ -26,6 +29,8 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 - Do not edit files outside test outputs.
 - Do not use wrapper functions like wrapping_sub, wrapping_add, etc. in tests unless they are part of the crate under test. Tests should call the actual functions from the library directly.
 - Do not use `#[path = "../src/lib.rs"] mod ...` or `include!("../src/lib.rs")` in integration tests: that compiles the library source a second time inside the test crate and makes `cargo llvm-cov` report 0% on `src/lib.rs`. Always `use <crate_name>::*;` so tests execute the real library crate.
+- Do not mark normal semantic tests with `#[should_panic]`; panic tests must correspond to invalid inputs or documented panic behavior.
+- Do not hide unexpected panics by using broad `#[should_panic]` when the panic message is known and can be checked with `expected = "..."`
 
 ## Output quality gates (must pass)
 - `cargo test` compiles and runs.
@@ -71,5 +76,26 @@ fn test_square_deterministic() {
 	let first = square(7);
 	let second = square(7);
 	assert_eq!(first, second);
+}
+```
+
+```rs
+use divide_non_zero_result::*;
+
+#[test]
+fn test_divide_valid_input() {
+    assert_eq!(divide_non_zero_result(10, 2), 5);
+}
+
+#[test]
+#[should_panic(expected = "Divide-by-zero error")]
+fn test_divide_panics_on_zero_divisor() {
+    divide_non_zero_result(10, 0);
+}
+
+#[test]
+#[should_panic(expected = "Divide result is zero")]
+fn test_divide_panics_when_result_would_be_zero() {
+    divide_non_zero_result(1, 10);
 }
 ```
