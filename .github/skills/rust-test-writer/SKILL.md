@@ -16,6 +16,7 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 - Prefer semantic assertions with `assert_eq!` whenever expected output can be inferred.
 - Add deterministic behavior checks (`let first = ...; let second = ...; assert_eq!(first, second);`).
 - Cover edge/boundary values when relevant (e.g., index 0 and last index for array access).
+- When writing a unit test which can happen to panic, use `#[should_panic]` to assert that the panic occurs as expected.
 - Use concrete literals, not placeholders.
 
 ## Forbidden behavior
@@ -23,6 +24,7 @@ Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a c
 - Never emit call-only tests without assertions when semantics are inferable.
 - Never leave placeholders or malformed Rust (e.g., `let arr: = ;`, `vec!;`).
 - Do not edit files outside test outputs.
+- Do not use wrapper functions like wrapping_sub, wrapping_add, etc. in tests unless they are part of the crate under test. Tests should call the actual functions from the library directly.
 - Do not use `#[path = "../src/lib.rs"] mod ...` or `include!("../src/lib.rs")` in integration tests: that compiles the library source a second time inside the test crate and makes `cargo llvm-cov` report 0% on `src/lib.rs`. Always `use <crate_name>::*;` so tests execute the real library crate.
 
 ## Output quality gates (must pass)
