@@ -400,12 +400,6 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
-        #append the available tools list to a file in /workspaces/rust-verification/logs for debugging
-        with open("/workspaces/rust-verification/logs/available_tools.log", "a") as f:
-            f.write(f"Session config tools: {getattr(session_cfg, 'tools', [])}\n")
-            f.write(f"Session config available_tools: {getattr(session_cfg, 'available_tools', [])}\n")
-            f.write(f"Adapted Copilot tools: {[tool.name for tool in copilot_tools]}\n")
-            f.write(f"Final allowed tool names: {allowed_tool_names}\n")
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
