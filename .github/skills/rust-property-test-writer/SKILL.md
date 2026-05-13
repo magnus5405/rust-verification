@@ -31,3 +31,16 @@ Generate meaningful Rust property-based tests for benchmark crates using `propte
 - Do not generate unbounded or huge collections unless the function specifically requires them.
 - Do not write propertybased test which can happen to have a panic instance, you must avoid the panic bounds and only add test cases that are in the valid domain of values for the function under test.
 
+```rs
+proptest! {
+    #[test]
+    fn divide_is_deterministic(a in any::<u32>(), b in any::<u32>()) {
+        prop_assume!(b != 0);
+
+        let first = divide(a, b);
+        let second = divide(a, b);
+
+        prop_assert_eq!(first, second);
+    }
+}
+```
