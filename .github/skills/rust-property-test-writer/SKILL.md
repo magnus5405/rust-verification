@@ -29,4 +29,5 @@ Generate meaningful Rust property-based tests for benchmark crates using `propte
 - Do not write call-only properties without assertions.
 - Do not use wrapper functions like `wrapping_add`, `wrapping_sub`, etc. in tests unless they are part of the crate under test.
 - Do not generate unbounded or huge collections unless the function specifically requires them.
+- Do not write propertybased test which can happen to have a panic instance, you must avoid the panic bounds and only add test cases that are in the valid domain of values for the function under test.
 
