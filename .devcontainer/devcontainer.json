@@ -11,9 +11,14 @@
     "customizations": {
         "vscode": {
             "extensions": [
+                "ms-vscode-remote.remote-containers",
                 "ms-python.python",
+                "ms-python.vscode-python-envs",
                 "ms-python.black-formatter",
-                "charliermarsh.ruff"
+                "charliermarsh.ruff",
+                "ms-python.mypy-type-checker",
+                "leanprover.lean4",
+                "openai.chatgpt"
             ],
             "settings": {
                 "python.defaultInterpreterPath": "/opt/venv/bin/python3"
