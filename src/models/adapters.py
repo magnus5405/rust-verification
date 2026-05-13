@@ -308,7 +308,7 @@ class _CopilotClientAdapterImpl(SDKClient):
     def __init__(
         self,
         copilot_impl: CopilotClientImpl,
-        logger: Callable[[str], None],
+        logger: Callable[[str], None] = lambda _msg: None,
         *,
         permission_handler: Any = None,
     ) -> None:
@@ -352,6 +352,10 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         copilot_tools = adapt_copilot_tools(getattr(session_cfg, "tools", []) or [])
 
+        allowed_tool_names: list[str] = []
+        for copilot_tool in copilot_tools:
+            allowed_tool_names.append(copilot_tool.name)
+
         permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
         )
@@ -359,6 +363,8 @@ class _CopilotClientAdapterImpl(SDKClient):
             raise RuntimeError("Attempt to create a session without a permission handler")
 
         copilot_permission_handler = CopilotRequestHandler(permission_handler, self.logger)
+
+
 
         # Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
@@ -390,6 +396,7 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
+            "available_tools": allowed_tool_names,
             "excluded_tools": EXCLUDED_COPILOT_TOOLS,
             "streaming": bool(getattr(session_cfg, "streaming", False)),
             "include_sub_agent_streaming_events": bool(

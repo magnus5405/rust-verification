@@ -1,7 +1,7 @@
 # mypy: disable-error-code="assignment,no-untyped-def"
 from __future__ import annotations
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -30,6 +30,10 @@ class _FakeModelManager:
 
     def get_available_clients(self) -> list[str]:
         return self.available_clients
+
+    def set_logger(self, logger: Callable[[str], None]) -> None:
+        del logger
+        pass
 
     def get_client(self, client_id: str):
         models = self.available_models.get(client_id, [])
