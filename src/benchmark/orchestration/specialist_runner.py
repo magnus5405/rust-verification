@@ -341,6 +341,7 @@ class SpecialistRunnerFactory:
     logger: Callable[[str], None]
     workspace: Optional[Path]
     subagent_log_factory: Callable[[str], Callable[[str], None]] | None
+    skill_names: list[str]
 
     def __init__(
         self,
@@ -355,6 +356,7 @@ class SpecialistRunnerFactory:
         skill_directories: list[str],
         logger: Callable[[str], None],
         workspace: Optional[Path],
+        skill_names: list[str] = [],
         subagent_log_factory: Callable[[str], Callable[[str], None]] | None = None,
     ) -> None:
         """Factory matching the benchmark TUI specialist-runner behavior.
@@ -374,6 +376,7 @@ class SpecialistRunnerFactory:
         self.skill_directories = skill_directories
         self.logger = logger
         self.workspace = workspace
+        self.skill_names = skill_names
         self.subagent_log_factory = subagent_log_factory
 
     def _session_idle_benchmark_turn_complete(self, event: SDKSessionEvent) -> bool:
@@ -474,6 +477,7 @@ class SpecialistRunnerFactory:
                 system_prompt=specialist_system_prompt(agent_name),
                 skill_directories=self.skill_directories,
                 working_directory=self.workspace,
+                skills=self.skill_names,
                 available_tools=[],
             )
             if self.workspace is not None:

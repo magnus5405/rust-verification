@@ -7,7 +7,7 @@ RUST_CODE_AENEAS_TASKS: list[ tuple[str, str]] = [
 	   STAGE_CARGO_BUILD_RUST_CODE),
 	("Generate unit and property tests by delegating with `subagent_generate_rust_tests` to test-writing subagents, then review/improve them with `write_file`. The Rust source is read-only; only edits to the test files are allowed to complete this stage.",
 	   STAGE_GENERATE_UNIT_TESTS),
-    ("Run `cargo_test` to verify that all tests pass. If it fails, use `return_to_previous_task` to return to the previous stage and adjust the tests.",
+    ("Run `cargo_test` to verify that all tests pass. If it fails, return to the previous stage to fix the tests. The Rust source is read-only, and you can't edit the tests in this stage. You must return to the previous stage if the tests do not pass.",
        STAGE_CARGO_TEST),
 	("Load the Aeneas skills (`aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, `proof-patterns`), then complete the generated Aeneas proof skeletons by writing Lean code theorems, and specifications. The Rust source is read-only; only edits to the Aeneas proof/spec files are allowed to complete this stage. Use lean-lsp-mcp to get the status of the missing proof goals as you iterate on the proofs.",
 	   STAGE_ADD_AENEAS_PROOF),

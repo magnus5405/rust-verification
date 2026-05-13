@@ -414,6 +414,7 @@ class BenchmarkController:
             workspace=workspace,
             event_log=_bench_event_log,
             skill_directories=skill_directories,
+            skill_names=enabled_skills,
             logger=_bench_log_line,
             subagent_log_factory=bridge.subagent_output_handler,
         )
@@ -444,6 +445,7 @@ class BenchmarkController:
                 user_prompt_override=user_prompt_override,
                 enable_mcp_servers=enable_mcp_servers,
                 skill_directories=skill_directories,
+                skill_names=enabled_skills,
                 custom_agent_names=custom_agent_names,
             )
             if outcome.pipeline_state is not None:

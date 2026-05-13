@@ -354,6 +354,7 @@ class SessionConfiguration:
     def __init__(
         self,
         permission_handler: ToolRequestHandler,
+        skills: list[str] = [],
         client: str = "",
         model: str = "",
         streaming: bool = False,
@@ -375,6 +376,7 @@ class SessionConfiguration:
     ) -> None:
         self.permission_handler = permission_handler
         self.client = normalize_sdk_client_id(client)
+        self.skills = skills
         self.model = model
         self.streaming = streaming
         self.system_prompt = system_prompt

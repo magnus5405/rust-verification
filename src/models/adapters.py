@@ -356,6 +356,10 @@ class _CopilotClientAdapterImpl(SDKClient):
         for copilot_tool in copilot_tools:
             allowed_tool_names.append(copilot_tool.name)
 
+        #Allow the builtin `skill` tool if any skills are configured, since it's required for using skills.
+        if len(session_cfg.skills) > 0:
+            allowed_tool_names.append("skill")
+
         permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
         )

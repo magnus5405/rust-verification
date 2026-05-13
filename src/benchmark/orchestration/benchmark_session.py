@@ -1149,6 +1149,9 @@ async def run_benchmark_session(
     )
     session_cfg.set_config_directory(workspace / "agent")
 
+    if skill_names is not None:
+        session_cfg.skills = list(skill_names)
+
     if reasoning:
         session_cfg.reasoning_effort = reasoning
 
