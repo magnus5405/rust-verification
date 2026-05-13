@@ -1130,7 +1130,6 @@ async def run_benchmark_session(
         provider_id=provider_id,
         provider_config=provider_config,
         model_capabilities=model_capabilities,
-        available_tool_names=list(tool_names),
         skill_directories=skill_directories or [],
         tools=tools,
         model=model_configuration.model_name,
@@ -1139,6 +1138,7 @@ async def run_benchmark_session(
         permission_handler=modelManager.get_permission_handler(),
         mcp_servers=mcp_servers,
         working_directory=workspace,
+        available_tools=list(tool_names),
         subagent_configurations=(
             custom_agents_config(custom_agent_names) if use_native_custom_agents else []
         ),

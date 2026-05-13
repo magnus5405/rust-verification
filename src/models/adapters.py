@@ -360,15 +360,17 @@ class _CopilotClientAdapterImpl(SDKClient):
         if len(session_cfg.skills) > 0:
             allowed_tool_names.append("skill")
 
+        for tool in (session_cfg.available_tools or []):
+            allowed_tool_names.append(tool)
+
+        #Remove duplicate names
+        allowed_tool_names = list(set(allowed_tool_names))
+
         permission_handler: ToolRequestHandler = (
             getattr(session_cfg, "permission_handler", None) or self._default_permission_handler
         )
-        if permission_handler is None:
-            raise RuntimeError("Attempt to create a session without a permission handler")
 
         copilot_permission_handler = CopilotRequestHandler(permission_handler, self.logger)
-
-
 
         # Convert SubagentConfiguration to the format used by Copilot SDK
         copilot_subagent_configurations: List[CopilotCustomAgentConfig] = []
@@ -398,6 +400,13 @@ class _CopilotClientAdapterImpl(SDKClient):
             getattr(session_cfg, "mcp_servers", None) or {}
         )
 
+        #append the available tools list to a file in /workspaces/rust-verification/logs for debugging
+        with open("/workspaces/rust-verification/logs/available_tools.log", "a") as f:
+            f.write(f"Session config tools: {getattr(session_cfg, 'tools', [])}\n")
+            f.write(f"Session config available_tools: {getattr(session_cfg, 'available_tools', [])}\n")
+            f.write(f"Adapted Copilot tools: {[tool.name for tool in copilot_tools]}\n")
+            f.write(f"Final allowed tool names: {allowed_tool_names}\n")
+
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
             "available_tools": allowed_tool_names,
@@ -416,14 +425,6 @@ class _CopilotClientAdapterImpl(SDKClient):
         provider_config = self._build_copilot_provider_config(session_cfg)
         if provider_config:
             copilot_config_dict["provider"] = provider_config
-
-        available_tools = getattr(session_cfg, "available_tools", None)
-        if available_tools is not None:
-            copilot_config_dict["available_tools"] = available_tools
-
-        available_tool_names = getattr(session_cfg, "available_tool_names", None)
-        if available_tool_names is not None:
-            copilot_config_dict["available_tools"] = available_tool_names
 
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations

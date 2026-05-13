@@ -181,6 +181,8 @@ class BenchmarkController:
         view.completed = True
         view.is_active = False
         self._play_completion_sound(outcome.session_error is None)
+        if not (workspace / "metrics").exists():
+            (workspace / "metrics").mkdir(parents=True, exist_ok=True)
         outcome.save_as_json(workspace / "metrics/outcome.json")
         return outcome
 
@@ -267,7 +269,6 @@ class BenchmarkController:
                     "list_previous_task_summaries",
                 })
 
-
                 outcome = await self._run_single_controller_session(
                     config,
                     workspace,
@@ -345,8 +346,6 @@ class BenchmarkController:
 
         system_prompt: str = pipeline.get_system_prompt(turn_type=turn_type)
         
-        
-
         self._model_manager.set_pipeline(pipeline)
         
         bridge.on_pipeline_initialized(pipeline)
@@ -414,7 +413,7 @@ class BenchmarkController:
             workspace=workspace,
             event_log=_bench_event_log,
             skill_directories=skill_directories,
-            skill_names=enabled_skills,
+            skill_names=list(enabled_skills),
             logger=_bench_log_line,
             subagent_log_factory=bridge.subagent_output_handler,
         )
