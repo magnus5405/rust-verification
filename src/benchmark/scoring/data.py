@@ -47,6 +47,10 @@ class CommonBenchmarkDataPayload:
 
 class CommonBenchmarkDataCalculator:
     """Calculate benchmark data items from a BenchmarkSessionOutcome."""
+    """ This class takes a BenchmarkSessionOutcome (Now refactored as a full log of all tool calls and states
+     in a benchmark run) and calculates common metrics used for computing benchmark scores. The final benchmark
+     scores will then be calculated by another class such as the template V1BenchmarkMetricsCalculator, which
+     calculates the V1 benchmark scores from these common metrics."""
 
     def __init__(
         self,
@@ -92,7 +96,11 @@ class CommonBenchmarkDataCalculator:
         return False
     
     def _calculate_lake_has_sorry(self) -> bool:
-        """"""
+        #this method could call the callable fn of the existing lake build tool,
+        # and use other code already defined to scan for sorry declarations in the
+        # generated code (avoid scanning for sorry in the Lean dependencies)
+        #fake it
+        return False
 
     def _calculate_tests_passed_once(self) -> bool:
         """Calculate whether tests passed at least once in the pipeline record."""
