@@ -262,7 +262,7 @@ class TestSDKConfigurationTui:
         with (
             patch.object(app, "_clear_model_choices") as clear_mock,
             patch.object(app, "_schedule_model_reload_for_connection_change") as reload_mock,
-            patch.object(app, "refresh_bindings"),
+            patch.object(app, "refresh_bindings") as refresh_bindings_mock,
         ):
             app.on_input_changed(
                 MagicMock(input=MagicMock(id="provider-id", value="renamed-profile"))
@@ -270,6 +270,24 @@ class TestSDKConfigurationTui:
 
         clear_mock.assert_not_called()
         reload_mock.assert_not_called()
+        refresh_bindings_mock.assert_not_called()
+
+    def test_wire_api_change_keeps_loaded_model_choices(self) -> None:
+        """Wire API changes affect chat requests, not model discovery."""
+        app = SDKConfiguration()
+        app.state.session = object()
+
+        with (
+            patch.object(app, "_clear_model_choices") as clear_mock,
+            patch.object(app, "_load_models_for_current_form") as load_mock,
+        ):
+            app.on_select_changed(
+                MagicMock(select=MagicMock(id="provider-wire-api", has_focus=True))
+            )
+
+        clear_mock.assert_not_called()
+        load_mock.assert_not_called()
+        assert app.state.session is None
 
     def test_connection_detail_edit_waits_for_input_to_finish(self) -> None:
         """Credential edits should not reload models while the user is typing."""
