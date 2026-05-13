@@ -24,7 +24,7 @@ from src.benchmark.workspace import BenchmarkWorkspace
 # so Docker Desktop for Windows does not have to translate every write.
 workspace_manager = BenchmarkWorkspace(AENEAS_LAKE_CACHE_ROOT / "workspace")
 loader = PredefinedTaskLoader()
-task = loader.resolve("array-access")
+task = loader.resolve("mul")
 workspace = workspace_manager.create("cache", input_type="rust", overwrite=True)
 PredefinedTaskLoader.materialize(workspace, task, verification_method="aeneas")
 asyncio.run(aeneas_init(workspace, lambda x: print(x)))
