@@ -381,6 +381,7 @@ class SessionConfiguration:
         self.streaming = streaming
         self.system_prompt = system_prompt
         self.user_prompt = user_prompt
+        self.available_tool_names = available_tool_names
         self.tools = tools
         self.reasoning_effort = reasoning_effort
         self.skill_directories = skill_directories
