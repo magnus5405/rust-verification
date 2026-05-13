@@ -536,7 +536,6 @@ class SDKConfigurationView:
         if event.select.id == "provider-wire-api":
             if self._syncing_credentials or not event.select.has_focus:
                 return
-            self._clear_model_choices()
             self.state.session = None
             return
 
@@ -595,7 +594,6 @@ class SDKConfigurationView:
             return
 
         if event.input.id == "provider-id":
-            self.refresh_bindings()
             return
 
         if event.input.id in _CONNECTION_DETAIL_INPUT_IDS:
