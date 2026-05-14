@@ -174,4 +174,4 @@ proptest! {
 - Do not write call-only properties without assertions.
 - Do not use wrapper functions like `wrapping_add`, `wrapping_sub` under any circumstance.
 - Do not generate unbounded or huge collections unless the function specifically requires them.
-- Do not write property-based tests that can cause a panic; you must avoid the panic bounds and only add test cases that are in the valid domain of values for the function under test.
+- Do not write property-based tests that can cause a panic, reduce the ranges to not include panic-inducing inputs.
