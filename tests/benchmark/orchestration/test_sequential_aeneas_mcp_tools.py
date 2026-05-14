@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 
@@ -66,7 +66,7 @@ class _CapturingModelManager(ModelManager):
     def set_permission_logger(self, logger):
         del logger
 
-    def get_permission_handler(self):
+    def get_permission_handler(self) -> Callable[[Any], Any]:
         class _Handler:
             def request(self, *args, **kwargs):
                 return True
