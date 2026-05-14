@@ -146,41 +146,66 @@ jobs:
           chown -R 1000:1000 "$GITHUB_WORKSPACE"
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
+      - name: Prepare checked-out workspace container
+        shell: bash
+        run: |
+          CI_CONTAINER="rust-verification-ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          docker rm -f "$CI_CONTAINER" >/dev/null 2>&1 || true
+
+          docker create \
+            --name "$CI_CONTAINER" \
+            -w /workspaces/hax \
+            rust-verification-container:latest \
+            sleep infinity
+          docker start "$CI_CONTAINER"
+
+          docker exec --user root "$CI_CONTAINER" \
+            bash -c 'rm -rf /workspaces/hax && mkdir -p /workspaces/hax && chown vscode:vscode /workspaces/hax'
+          docker cp "$GITHUB_WORKSPACE/." "$CI_CONTAINER:/workspaces/hax"
+          docker exec --user root "$CI_CONTAINER" chown -R vscode:vscode /workspaces/hax
+          docker exec --user vscode -w /workspaces/hax "$CI_CONTAINER" \
+            bash -c 'test -d src && test -d tests && git rev-parse --short HEAD || true'
+
+          echo "CI_CONTAINER=$CI_CONTAINER" >> "$GITHUB_ENV"
       - name: Lint
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
-            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-container:latest \
+            "$CI_CONTAINER" \
             bash -c 'ruff check src'
       - name: Type check
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-container:latest \
+            "$CI_CONTAINER" \
             bash -c 'mypy src'
       - name: Run tests
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$GITHUB_WORKSPACE:/workspaces/hax" \
             -w /workspaces/hax \
-            rust-verification-container:latest \
+            "$CI_CONTAINER" \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
+      - name: Remove checked-out workspace container
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${CI_CONTAINER:-}" ]; then
+            docker rm -f "$CI_CONTAINER" >/dev/null 2>&1 || true
+          fi
