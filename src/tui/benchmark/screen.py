@@ -472,7 +472,7 @@ class BenchmarkView:
             ),
             f"[b]Task:[/b] {escape(self._selected_task_status_text())}",
             (
-                "[b]Mode:[/b] "
+                "[b]Turn Type:[/b] "
                 f"{escape(_title_from_value(self.state.selected_turn_type))}"
             ),
         ]
