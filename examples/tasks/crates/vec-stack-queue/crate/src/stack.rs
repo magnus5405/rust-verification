@@ -1,4 +1,3 @@
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct VecStack {
     items: Vec<i32>,
 }

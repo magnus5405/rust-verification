@@ -18,7 +18,8 @@ Property tests should check general relationships over many valid inputs, not ju
 ### Inputs and Output
 
 - Read the `Cargo.toml` to determine the crate name for imports.
-- Read `src/lib.rs` and target crate APIs.
+- Read `src/lib.rs` and target crate APIs that accept at least one runtime parameter.
+- Skip zero-argument functions entirely. Do not generate property tests for public functions whose signature has no parameters, such as `pub fn new() -> Self` or `pub fn example() -> i32`.
 - Write compile-safe tests to `tests/test_prop.rs`.
 - Do not edit files outside the requested test path.
 
@@ -38,6 +39,7 @@ Property tests should check general relationships over many valid inputs, not ju
     - a valid side effect
 - Avoid smoke-only suites and avoid editing files outside the requested test path.
 - Avoid call-only properties without assertions.
+- Avoid zero-argument functions; they provide no generated input domain for property testing.
 - Keep property tests simple enough to compile and run quickly in benchmark-crate workflows.
 - Use deterministic behavior only usefull for
 
@@ -164,7 +166,7 @@ proptest! {
 
 - Tests compile and run with `cargo test --test test_prop`.
 - Deterministic behavior for identical input values in generated checks.
-- At least one meaningful invariant per discovered public function when practical.
+- At least one meaningful invariant per discovered public function with one or more parameters when practical.
 - Every property should assert something about the returned value, side effect, or relationship between multiple calls.
 - No excessive rejection from `prop_assume!`.
 
@@ -175,3 +177,4 @@ proptest! {
 - Do not use wrapper functions like `wrapping_add`, `wrapping_sub` under any circumstance.
 - Do not generate unbounded or huge collections unless the function specifically requires them.
 - Do not write property-based tests that can cause a panic, reduce the ranges to not include panic-inducing inputs.
+- Do not write property-based tests for zero-argument functions.

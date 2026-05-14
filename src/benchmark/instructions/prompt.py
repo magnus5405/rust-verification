@@ -77,13 +77,14 @@ By writing unit and property-based tests, adding Aeneas theorems, you will ensur
 """
 CARGO_CRATE_TASK_AENEAS = """\
 The workspace contains a complete Rust crate with `Cargo.toml`, `src/lib.rs`, and possibly additional modules. Your job is to benchmark the crate by testing its public API and proving panic freedom for the public functions that can actually panic.
-Do not write Aeneas theorems for every function by default. 
-First inspect the crate and identify functions whose bodies or callees can panic, for example via indexing, 
-unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, or other partial operations. 
-For those panic-capable functions, write Aeneas theorems with the preconditions needed to make execution safe and postconditions 
-that capture the relevant state. Functions that cannot panic should be covered by crate-level unit/property tests,
-and does not need dedicated Aeneas panic-freedom theorems.
-You can consider the proof is sound when no goals is left to solve for each theorem, and the lean file can be build with lake build.
+Do not write Aeneas theorems for every function by default.
+First inspect the entire crate, including public modules and callees reached from public functions, and identify only the functions that can panic.
+Panic paths include indexing, unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, division by zero, and other partial operations.
+For those panic-capable functions, write Aeneas theorems with the preconditions needed to make execution safe and postconditions that capture the relevant state.
+Functions that cannot panic should be covered by crate-level unit/property tests and do not need dedicated Aeneas panic-freedom theorems, even if their generated Lean code uses a monad-like result type.
+When a cargo-crate Aeneas run creates `proofs/aeneas_panic_targets.json`, use it as the proof target list.
+Do not add Aeneas proof obligations for crate functions that are absent from that file unless you discover a real panic path the heuristic missed.
+You can consider the proof sound when no goals are left to solve for each theorem, and the Lean files build with lake build.
 """
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
@@ -461,14 +462,18 @@ def _construct_sequential_prompts(name: str) -> list[str]:
 			tasks = RUST_CODE_AENEAS_TASKS
 			role = RUST_CODE_ROLE
 			constraints = CONSTRAINTS_AENEAS
+		case "cargo_crate_aeneas":
+			tasks = CARGO_CRATE_AENEAS_TASKS
+			role = CARGO_CRATE_ROLE
+			constraints = CONSTRAINTS_AENEAS
 		case "natural_language_aeneas":
 			tasks = NATURAL_LANGUAGE_AENEAS_TASKS
 			role = NATURAL_LANGUAGE_ROLE
 			constraints = CONSTRAINTS_AENEAS
 		case "mock_pipeline":
 			return [
-				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1.",
-				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1. Then summarise the results and end the session.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2. Then summarise the results and end the session.",
 			]
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")

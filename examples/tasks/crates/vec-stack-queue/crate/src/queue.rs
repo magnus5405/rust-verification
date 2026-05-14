@@ -4,9 +4,7 @@ pub struct VecQueue {
 
 impl VecQueue {
     pub fn new() -> Self {
-        Self {
-            items: Vec::new(),
-        }
+        Self { items: Vec::new() }
     }
 
     pub fn enqueue(&mut self, value: i32) {
@@ -29,4 +27,3 @@ impl VecQueue {
         self.items.is_empty()
     }
 }
-

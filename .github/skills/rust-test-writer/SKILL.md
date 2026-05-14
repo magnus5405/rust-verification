@@ -18,7 +18,8 @@ The test should document concreat and meaningful behavior, such as
 
 ## Required behavior
 - Read the `Cargo.toml` to determine the crate name for imports.
-- Read `src/lib.rs` and identify all discoverable public functions.
+- Read `src/lib.rs` and identify all discoverable public functions that accept at least one runtime parameter.
+- Skip zero-argument functions entirely. Do not generate unit tests for public functions whose signature has no parameters, such as `pub fn new() -> Self` or `pub fn example() -> i32`.
 - Write tests to `tests/test_main.rs` unless a different path is explicitly requested.
 - Always import the real library crate with `use <crate_name>::*;`.
 - Prefer semantic assertions with `assert_eq!` whenever expected output can be inferred.
@@ -143,15 +144,16 @@ fn test_array() {
 
 ## Output quality gates (must pass)
 - `cargo test` compiles and runs.
-- At least 2 tests are present when any target function exists.
+- At least 2 tests are present when any target function with one or more parameters exists.
 - At least one `assert_eq!` per target function when feasible.
 - Tests are deterministic and non-flaky.
 
 ## Generation workflow
 1. Parse function names/signatures from `src/lib.rs`.
-2. Emit semantic tests first (known behavior), deterministic tests second.
-3. Only add execution-only tests if no semantic oracle is available.
-4. Ensure imports and references are valid for the crate name.
+2. Remove every zero-argument function from the target list before generating tests.
+3. Emit semantic tests first (known behavior), deterministic tests second.
+4. Only add execution-only tests if no semantic oracle is available.
+5. Ensure imports and references are valid for the crate name.
 
 ## Reference examples
 
