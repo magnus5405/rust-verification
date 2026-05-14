@@ -223,3 +223,36 @@ fn test_divide_panics_when_result_would_be_zero() {
     divide_non_zero_result(1, 10);
 }
 ```
+
+## Unit-Test Use of Stateful Collection Rules
+
+For unit tests, instantiate the collection with concrete values and assert exact behavior.
+
+Use unit tests for:
+- Concrete LIFO/FIFO examples.
+- Empty initial state.
+- Exact length changes.
+- `peek` or `front` not removing values.
+- Expected panic behavior on invalid empty operations.
+
+Example stack unit test:
+
+```rs
+#[test]
+fn stack_pop_returns_values_in_lifo_order() {
+    let mut stack = VecStack::new();
+
+    stack.push(10);
+    stack.push(20);
+    stack.push(30);
+
+    assert_eq!(stack.len(), 3);
+    assert_eq!(stack.peek(), Some(30));
+    assert_eq!(stack.len(), 3);
+
+    assert_eq!(stack.pop(), Some(30));
+    assert_eq!(stack.pop(), Some(20));
+    assert_eq!(stack.pop(), Some(10));
+    assert_eq!(stack.pop(), None);
+    assert!(stack.is_empty());
+}

@@ -82,10 +82,11 @@ First inspect the entire crate, including public modules and callees reached fro
 Panic paths include indexing, unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, division by zero, and other partial operations.
 For those panic-capable functions, write Aeneas theorems with the preconditions needed to make execution safe and postconditions that capture the relevant state.
 Functions that cannot panic should be covered by crate-level unit/property tests and do not need dedicated Aeneas panic-freedom theorems, even if their generated Lean code uses a monad-like result type.
-When a cargo-crate Aeneas run creates `proofs/aeneas_panic_targets.json`, use it as the proof target list.
 Do not add Aeneas proof obligations for crate functions that are absent from that file unless you discover a real panic path the heuristic missed.
 You can consider the proof sound when no goals are left to solve for each theorem, and the Lean files build with lake build.
 """
+
+
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
 By generating Rust code, writing unit and property-based tests, adding Aeneas theorems, and fixing code as needed, you will ensure the Rust code compiles, passes tests, and verifies with lake build.

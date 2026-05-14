@@ -192,3 +192,45 @@ proptest! {
 - Do not generate unbounded or huge collections unless the function specifically requires them.
 - Do not write property-based tests that can cause a panic, reduce the ranges to not include panic-inducing inputs.
 - Do not write property-based tests for zero-argument functions.
+
+## Property-Test Use of Stateful Collection Rules
+
+For property tests, generate bounded input sequences and assert general invariants.
+
+Use property tests for:
+- LIFO behavior for all generated stack input sequences.
+- FIFO behavior for all generated queue input sequences.
+- Length matching the number of stored values.
+- `is_empty()` matching whether the reference model is empty.
+- `peek` or `front` not removing values.
+- Equivalence with a simple reference model such as `Vec<i32>`.
+
+Do not generate invalid panic-inducing calls in property tests.
+Expected panics belong in unit tests.
+
+Example stack property:
+
+```rs
+proptest! {
+    #[test]
+    fn stack_preserves_lifo_order(values in prop::collection::vec(-1000i32..1000, 0..50)) {
+        let mut stack = VecStack::new();
+
+        for value in &values {
+            stack.push(*value);
+        }
+
+        prop_assert_eq!(stack.len(), values.len());
+        prop_assert_eq!(stack.is_empty(), values.is_empty());
+
+        prop_assert_eq!(stack.peek(), values.last().copied());
+
+        for expected in values.iter().rev() {
+            prop_assert_eq!(stack.pop(), Some(*expected));
+        }
+
+        prop_assert_eq!(stack.pop(), None);
+        prop_assert!(stack.is_empty());
+        prop_assert_eq!(stack.len(), 0);
+    }
+}

@@ -11,12 +11,14 @@ impl VecStack {
         self.items.push(value);
     }
 
-    pub fn pop(&mut self) -> Option<i32> {
-        self.items.pop()
+    pub fn pop(&mut self) -> i32 {
+        let last_index = self.items.len() - 1;
+        self.items.remove(last_index)
     }
 
-    pub fn peek(&self) -> Option<i32> {
-        self.items.last().copied()
+    pub fn peek(&self) -> i32 {
+        let last_index = self.items.len() - 1;
+        self.items[last_index]
     }
 
     pub fn len(&self) -> usize {
