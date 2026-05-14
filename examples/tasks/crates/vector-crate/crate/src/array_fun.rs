@@ -1,12 +1,12 @@
-trait Average {
+pub trait Average {
     fn average(&self) -> u32;
 }
 
-trait DoubleOrNothingArray {
+pub trait DoubleOrNothingArray {
     fn double_or_nothing(&self) -> Vec<u32>;
 }
 
-trait DivideByNumArray {
+pub trait DivideByNumArray {
     fn divide_by_num(&self, num: u32) -> Vec<u32>;
 }
 

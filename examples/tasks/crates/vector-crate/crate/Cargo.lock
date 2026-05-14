@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "vec_stack_queue"
+name = "vector_crate"
 version = "0.1.0"

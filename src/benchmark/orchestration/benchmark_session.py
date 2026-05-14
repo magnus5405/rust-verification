@@ -1400,6 +1400,7 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
             user_prompt=(
                 "Write deterministic Rust unit tests for the benchmark crate. "
                 "Use the preloaded rust-test-writer skill and write tests/test_unit.rs. "
+                "Inspect the whole src/ tree, not only src/lib.rs. "
                 "Use relative paths such as src/lib.rs, Cargo.toml, and tests/test_unit.rs; "
                 "do not pass absolute workspace paths or escape spaces in paths."
             ),
@@ -1413,6 +1414,7 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
             user_prompt=(
                 "Write property-based Rust tests for the benchmark crate. "
                 "Use the preloaded rust-property-test-writer skill and write tests/test_prop.rs. "
+                "Inspect the whole src/ tree, not only src/lib.rs. "
                 "Use relative paths such as src/lib.rs, Cargo.toml, and tests/test_prop.rs; "
                 "do not pass absolute workspace paths or escape spaces in paths."
             ),

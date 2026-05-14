@@ -1,8 +1,8 @@
-trait AddConstToArray {
+pub trait AddConstToArray {
     fn add_const_to_array(&self, constant: u32) -> Self;
 }
 
-trait MultiplyArrayByConst {
+pub trait MultiplyArrayByConst {
     fn multiply_array_by_const(&self, constant: u32) -> Self;
 }
 

@@ -35,20 +35,24 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOFS:
  - When the MCP server reports that all proof obligations for the selected panic-capable functions are discharged, proceed to the next stage with `advance_to_next_task`.
 
  - HANDLING AENEAS-GENERATED AXIOMS (external functions like `Vec::pop`, `Vec::push`, FFI, SIMD, etc):
-   - Sometimes aeneas cannot translate the rust code, then an axiom is generated in the `funsexternal.lean` files. This is expected and fine; the axiom serves as a placeholder for the external function's semantics that your proof can unfold via `simp only [<def_name>]` to reason about the function's behavior in terms of its inputs and outputs.
+   - Sometimes Aeneas cannot translate a Rust function and emits an axiom in the external Lean files.
+     This is expected. The axiom is a placeholder declaration for an opaque function.
    - Aeneas emits an `axiom` for every external/opaque Rust function in `FunsExternal_Template.lean`
      (and similarly in `TypesExternal_Template.lean` for types). The generated `Funs.lean` and
      your panic-freedom proofs reference these names directly.
    - DO NOT delete, rename, or rewrite the axiom in the `_Template.lean` file. Removing it leaves
      dangling references in the generated code and breaks the build.
    - INSTEAD, write a hand-written Lean 4 `def` in `FunsExternal.lean` (or `TypesExternal.lean`)
-     with the SAME fully-qualified name, the SAME type signature, and the SAME `@[rust_fun "..."]`
-     attribute as the template axiom. Use the def you created in the proof you are trying to prove panic freedom for
-     this can be using simp to simplfy the proof obligations to the point where the tactics or unfolding can solve the goal, or it can be by providing the necessary assumptions and proof steps so
-     that `agrind`, `scalar_tac`, or `grind` can discharge.
-   - The template axiom stays as the public declaration; the `def` you add is what the proof
-     actually reasons about. Proving panic freedom is about finding the smallest precondition
-     that rules out the panic paths — not about removing or weakening the axiom.
+     that models the external function closely enough for the panic-freedom proof you are doing.
+     The model should use the SAME fully-qualified name, the SAME type signature, and the SAME
+     `@[rust_fun "..."]` attribute as the template axiom.
+   - Use the hand-written `def` in the proof by unfolding or simplifying it, for example
+     `simp only [<qualified.name>]` or `unfold <qualified.name>`. The point is to expose concrete
+     behavior so the remaining proof obligations can be solved by assumptions and tactics such as
+     `agrind`, `scalar_tac`, or `grind`.
+   - The template axiom stays in place. Proving panic freedom is about adding the concrete Lean
+     definitions needed by the current proof and finding the smallest precondition that rules out
+     panic paths, not about removing or weakening generated axioms.
 
    Example — modelling `Vec::pop` to prove panic freedom of `VecStack::pop`:
 
@@ -105,15 +109,17 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOFS:
      simp
      agrind
    ```
-   another example on how you write an def for an aximos
-    /- FunsExternal_Template.lean -/
-    axiom core.mem.swap
-    (T : Type) : T → T → State → Result (State × (T × T))
-   the lean4 def you write to model the axiom above:
-    /- FunsExternal.lean -/
-    def core.mem.swap
-    (T : Type) : T → T → State → Result (State × (T × T)) :=
-    fun x y s => .ok (s, (y, x))
+   Another example — modelling `core.mem.swap`:
+   ```lean
+   /- FunsExternal_Template.lean: leave as-is -/
+   axiom core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T))
+
+   /- FunsExternal.lean: add a concrete model for proofs to unfold -/
+   def core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T)) :=
+   fun x y s => .ok (s, (y, x))
+   ```
 If you are unsure which external Aeneas axioms need hand-written models, prioritize the functions that can panic.
 
 Look at the Rust source code and identify every operation that may panic, for example:

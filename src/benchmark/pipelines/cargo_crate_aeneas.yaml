@@ -1,7 +1,9 @@
 name: cargo_crate_aeneas
 steps:
   - stage_name: read_crate
-    tools: []
+    tools:
+      - read_file
+      - list_files
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -9,6 +11,8 @@ steps:
   - stage_name: cargo_build
     tools:
       - cargo_build
+      - read_file
+      - list_files
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -16,6 +20,8 @@ steps:
   - stage_name: test_writing
     tools:
       - write_file
+      - read_file
+      - list_files
       - subagent_generate_rust_tests
     skills:
       - subagent_write_rust_tests
@@ -27,6 +33,8 @@ steps:
   - stage_name: cargo_test
     tools:
       - cargo_test
+      - read_file
+      - list_files
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -35,6 +43,8 @@ steps:
     tools:
       - skill
       - write_file
+      - read_file
+      - list_files
       - lean-lsp-lean_run_code
       - lean-lsp-lean_file_outline
       - lean-lsp-lean_diagnostic_messages
@@ -68,6 +78,8 @@ steps:
   - stage_name: lean_verification
     tools:
       - lake_build
+      - read_file
+      - list_files
     skills: []
     allowed_paths: []
     allowed_files: []

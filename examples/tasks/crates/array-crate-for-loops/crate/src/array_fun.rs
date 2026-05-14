@@ -1,12 +1,12 @@
-trait AverageArray {
+pub trait AverageArray {
     fn average(&self) -> u32;
 }
 
-trait DoubleOrNothingArray {
+pub trait DoubleOrNothingArray {
     fn double_or_nothing(&self) -> Self;
 }
 
-trait DivideByNumArray {
+pub trait DivideByNumArray {
     fn divide_by_num(&self, num: u32) -> Self;
 }
 

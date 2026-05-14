@@ -1,8 +1,8 @@
-trait add_const_to_array_const {
+pub trait add_const_to_array_const {
     fn add_const_to_array(&self, constant: u32) -> Vec<u32>;
 }
 
-trait multiply_array_by_const_const {
+pub trait multiply_array_by_const_const {
     fn multiply_array_by_const(&self, constant: u32) -> Vec<u32>;
 }
 
