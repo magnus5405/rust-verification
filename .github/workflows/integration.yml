@@ -44,30 +44,24 @@ jobs:
       - rust-verification
 
     outputs:
-      container_changed: ${{ steps.changes.outputs.container_changed }}
+      skip_integration: ${{ steps.changes.outputs.skip_integration }}
 
     steps:
-      - name: Detect container-related changes
+      - name: Detect integration-relevant changes
         id: changes
         uses: actions/github-script@v9
         with:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            function isContainerPath(path) {
-              return (
-                path.startsWith('.devcontainer/') ||
-                path === 'requirements.txt' ||
-                path === 'pyproject.toml' ||
-                path === '.github/workflows/build-container.yml' ||
-                path === '.github/workflows/build-container-base.yml' ||
-                path === '.github/workflows/container-integration.yml' ||
-                path.startsWith('tests/container/')
-              );
+
+            function isMarkdownPath(path) {
+              return path.toLowerCase().endsWith('.md');
             }
+
             let files = [];
             if (context.eventName === 'workflow_dispatch') {
-              core.setOutput('container_changed', 'false');
+              core.setOutput('skip_integration', 'false');
               return;
             }
             if (context.eventName === 'pull_request') {
@@ -94,14 +88,12 @@ jobs:
               files = (data.files || []).map(f => f.filename);
             }
             console.log(files.join('\n'));
-            core.setOutput(
-              'container_changed',
-              files.some(isContainerPath) ? 'true' : 'false'
-            );
+            const markdownOnly = files.length > 0 && files.every(isMarkdownPath);
+            core.setOutput('skip_integration', markdownOnly ? 'true' : 'false');
   integration:
     name: Integration Tests
     needs: prepare
-    if: needs.prepare.outputs.container_changed != 'true'
+    if: needs.prepare.outputs.skip_integration != 'true'
     runs-on:
       - self-hosted
       - linux
