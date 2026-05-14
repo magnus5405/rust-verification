@@ -1,9 +1,8 @@
-pub trait add_const_to_array_const {
+pub trait AddConstToArray {
     fn add_const_to_array(&self, constant: u32) -> Vec<u32>;
 }
 
-
-impl add_const_to_array_const for Vec<u32> {
+impl AddConstToArray for Vec<u32> {
     fn add_const_to_array(&self, constant: u32) -> Vec<u32> {
         let mut result = Vec::new();
 
@@ -14,4 +13,3 @@ impl add_const_to_array_const for Vec<u32> {
         result
     }
 }
-
