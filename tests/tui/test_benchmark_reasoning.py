@@ -85,10 +85,10 @@ async def test_benchmark_status_shows_run_metadata() -> None:
             status = app.query_one("#status-bar", Static)
             rendered = str(status.render())
 
-    assert "Verification Mode:" in rendered
+    assert "Verification:" in rendered
     assert "Hax" in rendered
     assert "Task:" in rendered
     assert "add" in rendered
-    assert "Continuous/Sequential:" in rendered
+    assert "Turn Type:" in rendered
     assert "Sequential" in rendered
 """"""
