@@ -18,7 +18,9 @@
                 "charliermarsh.ruff",
                 "ms-python.mypy-type-checker",
                 "leanprover.lean4",
-                "openai.chatgpt"
+                "openai.chatgpt",
+                "GitHub.vscode-pull-request-github",
+                "GitHub.vscode-github-actions"
             ],
             "settings": {
                 "python.defaultInterpreterPath": "/opt/venv/bin/python3"
