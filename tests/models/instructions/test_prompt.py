@@ -58,14 +58,14 @@ def test_construct_system_prompt_sequential_returns_list_of_strings() -> None:
 
     for name in pipeline_names:
         result = construct_system_prompt(name, turn_type=BenchmarkTurnType.SEQUENTIAL)
-        assert isinstance(result, list), (
-            f"Expected list for SEQUENTIAL mode on '{name}', got {type(result).__name__}"
-        )
+        assert isinstance(
+            result, list
+        ), f"Expected list for SEQUENTIAL mode on '{name}', got {type(result).__name__}"
         assert len(result) > 0, f"Expected non-empty list for '{name}'"
         for i, prompt in enumerate(result):
-            assert isinstance(prompt, str), (
-                f"Expected str at index {i} for '{name}', got {type(prompt).__name__}"
-            )
+            assert isinstance(
+                prompt, str
+            ), f"Expected str at index {i} for '{name}', got {type(prompt).__name__}"
             assert len(prompt) > 0, f"Expected non-empty prompt at index {i} for '{name}'"
 
 
@@ -81,9 +81,9 @@ def test_construct_system_prompt_continuous_returns_string() -> None:
 
     for name in pipeline_names:
         result = construct_system_prompt(name, turn_type=BenchmarkTurnType.CONTINUOUS)
-        assert isinstance(result, str), (
-            f"Expected str for CONTINUOUS mode on '{name}', got {type(result).__name__}"
-        )
+        assert isinstance(
+            result, str
+        ), f"Expected str for CONTINUOUS mode on '{name}', got {type(result).__name__}"
         assert len(result) > 0, f"Expected non-empty prompt for '{name}'"
 
 
@@ -100,9 +100,9 @@ def test_construct_system_prompt_sequential_prompts_contain_summarise_directive(
         prompts = construct_system_prompt(name, turn_type=BenchmarkTurnType.SEQUENTIAL)
         assert isinstance(prompts, list)
         for i, prompt in enumerate(prompts):
-            assert "You are running in sequential mode." in prompt, (
-                f"Stage {i} prompt for '{name}' missing summarise directive"
-            )
+            assert (
+                "You are running in sequential mode." in prompt
+            ), f"Stage {i} prompt for '{name}' missing summarise directive"
 
 
 def test_construct_system_prompt_sequential_mock_pipeline_has_two_stages() -> None:
