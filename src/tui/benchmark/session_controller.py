@@ -47,6 +47,7 @@ from src.benchmark.orchestration.benchmark_session import (
     BenchmarkSessionBridge,
 )
 from src.benchmark.log_display_filter import should_hide_benchmark_log_line_from_display
+from src.models.model_capabilities import context_window_tokens_from_payload
 from src.models.model_interface import SDKSession, SDKSessionEventType, SessionConfiguration
 from src.models.tooldefs.helpers import run_cmd
 from src.benchmark.workspace import BenchmarkWorkspace
@@ -511,6 +512,13 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             return None
         return number if number >= 0 else None
 
+    def _configured_context_token_limit(self) -> int | None:
+        return self._nonnegative_int(
+            context_window_tokens_from_payload(
+                getattr(self.app.state, "model_capabilities", None)
+            )
+        )
+
     def _update_session_usage_info(self, data: Any) -> None:
         def _normalize_payload(payload: Any) -> Any:
             if payload is None:
@@ -660,6 +668,11 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             token_limit = self._nonnegative_int(_scan_for_candidate(data, limit_patterns))
         if current_tokens is None:
             current_tokens = self._nonnegative_int(_scan_for_candidate(data, current_patterns))
+        configured_token_limit = self._configured_context_token_limit()
+        if configured_token_limit is not None and (
+            token_limit is None or configured_token_limit > token_limit
+        ):
+            token_limit = configured_token_limit
 
         if token_limit is None and current_tokens is None and messages_length is None:
             payload = _normalize_payload(data)

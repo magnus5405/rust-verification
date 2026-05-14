@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from copilot import ModelCapabilitiesOverride, ModelLimitsOverride
 from copilot.session import SystemMessageConfig
 from copilot.tools import Tool
 import pytest
@@ -266,6 +267,137 @@ async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
 
     assert sdk.create_session_calls
     assert sdk.create_session_calls[0]["mcp_servers"]["lean-lsp"]["args"] == ["lean-lsp-mcp"]
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_preserves_model_capabilities_override() -> None:
+    """Model capability overrides should reach the Copilot SDK create_session call."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+    capabilities = ModelCapabilitiesOverride(
+        limits=ModelLimitsOverride(max_context_window_tokens=1_048_576)
+    )
+
+    with env_patch, sdk_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            {
+                "on_permission_request": adapted_mock_permission_handler,
+                "tools": [],
+                "model": "deepseek-v4-pro:cloud",
+                "model_capabilities": capabilities,
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.create_session_calls[0]["model_capabilities"] is capabilities
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_does_not_require_github_token_for_ollama_session() -> None:
+    """Ollama/OpenAI-compatible provider sessions should not need GitHub auth."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=AssertionError("GITHUB_TOKEN should not be read for Ollama"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch as sdk_ctor, token_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            {
+                "on_permission_request": adapted_mock_permission_handler,
+                "tools": [],
+                "model": "gpt-oss:20b",
+                "provider": {
+                    "type": "openai",
+                    "wire_api": "completions",
+                    "base_url": "http://localhost:11434/v1",
+                },
+                "_provider_kind": "ollama",
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.get_auth_status.await_count == 0
+    sdk_config = sdk_ctor.call_args.args[0]
+    assert getattr(sdk_config, "github_token", None) is None
+    assert getattr(sdk_config, "use_logged_in_user", None) is False
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_does_not_require_github_token_for_custom_openai_base_url() -> None:
+    """Legacy OpenAI-compatible payloads can be identified by their custom base URL."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=AssertionError("GITHUB_TOKEN should not be read for compatible providers"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch, token_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            {
+                "on_permission_request": adapted_mock_permission_handler,
+                "tools": [],
+                "model": "compatible-model",
+                "provider": {
+                    "type": "openai",
+                    "wire_api": "completions",
+                    "base_url": "http://example.test/v1",
+                },
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.get_auth_status.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_requires_github_token_for_openai_provider() -> None:
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=EnvironmentError("GITHUB_TOKEN not set"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch, token_patch:
+        client = CopilotClientImpl()
+        with pytest.raises(EnvironmentError, match="GITHUB_TOKEN"):
+            await client.create_session(
+                {
+                    "on_permission_request": adapted_mock_permission_handler,
+                    "tools": [],
+                    "model": "gpt-4.1",
+                    "provider": {
+                        "type": "openai",
+                        "wire_api": "responses",
+                        "base_url": "https://api.openai.com/v1",
+                    },
+                    "_provider_kind": "openai",
+                }
+            )
+
+    assert sdk.create_session_calls == []
 
 
 @pytest.mark.asyncio

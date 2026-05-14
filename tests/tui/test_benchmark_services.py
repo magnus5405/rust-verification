@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from copilot import ModelCapabilitiesOverride, ModelLimitsOverride
 from rich.console import Group
 from rich.markdown import Markdown as RichMarkdown
 from textual.widgets import Static
@@ -126,7 +127,16 @@ async def test_run_benchmark_passes_retry_count_to_configuration(
 
     def _build_configuration(**kwargs: Any) -> object:
         captured["max_retries"] = kwargs["max_retries"]
-        return object()
+        return SimpleNamespace(
+            models=SimpleNamespace(
+                main_model=SimpleNamespace(
+                    provider=object(),
+                    model_name="deepseek-v4-pro:cloud",
+                )
+            )
+        )
+
+    capabilities = object()
 
     monkeypatch.setattr(
         "src.tui.benchmark.services.benchmark_runner.prepare_manual_benchmark",
@@ -140,6 +150,10 @@ async def test_run_benchmark_passes_retry_count_to_configuration(
         "src.tui.benchmark.services.benchmark_runner.BenchmarkConfigurationFactory.build_configuration",
         _build_configuration,
     )
+    monkeypatch.setattr(
+        "src.tui.benchmark.services.benchmark_runner.discover_model_capabilities_for_provider",
+        lambda *_args, **_kwargs: capabilities,
+    )
 
     app = SimpleNamespace(
         state=SimpleNamespace(
@@ -147,6 +161,7 @@ async def test_run_benchmark_passes_retry_count_to_configuration(
             selected_verification_method="aeneas",
             selected_turn_type="sequential",
             provider_id="default",
+            model_capabilities=None,
             max_retries=5,
             active_workspace=None,
         ),
@@ -166,6 +181,7 @@ async def test_run_benchmark_passes_retry_count_to_configuration(
     )
 
     assert captured["max_retries"] == 5
+    assert app.state.model_capabilities is capabilities
 
 
 def test_tui_subagent_deltas_are_logged_once_on_completion() -> None:
@@ -449,3 +465,31 @@ def test_tui_live_output_frame_resets_for_each_tool_call() -> None:
     assert "unit line" in test_render
     assert "prop line" in test_render
     assert "build line" not in test_render
+
+
+def test_tui_context_usage_prefers_discovered_model_capability_over_sdk_fallback() -> None:
+    updates: list[tuple[int | None, int | None]] = []
+    state = SimpleNamespace(
+        bench_log_file=StringIO(),
+        model_capabilities=ModelCapabilitiesOverride(
+            limits=ModelLimitsOverride(max_context_window_tokens=1_048_576)
+        ),
+        session_context_token_limit=None,
+        session_context_current_tokens=None,
+        session_context_messages_length=None,
+    )
+    app = SimpleNamespace(
+        state=state,
+        _update_context_usage_label=lambda: updates.append(
+            (state.session_context_current_tokens, state.session_context_token_limit)
+        ),
+    )
+    controller = BenchmarkSessionController(app)
+
+    controller._update_session_usage_info(
+        {"current_tokens": 42_000, "context_token_limit": 128_000}
+    )
+
+    assert state.session_context_current_tokens == 42_000
+    assert state.session_context_token_limit == 1_048_576
+    assert updates == [(42_000, 1_048_576)]

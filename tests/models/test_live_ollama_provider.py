@@ -26,7 +26,7 @@ pytestmark = pytest.mark.live_ollama
 OLLAMA_BASE_URL = "http://100.69.63.98:11434/v1"
 OLLAMA_MODEL = "gpt-oss:20b"
 OLLAMA_CAPABILITIES_MODEL = "deepseek-v4-pro:cloud"
-OLLAMA_CAPABILITIES_CONTEXT_WINDOW = 1_000_000
+OLLAMA_CAPABILITIES_CONTEXT_WINDOW = 1_048_576
 
 
 def _skip_unless_enabled() -> None:
@@ -190,10 +190,20 @@ def test_live_ollama_reports_deepseek_cloud_context_window_capability_to_tui() -
 @pytest.mark.asyncio
 async def test_live_ollama_creates_copilot_sdk_session_and_streams_chat() -> None:
     _skip_unless_enabled()
-    if not os.environ.get("GITHUB_TOKEN"):
-        pytest.skip("GITHUB_TOKEN is required because custom providers still use Copilot SDK")
 
     provider = _ollama_provider()
+    model_id = os.environ.get("OLLAMA_CAPABILITIES_MODEL", OLLAMA_CAPABILITIES_MODEL)
+    expected_context_window = _env_int(
+        "OLLAMA_CAPABILITIES_CONTEXT_WINDOW",
+        OLLAMA_CAPABILITIES_CONTEXT_WINDOW,
+    )
+    discovered = next(
+        (model for model in discover_ollama_models(provider.base_url) if model.id == model_id),
+        None,
+    )
+    assert discovered is not None, f"{model_id} was not returned by Ollama discovery."
+    assert _model_option_context_window_tokens(discovered) == expected_context_window
+
     CopilotClientAdapterImpl, CopilotClientImpl = _copilot_session_classes()
     client = CopilotClientImpl()
     adapter = CopilotClientAdapterImpl(client, logger=lambda _msg: None)
@@ -204,7 +214,8 @@ async def test_live_ollama_creates_copilot_sdk_session_and_streams_chat() -> Non
                 client="copilot",
                 provider_id=provider.provider_id,
                 provider_config=copilot_provider_config_for_provider(provider),
-                model=provider.model,
+                model=model_id,
+                model_capabilities=getattr(discovered, "capabilities", None),
                 streaming=True,
                 permission_handler=AllowAllRequestHandler(),
             )
@@ -221,8 +232,6 @@ async def test_live_ollama_creates_copilot_sdk_session_and_streams_chat() -> Non
 @pytest.mark.asyncio
 async def test_live_ollama_session_accepts_custom_tools_mcp_and_skills_shape() -> None:
     _skip_unless_enabled()
-    if not os.environ.get("GITHUB_TOKEN"):
-        pytest.skip("GITHUB_TOKEN is required because custom providers still use Copilot SDK")
 
     provider = _ollama_provider()
     from src.models.tools import ToolDef

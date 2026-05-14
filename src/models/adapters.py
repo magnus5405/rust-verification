@@ -270,6 +270,18 @@ def adapt_copilot_tools(tools: list[ToolDef]) -> list[CopilotTool]:
     return adapted_copilot_tools
 
 
+def _provider_kind_from_session_config(session_cfg: SessionConfiguration) -> str:
+    provider_config = getattr(session_cfg, "provider_config", None)
+    provider_kind = getattr(provider_config, "provider_kind", None)
+    if provider_kind is not None:
+        return str(getattr(provider_kind, "value", provider_kind))
+    provider_type = getattr(provider_config, "type", None)
+    if provider_type is not None and not isinstance(provider_config, dict):
+        return str(getattr(provider_type, "value", provider_type))
+    provider_id = getattr(session_cfg, "provider_id", "")
+    return str(provider_id or "")
+
+
 class CopilotMCPLocalServerConfigAdapter:
     """Adapter for translating SDK-agnostic MCP local-server config to Copilot config."""
 
@@ -356,11 +368,11 @@ class _CopilotClientAdapterImpl(SDKClient):
         for copilot_tool in copilot_tools:
             allowed_tool_names.append(copilot_tool.name)
 
-        #Allow the builtin `skill` tool if any skills are configured, since it's required for using skills.
-        if len(session_cfg.skills) > 0:
+        # Allow the builtin `skill` tool if any skills are configured.
+        if len(getattr(session_cfg, "skills", []) or []) > 0:
             allowed_tool_names.append("skill")
 
-        for tool in (session_cfg.available_tools or []):
+        for tool in (getattr(session_cfg, "available_tools", None) or []):
             allowed_tool_names.append(tool)
 
         #Remove duplicate names
@@ -419,6 +431,13 @@ class _CopilotClientAdapterImpl(SDKClient):
         provider_config = self._build_copilot_provider_config(session_cfg)
         if provider_config:
             copilot_config_dict["provider"] = provider_config
+        provider_kind = _provider_kind_from_session_config(session_cfg)
+        if provider_kind:
+            cast(dict[str, Any], copilot_config_dict)["_provider_kind"] = provider_kind
+
+        model_capabilities = getattr(session_cfg, "model_capabilities", None)
+        if model_capabilities is not None:
+            cast(dict[str, Any], copilot_config_dict)["model_capabilities"] = model_capabilities
 
         if copilot_subagent_configurations:
             copilot_config_dict["custom_agents"] = copilot_subagent_configurations

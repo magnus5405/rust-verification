@@ -31,6 +31,7 @@ from src.benchmark.pipeline import Pipeline
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
+from src.models.model_capabilities import discover_model_capabilities_for_provider
 from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provider_type
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import run_cmd
@@ -377,6 +378,10 @@ class BenchmarkController:
             write_benchmark_session_trace(_bench_log_line, event)
 
         main_model = config.models.main_model
+        model_capabilities = discover_model_capabilities_for_provider(
+            main_model.provider,
+            main_model.model_name,
+        )
 
 
         _bench_log_write(f"=== Benchmark started: {workspace.name} ({pipeline_mode}) ===\n")
@@ -436,6 +441,7 @@ class BenchmarkController:
                 stream_bridge=bridge,
                 running_started_at=time.monotonic(),
                 bench_log_write=_bench_log_write,
+                model_capabilities=model_capabilities,
                 tool_names=tool_names,
                 use_native_custom_agents=False,
                 retry_prompt_factory=self._retry_prompt,
