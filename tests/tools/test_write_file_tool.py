@@ -22,7 +22,7 @@ def test_relative_path_is_src_lib_rs_positive_cases() -> None:
     """Test that relative_path_is_src_lib_rs returns True for valid src/lib.rs paths."""
     # Standard forward-slash path
     assert relative_path_is_src_lib_rs("src/lib.rs") is True
-    
+
     # Windows-style backslash path (should be normalized)
     assert relative_path_is_src_lib_rs("src\\lib.rs") is True
 
@@ -33,29 +33,26 @@ def test_relative_path_is_src_lib_rs_negative_cases() -> None:
     assert relative_path_is_src_lib_rs("src/library.rs") is False
     assert relative_path_is_src_lib_rs("src/lib.rs.bak") is False
     assert relative_path_is_src_lib_rs("src/Main.rs") is False
-    
+
     # Missing src/ prefix
     assert relative_path_is_src_lib_rs("lib.rs") is False
-    
+
     # Nested path
     assert relative_path_is_src_lib_rs("src/lib/mod.rs") is False
-    
+
     # Empty and edge cases
     assert relative_path_is_src_lib_rs("") is False
     assert relative_path_is_src_lib_rs("src/") is False
     assert relative_path_is_src_lib_rs("src") is False
-    
+
     # Different casing (case-sensitive)
     assert relative_path_is_src_lib_rs("SRC/lib.rs") is False
     assert relative_path_is_src_lib_rs("src/LIB.rs") is False
     assert relative_path_is_src_lib_rs("SRC/LIB.RS") is False
 
 
-
-
-
 @pytest.mark.asyncio
-async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path: Path):
+async def test_write_file_returns_exit_code_1_for_non_hax_insertions(tmp_path: Path) -> None:
 
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
@@ -112,7 +109,6 @@ async def test_write_file_sub_wrapping_sub_rewrite(tmp_path: Path) -> None:
     assert mock_runtime.pipeline.log[-1].exit_code == 1
 
 
-
 @pytest.mark.asyncio
 async def test_write_file_allows_valid_hax_annotation_insertions(tmp_path: Path) -> None:
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
@@ -139,8 +135,6 @@ pub fn add(a: i32, b: i32) -> i32 {
     assert result == {"status": "ok", "path": "src/lib.rs"}
     assert mock_runtime.pipeline.log[-1].tool_name == "write_file"
     assert mock_runtime.pipeline.log[-1].exit_code == 0
-
-
 
 
 @pytest.mark.asyncio
@@ -247,4 +241,3 @@ async def test_write_file_rejects_wrapping_sub_when_src_lib_rs_absent(tmp_path):
     assert mock_runtime.pipeline.log[-1].exit_code == 1
     assert "not Hax annotations" in mock_runtime.pipeline.log[-1].stderr
     """
-

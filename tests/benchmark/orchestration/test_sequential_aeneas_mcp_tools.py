@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Callable
 
 import pytest
 
@@ -23,8 +23,15 @@ from src.models.config.config import (
     SDKProviderKind,
     WireApiKind,
 )
-from src.models.model_interface import ModelSelectionOption
+from src.benchmark.pipeline import Pipeline
+from src.models.model_interface import (
+    ModelSelectionOption,
+    SDKClient,
+    SDKSession,
+    SessionConfiguration,
+)
 from src.models.model_manager import ModelManager
+from src.models.request_handler import StateAwareToolRequestHandler
 from src.utils.client_id import SDKClientKind
 
 
@@ -37,47 +44,65 @@ def _make_lean_project(path: Path) -> None:
     )
 
 
-class _FakeClient:
+class _FakeClient(SDKClient):
     def __init__(self, model_name: str, models: list[str]) -> None:
+        super().__init__(model_name=model_name, config=None)
         self.model_name = model_name
         self.models = [ModelSelectionOption(id=model_id, name=model_id) for model_id in models]
+
+    def get_token_usage(self) -> dict[str, int] | None:
+        return None
 
     async def list_models(self) -> list[ModelSelectionOption]:
         return self.models
 
+    async def create_session(self, session_cfg: SessionConfiguration) -> SDKSession | None:
+        del session_cfg
+        return None
+
+    async def stop_session(self) -> None:
+        return None
+
+    def get_session(self) -> SDKSession | None:
+        return None
+
 
 class _CapturingModelManager(ModelManager):
     def __init__(self) -> None:
-        self.session_cfg = None
-        self._pipeline = None
+        self.session_cfg: SessionConfiguration | None = None
+        self._permission_handler: StateAwareToolRequestHandler | None = None
+        self._pipeline: Pipeline | None = None
 
     def get_available_clients(self) -> list[str]:
         return [SDKClientKind.COPILOT_CLIENT]
 
-    def get_client(self, client_id: str) -> _FakeClient:
+    def get_client(self, client_id: str) -> SDKClient:
         return _FakeClient(model_name=client_id, models=["fake-model"])
 
-    def set_pipeline(self, pipeline: Any) -> None:
+    def set_pipeline(self, pipeline: Pipeline) -> None:
         self._pipeline = pipeline
+        self._permission_handler = StateAwareToolRequestHandler(
+            lambda _msg: None,
+            pipeline,
+            pipeline.get_workspace(),
+        )
 
-    def get_benchmark_logger(self):
+    def get_benchmark_logger(self) -> Callable[[str], None]:
         return lambda _msg: None
 
-    def set_permission_logger(self, logger):
+    def set_permission_logger(self, logger: Callable[[str], None]) -> None:
         del logger
 
-    def get_permission_handler(self) -> Callable[[Any], Any]:
-        class _Handler:
-            def request(self, *args, **kwargs):
-                return True
+    def get_permission_handler(self) -> StateAwareToolRequestHandler:
+        if self._permission_handler is None:
+            raise RuntimeError("Permission handler is not configured; set a pipeline first.")
+        return self._permission_handler
 
-        return _Handler()
-
-    async def create_session(self, session_cfg):
+    async def create_session(self, session_cfg: SessionConfiguration) -> None:
         self.session_cfg = session_cfg
         raise RuntimeError("session stopped for test")
 
-    def get_active_session(self):
+    def get_active_session(self) -> None:
         return None
 
     async def stop_session(self) -> None:
@@ -148,7 +173,9 @@ async def test_sequential_aeneas_proof_stage_exposes_lean_lsp_tools(
 
     original_initialize = BenchmarkController._initialize_controller_state
 
-    def _patched_initialize(self: BenchmarkController, cfg: BenchmarkConfiguration, ws: Path) -> None:
+    def _patched_initialize(
+        self: BenchmarkController, cfg: BenchmarkConfiguration, ws: Path
+    ) -> None:
         original_initialize(self, cfg, ws)
         for idx, step in enumerate(self._pipeline.steps):
             if step.stage_name == "aeneas_proof":

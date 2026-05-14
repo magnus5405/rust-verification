@@ -654,7 +654,6 @@ async def test_benchmark_controller_sequential_advances_after_immediate_session_
         pipeline_mode: str,
         workspace: Path,
         turn_type: BenchmarkTurnType,
-        *,
         stage_index: int | None = None,
     ) -> set[str]:
         names = original_tool_names(
@@ -830,7 +829,6 @@ async def test_benchmark_controller_sequential_passes_handoff_context_to_next_se
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-
 
     benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
     benchmark_configuration.task.turn_type = BenchmarkTurnType.SEQUENTIAL

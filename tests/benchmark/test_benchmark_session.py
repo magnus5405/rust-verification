@@ -59,7 +59,6 @@ def test_aeneas_mcp_server_normalizes_project_path(tmp_path: Path) -> None:
     assert server["env"]["LEAN_PROJECT_PATH"] == str(project.resolve())
 
 
-
 @pytest.mark.asyncio
 async def test_run_benchmark_session_skill_dirs_include_aeneas_root(
     tmp_path: Path,
@@ -279,9 +278,7 @@ def test_stream_handler_routes_subagent_deltas_outside_root_response() -> None:
 
     assert handler.state.response_buf == ["root reply"]
     assert handler.state.subagent_message_buffers["rust-test-writer"] == ["writing tests"]
-    assert handler.state.subagent_reasoning_buffers["rust-test-writer"] == [
-        "checking edge cases"
-    ]
+    assert handler.state.subagent_reasoning_buffers["rust-test-writer"] == ["checking edge cases"]
     assert "Subagent rust-test-writer: writing tests" in "\n".join(log_lines)
 
 
@@ -505,7 +502,7 @@ def test_session_trace_skips_streaming_deltas_and_logs_final_reasoning() -> None
 class _DummyPipeline:
     def __init__(self) -> None:
         self.logger: Callable[[str], None] | None = None
-        self.log = []
+        self.log: list[Any] = []
 
     def set_logger(self, logger: Callable[[str], None]) -> None:
         self.logger = logger
@@ -682,7 +679,7 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
         running_started_at=None,
         bench_log_write=lambda _line: None,
         tool_names=set(),
-        pipeline_state = pipeline,
+        pipeline_state=pipeline,
     )
 
     assert model_manager.session_cfg is not None
@@ -693,8 +690,7 @@ async def test_run_benchmark_session_omits_mcp_servers_for_non_aeneas_modes(
     assert session_cfg.include_sub_agent_streaming_events is True
     assert len(session_cfg.subagent_configurations) == len(custom_agents_config())
     agents_by_name = {
-        agent.client: agent.skills
-        for agent in model_manager.session_cfg.subagent_configurations
+        agent.client: agent.skills for agent in model_manager.session_cfg.subagent_configurations
     }
     assert agents_by_name == {
         "rust-test-writer": ["rust-test-writer"],

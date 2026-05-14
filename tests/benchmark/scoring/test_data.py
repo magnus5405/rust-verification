@@ -14,7 +14,6 @@ from src.benchmark.scoring.data import (
     _sum_durations_for_tool,
 )
 
-
 # ---------------------------------------------------------------------------
 # Fake pipeline state for tests that don't need a real workspace
 # ---------------------------------------------------------------------------
@@ -208,7 +207,7 @@ class TestLakeHasSorry:
         monkeypatch: pytest.MonkeyPatch,
         scanner_result: bool,
     ) -> None:
-        captured: dict[str, Path] = {}
+        captured: dict[str, Path | str] = {}
 
         def fake_scan_extraction_for_sorry(workspace: Path, proofs_subdir: str) -> bool:
             captured["workspace"] = workspace
