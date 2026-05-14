@@ -110,21 +110,48 @@ def session_idle_benchmark_turn_complete(event: Any, logger: Callable[[str], Non
     shells = getattr(background_tasks, "shells", None) or []
     return len(agents) == 0 and len(shells) == 0
 
+# claude did this form here
+_MAX_DENIAL_CONTINUATIONS = 3
+
 
 async def send_prompt_and_wait_benchmark_turn(
     session: Any,
     options: dict[str, Any],
     debug_log: Callable[[str], None] | None = None,
 ) -> Any | None:
-    """Send a prompt and wait for a terminal session.idle event."""
+    """Send a prompt and wait for a terminal session.idle event.
+
+    When the pipeline permission handler denies a tool call mid-turn, the Copilot
+    SDK ends the assistant turn and emits a no-background-task session.idle. If
+    we treat that as terminal, the benchmark turn ends before the agent can react
+    to the denial — so we collect denials during the turn and, on idle, re-prompt
+    the agent with the denial feedback so it can pick an allowed tool.
+    """
 
     effective_timeout = float(options.get("timeout", 60.0))
     idle_event = asyncio.Event()
     error_event: Exception | None = None
 
+    request_tool_call_ids: dict[str, str] = {}
+    request_tool_names: dict[str, str] = {}
+    tool_names: dict[str, str] = {}
+    pending_denials: list[PermissionDenial] = []
+    seen_denial_ids: set[str] = set()
+    progress_since_last_continuation = False
+
     def _log(message: str) -> None:
         if debug_log is not None:
             debug_log(message)
+
+    def _record_denial(denial: PermissionDenial | None) -> None:
+        if denial is None:
+            return
+        dedup_key = denial.tool_call_id or denial.request_id
+        if dedup_key:
+            if dedup_key in seen_denial_ids:
+                return
+            seen_denial_ids.add(dedup_key)
+        pending_denials.append(denial)
 
     def _handler(event: Any) -> None:
         nonlocal error_event
@@ -138,27 +165,116 @@ async def send_prompt_and_wait_benchmark_turn(
             error_event = RuntimeError(f"Session error: {message}")
             idle_event.set()
             return
+        if event_type == SDKSessionEventType.PERMISSION_REQUESTED.value:
+            info = permission_request_info_from_event_data(getattr(event, "data", None))
+            if info.request_id and info.tool_call_id:
+                request_tool_call_ids[info.request_id] = info.tool_call_id
+            if info.request_id and info.tool_name:
+                request_tool_names[info.request_id] = info.tool_name
+            if info.tool_call_id and info.tool_name:
+                tool_names.setdefault(info.tool_call_id, info.tool_name)
+            return
+        if event_type == SDKSessionEventType.PERMISSION_COMPLETED.value:
+            _record_denial(
+                permission_denial_from_completed_event_data(
+                    getattr(event, "data", None),
+                    request_tool_call_ids=request_tool_call_ids,
+                    request_tool_names=request_tool_names,
+                    tool_names=tool_names,
+                )
+            )
+            return
+        if event_type == SDKSessionEventType.TOOL_EXECUTION_COMPLETE.value:
+            nonlocal progress_since_last_continuation
+            data = getattr(event, "data", None)
+            call_id = _event_str_attr(data, "tool_call_id")
+            tool_name = (
+                _event_str_attr(data, "tool_name")
+                or tool_names.get(call_id, "")
+                or "tool"
+            )
+            denial = permission_denial_from_tool_completion_data(
+                data, tool_name=tool_name, tool_call_id=call_id
+            )
+            if denial is not None:
+                _record_denial(denial)
+            else:
+                progress_since_last_continuation = True
+            return
         if session_idle_benchmark_turn_complete(event, _log):
             _log("[session] benchmark_turn: terminal session.idle - unblocking wait")
             idle_event.set()
         elif event_type == SDKSessionEventType.SESSION_IDLE.value:
             _log("[session] benchmark_turn: non-terminal session.idle - continuing to wait")
 
+    def _build_denial_continuation(denials: list[PermissionDenial]) -> str:
+        lines = [
+            "One or more of your previous tool calls were denied by the pipeline permission handler:",
+        ]
+        for denial in denials:
+            tool = denial.tool_name or "tool"
+            feedback = denial.feedback or denial.message or denial.kind or "denied"
+            lines.append(f"- {tool}: {feedback}")
+        lines.append(
+            "Do not stop or summarise. Pick an allowed tool for the current pipeline stage "
+            "(e.g. advance_to_next_task to move forward, or return_to_previous_task to fix a "
+            "prerequisite) and continue the pipeline."
+        )
+        return "\n".join(lines)
+
     unsubscribe = session.on(_handler)
+    denial_continuations = 0
     try:
         _log(f"[session] benchmark_turn: begin wait (timeout={effective_timeout}s)")
         await session.send(options)
-        await asyncio.wait_for(idle_event.wait(), timeout=effective_timeout)
-        if error_event is not None:
-            raise error_event
-        return None
-    except TimeoutError:
-        raise TimeoutError(
-            f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
-        ) from None
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + effective_timeout
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
+                )
+            try:
+                await asyncio.wait_for(idle_event.wait(), timeout=remaining)
+            except asyncio.TimeoutError:
+                raise TimeoutError(
+                    f"Timeout after {effective_timeout}s waiting for session.idle (benchmark turn complete)"
+                ) from None
+
+            if error_event is not None:
+                raise error_event
+
+            if not pending_denials:
+                return None
+
+            # Reset the consecutive-denial counter whenever the agent made
+            # forward progress (any successful tool completion) since the last
+            # re-prompt. The cap only triggers on consecutive denial-only loops.
+            if progress_since_last_continuation:
+                denial_continuations = 0
+            progress_since_last_continuation = False
+
+            if denial_continuations >= _MAX_DENIAL_CONTINUATIONS:
+                _log(
+                    f"[session] benchmark_turn: reached max ({_MAX_DENIAL_CONTINUATIONS}) "
+                    "consecutive denial continuations - ending turn"
+                )
+                return None
+
+            continuation_prompt = _build_denial_continuation(pending_denials)
+            denial_count = len(pending_denials)
+            pending_denials.clear()
+            denial_continuations += 1
+            idle_event.clear()
+            _log(
+                f"[session] benchmark_turn: re-prompting after {denial_count} denial(s) "
+                f"(consecutive continuation {denial_continuations}/{_MAX_DENIAL_CONTINUATIONS})"
+            )
+            await session.send({"prompt": continuation_prompt, "timeout": effective_timeout})
     finally:
         unsubscribe()
-
+# to here, claude
 
 def benchmark_skill_directories(
         allowed_skills: set[str]
