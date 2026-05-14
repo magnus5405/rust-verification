@@ -1,3 +1,5 @@
+pub mod formula;
+
 pub mod geometry {
     pub fn area_of_square(side: i8) -> i8 {
         side * side
@@ -12,3 +14,5 @@ pub mod geometry {
         rectangle_area / 2
     }
 }
+
+pub mod ops;

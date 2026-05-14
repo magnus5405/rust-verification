@@ -1,8 +1,6 @@
-
 pub trait DivideByNumArray {
     fn divide_by_num(&self, num: u32) -> Self;
 }
-
 
 impl<const N: usize> DivideByNumArray for [u32; N] {
     fn divide_by_num(&self, num: u32) -> Self {
