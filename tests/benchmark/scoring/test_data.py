@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
-from src.benchmark.pipeline import PipelineRecordOutcome
+from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
 from src.benchmark.scoring import data as scoring_data
 from src.benchmark.scoring.data import (
     CommonBenchmarkDataCalculator,
@@ -20,7 +20,7 @@ from src.benchmark.scoring.data import (
 # ---------------------------------------------------------------------------
 
 
-class FakePipelineState:
+class FakePipelineState(Pipeline):
     def __init__(self, workspace: Path) -> None:
         self._workspace = workspace
 
