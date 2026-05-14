@@ -20,7 +20,8 @@
                 "leanprover.lean4",
                 "openai.chatgpt",
                 "GitHub.vscode-pull-request-github",
-                "GitHub.vscode-github-actions"
+                "GitHub.vscode-github-actions",
+                "anthropic.claude-code"
             ],
             "settings": {
                 "python.defaultInterpreterPath": "/opt/venv/bin/python3"
