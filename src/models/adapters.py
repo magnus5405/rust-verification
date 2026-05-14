@@ -17,7 +17,6 @@ from copilot.session import (
 )
 from copilot.tools import Tool as CopilotTool
 
-from src.models.config.config import SDKProviderKind
 from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
@@ -33,6 +32,7 @@ from src.models.model_interface import (
     ToolRequestResultKind,
     SDKClient,
 )
+from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.sdk.copilot import CopilotClientImpl
 from src.models.tools import ToolDef
 
@@ -508,41 +508,8 @@ class _CopilotClientAdapterImpl(SDKClient):
         if isinstance(provider_config, dict):
             return cast(CopilotProviderConfig, provider_config)
 
-        provider_kind = provider_config.provider_kind
-        if provider_kind in {SDKProviderKind.COPILOT, SDKProviderKind.GITHUB_COPILOT}:
-            return None
-
-        copilot_provider_kind = self._normalize_provider_kind(provider_kind)
-
-        api_key = provider_config.api_key
-        if not isinstance(api_key, str) or not api_key:
-            api_key = ""
-
-        wire_api = provider_config.wire_api
-        if wire_api is None:
-            return None
-
-        base_url = provider_config.base_url
-        if not isinstance(base_url, str) or not base_url:
-            return None
-
-        copilot_provider_config: CopilotProviderConfig = CopilotProviderConfig(
-            type=copilot_provider_kind,
-            api_key=api_key,
-            wire_api=wire_api.value,
-            base_url=base_url,
-        )
-        return copilot_provider_config
-
-    def _normalize_provider_kind(self, provider_kind: SDKProviderKind) -> Literal["openai", "azure", "anthropic"]:
-        match provider_kind:
-            case SDKProviderKind.OPENAI_COMPATIBLE | SDKProviderKind.OPENAI | SDKProviderKind.OLLAMA:
-                return "openai"
-            case SDKProviderKind.ANTHROPIC:
-                return "anthropic"
-            case SDKProviderKind.COPILOT | SDKProviderKind.GITHUB_COPILOT:
-                return "openai"
-
+        provider_payload = copilot_provider_config_for_provider(provider_config)
+        return cast(CopilotProviderConfig, provider_payload) if provider_payload else None
 
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
