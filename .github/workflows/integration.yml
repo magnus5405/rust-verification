@@ -150,11 +150,12 @@ jobs:
         shell: bash
         run: |
           CI_CONTAINER="rust-verification-ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          echo "CI_CONTAINER=$CI_CONTAINER" >> "$GITHUB_ENV"
           docker rm -f "$CI_CONTAINER" >/dev/null 2>&1 || true
 
           docker create \
             --name "$CI_CONTAINER" \
-            -w /workspaces/hax \
+            -w /tmp \
             rust-verification-container:latest \
             sleep infinity
           docker start "$CI_CONTAINER"
@@ -164,9 +165,7 @@ jobs:
           docker cp "$GITHUB_WORKSPACE/." "$CI_CONTAINER:/workspaces/hax"
           docker exec --user root "$CI_CONTAINER" chown -R vscode:vscode /workspaces/hax
           docker exec --user vscode -w /workspaces/hax "$CI_CONTAINER" \
-            bash -c 'test -d src && test -d tests && git rev-parse --short HEAD || true'
-
-          echo "CI_CONTAINER=$CI_CONTAINER" >> "$GITHUB_ENV"
+            bash -c 'test -d src && test -d tests && (git rev-parse --short HEAD || true)'
       - name: Lint
         shell: bash
         run: |
@@ -178,7 +177,7 @@ jobs:
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
             -w /workspaces/hax \
             "$CI_CONTAINER" \
-            bash -c 'ruff check src'
+            bash -c 'ruff check src tests'
       - name: Type check
         shell: bash
         run: |
@@ -190,7 +189,7 @@ jobs:
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
             "$CI_CONTAINER" \
-            bash -c 'mypy src'
+            bash -c 'mypy src tests'
       - name: Run tests
         shell: bash
         run: |
