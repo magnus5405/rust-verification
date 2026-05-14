@@ -1,7 +1,0 @@
-task_id: array-crate
-name: fun with arrays
-input_type: cargo_crate
-crate_dir: crate
-tags: [crate, array operations, array_fun]
-difficulty: medium
-verification_method: aeneas
