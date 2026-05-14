@@ -185,7 +185,37 @@ class BenchmarkController:
         if not (workspace / "metrics").exists():
             (workspace / "metrics").mkdir(parents=True, exist_ok=True)
         outcome.save_as_json(workspace / "metrics/outcome.json")
+
+        # Calculate and persist V1 benchmark metrics
+        await self._persist_v1_benchmark_metrics(config, workspace, outcome)
+
         return outcome
+
+    async def _persist_v1_benchmark_metrics(
+        self,
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        outcome: BenchmarkSessionOutcome,
+    ) -> None:
+        """Calculate V1 benchmark metrics from the session outcome and save to results/metrics.json."""
+        from src.benchmark.scoring.metrics import V1BenchmarkMetricsCalculator
+
+        try:
+            await V1BenchmarkMetricsCalculator.calculate_and_save(
+                workspace=workspace,
+                outcome_path=workspace / "metrics/outcome.json",
+                benchmark_name=config.task.benchmark_name,
+                input_type=config.task.input_type,
+                model=config.models.main_model.model_name,
+                task_id=config.task.task_id,
+                skip_coverage=True,
+            )
+        except Exception as exc:
+            view = self._active_view
+            if view is not None:
+                view.add_log_entry(f"[metrics] Failed to calculate V1 metrics: {exc}")
+            else:
+                raise
 
     async def run_continuous_benchmark(
         self,
