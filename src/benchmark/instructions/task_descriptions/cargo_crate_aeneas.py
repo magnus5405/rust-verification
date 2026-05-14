@@ -19,6 +19,15 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOFS:
  - Before writing any theorem, inspect the entire crate: `Cargo.toml`, `src/lib.rs`, public module files, and callees reached from public functions.
  - Identify the public functions that can actually panic through their own bodies or callees, including indexing, unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, division by zero, or other partial operations.
  - Write Aeneas specification theorems, with relevant preconditions and postconditions, only for the panic-capable public functions.
+  - Avoid `True` postconditions for functional-correctness theorems.
+
+    A postcondition of `True` is allowed only when the theorem is explicitly a
+    panic-freedom, no-failure, reachability, or translation/symbolic-execution theorem.
+
+    When using a `True` postcondition, the theorem must have:
+    - a meaningful precondition that rules out panic/failure cases, when such cases exist;
+    - a theorem name or comment that clearly says the theorem proves panic-freedom or safety;
+    - no claim that the theorem proves functional correctness.
  - Do NOT write Aeneas panic-freedom theorems for functions that cannot panic, even if Aeneas generated monadic-looking Lean code for them.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
