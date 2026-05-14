@@ -24,8 +24,10 @@ from src.models.model_interface import (
 from src.models.sdk.copilot import CopilotClientImpl, _copilot_client_config
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
+
 def mock_logger(x: str) -> None:
     print(x)
+
 
 class AllowAllRequestHandler(ToolRequestHandler):
     """Minimal permission handler used to satisfy session construction."""
@@ -285,12 +287,15 @@ async def test_copilot_client_preserves_model_capabilities_override() -> None:
     with env_patch, sdk_patch:
         client = CopilotClientImpl()
         await client.create_session(
-            {
-                "on_permission_request": adapted_mock_permission_handler,
-                "tools": [],
-                "model": "deepseek-v4-pro:cloud",
-                "model_capabilities": capabilities,
-            }
+            cast(
+                Any,
+                {
+                    "on_permission_request": adapted_mock_permission_handler,
+                    "tools": [],
+                    "model": "deepseek-v4-pro:cloud",
+                    "model_capabilities": capabilities,
+                },
+            )
         )
 
     assert sdk.create_session_calls
@@ -314,17 +319,20 @@ async def test_copilot_client_does_not_require_github_token_for_ollama_session()
     with env_patch, sdk_patch as sdk_ctor, token_patch:
         client = CopilotClientImpl()
         await client.create_session(
-            {
-                "on_permission_request": adapted_mock_permission_handler,
-                "tools": [],
-                "model": "gpt-oss:20b",
-                "provider": {
-                    "type": "openai",
-                    "wire_api": "completions",
-                    "base_url": "http://localhost:11434/v1",
+            cast(
+                Any,
+                {
+                    "on_permission_request": adapted_mock_permission_handler,
+                    "tools": [],
+                    "model": "gpt-oss:20b",
+                    "provider": {
+                        "type": "openai",
+                        "wire_api": "completions",
+                        "base_url": "http://localhost:11434/v1",
+                    },
+                    "_provider_kind": "ollama",
                 },
-                "_provider_kind": "ollama",
-            }
+            )
         )
 
     assert sdk.create_session_calls
@@ -384,17 +392,20 @@ async def test_copilot_client_requires_github_token_for_openai_provider() -> Non
         client = CopilotClientImpl()
         with pytest.raises(EnvironmentError, match="GITHUB_TOKEN"):
             await client.create_session(
-                {
-                    "on_permission_request": adapted_mock_permission_handler,
-                    "tools": [],
-                    "model": "gpt-4.1",
-                    "provider": {
-                        "type": "openai",
-                        "wire_api": "responses",
-                        "base_url": "https://api.openai.com/v1",
+                cast(
+                    Any,
+                    {
+                        "on_permission_request": adapted_mock_permission_handler,
+                        "tools": [],
+                        "model": "gpt-4.1",
+                        "provider": {
+                            "type": "openai",
+                            "wire_api": "responses",
+                            "base_url": "https://api.openai.com/v1",
+                        },
+                        "_provider_kind": "openai",
                     },
-                    "_provider_kind": "openai",
-                }
+                )
             )
 
     assert sdk.create_session_calls == []
