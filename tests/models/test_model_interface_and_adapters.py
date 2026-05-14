@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, cast
 import uuid
 
-from copilot import CopilotSession
+from copilot import CopilotSession, ModelCapabilitiesOverride, ModelLimitsOverride
 from copilot.generated.session_events import Data
 from copilot.generated.session_events import PermissionRequest
 from copilot.generated.session_events import PermissionRequestKind
@@ -621,6 +621,29 @@ async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
     forwarded = fake_impl.create_calls[0]
     assert forwarded["provider"] == provider_config
     assert forwarded["model"] == "gpt-oss:20b"
+    assert forwarded["_provider_kind"] == "ollama"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_forwards_model_capabilities() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+    capabilities = ModelCapabilitiesOverride(
+        limits=ModelLimitsOverride(max_context_window_tokens=1_048_576)
+    )
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        client="copilot",
+        model="deepseek-v4-pro:cloud",
+        model_capabilities=capabilities,
+    )
+
+    await adapter.create_session(cfg)
+
+    assert fake_impl.create_calls[0]["model_capabilities"] is capabilities
 
 
 @pytest.mark.asyncio

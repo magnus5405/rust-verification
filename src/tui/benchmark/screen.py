@@ -32,6 +32,7 @@ from textual.worker import WorkerCancelled
 from src.models.config.log import log_to_file as _log
 from src.models.model_interface import SDKSession
 from src.models.model_manager import ModelManager
+from src.models.model_capabilities import discover_model_capabilities_for_provider
 from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.tui.models import ResolvedProviderConfig
 from src.tui.config.services.config_loader import load_flat_runtime_config
@@ -153,6 +154,12 @@ def _format_context_token_count(value: int | None) -> str:
     else:
         text = f"{scaled:.2f}".rstrip("0").rstrip(".")
     return f"{text}{suffix}"
+
+
+def _title_from_value(value: str | None, fallback: str = "--") -> str:
+    if not value:
+        return fallback
+    return value.replace("_", " ").replace("-", " ").title()
 
 
 class BenchmarkView:
@@ -440,6 +447,44 @@ class BenchmarkView:
     def _status(self) -> StatusBar:
         return self.query_one("#status-bar", StatusBar)
 
+    def _selected_task_status_text(self) -> str:
+        if self.state.input_mode == "predefined_task":
+            try:
+                selected = self.query_one("#predefined-select", Select).value
+            except Exception:
+                selected = None
+            return selected if isinstance(selected, str) and selected else "--"
+
+        labels = {
+            "rust_code": "Custom Rust Code",
+            "natural_language": "Custom Natural Language",
+            "cargo_crate": "Custom Cargo Crate",
+        }
+        return labels.get(self.state.input_mode, _title_from_value(self.state.input_mode))
+
+    def _format_status_message(self) -> str:
+        parts = [
+            f"[b]Profile:[/b] {escape(self.state.provider_id)}",
+            f"[b]Model:[/b] {escape(self.state.model_id or 'default')}",
+            (
+                "[b]Verification:[/b] "
+                f"{escape(_title_from_value(self.state.selected_verification_method))}"
+            ),
+            f"[b]Task:[/b] {escape(self._selected_task_status_text())}",
+            (
+                "[b]Mode:[/b] "
+                f"{escape(_title_from_value(self.state.selected_turn_type))}"
+            ),
+        ]
+        if self.state.reasoning:
+            parts.append(f"[b]reasoning={escape(self.state.reasoning)}[/b]")
+        return ", ".join(parts)
+
+    def _update_status_bar(self) -> None:
+        if self.state.config_error:
+            return
+        self._status().update(self._format_status_message())
+
     def _hide_boot_overlay(self) -> None:
         self.query_one("#boot-overlay", BootOverlay).hide()
 
@@ -470,17 +515,14 @@ class BenchmarkView:
             if not saved_model:
                 raise RuntimeError(f"No saved model for {self.state.provider_id}.")
             self.state.model_id = str(saved_model)
+            self.state.model_capabilities = discover_model_capabilities_for_provider(
+                provider,
+                self.state.model_id,
+            )
 
             self.state.saved_sdk_option = SDKClientKind.COPILOT_CLIENT
 
             self.state.reasoning = _configured_reasoning_effort(config, self.state.provider_id)
-            status_message = (
-                f"[b]Profile:[/b] {escape(self.state.provider_id)}, "
-                f"[b]Model:[/b] {escape(self.state.model_id or 'default')}"
-            )
-            if self.state.reasoning:
-                status_message += f", [b]reasoning={escape(self.state.reasoning)}[/b]"
-            status.update(status_message)
 
             verification_options = [("Hax", "hax"), ("Aeneas", "aeneas")]
             verification_select = self.query_one("#verification-method-select", Select)
@@ -520,6 +562,7 @@ class BenchmarkView:
                 predefined_ids = {task.task_id for task in tasks}
                 if preferences.predefined_task_id in predefined_ids:
                     predefined_select.value = preferences.predefined_task_id
+            self._update_status_bar()
             self._update_run_button_state()
         except Exception as exc:
             self.state.config_error = str(exc)
@@ -999,21 +1042,25 @@ class BenchmarkView:
                     selected_provider=self.state.provider_id,
                     verification_method=value,
                 )
+                self._update_status_bar()
         if event.select.id == "turn-type-select":
             value = event.value
             if isinstance(value, str) and value != self.state.selected_turn_type:
                 self.state.selected_turn_type = value
                 update_user_preferences(turn_type=value)
+                self._update_status_bar()
         if event.select.id == "predefined-select":
             if isinstance(event.value, str):
                 update_user_preferences(
                     benchmark_type="predefined_task",
                     predefined_task_id=event.value,
                 )
+                self._update_status_bar()
 
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         actions.apply_input_mode(self, event.pressed.id or "")
         update_user_preferences(benchmark_type=self.state.input_mode)
+        self._update_status_bar()
         self._update_run_button_state()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

@@ -462,6 +462,7 @@ class ModelSelectionOption:
     name: str
     supported_reasoning_efforts: list[str] = field(default_factory=list)
     default_reasoning_effort: str | None = None
+    capabilities: Any | None = None
 
 
 @dataclass(frozen=True)

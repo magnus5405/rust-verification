@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, Dict, List, Optional, cast
 
 from copilot import CopilotClient, CopilotSession
@@ -14,6 +15,7 @@ from copilot.client import SubprocessConfig as CopilotSubprocessConfig
 from src.models.config.config import ModelConfiguration, SettingsManager
 from src.models.config.log import log_to_file as _log_to_file
 from src.models.model_interface import ModelSelectionOption
+from src.models.provider_profiles import normalize_base_url, normalize_provider_type
 
 # Built-in tools for Copilot SDK
 BUILTIN_COPILOT_TOOLS = ["apply_patch",
@@ -45,7 +47,7 @@ logger = logging.getLogger(__name__)
 # Backward-compatible name used by tests and older call sites.
 SdkClient = CopilotClient
 
-def _copilot_client_config(token: str) -> CopilotSubprocessConfig:
+def _copilot_client_config(token: str | None) -> CopilotSubprocessConfig:
     """Build the SDK client config across Copilot SDK releases."""
     return CopilotSubprocessConfig(
         use_logged_in_user = False,
@@ -61,38 +63,43 @@ async def _call_create_session(sdk: CopilotClient, config: CopilotSessionConfig)
         raise ValueError("on_permission_request handler is required in session config.")
     config_any = cast(Mapping[str, Any], config)
 
-    return await sdk.create_session(
-        session_id = config.get("session_id", None),
-        client_name = config.get("client_name", None),
-        model = config.get("model", None),
-        reasoning_effort = config.get("reasoning_effort", None),
-        tools = config.get("tools", None),
-        system_message = config.get("system_message", None),
-        available_tools = config.get("available_tools", None),
-        on_permission_request = permission_handler,
-        on_user_input_request = config.get("on_user_input_request", None),
-        hooks = config.get("hooks", None),
-        working_directory = config.get("working_directory", None),
-        provider = config.get("provider", None),
-        streaming = config.get("streaming", False),
-        mcp_servers = config.get("mcp_servers", {}),
-        custom_agents = config.get("custom_agents", []),
-        default_agent = config.get("default_agent", None),
-        include_sub_agent_streaming_events = config.get(
+    kwargs: dict[str, Any] = {
+        "session_id": config.get("session_id", None),
+        "client_name": config.get("client_name", None),
+        "model": config.get("model", None),
+        "reasoning_effort": config.get("reasoning_effort", None),
+        "tools": config.get("tools", None),
+        "system_message": config.get("system_message", None),
+        "available_tools": config.get("available_tools", None),
+        "on_permission_request": permission_handler,
+        "on_user_input_request": config.get("on_user_input_request", None),
+        "hooks": config.get("hooks", None),
+        "working_directory": config.get("working_directory", None),
+        "provider": config.get("provider", None),
+        "streaming": config.get("streaming", False),
+        "mcp_servers": config.get("mcp_servers", {}),
+        "custom_agents": config.get("custom_agents", []),
+        "default_agent": config.get("default_agent", None),
+        "include_sub_agent_streaming_events": config.get(
             "include_sub_agent_streaming_events",
             None,
         ),
-        agent = config.get("agent", None),
-        config_dir = config.get("config_dir", None),
-        skill_directories = config.get("skill_directories", []),
-        disabled_skills = config.get("disabled_skills", []),
-        infinite_sessions = config.get("infinite_sessions", None),
-        github_token = config_any.get("github_token", None),
-        on_event = config.get("on_event", None),
-        commands = config.get("commands", None),
-        on_elicitation_request = config.get("on_elicitation_request", None),
-        create_session_fs_handler = config.get("create_session_fs_handler", None),
-    )
+        "agent": config.get("agent", None),
+        "config_dir": config.get("config_dir", None),
+        "skill_directories": config.get("skill_directories", []),
+        "disabled_skills": config.get("disabled_skills", []),
+        "infinite_sessions": config.get("infinite_sessions", None),
+        "github_token": config_any.get("github_token", None),
+        "on_event": config.get("on_event", None),
+        "commands": config.get("commands", None),
+        "on_elicitation_request": config.get("on_elicitation_request", None),
+        "create_session_fs_handler": config.get("create_session_fs_handler", None),
+    }
+    model_capabilities = config_any.get("model_capabilities", None)
+    if model_capabilities is not None:
+        kwargs["model_capabilities"] = model_capabilities
+
+    return await sdk.create_session(**kwargs)
 
 
 
@@ -129,6 +136,50 @@ def _requires_sdk_workspace_path(config: Mapping[str, Any]) -> bool:
     if isinstance(infinite_sessions, dict):
         return infinite_sessions.get("enabled", True) is not False
     return bool(infinite_sessions)
+
+
+def _provider_kind_value(value: Any) -> str:
+    if isinstance(value, Enum):
+        return str(value.value)
+    return str(value or "")
+
+
+def _provider_uses_optional_github_auth(config: Mapping[str, Any]) -> bool:
+    """Return True when a provider session can run without GitHub auth."""
+
+    raw_provider_kind = (
+        config.get("_provider_kind")
+        or config.get("_provider_type")
+        or config.get("provider_kind")
+        or config.get("provider_type")
+    )
+    raw_provider_kind_text = _provider_kind_value(raw_provider_kind)
+    provider_kind = (
+        normalize_provider_type(raw_provider_kind_text) if raw_provider_kind_text else ""
+    )
+    if provider_kind in {"ollama", "openai-compatible"}:
+        return True
+    if provider_kind in {"copilot", "github-copilot", "openai", "anthropic"}:
+        return False
+
+    provider = config.get("provider")
+    if not isinstance(provider, Mapping):
+        return False
+
+    provider_type = normalize_provider_type(str(provider.get("type") or ""))
+    if provider_type != "openai":
+        return False
+
+    base_url = str(provider.get("base_url") or "")
+    if not base_url:
+        return False
+    return "api.openai.com" not in normalize_base_url(base_url)
+
+
+def _requires_github_auth_for_session_config(config: Mapping[str, Any]) -> bool:
+    """Return whether creating a session requires a GitHub-authenticated SDK host."""
+
+    return not _provider_uses_optional_github_auth(config)
 
 
 
@@ -170,6 +221,7 @@ class CopilotClientImpl:
 
         self._sdk: Optional[CopilotClient] = None
         self._started = False
+        self._github_auth_enabled = False
         self._auth_login: str | None = None
         self._token_usage = {
             "prompt_tokens": 0,
@@ -185,23 +237,37 @@ class CopilotClientImpl:
 
     async def start(self) -> None:
         """Start the underlying SDK process and authenticate."""
+        await self._start(require_github_auth=True)
+
+    async def _start(self, *, require_github_auth: bool) -> None:
+        """Start the SDK process, optionally without GitHub authentication."""
         if self._started:
-            return
-        token = _get_github_token()
-        self._sdk = SdkClient(
-            _copilot_client_config(token))
+            if require_github_auth and not self._github_auth_enabled:
+                await self.stop()
+            else:
+                return
+        token = _get_github_token() if require_github_auth else None
+        self._sdk = SdkClient(_copilot_client_config(token))
         await self._sdk.start()
-        auth = await self._sdk.get_auth_status()
-        if not auth.isAuthenticated:
-            raise RuntimeError("Copilot authentication failed. Check GITHUB_TOKEN.")
-        self._auth_login = auth.login if isinstance(auth.login, str) else None
+        if require_github_auth:
+            auth = await self._sdk.get_auth_status()
+            if not auth.isAuthenticated:
+                raise RuntimeError("Copilot authentication failed. Check GITHUB_TOKEN.")
+            self._auth_login = auth.login if isinstance(auth.login, str) else None
+        else:
+            self._auth_login = None
         self._started = True
-        logger.info("Copilot SDK started and authenticated.")
+        self._github_auth_enabled = require_github_auth
+        logger.info(
+            "Copilot SDK started%s.",
+            " and authenticated" if require_github_auth else " for custom provider",
+        )
         _log_to_file(
             {
                 "event": "client_started",
                 "model": self.model_name,
                 "reasoning_effort": self._reasoning_effort,
+                "github_auth": require_github_auth,
             },
             source="client",
         )
@@ -215,6 +281,7 @@ class CopilotClientImpl:
                 pass
             self._sdk = None
             self._started = False
+            self._github_auth_enabled = False
             self._auth_login = None
             logger.info("Copilot SDK stopped.")
             _log_to_file(
@@ -225,16 +292,21 @@ class CopilotClientImpl:
                 source="client",
             )
 
-    async def _ensure_started(self) -> None:
+    async def _ensure_started(self, *, require_github_auth: bool = True) -> None:
         if not self._started:
-            await self.start()
+            await self._start(require_github_auth=require_github_auth)
+        elif require_github_auth and not self._github_auth_enabled:
+            await self._start(require_github_auth=True)
 
     async def create_session(
         self,
         copilot_config: CopilotSessionConfig
     ) -> CopilotSession:
         """Create a new SDK session with custom configuration."""
-        await self._ensure_started()
+        config_mapping = cast(Mapping[str, Any], copilot_config)
+        await self._ensure_started(
+            require_github_auth=_requires_github_auth_for_session_config(config_mapping)
+        )
         assert self._sdk is not None
         on_permission_request = copilot_config.get("on_permission_request")
         assert on_permission_request is not None, "Permission handler is required in config"
@@ -264,6 +336,13 @@ class CopilotClientImpl:
         provider = copilot_config.get("provider", None)
         if provider is not None:
             session_config["provider"] = provider
+
+        model_capabilities = cast(Mapping[str, Any], copilot_config).get(
+            "model_capabilities",
+            None,
+        )
+        if model_capabilities is not None:
+            cast(dict[str, Any], session_config)["model_capabilities"] = model_capabilities
 
         default_agent = copilot_config.get("default_agent", None)
         if default_agent is not None:
@@ -349,6 +428,7 @@ class CopilotClientImpl:
                         getattr(model, "supported_reasoning_efforts", []) or []
                     ),
                     default_reasoning_effort=getattr(model, "default_reasoning_effort", None),
+                    capabilities=getattr(model, "capabilities", None),
                 )
             )
         return options

@@ -18,6 +18,7 @@ from src.tui.benchmark.services.workspace_service import (
     prepare_manual_benchmark,
     prepare_predefined_benchmark,
 )
+from src.models.model_capabilities import discover_model_capabilities_for_provider
 
 
 async def run_benchmark(
@@ -81,6 +82,12 @@ async def run_benchmark(
         stream_bridge=app.session_controller,
         max_retries=app.state.max_retries,
     )
+    main_model = getattr(getattr(config, "models", None), "main_model", None)
+    if main_model is not None:
+        app.state.model_capabilities = discover_model_capabilities_for_provider(
+            main_model.provider,
+            main_model.model_name,
+        )
 
     view = await controller.start_with_configuration(config)
     app._benchmark_view = view

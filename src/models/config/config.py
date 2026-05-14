@@ -98,10 +98,18 @@ class SettingsManager():
 
     @classmethod
     def ensure_model_profiles(cls) -> list[ModelProfile]:
-        """Load profiles, creating the default Copilot auto profile only when empty."""
+        """Load profiles, creating the default Copilot auto profile only when empty and GITHUB_TOKEN is available."""
         profiles = cls.load_model_profiles()
         if profiles:
             return profiles
+
+        # Only create a default Copilot profile if GITHUB_TOKEN is available.
+        # This allows users with only non-Copilot profiles (e.g., Ollama) to proceed without errors.
+        github_token = os.environ.get("GITHUB_TOKEN", "")
+        if not github_token:
+            # No GITHUB_TOKEN available, so don't create the default Copilot profile.
+            # Return empty list to allow alternative profile discovery (env vars, config UI, etc.)
+            return []
 
         profiles = [cls.default_model_profile()]
         cls.save_model_profiles(profiles)

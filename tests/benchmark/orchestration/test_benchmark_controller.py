@@ -388,6 +388,7 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     controller._model_manager = manager  # type: ignore
 
     captured: dict[str, Any] = {}
+    capabilities = object()
 
     async def _fake_session_run(**kwargs: Any) -> BenchmarkSessionOutcome:
         captured.update(kwargs)
@@ -396,6 +397,10 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
         _fake_session_run,
+    )
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.discover_model_capabilities_for_provider",
+        lambda *_args, **_kwargs: capabilities,
     )
 
     view = await controller.start_with_configuration(config=benchmark_configuration)
@@ -406,6 +411,7 @@ async def test_benchmark_controller_creates_session_configuration_and_session(
     assert captured["sdk"] == benchmark_configuration.models.main_model.client_id
     assert captured["model_configuration"] == benchmark_configuration.models.main_model
     assert captured["task_configuration"] == benchmark_configuration.task
+    assert captured["model_capabilities"] is capabilities
     assert captured["pipeline_state"] is controller_pipeline
     assert captured["turn_type"] == benchmark_configuration.task.turn_type
 
