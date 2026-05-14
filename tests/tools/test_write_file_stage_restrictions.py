@@ -12,8 +12,6 @@ from src.models.model_interface import (
     ToolRequestResultKind,
 )
 from src.models.request_handler import StateAwareToolRequestHandler
-from src.models.tools import create_benchmark_tools
-from src.models.tooldefs.write_file import WriteFileParams
 
 
 async def _noop_specialist_runner(_tool: str, _prompt: str) -> dict[str, object]:

@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
-from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
     annotate_hax_subagent_content,

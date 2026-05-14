@@ -14,7 +14,6 @@ from src.benchmark.orchestration.benchmark_session import (
     DEFAULT_AGENT_EXCLUDED_TOOLS,
     HeadlessBenchmarkBridge,
     aeneas_mcp_server,
-    benchmark_skill_directories,
     custom_agents_config,
     persist_benchmark_metrics,
     run_benchmark_session,
