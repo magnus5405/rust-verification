@@ -13,13 +13,27 @@ Generate meaningful Rust property-based tests for benchmark crates using `propte
 
 Property tests should check general relationships over many valid inputs, not just execute functions.
 
+## Whole-Crate Property Testing
+For entire-crate benchmark runs, `src/lib.rs` is the crate entry point, not the full target.
+Inspect `Cargo.toml`, `src/lib.rs`, public module files, and callees reached from public functions
+or methods before choosing properties.
+
+Property tests should complement `tests/test_unit.rs`:
+- Unit tests cover concrete examples and expected panics.
+- Property tests cover general invariants across the public API over many valid inputs.
+- Use explicit public module paths when items are public but not re-exported by `src/lib.rs`.
+- For stateful public types, generate small bounded operation sequences and assert invariants after each operation or at the end.
+- Do not property-test private helpers directly. Exercise them through public functions or public methods.
+- Do not include panic-inducing inputs. Expected panic behavior belongs in unit tests with `#[should_panic]`.
+
 ## Required Behavior
 
 ### Inputs and Output
 
 - Read the `Cargo.toml` to determine the crate name for imports.
-- Read `src/lib.rs` and target crate APIs that accept at least one runtime parameter.
-- Skip zero-argument functions entirely. Do not generate property tests for public functions whose signature has no parameters, such as `pub fn new() -> Self` or `pub fn example() -> i32`.
+- Read `src/lib.rs` and the public module files that define the crate's public API.
+- Target public functions and public methods that accept at least one runtime parameter or expose stateful behavior through generated operation sequences.
+- Skip standalone zero-argument functions. Zero-argument constructors may be used only as setup for stateful public APIs.
 - Write compile-safe tests to `tests/test_prop.rs`.
 - Do not edit files outside the requested test path.
 
@@ -31,17 +45,17 @@ Property tests should check general relationships over many valid inputs, not ju
 ### Properties
 
 - Prefer concrete invariants with `prop_assert!` and `prop_assert_eq!`.
-- Every property should assert someting of:
+- Every property should assert something about:
     - the return value
-    - a relationsip between input and output
+    - a relationship between input and output
     - a preserved invariant across multiple calls
-    - a relations ship across multiple function calls
+    - a relationship across multiple function calls
     - a valid side effect
 - Avoid smoke-only suites and avoid editing files outside the requested test path.
 - Avoid call-only properties without assertions.
 - Avoid zero-argument functions; they provide no generated input domain for property testing.
 - Keep property tests simple enough to compile and run quickly in benchmark-crate workflows.
-- Use deterministic behavior only usefull for
+- Use deterministic behavior checks when useful:
 
 ```rs
 let first = function_name(input);
@@ -66,11 +80,11 @@ proptest! {
 Property tests must generate inputs inside the valid domain of the function under test.
 
 - Use small, safe ranges when arithmetic overflow is possible.
-- Prefere bounded ranges over broad arbitrary generation plus `prop_assume!`.
+- Prefer bounded ranges over broad arbitrary generation plus `prop_assume!`.
 - Only use prop_assume! to filter out invalid inputs, not to skip valid cases.
 - Only write tests that are in the function's valid domain of values, and avoid writing tests that are expected to fail due to invalid inputs.
-- Do not write property-based tests which can happen to have a panic instance
-- if invalid inputs are expected to cause panics, exclude those inputs from the property tests
+- Do not write property-based tests that can panic for generated inputs.
+- If invalid inputs are expected to cause panics, exclude those inputs from the property tests.
 
 good:
 
@@ -104,11 +118,11 @@ proptest! {
 
 ## Strategy
 
-- use any::<T>() to generate random inputs of appropriate types, but only when T is valid
-- Prefer small, safe ranges when arithmetic overflow
+- Use `any::<T>()` to generate inputs of appropriate types, but only when every generated value is valid.
+- Prefer small, safe ranges when arithmetic overflow is possible.
 - Prefer bounded ranges over broad arbitrary generation plus `prop_assume!`.
 - Use index ranges for arrays, for example `0..N` for arrays of length N.
-- prefere `prop_oneof!` to mix edge cases with general random cases, for instance zero one, max/min values, etc.
+- Prefer `prop_oneof!` to mix edge cases with general random cases, for instance zero, one, max/min values, etc.
 
 ## Useful Proptest APIs
 

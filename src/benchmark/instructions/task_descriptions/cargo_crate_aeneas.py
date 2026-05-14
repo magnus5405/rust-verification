@@ -18,7 +18,6 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOFS:
    `aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, and `proof-patterns`.
  - Before writing any theorem, inspect the entire crate: `Cargo.toml`, `src/lib.rs`, public module files, and callees reached from public functions.
  - Identify the public functions that can actually panic through their own bodies or callees, including indexing, unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, division by zero, or other partial operations.
- - When `proofs/aeneas_panic_targets.json` exists, use it as the proof target list. Add a function absent from that file only if you discover a real panic path the heuristic missed.
  - Write Aeneas specification theorems, with relevant preconditions and postconditions, only for the panic-capable public functions.
  - Do NOT write Aeneas panic-freedom theorems for functions that cannot panic, even if Aeneas generated monadic-looking Lean code for them.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
@@ -37,7 +36,7 @@ CARGO_CRATE_AENEAS_TASKS: list[tuple[str, str]] = [
         STAGE_CARGO_BUILD_RUST_CODE,
     ),
     (
-        "Generate unit and property tests for the crate's public API by delegating with `subagent-generate-rust-tests`, then review/improve them with `write_file`.",
+        "Generate unit and property tests for the crate's public API by delegating with `subagent_generate_rust_tests`, then review/improve them with `write_file`.",
         STAGE_GENERATE_UNIT_TESTS,
     ),
     (

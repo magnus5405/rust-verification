@@ -30,6 +30,12 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- `rust-property-test-writer` writes property tests in `tests/test_prop.rs`
  - Wait for both delegated agents to finish before continuing.
  - Then review and improve tests with `write_file` if needed.
+ - For full-crate verification, `src/lib.rs` is only the entry point:
+	- Inspect public module files and callees reached from public functions or methods.
+	- Generate tests against the compiled library crate, not by including source files directly.
+ - Split the two test suites by responsibility:
+	- Unit tests in `tests/test_unit.rs` cover concrete examples, boundary cases, and expected panics.
+	- Property tests in `tests/test_prop.rs` cover broad valid-domain invariants with bounded inputs.
  - NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
 	- VERIFY that tests returned by the subagents are not smoke tests,
@@ -39,7 +45,7 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Assert properties with `prop_assert!` and `prop_assert_eq!`
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
-	- Cover ALL public functions in the crate
+	- Cover ALL relevant public functions and methods in the crate
  - When both native agents finish successfully, the pipeline advances automatically.
    If you finish test writing manually and the pipeline has not advanced, call `advance_to_next_task`.
 """
