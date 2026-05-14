@@ -1,7 +1,7 @@
-task_id: crate_vec_stack_queue
-name: Vec Stack and Queue Crate
+task_id: array-crate
+name: fun with arrays
 input_type: cargo_crate
 crate_dir: crate
-tags: [crate, data-structures, stack, queue]
-difficulty: easy
+tags: [crate, array operations, array_fun]
+difficulty: medium
 verification_method: aeneas
