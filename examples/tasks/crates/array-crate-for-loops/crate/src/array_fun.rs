@@ -2,6 +2,7 @@ pub trait AverageArray {
     fn average(&self) -> u32;
 }
 
+
 impl<const N: usize> AverageArray for [u32; N] {
     fn average(&self) -> u32 {
         let mut sum = 0;

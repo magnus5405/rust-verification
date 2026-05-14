@@ -1,3 +1,5 @@
+
+
 pub trait DoubleOrNothingArray {
     fn double_or_nothing(&self) -> Vec<u32>;
 }
