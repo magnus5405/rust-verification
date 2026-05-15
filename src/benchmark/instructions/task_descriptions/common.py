@@ -82,6 +82,112 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
  - When the MCP server reports that all proof obligations are discharged, proceed to the next stage with `advance_to_next_task`.
+
+ - HANDLING AENEAS-GENERATED AXIOMS (external functions like `Vec::pop`, `Vec::push`, FFI, SIMD, etc):
+   - Sometimes Aeneas cannot translate a Rust function and emits an axiom in the external Lean files.
+     This is expected. The axiom is a placeholder declaration for an opaque function.
+   - Aeneas emits an `axiom` for every external/opaque Rust function in `FunsExternal_Template.lean`
+     (and similarly in `TypesExternal_Template.lean` for types). The generated `Funs.lean` and
+     your proofs reference these names directly.
+   - DO NOT delete, rename, or rewrite the axiom in the `_Template.lean` file. Removing it leaves
+     dangling references in the generated code and breaks the build.
+   - INSTEAD, write a hand-written Lean 4 `def` in `FunsExternal.lean` (or `TypesExternal.lean`)
+     that models the external function closely enough for the proof you are doing.
+     The model should use the SAME fully-qualified name, the SAME type signature, and the SAME
+     `@[rust_fun "..."]` attribute as the template axiom.
+   - Use the hand-written `def` in the proof by unfolding or simplifying it, for example
+     `simp only [<qualified.name>]` or `unfold <qualified.name>`. The point is to expose concrete
+     behavior so the remaining proof obligations can be solved by assumptions and tactics such as
+     `agrind`, `scalar_tac`, or `grind`.
+   - The template axiom stays in place. Proving safety is about adding the concrete Lean
+     definitions needed by the current proof and finding the smallest precondition that rules out
+     failure paths, not about removing or weakening generated axioms.
+
+   Example — modelling `Vec::pop` to prove panic freedom of `VecStack::pop`:
+
+   `FunsExternal_Template.lean` (leave as-is — DO NOT EDIT):
+   ```lean
+   @[rust_fun "alloc::vec::{{{{alloc::vec::Vec<@T>}}}}::pop"]
+   axiom alloc.vec.Vec.pop
+     {{{{T : Type}}}} (A : Type) :
+     alloc.vec.Vec T → Result ((Option T) × (alloc.vec.Vec T))
+   ```
+
+   `FunsExternal.lean` (write the corresponding `def` with the SAME name, type, and attribute):
+   ```lean
+   @[rust_fun "alloc::vec::{{{{alloc::vec::Vec<@T>}}}}::pop"]
+   def alloc.vec.Vec.pop
+     {{{{T : Type}}}} (A : Type) :
+     alloc.vec.Vec T → Result ((Option T) × (alloc.vec.Vec T)) :=
+   fun v =>
+     match v.val.getLast? with
+     | none => .ok (none, v)
+     | some x =>
+       .ok (some x, ⟨v.val.dropLast, by
+         have := v.property; simp [List.length_dropLast]; agrind⟩)
+   ```
+
+   Rust code under verification:
+   ```rust
+   pub struct VecStack {{{{
+       data: Vec<i32>,
+   }}}}
+
+   impl VecStack {{{{
+       pub fn pop(&mut self) -> i32 {{{{
+           let n = self.data.len();
+           let val = self.data[n - 1];
+           self.data.pop();
+           val
+       }}}}
+   }}}}
+   ```
+
+   Panic-freedom spec — note `simp only [alloc.vec.Vec.pop]` unfolds the hand-written `def`:
+   ```lean
+   @[step]
+   theorem vecStack_pop_spec (self : stack_with_vec.VecStack) (h1 : self.data.len.val > 0) :
+     stack_with_vec.VecStack.pop self ⦃ c => c.1.val = self.data[self.data.len.val - 1]! ⦄ := by
+     unfold stack_with_vec.VecStack.pop
+     step as ⟨ c, hc ⟩
+     step as ⟨ c1, hc1 ⟩
+     simp only [alloc.vec.Vec.pop]
+     split
+     simp
+     agrind
+     simp
+     agrind
+   ```
+   Another example — modelling `core.mem.swap`:
+   ```lean
+   /- FunsExternal_Template.lean: leave as-is -/
+   axiom core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T))
+
+   /- FunsExternal.lean: add a concrete model for proofs to unfold -/
+   def core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T)) :=
+   fun x y s => .ok (s, (y, x))
+   ```
+If you are unsure which external Aeneas axioms need hand-written models, prioritize the functions that can panic.
+
+Look at the Rust source code and identify every operation that may panic, for example:
+- indexing, such as `vec[i]`
+- `Vec::remove(i)`
+- arithmetic overflow, depending on the type/operation
+
+Then check the generated Lean files.
+
+If a panicable Rust operation corresponds to an axiom in `FunsExternal_Template.lean`, you should provide a concrete Lean `def` for it in `FunsExternal.lean` with the same fully-qualified name and type signature.
+
+If the panicable operation is already translated directly in `Funs.lean`, then you do not need to write an external model for it. Aeneas already generated the Lean code needed to reason about it.
+
+In proofs, unfold the hand-written external model when needed, for example:
+
+```lean
+simp only [core.mem.swap]
+```
+unfold core.mem.swap
 """
 
 STAGE_LEAN_VERIFICATION_AENEAS = """\
