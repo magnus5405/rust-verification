@@ -1,13 +1,28 @@
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Coroutine, TypeVar
 
 from src.benchmark.benchmark import LlvmCoverageMetrics, collect_llvm_cov_metrics, scan_extraction_for_sorry
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
+
+_T = TypeVar("_T")
+
+
+def _run_async(coro: Coroutine[Any, Any, _T]) -> _T:
+    """Run an async coroutine to completion, safe to call from sync or async code."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    # Already inside an event loop — run on a dedicated thread.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 # Regex to parse cargo test summary lines like:
@@ -169,10 +184,14 @@ class CommonBenchmarkDataCalculator:
         self.elapsed_seconds_verification = self._calculate_elapsed_seconds_verification()
         self.elapsed_seconds_coverage = self._calculate_elapsed_seconds_coverage()
 
+        # Coverage metrics (computed synchronously via _run_async)
+        _run_async(self.calculate_coverage())
+
         # Pipeline flags
         self.build_passed = self._calculate_build_passed()
 
-        
+        # Derived Lean validity
+        self.lean_valid: bool = self.lean_build_success and not self.lean_has_sorry
 
     @staticmethod
     def _pipeline_name_from_config(cfg: Any) -> str:
@@ -332,24 +351,25 @@ class CommonBenchmarkDataCalculator:
     ) -> LlvmCoverageMetrics:
         """Run cargo llvm-cov and return coverage metrics.
 
-        This is an async method because it shells out to cargo llvm-cov.
-        The results are also stored on the calculator instance for use by
-        ``to_payload()`` and scoring callers.
-
-        If *workspace* is not given, defaults to ``self.benchmark_root``.
+        The results are stored on the calculator instance for use by
+        ``to_payload()`` and scoring callers.  Raises ``RuntimeError`` if
+        ``cargo llvm-cov`` fails to produce coverage numbers.
         """
         ws = self.benchmark_root
         metrics = await collect_llvm_cov_metrics(
             ws,
             timeout_seconds=timeout_seconds,
         )
-        self.coverage = metrics.coverage if metrics.coverage is not None else 0.0
-        self.coverage_line_pct = (
-            metrics.coverage_line_pct if metrics.coverage_line_pct is not None else 0.0
-        )
-        self.coverage_region_pct = (
-            metrics.coverage_region_pct if metrics.coverage_region_pct is not None else 0.0
-        )
+        if metrics.coverage is None:
+            raise RuntimeError(
+                f"cargo llvm-cov failed to produce coverage data: "
+                f"{metrics.coverage_error or 'unknown error'}"
+            )
+        assert metrics.coverage_line_pct is not None, "coverage_line_pct missing"
+        assert metrics.coverage_region_pct is not None, "coverage_region_pct missing"
+        self.coverage = metrics.coverage
+        self.coverage_line_pct = metrics.coverage_line_pct
+        self.coverage_region_pct = metrics.coverage_region_pct
         self.coverage_tool = metrics.coverage_tool
         self.coverage_error = metrics.coverage_error
         return metrics

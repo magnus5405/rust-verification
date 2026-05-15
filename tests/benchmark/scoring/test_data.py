@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from src.benchmark.benchmark import LlvmCoverageMetrics
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
 from src.benchmark.scoring import data as scoring_data
@@ -13,6 +15,26 @@ from src.benchmark.scoring.data import (
     _parse_test_result,
     _sum_durations_for_tool,
 )
+
+
+# ---------------------------------------------------------------------------
+# Autouse fixture: mock cargo llvm-cov so the calculator constructor
+# doesn't shell out to a real subprocess.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _mock_collect_llvm_cov(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _fake(*_args: Any, **_kwargs: Any) -> LlvmCoverageMetrics:
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=None,
+            coverage=0.85,
+            coverage_line_pct=0.85,
+            coverage_region_pct=0.80,
+        )
+
+    monkeypatch.setattr(scoring_data, "collect_llvm_cov_metrics", _fake)
 
 # ---------------------------------------------------------------------------
 # Fake pipeline state for tests that don't need a real workspace
