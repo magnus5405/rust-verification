@@ -85,7 +85,6 @@ def _make_benchmark_root(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         llm_turn_elapsed_seconds=llm_turn_elapsed,
-        pipeline_state=FakePipelineState(root),
     )
     outcome.save_as_json(metrics_dir / "outcome.json")
 

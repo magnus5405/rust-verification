@@ -1035,7 +1035,6 @@ class BenchmarkSessionOutcome:
     input_tokens: int = 0
     output_tokens: int = 0
     llm_turn_elapsed_seconds: float = 0.0
-    pipeline_state: Optional[Pipeline] = None
     
     def __init__(
             self,
@@ -1045,7 +1044,6 @@ class BenchmarkSessionOutcome:
             input_tokens: int = 0,
             output_tokens: int = 0,
             llm_turn_elapsed_seconds: float = 0.0,
-            pipeline_state: Optional[Pipeline] = None,
     ):
         self.pipeline_record = pipeline_record
         self.response_text = response_text
@@ -1053,7 +1051,6 @@ class BenchmarkSessionOutcome:
         self.input_tokens = input_tokens
         self.output_tokens = output_tokens
         self.llm_turn_elapsed_seconds = llm_turn_elapsed_seconds
-        self.pipeline_state = pipeline_state
 
     def save_as_json(self, path: Path) -> None:
         with path.open("w", encoding="utf-8") as f:

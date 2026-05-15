@@ -87,7 +87,6 @@ def _make_benchmark_root(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         llm_turn_elapsed_seconds=llm_turn_elapsed,
-        pipeline_state=FakePipelineState(root),
     )
     outcome.save_as_json(metrics_dir / "outcome.json")
 
@@ -271,28 +270,6 @@ class TestLakeHasSorry:
             "workspace": root,
             "proofs_subdir": "proofs",
         }
-
-    def test_returns_false_when_no_pipeline_state(self, tmp_path: Path) -> None:
-        # Write outcome.json with pipeline_state=None by saving directly
-        root = tmp_path / "bench2"
-        root.mkdir(parents=True, exist_ok=True)
-        metrics_dir = root / "metrics"
-        metrics_dir.mkdir(parents=True, exist_ok=True)
-        outcome = BenchmarkSessionOutcome(
-            pipeline_record=[],
-            pipeline_state=None,
-        )
-        outcome.save_as_json(metrics_dir / "outcome.json")
-        # Write config.yaml
-        (root / "config.yaml").write_text(
-            "name: test\ninput:\n  type: rust_code\n  file: input.rs\n"
-            "generator: {generate_tests: true, generate_specs: true, generate_proofs: true, max_retries_per_step: 3}\n"
-            "verifier: {verification_method: aeneas, backends: [lean], hax_timeout_seconds: 120, lean_timeout_seconds: 600}\n"
-            "reporting: {save_logs: true, save_metrics: true}\n",
-            encoding="utf-8",
-        )
-        calc = CommonBenchmarkDataCalculator(root)
-        assert calc.lean_has_sorry is False
 
 
 class TestTestsPassedOnce:

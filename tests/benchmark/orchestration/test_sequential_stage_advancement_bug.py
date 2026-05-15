@@ -150,8 +150,8 @@ class _GoalToolSessionDouble:
         )
         self._session_snapshots.append(snapshot)
 
-        # Return outcome with the updated pipeline
-        outcome_obj = BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=self._pipeline)
+        # Return outcome
+        outcome_obj = BenchmarkSessionOutcome(pipeline_record=[])
         return outcome_obj
 
 
@@ -209,11 +209,11 @@ async def test_sequential_stage_advancement_one_stage_per_session(
         current_index = pipeline.get_current_step_index()
         total_steps = pipeline.get_total_steps()
         if current_index >= total_steps:
-            return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
+            return BenchmarkSessionOutcome(pipeline_record=[])
 
         # Stop after max_sessions to prevent infinite loops
         if session_count >= max_sessions:
-            return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
+            return BenchmarkSessionOutcome(pipeline_record=[])
 
         session_double = _GoalToolSessionDouble(
             pipeline=pipeline,

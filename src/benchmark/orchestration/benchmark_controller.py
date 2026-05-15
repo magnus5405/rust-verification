@@ -482,8 +482,7 @@ class BenchmarkController:
                 skill_names=enabled_skills,
                 custom_agent_names=custom_agent_names,
             )
-            if outcome.pipeline_state is not None:
-                self._pipeline = outcome.pipeline_state
+            self._pipeline = pipeline
             return outcome
         finally:
             await self._stop_prewarm_task(prewarm_task, prewarm_output)

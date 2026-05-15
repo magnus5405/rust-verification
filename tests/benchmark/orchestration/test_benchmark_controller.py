@@ -852,7 +852,7 @@ async def test_benchmark_controller_sequential_passes_handoff_context_to_next_se
                 pipeline_state.record("cargo_build", 0, "ok", "", duration_seconds=0.0)
                 pipeline_state.record("advance_to_next_task", 0, "ok", "", duration_seconds=0.0)
             pipeline_state.current_stage_passed = True
-        return BenchmarkSessionOutcome(pipeline_state=pipeline_state, pipeline_record=[])
+        return BenchmarkSessionOutcome(pipeline_record=[])
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
@@ -911,7 +911,6 @@ async def test_run_with_configuration_outcome_captures_tools_tokens_and_duration
             input_tokens=expected_input_tokens,
             output_tokens=expected_output_tokens,
             llm_turn_elapsed_seconds=elapsed,
-            pipeline_state=pipeline_state,
         )
 
     monkeypatch.setattr(
@@ -1008,7 +1007,7 @@ steps:
         pipeline_state = kwargs.get("pipeline_state")
         if pipeline_state is not None:
             pipeline_state.current_stage_passed = pipeline_state.get_current_step_index() == 0
-        return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline_state)
+        return BenchmarkSessionOutcome(pipeline_record=[])
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",

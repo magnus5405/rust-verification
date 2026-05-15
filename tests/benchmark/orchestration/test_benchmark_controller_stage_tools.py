@@ -127,7 +127,7 @@ steps:
         pipeline = kwargs.get("pipeline_state")
         if pipeline is not None:
             pipeline.current_stage_passed = True
-        return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
+        return BenchmarkSessionOutcome(pipeline_record=[])
     
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",
@@ -217,7 +217,7 @@ steps:
         pipeline = kwargs.get("pipeline_state")
         if pipeline is not None:
             pipeline.current_stage_passed = True
-        return BenchmarkSessionOutcome(pipeline_record=[], pipeline_state=pipeline)
+        return BenchmarkSessionOutcome(pipeline_record=[])
 
     monkeypatch.setattr(
         "src.benchmark.orchestration.benchmark_controller.run_benchmark_session",

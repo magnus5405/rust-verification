@@ -115,7 +115,7 @@ class CommonBenchmarkDataCalculator:
 
         # -- load outcome ---------------------------------------------------
         outcome_path = self.benchmark_root / "metrics" / "outcome.json"
-        outcome = BenchmarkSessionOutcome.load_from_json(outcome_path)
+        self.outcome = BenchmarkSessionOutcome.load_from_json(outcome_path)
 
         # -- load config & pipeline -----------------------------------------
         from src.benchmark.workspace import BenchmarkWorkspace
@@ -123,22 +123,11 @@ class CommonBenchmarkDataCalculator:
         cfg = BenchmarkWorkspace.load_config(self.benchmark_root)
         pipeline_name = self._pipeline_name_from_config(cfg)
         try:
-            pipeline = Pipeline.load(pipeline_name, self.benchmark_root)
+            self.pipeline_state = Pipeline.load(pipeline_name, self.benchmark_root)
         except Exception:
-            pipeline = Pipeline.load("mock_pipeline", self.benchmark_root)
+            self.pipeline_state = Pipeline.load("mock_pipeline", self.benchmark_root)
 
-        # -- re-wrap outcome with resolved pipeline state -------------------
-        self.outcome = BenchmarkSessionOutcome(
-            pipeline_record=outcome.pipeline_record,
-            response_text=outcome.response_text,
-            session_error=outcome.session_error,
-            input_tokens=outcome.input_tokens,
-            output_tokens=outcome.output_tokens,
-            llm_turn_elapsed_seconds=outcome.llm_turn_elapsed_seconds,
-            pipeline_state=pipeline,
-        )
         self.pipeline_record = self.outcome.pipeline_record
-        self.pipeline_state = self.outcome.pipeline_state
 
         # Token metrics
         self.input_tokens = self.outcome.input_tokens
@@ -183,12 +172,7 @@ class CommonBenchmarkDataCalculator:
         # Pipeline flags
         self.build_passed = self._calculate_build_passed()
 
-        # Coverage metrics (populated by calculate_coverage())
-        self.coverage: float = 0.0
-        self.coverage_line_pct: float = 0.0
-        self.coverage_region_pct: float = 0.0
-        self.coverage_tool: str = ""
-        self.coverage_error: Optional[str] = None
+        
 
     @staticmethod
     def _pipeline_name_from_config(cfg: Any) -> str:
@@ -221,8 +205,6 @@ class CommonBenchmarkDataCalculator:
         (or the whole Lean project if no extraction dir exists), skipping .lake/
         dependencies so only user-generated code is checked.
         """
-        if self.pipeline_state is None:
-            return False
         workspace = self.pipeline_state.get_workspace()
         return scan_extraction_for_sorry(workspace, "proofs")
 
@@ -346,8 +328,6 @@ class CommonBenchmarkDataCalculator:
 
     async def calculate_coverage(
         self,
-        workspace: Path | None = None,
-        *,
         timeout_seconds: float | None = None,
     ) -> LlvmCoverageMetrics:
         """Run cargo llvm-cov and return coverage metrics.
@@ -358,7 +338,7 @@ class CommonBenchmarkDataCalculator:
 
         If *workspace* is not given, defaults to ``self.benchmark_root``.
         """
-        ws = workspace if workspace is not None else self.benchmark_root
+        ws = self.benchmark_root
         metrics = await collect_llvm_cov_metrics(
             ws,
             timeout_seconds=timeout_seconds,
@@ -410,7 +390,7 @@ class CommonBenchmarkDataCalculator:
 
         # cargo test runs both unit and prop test binaries; the output has
         # two "test result:" lines. We parse both.
-        results = []
+        results: list[tuple[int, int]] = []
         for line in combined.splitlines():
             m = _TEST_RESULT_RE.search(line)
             if m:
@@ -431,9 +411,9 @@ class CommonBenchmarkDataCalculator:
 
     async def verify_lake_build(
         self,
-        workspace: Path | None = None,
-        proofs_subdir: str = "proofs",
-        pipeline_name: str = "rust_code_aeneas",
+        pipeline_name: str,
+        workspace: Path,
+
     ) -> bool:
         """Run lake build in the workspace and return whether it succeeded.
 
@@ -449,10 +429,9 @@ class CommonBenchmarkDataCalculator:
         from src.models.tooldefs.lake_build import LakeBuildParams, lake_build
         from src.models.tools import ToolRuntime
 
-        ws = workspace if workspace is not None else self.benchmark_root
-        pipeline = Pipeline.load(pipeline_name, ws)
-        runtime = ToolRuntime(workspace=ws, pipeline=pipeline)
-        result = await lake_build(runtime, LakeBuildParams(path=proofs_subdir))
+        pipeline = Pipeline.load(pipeline_name, workspace)
+        runtime = ToolRuntime(workspace=workspace, pipeline=pipeline)
+        result = await lake_build(runtime, LakeBuildParams(path="proofs"))
         return bool(result.get("exit_code", 1) == 0)
 
     # ------------------------------------------------------------------
