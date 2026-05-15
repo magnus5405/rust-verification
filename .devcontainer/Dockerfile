@@ -6,8 +6,12 @@ FROM ${BASE_IMAGE}
 
 ENV VIRTUAL_ENV="/opt/venv"
 ENV PATH="/home/vscode/.cargo/bin:/home/vscode/.elan/bin:/home/vscode/.opam/default/bin:${VIRTUAL_ENV}/bin:${PATH}"
+ENV TZ="Europe/Copenhagen"
 
 USER root
+
+RUN ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
+    && echo "${TZ}" > /etc/timezone
 
 # Install python dependencies
 COPY requirements.txt /tmp/requirements.txt

@@ -1,6 +1,0 @@
-task_id: nl_division
-name: Division of two numbers (Natural Language)
-input_type: natural_language
-nl_input_file: input.txt
-tags: [arithmetic]
-difficulty: easy

@@ -17,8 +17,8 @@ def test_list_tasks_contains_rust_addition_and_square() -> None:
     loader = PredefinedTaskLoader()
     tasks = loader.list_tasks()
     ids = [t.task_id for t in tasks]
-    assert "nl_addition" in ids
-    assert "nl_square" in ids
+    assert "add" in ids
+    assert "square" in ids
 
 
 def test_resolve_addition_rust_task() -> None:

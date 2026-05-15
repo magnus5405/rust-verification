@@ -1,3 +1,0 @@
-Write a Rust function `inc` that takes an unsigned 8-bit integer `x` and returns `x + 1`.
-
-The signature should be `pub fn inc(x: u8) -> u8`. Keep the implementation straightforward: add one to the input and return the result. Assume the caller only uses inputs where the result still fits in `u8`.
