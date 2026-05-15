@@ -16,6 +16,23 @@ STAGE_ADD_AENEAS_PANIC_PROOFS = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOFS:
  - FIRST load the Aeneas skills in the main agent with the `skill` tool:
    `aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, and `proof-patterns`.
+  - FIRST load the Aeneas skills in this order:
+    1. `aeneas-lean-core`
+    2. `lean-lsp-mcp`
+    3. `proof-patterns`
+    4. `aeneas-tactics-quickref`
+ - Use the skills as follows:
+  - Before writing any theorem statement, follow the "Spec before proof work" checklist from `aeneas-lean-core`.
+  - The goal is to to target function which can panic, this function and any other that may also be there needs a theorem, that each muct have
+    - functional correctness, using a meaningful postcondition that describes the returned value and/or final state; and
+    - panic freedom, using a precondition that rules out all panic cases. If the function cannot panic, the precondition can be `true`.
+  - Do not add meaningless postConditons to make the proof easier, like _true, this is only allowed if it really cant be expressed
+  - For every loop or recursive helper used by a target function, write the necessary helper spec first.
+  - Loop specs must include explicit invariants strong enough to prove both safety and the final postcondition.  
+  - Recursive functions and while-loop encodings must include an explicit termination measure and decreasing proof. 
+  - consult the proofs patterns in skill for more examples of how to structure specs and proofs for common patterns.
+  - Before editing a proof, use the workflow from `lean-lsp-mcp` to inspect the function body, result shape, and current goals.
+  - When selecting tactics or getting stuck, consult `aeneas-tactics-quickref` and prefer its tactic order.
  - Before writing any theorem, inspect the entire crate: `Cargo.toml`, `src/lib.rs`, public module files, and callees reached from public functions.
  - Identify the public functions that can actually panic through their own bodies or callees, including indexing, unwrap/expect, arithmetic overflow, explicit panic/assert, remove on an invalid index, division by zero, or other partial operations.
  - Write Aeneas specification theorems, with relevant preconditions and postconditions, only for the panic-capable public functions.
