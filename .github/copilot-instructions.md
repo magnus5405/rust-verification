@@ -141,6 +141,7 @@ Important structure notes:
   - SDK-specific implementation
   - UI state and rendering
   - workspace-bound tools
+- After making changes, run `ruff` and `mypy` on both `src` and `tests`
 
 ### Settings and auth
 - Reuse `resolve_runtime_settings()` and related helpers
