@@ -406,7 +406,7 @@ async def test_persist_benchmark_metrics_skips_coverage_when_requested(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    async def fail_collect(*_args: object, **_kwargs: object) -> dict[str, Any]:
+    async def fail_collect(*_args: object, **_kwargs: object) -> Any:
         raise AssertionError("coverage collection should be skipped")
 
     class FakePipeline:

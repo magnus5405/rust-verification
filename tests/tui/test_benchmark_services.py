@@ -13,6 +13,7 @@ from rich.console import Group
 from rich.markdown import Markdown as RichMarkdown
 from textual.widgets import Static
 
+from src.benchmark.benchmark import LlvmCoverageMetrics
 from src.benchmark.workspace import BenchmarkWorkspace
 from src.models.model_interface import SDKSessionEvent, SDKSessionEventType
 from src.tui.benchmark.session_controller import BenchmarkSessionController
@@ -47,14 +48,14 @@ async def test_persist_benchmark_result_writes_reasoning_effort(
     workspace_manager = BenchmarkWorkspace(base_dir=tmp_path / "workspaces")
     workspace = workspace_manager.create("reasoning-run", verification_method="hax")
 
-    async def fake_coverage(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": None,
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+    async def fake_coverage(*_args: Any, **_kwargs: Any) -> LlvmCoverageMetrics:
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=None,
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     monkeypatch.setattr(
         "src.tui.benchmark.services.metrics_service.collect_llvm_cov_metrics",

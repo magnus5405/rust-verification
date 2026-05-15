@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from src.benchmark.benchmark import LlvmCoverageMetrics
 from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
 
 # ---------------------------------------------------------------------------
@@ -296,7 +297,7 @@ class V1BenchmarkMetricsCalculator:
         input_type: str = "",
         model: str = "",
         task_id: str = "",
-        coverage_info: dict[str, Any] | None = None,
+        coverage_info: LlvmCoverageMetrics | None = None,
     ) -> V1BenchmarkMetrics:
         """Calculate full V1 benchmark metrics.
 
@@ -305,14 +306,14 @@ class V1BenchmarkMetricsCalculator:
             input_type: Input type (e.g. "rust_code").
             model: Model identifier string.
             task_id: Task definition ID.
-            coverage_info: Optional coverage dict from collect_llvm_cov_metrics.
+            coverage_info: Optional coverage metrics from collect_llvm_cov_metrics.
         """
         c = self._common
         ts = datetime.now(timezone.utc).isoformat()
 
         # --- Coverage ---
-        cov = coverage_info or {}
-        coverage_val = cov.get("coverage")
+        cov = coverage_info
+        coverage_val = cov.coverage if cov is not None else None
         coverage_f = float(coverage_val) if isinstance(coverage_val, (int, float)) else 0.0
 
         # --- Test rates ---
@@ -382,10 +383,10 @@ class V1BenchmarkMetricsCalculator:
             ),
             coverage=V1BenchmarkCoverage(
                 coverage=coverage_f if coverage_val is not None else None,
-                coverage_line_pct=cov.get("coverage_line_pct"),
-                coverage_region_pct=cov.get("coverage_region_pct"),
-                coverage_tool=cov.get("coverage_tool", ""),
-                coverage_error=cov.get("coverage_error"),
+                coverage_line_pct=cov.coverage_line_pct if cov is not None else None,
+                coverage_region_pct=cov.coverage_region_pct if cov is not None else None,
+                coverage_tool=cov.coverage_tool if cov is not None else "",
+                coverage_error=cov.coverage_error if cov is not None else None,
             ),
             lean=V1BenchmarkLean(
                 lean_attempts=c.lean_attempts,
@@ -467,7 +468,7 @@ class V1BenchmarkMetricsCalculator:
         common = CommonBenchmarkDataCalculator(wrapped)
         v1_calc = V1BenchmarkMetricsCalculator(common)
 
-        coverage_info: dict[str, Any] | None = None
+        coverage_info: LlvmCoverageMetrics | None = None
         if not skip_coverage:
             coverage_info = await common.calculate_coverage(workspace)
 

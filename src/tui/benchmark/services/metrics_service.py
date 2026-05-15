@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
+    LlvmCoverageMetrics,
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
@@ -45,13 +46,13 @@ async def persist_benchmark_result(
 
     if skip_coverage_reason is not None:
         bench_log(f"[session] collect_llvm_cov_metrics skipped: {skip_coverage_reason}")
-        coverage_info = {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": skip_coverage_reason,
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        coverage_info = LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=skip_coverage_reason,
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
     else:
         timeout_label = (
             f", timeout={coverage_timeout_seconds:g}s"

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from src.benchmark.benchmark import LlvmCoverageMetrics
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
 from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
@@ -256,13 +257,13 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(records)
         calc = V1BenchmarkMetricsCalculator(common)
-        coverage_info = {
-            "coverage": 1.0,
-            "coverage_line_pct": 1.0,
-            "coverage_region_pct": 1.0,
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": None,
-        }
+        coverage_info = LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=None,
+            coverage=1.0,
+            coverage_line_pct=1.0,
+            coverage_region_pct=1.0,
+        )
         metrics = calc.calculate_metrics(
             benchmark_name="test",
             input_type="rust_code",

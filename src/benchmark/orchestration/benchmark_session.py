@@ -28,6 +28,7 @@ from src.models.config.config import ModelConfiguration
 from src.models.config.log import log_to_file as _log
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
+    LlvmCoverageMetrics,
     build_metrics_payload,
     collect_llvm_cov_metrics,
 )
@@ -1085,14 +1086,14 @@ class BenchmarkSessionOutcome:
     
 
 
-def skipped_coverage_info(reason: str) -> dict[str, Any]:
-    return {
-        "coverage_tool": "cargo-llvm-cov",
-        "coverage_error": reason,
-        "coverage": None,
-        "coverage_line_pct": None,
-        "coverage_region_pct": None,
-    }
+def skipped_coverage_info(reason: str) -> LlvmCoverageMetrics:
+    return LlvmCoverageMetrics(
+        coverage_tool="cargo-llvm-cov",
+        coverage_error=reason,
+        coverage=None,
+        coverage_line_pct=None,
+        coverage_region_pct=None,
+    )
 
 
 async def persist_benchmark_metrics(

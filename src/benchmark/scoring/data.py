@@ -3,9 +3,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
-from src.benchmark.benchmark import collect_llvm_cov_metrics, scan_extraction_for_sorry
+from src.benchmark.benchmark import LlvmCoverageMetrics, collect_llvm_cov_metrics, scan_extraction_for_sorry
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.pipeline import PipelineRecordOutcome
 
@@ -306,12 +306,10 @@ class CommonBenchmarkDataCalculator:
         workspace: Path,
         *,
         timeout_seconds: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> LlvmCoverageMetrics:
         """Run cargo llvm-cov and return coverage metrics.
 
         This is an async method because it shells out to cargo llvm-cov.
-        Returns a dict with keys: coverage_tool, coverage_error, coverage,
-        coverage_line_pct, coverage_region_pct.
         """
         return await collect_llvm_cov_metrics(
             workspace,

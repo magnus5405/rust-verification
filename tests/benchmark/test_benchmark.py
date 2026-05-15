@@ -13,6 +13,7 @@ from src.models.tools import _rust_tests_bypass_library_coverage
 from src.benchmark.benchmark import (
     BenchmarkMetricsCollector,
     LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS,
+    LlvmCoverageMetrics,
     build_metrics_payload,
     collect_llvm_cov_metrics,
     compute_quality,
@@ -131,13 +132,13 @@ def test_build_metrics_payload_structure(tmp_path: Path) -> None:
         input_tokens_run=100,
         output_tokens_run=50,
         response_length=20,
-        coverage_info={
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": None,
-            "coverage": 0.8,
-            "coverage_line_pct": 0.8,
-            "coverage_region_pct": 0.75,
-        },
+        coverage_info=LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=None,
+            coverage=0.8,
+            coverage_line_pct=0.8,
+            coverage_region_pct=0.75,
+        ),
     )
     assert payload["meta"]["benchmark_name"] == "demo"
     assert payload["meta"]["reasoning_effort"] == "xhigh"
@@ -184,13 +185,13 @@ def test_achievement_not_used_without_tests_passed_once(tmp_path: Path) -> None:
         input_tokens_run=0,
         output_tokens_run=0,
         response_length=0,
-        coverage_info={
-            "coverage": 1.0,
-            "coverage_line_pct": 1.0,
-            "coverage_region_pct": None,
-            "coverage_tool": None,
-            "coverage_error": None,
-        },
+        coverage_info=LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=None,
+            coverage=1.0,
+            coverage_line_pct=1.0,
+            coverage_region_pct=None,
+        ),
     )
     assert payload["scoring"]["quality"] == pytest.approx(0.0)
     assert payload["scoring"]["quality_lean"] == pytest.approx(0.0)
@@ -260,10 +261,10 @@ async def test_collect_llvm_cov_metrics_subprocess_timeout(
     )
 
     result = await collect_llvm_cov_metrics(tmp_path, timeout_seconds=0.05)
-    assert result["coverage"] is None
-    assert result["coverage_line_pct"] is None
-    assert result["coverage_region_pct"] is None
-    err = result.get("coverage_error") or ""
+    assert result.coverage is None
+    assert result.coverage_line_pct is None
+    assert result.coverage_region_pct is None
+    err = result.coverage_error or ""
     assert "timed out" in err
     assert "0.05" in err
 

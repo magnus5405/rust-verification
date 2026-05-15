@@ -43,6 +43,20 @@ SCORE_ALPHA = 0.01
 SCORE_BETA = 0.01
 FORMULA_VERSION = "1.0"
 
+
+@dataclass
+class LlvmCoverageMetrics:
+    """Coverage metrics collected from ``cargo llvm-cov``.
+
+    All numeric fields are ``None`` when coverage collection failed or was skipped.
+    """
+
+    coverage_tool: str
+    coverage_error: Optional[str]
+    coverage: Optional[float]
+    coverage_line_pct: Optional[float]
+    coverage_region_pct: Optional[float]
+
 # ---------------------------------------------------------------------------
 # cargo test output parsing
 # ---------------------------------------------------------------------------
@@ -141,7 +155,7 @@ async def collect_llvm_cov_metrics(
     *,
     timeout_seconds: float | None = None,
     log_line: Callable[[str], None] | None = None,
-) -> Dict[str, Any]:
+) -> LlvmCoverageMetrics:
     """Run ``cargo llvm-cov --json --summary-only`` (tests + JSON summary); return coverage fields.
 
     Uses the default ``llvm-cov`` subcommand so tests run and ``*.profraw`` data
@@ -165,22 +179,22 @@ async def collect_llvm_cov_metrics(
     ws = workspace.resolve()
     cargo_toml = ws / "Cargo.toml"
     if not cargo_toml.is_file():
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": "no Cargo.toml",
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error="no Cargo.toml",
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     if shutil.which("cargo") is None:
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": "cargo not on PATH",
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error="cargo not on PATH",
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     effective_timeout = (
         timeout_seconds if timeout_seconds is not None else LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS
@@ -260,13 +274,13 @@ async def collect_llvm_cov_metrics(
             b"",
             b"(subprocess killed after timeout; no stdout/stderr captured)\n",
         )
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": err_msg,
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=err_msg,
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     stdout = out_b.decode("utf-8", errors="replace")
     stderr = err_b.decode("utf-8", errors="replace")
@@ -278,26 +292,26 @@ async def collect_llvm_cov_metrics(
         preview = err_text[:500] + ("…" if len(err_text) > 500 else "")
         _log(f"[cov] exit {proc.returncode} after {elapsed:.1f}s: {preview!r}")
         _append_llvm_cov_file(f"exit_{proc.returncode}", out_b, err_b)
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": err_text,
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error=err_text,
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     data = _parse_llvm_cov_json_object(stdout)
     if data is None:
         exc_txt = stdout[:1500] if stdout else "(empty stdout)"
         _log(f"[cov] invalid json, stdout preview: {exc_txt!r}")
         _append_llvm_cov_file("invalid_json", out_b, err_b)
-        return {
-            "coverage_tool": "cargo-llvm-cov",
-            "coverage_error": "cargo llvm-cov produced no parseable JSON on stdout",
-            "coverage": None,
-            "coverage_line_pct": None,
-            "coverage_region_pct": None,
-        }
+        return LlvmCoverageMetrics(
+            coverage_tool="cargo-llvm-cov",
+            coverage_error="cargo llvm-cov produced no parseable JSON on stdout",
+            coverage=None,
+            coverage_line_pct=None,
+            coverage_region_pct=None,
+        )
 
     _log(f"[cov] llvm-cov JSON parsed OK after {elapsed:.1f}s")
 
@@ -306,13 +320,13 @@ async def collect_llvm_cov_metrics(
     if cov01 is not None:
         cov01 = max(0.0, min(1.0, cov01))
 
-    return {
-        "coverage_tool": "cargo-llvm-cov",
-        "coverage_error": None,
-        "coverage": cov01,
-        "coverage_line_pct": line_pct,
-        "coverage_region_pct": region_pct,
-    }
+    return LlvmCoverageMetrics(
+        coverage_tool="cargo-llvm-cov",
+        coverage_error=None,
+        coverage=cov01,
+        coverage_line_pct=line_pct,
+        coverage_region_pct=region_pct,
+    )
 
 
 def _parse_llvm_cov_json_object(stdout: str) -> Any | None:
@@ -517,15 +531,15 @@ def build_metrics_payload(
     input_tokens_run: int,
     output_tokens_run: int,
     response_length: int,
-    coverage_info: Optional[Dict[str, Any]] = None,
+    coverage_info: Optional[LlvmCoverageMetrics] = None,
 ) -> Dict[str, Any]:
     """Assemble the canonical ``results/metrics.json`` object."""
 
     ts = datetime.now(timezone.utc).isoformat()
     tokens_total = int(input_tokens_run) + int(output_tokens_run)
 
-    cov = coverage_info or {}
-    coverage_val = cov.get("coverage")
+    cov = coverage_info
+    coverage_val = cov.coverage if cov is not None else None
     coverage_f = float(coverage_val) if isinstance(coverage_val, (int, float)) else 0.0
 
     tests_passed_once = bool(pipeline_summary.get("tests_passed_once"))
@@ -617,10 +631,10 @@ def build_metrics_payload(
 
     coverage_block = {
         "coverage": coverage_f if coverage_val is not None else None,
-        "coverage_line_pct": cov.get("coverage_line_pct"),
-        "coverage_region_pct": cov.get("coverage_region_pct"),
-        "coverage_tool": cov.get("coverage_tool"),
-        "coverage_error": cov.get("coverage_error"),
+        "coverage_line_pct": cov.coverage_line_pct if cov is not None else None,
+        "coverage_region_pct": cov.coverage_region_pct if cov is not None else None,
+        "coverage_tool": cov.coverage_tool if cov is not None else "",
+        "coverage_error": cov.coverage_error if cov is not None else None,
     }
 
     scoring = {
@@ -663,6 +677,7 @@ __all__ = [
     "BenchmarkMetricsCollector",
     "FORMULA_VERSION",
     "LLVM_COV_SUBPROCESS_TIMEOUT_SECONDS",
+    "LlvmCoverageMetrics",
     "SCORE_ALPHA",
     "SCORE_BETA",
     "build_metrics_payload",
