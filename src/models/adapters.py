@@ -17,6 +17,7 @@ from copilot.session import (
 )
 from copilot.tools import Tool as CopilotTool
 
+from src.models.config.config import SDKProviderKind
 from src.models.model_interface import (
     SDKSession,
     SDKSessionEvent,
@@ -32,7 +33,6 @@ from src.models.model_interface import (
     ToolRequestResultKind,
     SDKClient,
 )
-from src.models.provider_profiles import copilot_provider_config_for_provider
 from src.models.sdk.copilot import CopilotClientImpl
 from src.models.tools import ToolDef
 
@@ -206,7 +206,8 @@ def CopilotRequestHandler(
             "approve-once",
             "reject",
             "user-not-available",
-            "no-result",]
+            "no-result",
+        ]
 
         match result.kind:
             case ToolRequestResultKind.ALLOWED_REQUEST:
@@ -372,10 +373,10 @@ class _CopilotClientAdapterImpl(SDKClient):
         if len(getattr(session_cfg, "skills", []) or []) > 0:
             allowed_tool_names.append("skill")
 
-        for tool in (getattr(session_cfg, "available_tools", None) or []):
+        for tool in getattr(session_cfg, "available_tools", None) or []:
             allowed_tool_names.append(tool)
 
-        #Remove duplicate names
+        # Remove duplicate names
         allowed_tool_names = list(set(allowed_tool_names))
 
         permission_handler: ToolRequestHandler = (
@@ -405,13 +406,12 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             working_directory = getattr(session_cfg, "working_directory", None)
 
-        copilot_mcp_servers: dict[
-            str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig
-        ] = {}
+        copilot_mcp_servers: dict[str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig] = (
+            {}
+        )
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )
-
 
         copilot_config_dict: CopilotSessionConfig = {
             "tools": copilot_tools,
@@ -452,7 +452,7 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         if copilot_mcp_servers:
             copilot_config_dict["mcp_servers"] = copilot_mcp_servers
-        
+
         copilot_config_dict["on_permission_request"] = copilot_permission_handler
 
         reasoning_effort_raw = getattr(session_cfg, "reasoning_effort", None)
@@ -475,7 +475,10 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         if system_prompt != "":
-            system_message: SystemMessageReplaceConfig = {"mode": "replace", "content": system_prompt}
+            system_message: SystemMessageReplaceConfig = {
+                "mode": "replace",
+                "content": system_prompt,
+            }
             copilot_config_dict["system_message"] = system_message
 
         copilot_session = await self._impl.create_session(copilot_config_dict)
@@ -499,8 +502,10 @@ class _CopilotClientAdapterImpl(SDKClient):
     def get_tool_factory(self) -> ToolFactoryInterface[Any, Any] | None:
         """Copilot sessions do not expose a separate tool factory on the client."""
         return None
-    
-    def _build_copilot_provider_config(self, session_cfg: SessionConfiguration) -> Optional[CopilotProviderConfig]:
+
+    def _build_copilot_provider_config(
+        self, session_cfg: SessionConfiguration
+    ) -> Optional[CopilotProviderConfig]:
         provider_config = session_cfg.provider_config
         if provider_config is None:
             return None
@@ -508,11 +513,49 @@ class _CopilotClientAdapterImpl(SDKClient):
         if isinstance(provider_config, dict):
             return cast(CopilotProviderConfig, provider_config)
 
-        provider_payload = copilot_provider_config_for_provider(provider_config)
-        return cast(CopilotProviderConfig, provider_payload) if provider_payload else None
+        provider_kind = provider_config.provider_kind
+        if provider_kind in {SDKProviderKind.COPILOT, SDKProviderKind.GITHUB_COPILOT}:
+            return None
+
+        copilot_provider_kind = self._normalize_provider_kind(provider_kind)
+
+        api_key = provider_config.api_key
+        if not isinstance(api_key, str) or not api_key:
+            api_key = ""
+
+        wire_api = provider_config.wire_api
+        if wire_api is None:
+            return None
+
+        base_url = provider_config.base_url
+        if not isinstance(base_url, str) or not base_url:
+            return None
+
+        copilot_provider_config: CopilotProviderConfig = CopilotProviderConfig(
+            type=copilot_provider_kind,
+            api_key=api_key,
+            wire_api=wire_api.value,
+            base_url=base_url,
+        )
+        return copilot_provider_config
+
+    def _normalize_provider_kind(
+        self, provider_kind: SDKProviderKind
+    ) -> Literal["openai", "azure", "anthropic"]:
+        match provider_kind:
+            case (
+                SDKProviderKind.OPENAI_COMPATIBLE | SDKProviderKind.OPENAI | SDKProviderKind.OLLAMA
+            ):
+                return "openai"
+            case SDKProviderKind.ANTHROPIC:
+                return "anthropic"
+            case SDKProviderKind.COPILOT | SDKProviderKind.GITHUB_COPILOT:
+                return "openai"
+
 
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
+
     _session: CopilotSession
 
     def __init__(
