@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from src.benchmark.benchmark import LlvmCoverageMetrics
 from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
 
 # ---------------------------------------------------------------------------
@@ -290,44 +288,27 @@ class V1BenchmarkMetricsCalculator:
     # Main calculation
     # ------------------------------------------------------------------
 
-    def calculate_metrics(
-        self,
-        *,
-        benchmark_name: str = "",
-        input_type: str = "",
-        model: str = "",
-        task_id: str = "",
-        coverage_info: LlvmCoverageMetrics | None = None,
-    ) -> V1BenchmarkMetrics:
-        """Calculate full V1 benchmark metrics.
+    def calculate_metrics(self) -> V1BenchmarkMetrics:
+        """Calculate full V1 benchmark metrics from ``self._common``.
 
-        Args:
-            benchmark_name: Name of the benchmark.
-            input_type: Input type (e.g. "rust_code").
-            model: Model identifier string.
-            task_id: Task definition ID.
-            coverage_info: Optional coverage metrics from collect_llvm_cov_metrics.
+        All data (tokens, timing, tests, coverage, lean, pipeline) is read
+        directly from the :class:`CommonBenchmarkDataCalculator` instance.
         """
         c = self._common
-        ts = datetime.now(timezone.utc).isoformat()
 
         # --- Coverage ---
-        cov = coverage_info
-        coverage_val = cov.coverage if cov is not None else None
-        coverage_f = float(coverage_val) if isinstance(coverage_val, (int, float)) else 0.0
+        coverage_val = c.coverage
+        coverage_f = float(coverage_val)
 
         # --- Test rates ---
         unit_rate, prop_rate = self._compute_rates(
             c.unit_pass, c.unit_total, c.prop_pass, c.prop_total
         )
 
-        # --- Lean validity ---
-        lean_valid = bool(c.lean_build_success and not c.lean_has_sorry)
-
         # --- Quality ---
         quality = self._compute_quality(
             lean_attempts=c.lean_attempts,
-            lean_valid=lean_valid,
+            lean_valid=c.lean_valid,
             unit_rate=unit_rate,
             prop_rate=prop_rate,
             coverage=coverage_f,
@@ -343,7 +324,7 @@ class V1BenchmarkMetricsCalculator:
 
         # --- Scoring breakdown ---
         lean_denom = max(c.lean_attempts, 1)
-        quality_lean = (0.5 / float(lean_denom)) * (1.0 if lean_valid else 0.0)
+        quality_lean = (0.5 / float(lean_denom)) * (1.0 if c.lean_valid else 0.0)
         quality_unit = 0.5 * 0.4 * unit_rate * coverage_f
         quality_prop = 0.5 * 0.6 * prop_rate * coverage_f
         eff_log_tok = SCORE_ALPHA * math.log1p(max(c.tokens_total, 0))
@@ -352,11 +333,11 @@ class V1BenchmarkMetricsCalculator:
 
         return V1BenchmarkMetrics(
             meta=V1BenchmarkMeta(
-                benchmark_name=benchmark_name,
-                input_type=input_type,
-                model=model,
-                timestamp=ts,
-                task_id=task_id,
+                benchmark_name=c.benchmark_name,
+                input_type=c.input_type,
+                model=c.model,
+                timestamp=c.timestamp,
+                task_id=c.task_id,
             ),
             timing=V1BenchmarkTiming(
                 elapsed_seconds_total=wall,
@@ -382,18 +363,18 @@ class V1BenchmarkMetricsCalculator:
                 ),
             ),
             coverage=V1BenchmarkCoverage(
-                coverage=coverage_f if coverage_val is not None else None,
-                coverage_line_pct=cov.coverage_line_pct if cov is not None else None,
-                coverage_region_pct=cov.coverage_region_pct if cov is not None else None,
-                coverage_tool=cov.coverage_tool if cov is not None else "",
-                coverage_error=cov.coverage_error if cov is not None else None,
+                coverage=coverage_f,
+                coverage_line_pct=c.coverage_line_pct,
+                coverage_region_pct=c.coverage_region_pct,
+                coverage_tool=c.coverage_tool,
+                coverage_error=c.coverage_error,
             ),
             lean=V1BenchmarkLean(
                 lean_attempts=c.lean_attempts,
                 lean_build_success=c.lean_build_success,
                 lean_build_success_achieved=c.lean_build_success,
                 lean_has_sorry=c.lean_has_sorry,
-                lean_valid=lean_valid,
+                lean_valid=c.lean_valid,
             ),
             scoring=V1BenchmarkScoring(
                 quality=quality,
@@ -405,7 +386,7 @@ class V1BenchmarkMetricsCalculator:
                 efficiency_log_tokens_term=eff_log_tok,
                 efficiency_log_time_term=eff_log_time,
             ),
-            model=model,
+            model=c.model,
             elapsed_seconds=c.elapsed_seconds_llm_turn,
             input_tokens=c.input_tokens,
             output_tokens=c.output_tokens,
@@ -431,11 +412,6 @@ class V1BenchmarkMetricsCalculator:
     async def calculate_and_save(
         *,
         workspace: Path,
-        benchmark_name: str = "",
-        input_type: str = "",
-        model: str = "",
-        task_id: str = "",
-        skip_coverage: bool = True,
     ) -> V1BenchmarkMetrics:
         """Load outcome, calculate common data + V1 metrics, and save to results/metrics.json.
 
@@ -445,18 +421,7 @@ class V1BenchmarkMetricsCalculator:
         """
         common = CommonBenchmarkDataCalculator(workspace)
         v1_calc = V1BenchmarkMetricsCalculator(common)
-
-        coverage_info: LlvmCoverageMetrics | None = None
-        if not skip_coverage:
-            coverage_info = await common.calculate_coverage()
-
-        metrics = v1_calc.calculate_metrics(
-            benchmark_name=benchmark_name,
-            input_type=input_type,
-            model=model,
-            task_id=task_id,
-            coverage_info=coverage_info,
-        )
+        metrics = v1_calc.calculate_metrics()
 
         # Save to results/metrics.json
         results_dir = workspace / "results"

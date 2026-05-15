@@ -203,11 +203,6 @@ class BenchmarkController:
         try:
             await V1BenchmarkMetricsCalculator.calculate_and_save(
                 workspace=workspace,
-                benchmark_name=config.task.benchmark_name,
-                input_type=config.task.input_type,
-                model=config.models.main_model.model_name,
-                task_id=config.task.task_id,
-                skip_coverage=True,
             )
         except Exception as exc:
             view = self._active_view

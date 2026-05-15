@@ -4,6 +4,7 @@ import asyncio
 import concurrent.futures
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Coroutine, TypeVar
 
@@ -136,6 +137,14 @@ class CommonBenchmarkDataCalculator:
         from src.benchmark.workspace import BenchmarkWorkspace
 
         cfg = BenchmarkWorkspace.load_config(self.benchmark_root)
+
+        # -- meta -----------------------------------------------------------
+        self.benchmark_name: str = cfg.name
+        self.input_type: str = cfg.input_type
+        self.task_id: str = cfg.task_id or ""
+        self.model: str = ""
+        self.timestamp: str = datetime.now(timezone.utc).isoformat()
+
         pipeline_name = self._pipeline_name_from_config(cfg)
         try:
             self.pipeline_state = Pipeline.load(pipeline_name, self.benchmark_root)

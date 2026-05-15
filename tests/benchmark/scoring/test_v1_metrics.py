@@ -262,17 +262,8 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
-        assert metrics.meta.benchmark_name == "test"
-        assert metrics.meta.input_type == "rust_code"
-        assert metrics.meta.model == "test-model"
-        assert metrics.meta.task_id == "square"
         assert metrics.meta.timestamp != ""
 
         assert metrics.timing.elapsed_seconds_total == 9.0
@@ -292,7 +283,6 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.pipeline.tests_passed is True
         assert metrics.pipeline.lake_passed is True
 
-        assert metrics.model == "test-model"
         assert metrics.elapsed_seconds == 50.0
         assert metrics.input_tokens == 1000
         assert metrics.output_tokens == 200
@@ -306,12 +296,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
         s = metrics.scoring
         assert s.formula_version == FORMULA_VERSION
@@ -329,24 +314,12 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        coverage_info = LlvmCoverageMetrics(
-            coverage_tool="cargo-llvm-cov",
-            coverage_error=None,
-            coverage=1.0,
-            coverage_line_pct=1.0,
-            coverage_region_pct=1.0,
-        )
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-            coverage_info=coverage_info,
-        )
+        metrics = calc.calculate_metrics()
 
-        assert metrics.coverage.coverage == 1.0
-        assert metrics.coverage.coverage_line_pct == 1.0
-        assert metrics.coverage.coverage_region_pct == 1.0
+        # Coverage comes from the autouse mock (0.85 / 0.85 / 0.80)
+        assert metrics.coverage.coverage == 0.85
+        assert metrics.coverage.coverage_line_pct == 0.85
+        assert metrics.coverage.coverage_region_pct == 0.80
         assert metrics.coverage.coverage_tool == "cargo-llvm-cov"
         assert metrics.coverage.coverage_error is None
 
@@ -358,12 +331,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
         assert metrics.pipeline.build_passed is False
         assert metrics.pipeline.tests_passed is False
@@ -379,12 +347,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
         assert metrics.lean.lean_attempts == 3
         assert metrics.lean.lean_build_success is True
@@ -399,12 +362,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
         assert metrics.pipeline.tests_subagent_ran is True
         assert metrics.pipeline.unit_tests_subagent_ran is True
@@ -417,12 +375,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
 
         assert len(metrics.pipeline.stages) == 2
         assert metrics.pipeline.stages[0]["tool_name"] == "cargo_build"
@@ -436,12 +389,7 @@ class TestV1BenchmarkMetricsCalculator:
         ]
         common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
-        metrics = calc.calculate_metrics(
-            benchmark_name="test",
-            input_type="rust_code",
-            model="test-model",
-            task_id="square",
-        )
+        metrics = calc.calculate_metrics()
         d = metrics.to_dict()
 
         # Check all top-level keys from the metrics.json schema
@@ -589,9 +537,6 @@ class TestBenchmarkControllerIntegration:
             saved = json.load(f)
 
         # Verify key fields
-        assert saved["meta"]["benchmark_name"] == "test158"
-        assert saved["meta"]["task_id"] == "double"
-        assert saved["meta"]["input_type"] == "rust_code"
         assert saved["tokens"]["input_tokens"] == 1838523
         assert saved["tokens"]["output_tokens"] == 17957
         assert saved["lean"]["lean_attempts"] == 1
@@ -624,16 +569,9 @@ class TestCalculateAndSave:
 
         metrics = await V1BenchmarkMetricsCalculator.calculate_and_save(
             workspace=workspace,
-            benchmark_name="test158",
-            input_type="rust_code",
-            model="test-model",
-            task_id="double",
-            skip_coverage=True,
         )
 
         # Verify the metrics were calculated
-        assert metrics.meta.benchmark_name == "test158"
-        assert metrics.meta.task_id == "double"
         assert metrics.tokens.input_tokens == 1838523
         assert metrics.tokens.output_tokens == 17957
         assert metrics.lean.lean_attempts == 1
@@ -649,7 +587,6 @@ class TestCalculateAndSave:
         # Verify the saved JSON is valid and matches
         with open(metrics_path, "r", encoding="utf-8") as f:
             saved = json.load(f)
-        assert saved["meta"]["benchmark_name"] == "test158"
         assert saved["tokens"]["input_tokens"] == 1838523
         assert saved["lean"]["lean_attempts"] == 1
         assert saved["scoring"]["formula_version"] == FORMULA_VERSION
@@ -684,11 +621,6 @@ class TestCalculateAndSave:
 
         metrics = await V1BenchmarkMetricsCalculator.calculate_and_save(
             workspace=workspace,
-            benchmark_name="empty",
-            input_type="rust_code",
-            model="test-model",
-            task_id="none",
-            skip_coverage=True,
         )
 
         assert metrics.tokens.input_tokens == 0
