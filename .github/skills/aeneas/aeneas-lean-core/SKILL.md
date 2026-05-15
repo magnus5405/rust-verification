@@ -5,6 +5,22 @@ description: Translation model, spec patterns, tactic reference, and pitfalls fo
 
 # Aeneas + Lean Core Skill File
 
+
+## Role of this skill file
+
+This file is the source of truth for Aeneas translation semantics, specification
+style, proof-quality rules, and correctness pitfalls.
+
+Use this skill as the base template, and use the other provided skill files as
+references for specialized guidance:
+
+- `aeneas/proof-patterns` — canonical proof patterns for Aeneas-generated code,
+  including loop templates, function wrappers, and common sub-patterns.
+- `aeneas/lean-lsp-mcp` — tool reference and workflow for using lean-lsp-mcp to
+  inspect goals, diagnostics, hover info, code actions, and `step*?` expansions.
+- `aeneas-tactics-quickref` — tactic decision tree, banned tactics, common tactic
+  combinations, profiling, and debugging.
+
 ## Context
 Aeneas translates Rust programs to pure Lean code via the LLBC intermediate representation. The generated code uses the `Result` error monad. Proofs verify functional correctness by writing specification theorems tagged with `@[step]`.
 
@@ -12,6 +28,50 @@ Aeneas translates Rust programs to pure Lean code via the LLBC intermediate repr
 
 **Before writing or editing any Lean proof**, use the lean-lsp-mcp tools.
 See the `lean-lsp-mcp` skill file for the full tool reference and workflow.
+
+Do not write Aeneas proofs by guessing the shape of the generated monadic code.
+Before choosing the preconditions, postconditions, or calling `step`, inspect the
+following in `Funs.lean` using MCP/LSP tools:
+
+- the function type;
+- the unfolded body of the function;
+- the successful result shape inside `Result`;
+- possible `Result.fail` sources;
+- the current goal after `unfold`;
+- the goal after `step*?`, `step*`, or `step` when relevant.
+
+The MCP/LSP goal state is the source of truth; do not infer binder shapes from the
+Rust source alone.
+
+### Spec before proof work
+1. **Inspect the function type, body, and result shape.**
+   Use MCP/LSP tools to inspect the function signature, body, and result type.
+2. **Identify failure points.**
+   Use MCP/LSP tools to identify possible failure points in the function body, such
+   as:
+   - out-of-bounds access
+   - integer overflow
+   - division by zero
+   - integer underflow
+3. **Separate true preconditions from handled cases.**
+   If an input would cause `Result.fail`, add the minimal precondition needed to rule it
+   out. If the Rust function handles the input by returning an error/status value,
+   do not exclude it with a precondition; specify that case in the postcondition.
+4. **Identify the postcondition shape.** Look at the successful result shape in the
+   function body, then write a postcondition binder that matches it. Always try to
+   write a meaningful postcondition describing what the function computes. Do not use
+   `True` as the main postcondition if you can express the intended behavior. If the
+   behavior is too complex to write inline, define a concrete helper function that
+   captures the intended behavior and use that helper in the postcondition.
+   `True` is acceptable only for intentionally unspecified error/status branches, not
+   as the main success postcondition.
+5. **Add only the preconditions needed for success or meaningfulness.**
+   Preconditions should rule out `Result.fail` or make the spec expression meaningful.
+   Do not add assumptions merely to make the proof easier.
+6. **Only then start the proof.**
+   After the theorem statement is correct, begin proof development with `unfold`,
+   `step*?`, `step`, and MCP/LSP goal inspection.
+
 
 ## Reading Aeneas-Generated Code
 
@@ -25,6 +85,14 @@ See the `lean-lsp-mcp` skill file for the full tool reference and workflow.
 
 When an axiom originates from a `FunsExternal_Template.lean` (or `TypesExternal_Template.lean`),
 the model must be provided in `FunsExternal.lean` (or `TypesExternal.lean` respectively).
+
+Do not edit the generated `Funs.lean` and `Types.lean` files directly; they are
+overwritten by Aeneas. Write theorems in proof/spec files instead.
+
+Typical pattern:
+- Generated model: `Funs.lean`, `Types.lean`
+- External models: `FunsExternal.lean`, `TypesExternal.lean`
+- Specs/proofs: `Specs.lean`, `Proofs.lean`, or module-specific proof files
 
 ### Scalar types
 `U8`, `U16`, `U32`, `U64`, `U128`, `Usize` (unsigned), `I8`, `I16`, `I32`, `I64`, `I128`, `Isize` (signed).
@@ -65,6 +133,8 @@ When writing hand-written models of Rust functions (e.g., in `FunsExternal.lean`
   them and reason about them in proofs.
 
 ## The Specification Pattern
+When writing a spec theorem for a Rust function, use the Lean function name followed
+by the `.spec` suffix, as in the example below.
 
 ### Template
 ```lean
@@ -153,6 +223,11 @@ report it to the user.
   e.g., `⦃ (result : U32) =>` — this makes the postcondition readable and helps
   type inference.
 - **Postconditions**: write them as a conjunction `post1 ∧ post2 ∧ ...` inside `⦃ ⦄`.
+- **Preconditions**: write them as explicit named hypotheses in the theorem statement,
+  using the format `(h1 : pre1) (h2 : pre2) ...`. Choose meaningful names such as
+  `h_len`, `h_i`, `h_bounds`, or `h_wf`, not generic names like `h1` unless the
+  precondition is truly obvious. Add a short comment or docstring explanation when
+  the precondition is non-obvious.
 - **Dependent postconditions**: if type-checking `b` in `a ∧ b` requires `a` to hold
   (e.g., `b` contains a `getElem` expression and `a` provides the index bound), use
   `∃ (_ : a), b` instead. This makes the proof of `a` available when elaborating `b`:
@@ -166,8 +241,78 @@ report it to the user.
   find the theorem. Start a new line after the attribute.
 
 <!-- ⚠️ SYNC RULE: source of truth for postcondition rules below is aeneas-lean-core "Postcondition quality" -->
+### Precondition quality
+
+**No unnecessary preconditions.** Every precondition must be necessary for the
+function/spec to be valid. An unnecessary precondition is one that can be removed
+without introducing `Result.fail` and without making the intended postcondition false.
+Unnecessary preconditions make specs harder to call and create unnecessary coupling
+between the spec and the implementation.
+
+**When to add a precondition:**  
+Add a precondition when some otherwise valid-looking input can cause translation-level
+failure, such as panic, overflow, underflow, failed casts, division by zero, or
+out-of-bounds access.
+For example, if the function calls `getElem(i)` and this fails when `i` is out of
+bounds, add a precondition such as:
+
+```lean
+(h_i : i < arr.length)
+```
+
+For scalar indices, use the scalar value:
+
+```lean
+(h_i : i.val < arr.length)
+```
+
+**When not to add a precondition:**  
+Do not add a precondition merely because the function has different behavior on
+some inputs. A precondition is justified only when the theorem is intended to
+describe behavior on a restricted domain because execution would otherwise fail
+or the stated postcondition would be undefined. If the function is total on those
+inputs and returns a meaningful error/status value instead, keep the theorem over
+the full domain and express the case distinction in the postcondition.
+
+```lean
+-- ✅ GOOD: total division-like behavior using an explicit status.
+-- Division by zero is handled by the returned status.
+theorem safe_div.spec (x y : U32) :
+    safe_div x y
+    ⦃ (status, q) =>
+      if y.val = 0 then
+        status = Status.DivByZero
+      else
+        status = Status.Ok ∧ q.val = x.val / y.val ⦄ := by ...
+
+-- ⛔ BAD: excludes division by zero even though the function handles it.
+-- The excluded inputs are still valid inputs on which the function has defined behavior.
+theorem safe_div.spec (x y : U32)
+    (h_y : y.val ≠ 0) :
+    safe_div x y
+    ⦃ (status, q) =>
+      status = Status.Ok ∧ q.val = x.val / y.val ⦄ := by ...
+```
+
+
 
 ### Postcondition quality
+
+### `Result.fail` vs returned Rust error/status
+
+Aeneas has two different notions of failure:
+
+1. `Result.fail`: translation-level failure, caused by panic, overflow, failed bounds
+   checks, failed casts, division by zero, or failed preconditions of called functions.
+   A theorem `f args ⦃ x => P x ⦄` proves this failure does not happen.
+
+2. A returned Rust-level error/status value, such as `Result (Error × Output)`,
+   `Result (Option T)`, or `Result (Bool × Output)`. This is still a successful
+   `Result.ok`; the status value must be specified in the postcondition.
+
+Do not add a precondition merely to exclude a returned error/status case. Add
+preconditions only to rule out translation-level `Result.fail` or to make the spec
+expression meaningful.
 
 **Full functional correctness via direct equality.** Postconditions must be a direct
 equality linking the Rust output to a high-level specification function, using
@@ -543,7 +688,9 @@ precondition individually** and verify that it is genuinely needed.
 **How to check whether a precondition is necessary:**
 1. **Read the function body.** Does the function actually fail (overflow, out-of-bounds)
    without this precondition? If the function handles the case gracefully (e.g., returns
-   an error code), the precondition may be unnecessary.
+   an error code), the precondition may be unnecessary. Consider failure modes such
+   as division by zero, out-of-bounds access, and invalid arguments. If the function
+   does not fail and the postcondition still holds, the precondition is unnecessary.
 2. **Read the `@[step]` theorems of called functions.** A precondition may exist only
    because a sub-call's spec requires it. Check whether the sub-call truly needs it —
    the precondition may have been cargo-culted from an overly conservative sub-spec.
@@ -551,6 +698,11 @@ precondition individually** and verify that it is genuinely needed.
 3. **Try removing it.** Comment out the precondition, then check if the proof still
    goes through (or if `step` can still discharge the sub-goals). If it does, the
    precondition was unnecessary.
+4. **Consider whether the preconditions should be part of an invariant instead.**
+   Sometimes a function precondition is really a well-formedness or state invariant
+   that must be maintained across calls. In that case, include it in the loop/function
+   invariant and thread it through the postcondition, so callers still have it after
+   `step`.
 
 **Common unnecessary preconditions:**
 - **Bounds that the function checks at runtime.** If the function has
@@ -563,6 +715,57 @@ precondition individually** and verify that it is genuinely needed.
 - **Preconditions copied from internal helpers.** A top-level function may validate
   inputs before calling an internal helper. The helper needs preconditions because it
   doesn't validate; the top-level function doesn't because it does.
+
+**Common useful preconditions:**
+
+- **Bounds that the function does not check at runtime.** If the function assumes
+  `input.length < 256` but does not check it, a precondition is necessary to rule out
+  out-of-bounds access.
+
+- **Index bounds for unchecked indexing.** If the generated code indexes directly into
+  a list, slice, array, or vector without a preceding runtime check, add the bound needed
+  to show the access cannot fail.
+
+  ```lean
+  (h_i : i.val < xs.length)
+  (h_j : j < xs.length)
+  ```
+
+- **Length relationships between inputs.** If a function works over two different
+  lists, slices, arrays, or vectors `xs` and `ys`, it may need a precondition such as
+  `(h_len : xs.length = ys.length)` or `(h_len_le : xs.length ≤ ys.length)`.
+
+- **Scalar bounds needed to avoid overflow, underflow, or failed casts.** If the Rust
+  code performs unchecked or spec-required arithmetic, the theorem should include the
+  bounds needed to prove the translated scalar operation succeeds.
+
+  ```lean
+  (h_add : x.val + y.val ≤ U32.max)
+  (h_sub : y.val ≤ x.val)
+  (h_mul : x.val * y.val ≤ U64.max)
+  (h_cast : x.val ≤ U8.max)
+  ```
+
+- **Non-zero divisors for division and modulo.** If the function divides or takes modulo
+  by a value, require that the divisor is non-zero unless the Rust code explicitly
+  handles the zero case.
+
+  ```lean
+  (h_den : denominator ≠ 0)
+  (h_mod : modulus ≠ 0)
+  ```
+
+- **Loop-range bounds needed for indexing.** If a loop ranges over indices used to access
+  arrays, slices, vectors, or lists, the loop spec may need bounds connecting the loop
+  range to the accessed containers. When the loop body performs the access, these bounds
+  often belong in the loop invariant so they are available at every recursive call or
+  loop iteration.
+
+  ```lean
+  (h_start : iter.start.val ≤ iter.end.val)
+  (h_end : iter.end.val ≤ xs.length)
+  ```
+
 
 ### Error results: use exhaustive match, not conjunctions
 
@@ -672,7 +875,7 @@ theorem foo_loop0.spec (iter : core.ops.range.Range Std.U8)
       · -- New element: current iteration
         subst hjj; ...
       · -- Old element: from h_done
-        have hj_lt : j < iter.start.val := by omega
+        have hj_lt : j < iter.start.val := by agrind
         simp only [*]; simp_lists [*]
   · -- None case: iterator exhausted
     rw [core.iter.range.IteratorRange.next_U8_def]; simp [hlt]
@@ -699,6 +902,8 @@ goal asks the invariant for `[0, next_start)`. Split with `by_cases hjj : j = it
 - **Old element** (`j < iter.start`): delegate to `h_done` via `simp only [*]; simp_lists [*]`
 
 ## Proof Development Workflow
+
+
 
 ### ⛔ Use the LSP for all checking — `lake build` only at the very end
 
@@ -1019,37 +1224,109 @@ in `termination_by`/`decreasing_by` blocks, in `calc` chains — everywhere, inc
 ## Key Patterns
 
 ### Pattern 1: Simple function spec
+
+Use this when the function returns one successful value and the main issue is ruling
+out arithmetic failure such as overflow, underflow, division by zero, or failed casts.
+
 ```lean
 @[step]
-theorem add_overflow.spec (a b : U32) (h : a.val + b.val ≤ U32.max) :
-  add_overflow a b ⦃ c => c.val = a.val + b.val ⦄ := by
-  unfold add_overflow
-  step
+theorem my_math.math_basic.add.spec (x y : U8)
+    (h_add : x.val + y.val ≤ U8.max) :
+    my_math.math_basic.add x y
+    ⦃ (c : U8) =>
+      c.val = x.val + y.val ⦄ := by
+  unfold my_math.math_basic.add
+  step as ⟨c, hc⟩
+  agrind
 ```
 
+```lean
+@[step]
+theorem my_math.math_basic.sub.spec (x y : U8)
+    (h_sub : y.val ≤ x.val) :
+    my_math.math_basic.sub x y
+    ⦃ (c : U8) =>
+      c.val = x.val - y.val ⦄ := by
+  unfold my_math.math_basic.sub
+  step as ⟨c, hc⟩
+  agrind
+```
+
+```lean
+@[step]
+theorem my_math.math_basic.div.spec (x y : U8)
+    (h_y : y.val ≠ 0) :
+    my_math.math_basic.div x y
+    ⦃ (c : U8) =>
+      c.val = x.val / y.val ⦄ := by
+  unfold my_math.math_basic.div
+  step as ⟨c, hc⟩
+  agrind
+```
+
+---
+
 ### Pattern 2: Recursive function with case split
+
+Use this when the generated recursive function starts with an `if` or `match`.
+Split first, then step through the recursive case.
+
 ```lean
 @[step]
 theorem list_len.spec {T : Type} (l : CList T) :
-  list_len l ⦃ n => n.val = l.toList.length ⦄ := by
+    list_len l
+    ⦃ (n : U32) =>
+      n.val = l.toList.length ⦄ := by
   unfold list_len list_len_loop
   split
-  · step as ⟨ n ⟩   -- Cons case
+  · step as ⟨n⟩
     simp [*]
-  · simp_all              -- Nil case
+  · agrind
+```
+
+```lean
+@[step]
+theorem recursion.resursive_functions.my_countdown.spec
+    (n : I32)
+    (h_n : 0 ≤ n.val) :
+    recursion.resursive_functions.my_countdown n
+    ⦃ (c : I32) =>
+      c.val = 0 ⦄ := by
+  unfold recursion.resursive_functions.my_countdown
+  split
+  · agrind
+  · step*
+    · agrind
+termination_by Int.toNat n.val
+decreasing_by scalar_decr_tac
+```
+
+```lean
+@[step]
+theorem recursion.resursive_functions.recursive_adder.spec
+    (x n : U8)
+    (h_add : x.val + n.val ≤ U8.max) :
+    recursion.resursive_functions.recursive_adder x n
+    ⦃ (c : U8) =>
+      c.val = x.val + n.val ⦄ := by
+  unfold recursion.resursive_functions.recursive_adder
+  step*
+termination_by n.val
+decreasing_by scalar_decr_tac
 ```
 
 ### Pattern 3: Function with backward continuation
 ```lean
 @[step]
 theorem list_nth_mut.spec {T : Type} [Inhabited T] (l : CList T) (i : U32)
-  (h : i.val < l.toList.length) :
-  list_nth_mut l i ⦃ x back =>
-    x = l.toList[i.val]! ∧
-    ∀ x', (back x').toList = l.toList.set i.val x' ⦄ := by
+    (h : i.val < l.toList.length) :
+    list_nth_mut l i
+    ⦃ (x : T) (back : T → CList T) =>
+      x = l.toList[i.val]! ∧
+      ∀ x', (back x').toList = l.toList.set i.val x' ⦄ := by
   unfold list_nth_mut list_nth_mut_loop
   step*
-  simp_all
+  · agrind
 ```
 
 ### Loop Translation: Prefer `-loops-to-rec`
