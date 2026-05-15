@@ -203,7 +203,6 @@ class BenchmarkController:
         try:
             await V1BenchmarkMetricsCalculator.calculate_and_save(
                 workspace=workspace,
-                outcome_path=workspace / "metrics/outcome.json",
                 benchmark_name=config.task.benchmark_name,
                 input_type=config.task.input_type,
                 model=config.models.main_model.model_name,

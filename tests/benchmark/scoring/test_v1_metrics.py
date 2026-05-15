@@ -62,23 +62,74 @@ def _record(
     )
 
 
+def _make_benchmark_root(
+    tmp_path: Path,
+    *,
+    records: list[PipelineRecordOutcome] | None = None,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    llm_turn_elapsed: float = 0.0,
+    response_text: str | None = None,
+    input_type: str = "rust_code",
+    verification_method: str | None = None,
+) -> Path:
+    """Create a minimal benchmark folder under *tmp_path* and return its root."""
+    root = tmp_path / "bench"
+    root.mkdir(parents=True, exist_ok=True)
+    metrics_dir = root / "metrics"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+
+    outcome = BenchmarkSessionOutcome(
+        pipeline_record=records or [],
+        response_text=response_text,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        llm_turn_elapsed_seconds=llm_turn_elapsed,
+        pipeline_state=FakePipelineState(root),
+    )
+    outcome.save_as_json(metrics_dir / "outcome.json")
+
+    vm = verification_method or "aeneas"
+    config_yaml = (
+        f"name: test\n"
+        f"input:\n"
+        f"  type: {input_type}\n"
+        f"  file: input.rs\n"
+        f"generator:\n"
+        f"  generate_tests: true\n"
+        f"  generate_specs: true\n"
+        f"  generate_proofs: true\n"
+        f"  max_retries_per_step: 3\n"
+        f"verifier:\n"
+        f"  verification_method: {vm}\n"
+        f"  backends: [lean]\n"
+        f"  hax_timeout_seconds: 120\n"
+        f"  lean_timeout_seconds: 600\n"
+        f"reporting:\n"
+        f"  save_logs: true\n"
+        f"  save_metrics: true\n"
+    )
+    (root / "config.yaml").write_text(config_yaml, encoding="utf-8")
+    return root
+
+
 def _make_calculator(
+    tmp_path: Path,
     records: list[PipelineRecordOutcome] | None = None,
     input_tokens: int = 1000,
     output_tokens: int = 200,
     llm_turn_elapsed: float = 50.0,
     response_text: str | None = "response",
 ) -> CommonBenchmarkDataCalculator:
-    return CommonBenchmarkDataCalculator(
-        BenchmarkSessionOutcome(
-            pipeline_record=records or [],
-            pipeline_state=FakePipelineState(Path("/tmp")),
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            llm_turn_elapsed_seconds=llm_turn_elapsed,
-            response_text=response_text,
-        )
+    root = _make_benchmark_root(
+        tmp_path,
+        records=records,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        llm_turn_elapsed=llm_turn_elapsed,
+        response_text=response_text,
     )
+    return CommonBenchmarkDataCalculator(root)
 
 
 # ---------------------------------------------------------------------------
@@ -182,13 +233,13 @@ class TestV1BenchmarkMetricsToDict:
 
 
 class TestV1BenchmarkMetricsCalculator:
-    def test_calculate_metrics_basic(self) -> None:
+    def test_calculate_metrics_basic(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, duration_seconds=0.1, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, duration_seconds=3.0, timestamp_milliseconds=5000),
             _record("lake_build", exit_code=0, duration_seconds=7.5, timestamp_milliseconds=10000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -226,13 +277,13 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.output_tokens == 200
         assert metrics.response_length == 8
 
-    def test_scoring_values_are_computed(self) -> None:
+    def test_scoring_values_are_computed(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, duration_seconds=0.1, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, duration_seconds=3.0, timestamp_milliseconds=5000),
             _record("lake_build", exit_code=0, duration_seconds=7.5, timestamp_milliseconds=10000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -249,13 +300,13 @@ class TestV1BenchmarkMetricsCalculator:
         assert 0.0 <= s.score <= 1.0
         assert s.efficiency_denominator > 0
 
-    def test_scoring_with_coverage_info(self) -> None:
+    def test_scoring_with_coverage_info(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, timestamp_milliseconds=5000),
             _record("lake_build", exit_code=0, timestamp_milliseconds=10000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         coverage_info = LlvmCoverageMetrics(
             coverage_tool="cargo-llvm-cov",
@@ -278,13 +329,13 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.coverage.coverage_tool == "cargo-llvm-cov"
         assert metrics.coverage.coverage_error is None
 
-    def test_scoring_with_failed_build(self) -> None:
+    def test_scoring_with_failed_build(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=1, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=1, timestamp_milliseconds=5000),
             _record("lake_build", exit_code=1, timestamp_milliseconds=10000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -299,13 +350,13 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.lean.lean_build_success is False
         assert metrics.lean.lean_valid is False
 
-    def test_scoring_with_multiple_lake_attempts(self) -> None:
+    def test_scoring_with_multiple_lake_attempts(self, tmp_path: Path) -> None:
         records = [
             _record("lake_build", exit_code=1, timestamp_milliseconds=1000),
             _record("lake_build", exit_code=1, timestamp_milliseconds=2000),
             _record("lake_build", exit_code=0, timestamp_milliseconds=3000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -319,13 +370,13 @@ class TestV1BenchmarkMetricsCalculator:
         # Quality should be lower due to multiple attempts
         assert metrics.scoring.quality_lean < 0.5
 
-    def test_subagent_flags(self) -> None:
+    def test_subagent_flags(self, tmp_path: Path) -> None:
         records = [
             _record("subagent_generate_rust_tests"),
             _record("subagent_write_rust_tests"),
             _record("subagent_write_rust_property_tests"),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -338,12 +389,12 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.pipeline.unit_tests_subagent_ran is True
         assert metrics.pipeline.prop_tests_subagent_ran is True
 
-    def test_pipeline_stages_included(self) -> None:
+    def test_pipeline_stages_included(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, timestamp_milliseconds=5000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -356,13 +407,13 @@ class TestV1BenchmarkMetricsCalculator:
         assert metrics.pipeline.stages[0]["tool_name"] == "cargo_build"
         assert metrics.pipeline.stages[1]["tool_name"] == "cargo_test"
 
-    def test_to_dict_matches_metrics_json_schema(self) -> None:
+    def test_to_dict_matches_metrics_json_schema(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, duration_seconds=0.1, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, duration_seconds=3.0, timestamp_milliseconds=5000),
             _record("lake_build", exit_code=0, duration_seconds=7.5, timestamp_milliseconds=10000),
         ]
-        common = _make_calculator(records)
+        common = _make_calculator(tmp_path, records)
         calc = V1BenchmarkMetricsCalculator(common)
         metrics = calc.calculate_metrics(
             benchmark_name="test",
@@ -454,10 +505,14 @@ class TestBenchmarkControllerIntegration:
         workspace.mkdir(parents=True)
         (workspace / "metrics").mkdir(parents=True)
 
-        # Copy the outcome.json (small text file)
+        # Copy the outcome.json and config.yaml
         shutil.copy2(
             fixture_dir / "metrics" / "outcome.json",
             workspace / "metrics" / "outcome.json",
+        )
+        shutil.copy2(
+            fixture_dir / "config.yaml",
+            workspace / "config.yaml",
         )
         # Create minimal directory structure needed by sorry scanning
         (workspace / "proofs").mkdir(parents=True, exist_ok=True)
@@ -548,7 +603,6 @@ class TestCalculateAndSave:
 
         metrics = await V1BenchmarkMetricsCalculator.calculate_and_save(
             workspace=workspace,
-            outcome_path=workspace / "metrics" / "outcome.json",
             benchmark_name="test158",
             input_type="rust_code",
             model="test-model",
@@ -595,9 +649,20 @@ class TestCalculateAndSave:
         outcome_path = workspace / "metrics" / "outcome.json"
         outcome.save_as_json(outcome_path)
 
+        # Write a minimal config.yaml
+        (workspace / "config.yaml").write_text(
+            "name: empty\n"
+            "input:\n"
+            "  type: rust_code\n"
+            "  file: input.rs\n"
+            "generator: {generate_tests: true, generate_specs: true, generate_proofs: true, max_retries_per_step: 3}\n"
+            "verifier: {verification_method: aeneas, backends: [lean], hax_timeout_seconds: 120, lean_timeout_seconds: 600}\n"
+            "reporting: {save_logs: true, save_metrics: true}\n",
+            encoding="utf-8",
+        )
+
         metrics = await V1BenchmarkMetricsCalculator.calculate_and_save(
             workspace=workspace,
-            outcome_path=outcome_path,
             benchmark_name="empty",
             input_type="rust_code",
             model="test-model",
@@ -620,26 +685,26 @@ class TestCalculateAndSave:
 
 
 class TestScoringFormulas:
-    def test_compute_rates_perfect(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_rates_perfect(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         ur, pr = calc._compute_rates(8, 8, 5, 5)
         assert ur == 1.0
         assert pr == 1.0
 
-    def test_compute_rates_zero_total(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_rates_zero_total(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         ur, pr = calc._compute_rates(0, 0, 0, 0)
         assert ur == 0.0
         assert pr == 0.0
 
-    def test_compute_rates_partial(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_rates_partial(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         ur, pr = calc._compute_rates(5, 10, 3, 5)
         assert ur == 0.5
         assert pr == 0.6
 
-    def test_compute_quality_perfect(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_quality_perfect(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         q = calc._compute_quality(
             lean_attempts=1,
             lean_valid=True,
@@ -649,8 +714,8 @@ class TestScoringFormulas:
         )
         assert q == 1.0
 
-    def test_compute_quality_lean_failed(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_quality_lean_failed(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         q = calc._compute_quality(
             lean_attempts=1,
             lean_valid=False,
@@ -660,8 +725,8 @@ class TestScoringFormulas:
         )
         assert q == 0.5  # Only test_cov_term contributes
 
-    def test_compute_quality_multiple_attempts(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_quality_multiple_attempts(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         q = calc._compute_quality(
             lean_attempts=3,
             lean_valid=True,
@@ -672,8 +737,8 @@ class TestScoringFormulas:
         # lean_term = 0.5/3 = 0.166..., test_cov_term = 0.5
         assert math.isclose(q, 0.5 / 3 + 0.5)
 
-    def test_compute_score_basic(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_score_basic(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         s = calc._compute_score(
             quality=1.0,
             tokens_total=1000,
@@ -682,8 +747,8 @@ class TestScoringFormulas:
         expected_denom = 1.0 + SCORE_ALPHA * math.log1p(1000) + SCORE_BETA * math.log1p(100.0)
         assert math.isclose(s, 1.0 / expected_denom)
 
-    def test_compute_score_zero_quality(self) -> None:
-        calc = V1BenchmarkMetricsCalculator(_make_calculator())
+    def test_compute_score_zero_quality(self, tmp_path: Path) -> None:
+        calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
         s = calc._compute_score(
             quality=0.0,
             tokens_total=1000,

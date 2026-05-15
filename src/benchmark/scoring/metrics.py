@@ -431,7 +431,6 @@ class V1BenchmarkMetricsCalculator:
     async def calculate_and_save(
         *,
         workspace: Path,
-        outcome_path: Path,
         benchmark_name: str = "",
         input_type: str = "",
         model: str = "",
@@ -441,36 +440,15 @@ class V1BenchmarkMetricsCalculator:
         """Load outcome, calculate common data + V1 metrics, and save to results/metrics.json.
 
         This is the main entry point for post-benchmark metrics generation.
+        The *workspace* must be the root of a finished benchmark folder containing
+        ``metrics/outcome.json`` and ``config.yaml``.
         """
-        from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
-        from src.benchmark.pipeline import Pipeline
-
-        outcome = BenchmarkSessionOutcome.load_from_json(outcome_path)
-
-        # Use a real Pipeline so sorry scanning has a workspace to scan.
-        # Pipeline.load needs a valid pipeline YAML; fall back gracefully.
-        try:
-            pipeline = Pipeline.load("rust_code_aeneas", workspace)
-        except Exception:
-            pipeline = Pipeline.load("mock_pipeline", workspace)
-
-        # Re-wrap with pipeline state so sorry scanning works
-        wrapped = BenchmarkSessionOutcome(
-            pipeline_record=outcome.pipeline_record,
-            response_text=outcome.response_text,
-            session_error=outcome.session_error,
-            input_tokens=outcome.input_tokens,
-            output_tokens=outcome.output_tokens,
-            llm_turn_elapsed_seconds=outcome.llm_turn_elapsed_seconds,
-            pipeline_state=pipeline,
-        )
-
-        common = CommonBenchmarkDataCalculator(wrapped)
+        common = CommonBenchmarkDataCalculator(workspace)
         v1_calc = V1BenchmarkMetricsCalculator(common)
 
         coverage_info: LlvmCoverageMetrics | None = None
         if not skip_coverage:
-            coverage_info = await common.calculate_coverage(workspace)
+            coverage_info = await common.calculate_coverage()
 
         metrics = v1_calc.calculate_metrics(
             benchmark_name=benchmark_name,
