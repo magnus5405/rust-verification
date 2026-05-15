@@ -79,17 +79,19 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
     4. `aeneas-tactics-quickref`
  - Use the skills as follows:
   - Before writing any theorem statement, follow the "Spec before proof work" checklist from `aeneas-lean-core`.
-  - The goal is to to target function which can panic, this function and any other that may also be there needs a theorem, that each muct have
+  - For each target function, write a theorem that proves:
     - functional correctness, using a meaningful postcondition that describes the returned value and/or final state; and
-    - panic freedom, using a precondition that rules out all panic cases. If the function cannot panic, the precondition can be `true`.
-  - Do not add meaningless postConditons to make the proof easier, like _true, this is only allowed if it really cant be expressed
+    - panic freedom, using only the preconditions needed to rule out real panic or failure cases.
+  - Do not add preconditions merely to make the proof easier; add them only when needed to avoid `Result.fail` or make the stated postcondition meaningful.
+  - If the Rust function handles an input by returning an error/status value, describe that case in the postcondition instead of excluding it with a precondition.
+  - Do not use `True` as the main postcondition for a correctness theorem when a meaningful functional postcondition can be expressed.
   - For every loop or recursive helper used by a target function, write the necessary helper spec first.
-  - Loop specs must include explicit invariants strong enough to prove both safety and the final postcondition.  
+  - Loop specs must include explicit invariants strong enough to prove safety and the final postcondition.  
   - Recursive functions and while-loop encodings must include an explicit termination measure and decreasing proof. 
-  - consult the proofs patterns in skill for more examples of how to structure specs and proofs for common patterns.
+  - Consult `proof-patterns` for common proof structures.
   - Before editing a proof, use the workflow from `lean-lsp-mcp` to inspect the function body, result shape, and current goals.
   - When selecting tactics or getting stuck, consult `aeneas-tactics-quickref` and prefer its tactic order.
- - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
+  - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
    The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
    These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
