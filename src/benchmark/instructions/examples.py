@@ -49,6 +49,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add hax annotations to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
@@ -67,6 +71,10 @@ Rust Code Example:
 Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_SQUARE)}
+```
+Add property tests that :
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
 ```
 Add hax annotations:
 ```rs
@@ -89,6 +97,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests that :
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
@@ -110,6 +122,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add hax annotations:
 ```
 {double_curly_braces(HAX_ANNOTATIONS_SQUARE)}
@@ -129,6 +145,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
@@ -147,6 +167,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_SQUARE)}
@@ -164,6 +188,10 @@ Rust Code Example:
 Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_INVARIANT_HAX)}
+```
+Add property tests that:
+```rs
+{double_curly_braces(PROP_TESTS_INVARIANT_HAX)}
 ```
 Add hax annotations:
 ```rs
@@ -184,6 +212,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_DIVISOR_WHILE_LOOP_AENEAS)}
 ```
+Add property tests that :
+```rs
+{double_curly_braces(PROP_TESTS_DIVISOR_WHILE_LOOP_AENEAS)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_INVARIANT)}
@@ -201,6 +233,10 @@ Rust Code Example:
 Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_COUNTDOWN)}
+```
+Add property tests that:
+```rs
+{double_curly_braces(PROP_TESTS_COUNTDOWN)}
 ```
 Add hax annotations:
 ```rs
@@ -223,6 +259,10 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
@@ -242,6 +282,10 @@ Generate Rust Code:
 Add unit tests that cover normal cases, edge cases, and failure modes:
 ```
 {double_curly_braces(UNIT_TESTS_SQUARE)}
+```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
 ```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```
