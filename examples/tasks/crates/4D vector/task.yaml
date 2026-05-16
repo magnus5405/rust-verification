@@ -1,0 +1,7 @@
+task_id: 4d-vector-crate
+name: 4D Vector Operations
+input_type: cargo_crate
+crate_dir: crate
+tags: [crate, vector operations, 4d geometry]
+difficulty: medium
+verification_method: aeneas
