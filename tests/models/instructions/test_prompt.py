@@ -4,6 +4,19 @@ Tests tha dynamic prompts are generated correctly for each specific benchmarking
 
 from pathlib import Path
 
+from src.benchmark.instructions.examples import (
+    NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS,
+    NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX,
+    NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS,
+    NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX,
+    RUST_CODE_EXAMPLE_ARRAY_AENEAS,
+    RUST_CODE_EXAMPLE_ARRAY_HAX,
+    RUST_CODE_EXAMPLE_COUNTDOWN_HAX,
+    RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+    RUST_CODE_EXAMPLE_INVARIANT_HAX,
+    RUST_CODE_EXAMPLE_SQUARE_AENEAS,
+    RUST_CODE_EXAMPLE_SQUARE_HAX,
+)
 from src.benchmark.instructions.prompt import (
     CARGO_CRATE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
@@ -85,6 +98,42 @@ def test_construct_system_prompt_continuous_returns_string() -> None:
             result, str
         ), f"Expected str for CONTINUOUS mode on '{name}', got {type(result).__name__}"
         assert len(result) > 0, f"Expected non-empty prompt for '{name}'"
+
+
+def test_construct_system_prompt_continuous_includes_all_relevant_examples() -> None:
+    """Every rendered example should survive the real continuous prompt constructor path."""
+    expected_examples = {
+        "rust_code_hax": (
+            RUST_CODE_EXAMPLE_ARRAY_HAX,
+            RUST_CODE_EXAMPLE_SQUARE_HAX,
+            RUST_CODE_EXAMPLE_INVARIANT_HAX,
+            RUST_CODE_EXAMPLE_COUNTDOWN_HAX,
+        ),
+        "natural_language_hax": (
+            NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX,
+            NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX,
+        ),
+        "rust_code_aeneas": (
+            RUST_CODE_EXAMPLE_ARRAY_AENEAS,
+            RUST_CODE_EXAMPLE_SQUARE_AENEAS,
+            RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+        ),
+        "cargo_crate_aeneas": (
+            RUST_CODE_EXAMPLE_ARRAY_AENEAS,
+            RUST_CODE_EXAMPLE_SQUARE_AENEAS,
+            RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+        ),
+        "natural_language_aeneas": (
+            NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS,
+            NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS,
+        ),
+    }
+
+    for name, examples in expected_examples.items():
+        prompt = construct_system_prompt(name, turn_type=BenchmarkTurnType.CONTINUOUS)
+        assert isinstance(prompt, str)
+        for example in examples:
+            assert example in prompt, f"{name} dropped one of its rendered examples"
 
 
 def test_construct_system_prompt_sequential_prompts_contain_summarise_directive() -> None:
