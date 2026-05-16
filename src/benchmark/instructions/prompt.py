@@ -6,10 +6,13 @@ from src.benchmark.instructions.examples import (
     NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX,
     NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX,
     RUST_CODE_EXAMPLE_ARRAY_HAX,
+    RUST_CODE_EXAMPLE_COUNTDOWN_HAX,
+    RUST_CODE_EXAMPLE_INVARIANT_HAX,
     RUST_CODE_EXAMPLE_SQUARE_HAX,
     NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS,
     NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS,
     RUST_CODE_EXAMPLE_ARRAY_AENEAS,
+    RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
 
@@ -172,6 +175,36 @@ STAGE {stage_number} — SUMMARY:
  - NEVER end with a question (e.g. "What would you like to do?"). Just output the summary.
 """
 
+AENEAS_RUST_CODE_EXAMPLES = f"""\
+{RUST_CODE_EXAMPLE_ARRAY_AENEAS}
+
+{RUST_CODE_EXAMPLE_SQUARE_AENEAS}
+
+{RUST_CODE_EXAMPLE_INVARIANT_AENEAS}
+"""
+
+AENEAS_NATURAL_LANGUAGE_EXAMPLES = f"""\
+{NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS}
+
+{NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS}
+"""
+
+HAX_RUST_CODE_EXAMPLES = f"""\
+{RUST_CODE_EXAMPLE_ARRAY_HAX}
+
+{RUST_CODE_EXAMPLE_SQUARE_HAX}
+
+{RUST_CODE_EXAMPLE_INVARIANT_HAX}
+
+{RUST_CODE_EXAMPLE_COUNTDOWN_HAX}
+"""
+
+HAX_NATURAL_LANGUAGE_EXAMPLES = f"""\
+{NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX}
+
+{NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX}
+"""
+
 ## Constraints / Guidelines
 CONSTRAINTS_HAX = """\
 When a tool returns a BLOCKED error (e.g. "No tests found", "does not contain hax
@@ -288,9 +321,7 @@ EVALUATION:
 {EVALUATION_HAX}
 
 EXAMPLES:
-{RUST_CODE_EXAMPLE_ARRAY_HAX}
-
-{RUST_CODE_EXAMPLE_SQUARE_HAX}
+{HAX_RUST_CODE_EXAMPLES}
 """
 ################################################################
 NATURAL_LANGUAGE_PROMPT_HAX = f"""\
@@ -316,9 +347,7 @@ EVALUATION:
 {EVALUATION_HAX}
 
 EXAMPLES:
-{NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX}
-
-{NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX}
+{HAX_NATURAL_LANGUAGE_EXAMPLES}
 """
 ################################################################
 RUST_CODE_PROMPT_AENEAS = f"""\
@@ -344,9 +373,7 @@ EVALUATION:
 {AENEAS_EVALUATION}
 
 EXAMPLES:
-{RUST_CODE_EXAMPLE_ARRAY_AENEAS}
-
-{RUST_CODE_EXAMPLE_SQUARE_AENEAS}
+{AENEAS_RUST_CODE_EXAMPLES}
 """
 ################################################################
 CARGO_CRATE_PROMPT_AENEAS = f"""\
@@ -372,9 +399,7 @@ EVALUATION:
 {AENEAS_EVALUATION}
 
 EXAMPLES:
-{RUST_CODE_EXAMPLE_ARRAY_AENEAS}
-
-{RUST_CODE_EXAMPLE_SQUARE_AENEAS}
+{AENEAS_RUST_CODE_EXAMPLES}
 """
 ################################################################
 NATURAL_LANGUAGE_PROMPT_AENEAS = f"""\
@@ -400,9 +425,7 @@ EVALUATION:
 {AENEAS_EVALUATION}
 
 EXAMPLES:
-{NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS}
-
-{NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS}
+{AENEAS_NATURAL_LANGUAGE_EXAMPLES}
 """
 ################################################################
 
@@ -482,15 +505,33 @@ def _construct_sequential_prompts(name: str) -> list[str]:
 	prompts: list[str] = []
 	for i, (_summary, task_template) in enumerate(tasks, start=1):
 		stage_task = task_template.format(stage_number=i) if task_template else _summary
+		examples = _sequential_examples_for_stage(name, stage_task)
+		examples_block = f"EXAMPLES:\n{examples}\n\n" if examples else ""
 		prompt = (
 			f"ROLE:\n{role}\n\n"
 			f"TASK:\n{stage_task}\n\n"
 			f"{TASK_NAVIGATION}\n\n"
 			f"CONSTRAINTS:\n{constraints}\n\n"
+			f"{examples_block}"
 			f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
 		)
 		prompts.append(prompt)
 	return prompts
+
+
+def _sequential_examples_for_stage(name: str, stage_task: str) -> str:
+	"""Return examples for the sequential stages that actively use them."""
+	if "ADD AENEAS THEOREMS" in stage_task:
+		if name in {"rust_code_aeneas", "cargo_crate_aeneas"}:
+			return AENEAS_RUST_CODE_EXAMPLES
+		if name == "natural_language_aeneas":
+			return AENEAS_NATURAL_LANGUAGE_EXAMPLES
+	if "ADD HAX ANNOTATIONS" in stage_task:
+		if name == "rust_code_hax":
+			return HAX_RUST_CODE_EXAMPLES
+		if name == "natural_language_hax":
+			return HAX_NATURAL_LANGUAGE_EXAMPLES
+	return ""
 
 def construct_user_prompt(name: str, workspace: Path) -> str:
 	match (name):

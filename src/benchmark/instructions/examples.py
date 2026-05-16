@@ -53,6 +53,8 @@ Add hax annotations to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_ARRAY)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -70,6 +72,8 @@ Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_SQUARE)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -89,6 +93,8 @@ Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_ARRAY)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -108,6 +114,8 @@ Add hax annotations:
 ```
 {double_curly_braces(HAX_ANNOTATIONS_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_SQUARE)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -125,6 +133,8 @@ Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -141,6 +151,8 @@ Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_SQUARE)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -157,6 +169,8 @@ Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_INVARIANT)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_IF_HAX_ANNOTATIONS_INVARIANT)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -174,6 +188,8 @@ Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_INVARIANT)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_INVARIANT)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -190,6 +206,8 @@ Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTAIONS_TERMINATION)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_COUNTDOWN)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -209,6 +227,8 @@ Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -227,6 +247,8 @@ Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```
 {double_curly_braces(AENEAS_PROOF_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_SQUARE)}
 Then run `lake_build` to verify the proof.
 """
 
