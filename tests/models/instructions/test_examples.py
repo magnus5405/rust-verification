@@ -10,6 +10,7 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_COUNTDOWN_HAX,
     RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
     RUST_CODE_EXAMPLE_INVARIANT_HAX,
+    RUST_CODE_EXAMPLE_RECURSIVE_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_HAX,
     double_curly_braces,
@@ -17,6 +18,7 @@ from src.benchmark.instructions.examples import (
 from src.benchmark.instructions.Examples import (
     AENEAS_PROOF_ARRAY,
     AENEAS_PROOF_INVARIANT,
+    AENEAS_PROOF_RECURSIVE,
     AENEAS_PROOF_SQUARE,
     CODE_ARRAY,
     CODE_INVARIANT,
@@ -30,6 +32,7 @@ from src.benchmark.instructions.Examples import (
     IDEA_IF_HAX_ANNOTATIONS_INVARIANT,
     IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY,
     IDEA_OF_AENEAS_PROOF_INVARIANT,
+    IDEA_OF_AENEAS_PROOF_RECURSIVE,
     IDEA_OF_AENEAS_PROOF_SQUARE,
     IDEA_OF_HAX_ANNOTATIONS_ARRAY,
     IDEA_OF_HAX_ANNOTATIONS_SQUARE,
@@ -126,6 +129,10 @@ def test_examples_include_their_full_payloads() -> None:
             PROP_TESTS_DIVISOR_WHILE_LOOP_AENEAS,
             AENEAS_PROOF_INVARIANT,
             IDEA_OF_AENEAS_PROOF_INVARIANT,
+        ),
+        RUST_CODE_EXAMPLE_RECURSIVE_AENEAS: (
+            AENEAS_PROOF_RECURSIVE,
+            IDEA_OF_AENEAS_PROOF_RECURSIVE,
         ),
     }
 

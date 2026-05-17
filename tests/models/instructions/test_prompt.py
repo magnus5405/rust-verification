@@ -14,6 +14,7 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_COUNTDOWN_HAX,
     RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
     RUST_CODE_EXAMPLE_INVARIANT_HAX,
+    RUST_CODE_EXAMPLE_RECURSIVE_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_HAX,
 )
@@ -117,11 +118,13 @@ def test_construct_system_prompt_continuous_includes_all_relevant_examples() -> 
             RUST_CODE_EXAMPLE_ARRAY_AENEAS,
             RUST_CODE_EXAMPLE_SQUARE_AENEAS,
             RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+            RUST_CODE_EXAMPLE_RECURSIVE_AENEAS,
         ),
         "cargo_crate_aeneas": (
             RUST_CODE_EXAMPLE_ARRAY_AENEAS,
             RUST_CODE_EXAMPLE_SQUARE_AENEAS,
             RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+            RUST_CODE_EXAMPLE_RECURSIVE_AENEAS,
         ),
         "natural_language_aeneas": (
             NATURAL_LANGUAGE_EXAMPLE_ARRAY_AENEAS,
