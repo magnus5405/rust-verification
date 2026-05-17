@@ -10,21 +10,22 @@ CODE_TERMINATION = """\
 """
 
 HAX_ANNOTAIONS_TERMINATION = """\
-#[hax_lib::requires(true)]
+#[hax_lib::requires(n > 0)]
 #[hax_lib::ensures(|res| res == 0)]
 #[hax_lib::lean::proof_method::grind]
 pub fn countdown(mut n: u8) -> u8 {
-    while n > 0 {
+    while n != 0 {
         hax_lib::loop_decreases!(n);
         n = n - 1;
     }
+
     n
 }
     """
 
 IDEA_OF_HAX_COUNTDOWN = """\
 Proof idea of countdown:
-- The loop condition is `n > 0`.
+- The loop condition is `n > 0`. proves function cannot underflow
 - On every iteration, the body updates `n` to `n - 1`.
 - Therefore, as long as the loop continues, `n` strictly decreases.
 
