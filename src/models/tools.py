@@ -98,6 +98,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
+    from src.models.tooldefs.hax_toolchain import hax_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
@@ -126,6 +127,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
         cargo_hax_into_lean_tool,
         cargo_build_tool,
         cargo_test_tool,
+        hax_toolchain_tool,
         lake_build_tool,
         write_file_tool,
         read_file_tool,
