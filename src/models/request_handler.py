@@ -1,3 +1,4 @@
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 from src.models.tools import GLOBAL_ALLOWED_TOOLS
 import json
 from pathlib import Path
@@ -183,7 +184,12 @@ class StateAwareToolRequestHandler(ToolRequestHandler):
                 f"Allowed tools for stage '{state_name}': {', '.join(all_allowed_tools)}."
             )
 
-            result.feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"
+            feedback = f"Denied '{tool_name}'. Use tools relevant to stage '{state_name}'. The allowed tools for the current pipeline stage are: {allowed_tools_string}"
+
+            if self._pipeline.turn_type == BenchmarkTurnType.SEQUENTIAL:
+                feedback += "Your running session was started in a different stage. You should end the session so the orchestrator can start a new session with the proper tool set."
+            
+            result.feedback = feedback
             result.message = f"Tool '{tool_name}' is not relevant to stage '{state_name}'."
             result.path = "/"
             self._log_request_result(

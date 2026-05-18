@@ -24,6 +24,8 @@ class WriteFileParams(BaseModel):
 def line_is_hax_annotation(line: str) -> bool:
     # Check if an added line of code is a Hax annotation
     line = line.strip()
+    if line.startswith("hax_lib::") and line.endswith(";"):
+        line = line[:-1]
     if line.startswith("#[hax_lib::requires(") and line.endswith(")]"):
         return True
     if line.startswith("#[hax_lib::") and line.endswith(")]"):
@@ -77,11 +79,18 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
 
     if relative_path_is_src_lib_rs(normalized_path):
-        # If the file being written is src/lib.rs, check if any added lines are Hax annotations
-        existing_file = runtime.ws / "src" / "lib.rs"
+        # If the file being written is input/lib.rs, check if any added lines are Hax annotations
+        existing_file = runtime.ws / "src" / "src.rs"
         existing_content = (
             existing_file.read_text(encoding="utf-8") if existing_file.exists() else ""
         )
+
+        input_file = runtime.ws / "input.rs"
+        input_content = (
+            input_file.read_text(encoding="utf-8")
+        )
+        input_lines = input_content.splitlines()
+
         existing_lines = existing_content.splitlines()
         new_lines = params.content.splitlines()
         generating_initial_code = (
@@ -89,7 +98,7 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
         )
 
         if not generating_initial_code and not only_adds_hax_annotations(
-            existing_lines,
+            input_lines,
             new_lines,
         ):
             outcome = runtime.record(

@@ -86,31 +86,10 @@ STAGE {stage_number} — LEAN VERIFICATION:
  - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
-STAGE_LEAN_VERIFICATION_HAX = """\
-STAGE {stage_number} — LEAN VERIFICATION:
- - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
- - If it fails: ALWAYS call `return_to_previous_task` to go back to the hax-annotation stage. Strengthen hax preconditions in src/lib.rs
-	(e.g. `#[hax_lib::requires(x < 255)]` for u8 overflow). Then cargo_build,
-	cargo_hax_into_lean, lake_build. Do NOT summarise. Do NOT present options.
- - Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
- - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
- - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
-"""
-
-STAGE_CARGO_HAX_INTO_LEAN = """\
-STAGE {stage_number} — CARGO HAX INTO LEAN:
- - Run `cargo_hax_into_lean` to translate Rust+hax to Lean.
- - If it fails, use `return_to_previous_task` to return to the hax-annotation stage and adjust the hax annotations.
- - If it succeeds, the pipeline advances automatically. Continue with the new current task.
-"""
-
-STAGE_ADD_HAX_ANNOTATIONS = """\
-STAGE {stage_number} — ADD HAX ANNOTATIONS:
+STAGE_HAX_ANNOTATION_AND_TOOLCHAIN = """\
+STAGE {stage_number} — ADD HAX ANNOTATIONS AND RUN TOOLCHAIN:
  - This stage is REQUIRED. You MUST add hax annotations before proceeding.
- - FIRST use the `subagent_add_hax_annotations` tool to delegate to the specialist subagent `hax-annotator`.
-	It applies baseline hax contracts and writes `specs/hax_annotations.txt`.
- - Wait for `hax-annotator` to finish before continuing.
- - Then read the current `src/lib.rs`, and strengthen annotations as needed:
+ - FIRST read `src/lib.rs`. Write Hax annotations (post/pre-conditions etc.):
 	- `#[hax_lib::requires(true)]` can be used when the goal is only to assert panic freedom for all inputs.
 	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
 	- `#[hax_lib::ensures(|result| ...)]` is used to specify the postcondition, so What must hold about the returned value after a successful execution of the function.
@@ -135,12 +114,18 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	(e.g., 255) to avoid extraction errors in Lean
 	-  Write the updated file with `write_file`.
 	 - Also update annotation descriptions in `specs/hax_annotations.txt`.
-	 - Then run `cargo_build` to verify the annotated code still compiles.
-	 - Do NOT proceed until cargo_build returns exit_code 0.
-	 - If the annotated code fails to compile, This often means the prover found a counter example. strengthen the `requires`
-	  clause rather than weakening the `ensures` clause (unless correctness
-	  does not depend on the exact result)
- - After writing the annotations, use `advance_to_next_task` to proceed to the next stage.
+ - After writing the annotations, run `hax-toolchain` to execute the full verification pipeline:
+   `cargo hax into lean` → `cargo build` → `lake build`.
+   This single tool will translate your annotated Rust code to Lean, compile it, and verify the proofs.
+ - If `hax-toolchain` fails (non-zero exit_code):
+   - Check the `step_failed` field to see which step failed.
+   - If `cargo_hax_into_lean` failed: adjust the hax annotations (strengthen `requires`, fix syntax).
+   - If `cargo_build` failed: fix compilation errors in the annotated code.
+   - If `lake_build` failed: strengthen hax preconditions in src/lib.rs
+     (e.g. `#[hax_lib::requires(x < 255)]` for u8 overflow).
+   - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
+   - After fixing, re-run `hax-toolchain`.
+ - When `hax-toolchain` returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 SEQUENTIAL_STAGE_INSTRUCTIONS = """You are running in sequential mode.

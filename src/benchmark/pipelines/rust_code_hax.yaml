@@ -35,43 +35,18 @@ steps:
     allowed_paths: []
     allowed_files: []
     goal: cargo_test
-  - stage_name: hax_annotation
+  - stage_name: hax_annotation_and_toolchain
     tools:
       - write_file
       - read_file
-      - subagent_add_hax_annotations
+      - hax-toolchain
     skills: 
       - hax_annotator
     allowed_paths: []
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
-    goal: NONE
-  - stage_name: cargo_build
-    tools:
-      - cargo_build
-      - read_file
-    skills: []
-    allowed_paths: []
-    allowed_files:
-    goal: cargo_build
-  - stage_name: hax_translation
-    tools:
-      - cargo_build
-      - cargo_hax_into_lean
-      - read_file
-    skills: []
-    allowed_paths: []
-    allowed_files: []
-    goal: cargo_hax_into_lean
-  - stage_name: lean_verification
-    tools:
-      - lake_build
-      - read_file
-    skills: []
-    allowed_paths: []
-    allowed_files: []
-    goal: lake_build
+    goal: hax-toolchain
   - stage_name: completed
     tools: []
     skills: []

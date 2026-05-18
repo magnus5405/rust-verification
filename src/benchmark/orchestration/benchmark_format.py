@@ -339,6 +339,7 @@ _TOOL_ICONS: dict[str, str] = {
     "cargo_test": "🧪",
     "cargo_hax_into_lean": "🔀",
     "lake_build": "🛠️",
+    "hax-toolchain": "🔗",
 }
 
 LIVE_OUTPUT_TOOLS: set[str] = {
@@ -346,6 +347,7 @@ LIVE_OUTPUT_TOOLS: set[str] = {
     "cargo_test",
     "cargo_hax_into_lean",
     "lake_build",
+    "hax-toolchain",
 }
 
 
@@ -464,6 +466,9 @@ def format_tool_start(tool_name: str, args: Any) -> str:
         lean_dir = args_dict.get("lean_dir", "proofs")
         return f"\n{icon} [bold] Running lake build[/bold] in [cyan]{escape(lean_dir)}[/cyan]…"
 
+    if tool_name == "hax-toolchain":
+        return f"\n{icon} [bold]Running hax toolchain (hax → build → lake)…[/bold]"
+
     args_str = ""
     if args_dict:
         try:
@@ -484,6 +489,7 @@ def format_command_result(tool_name: str, parsed: dict[str, Any], raw: str) -> s
         "cargo_test": "Tests",
         "cargo_hax_into_lean": "Hax translation",
         "lake_build": "Lean verification",
+        "hax-toolchain": "Hax toolchain",
     }
     label = _CMD_LABELS.get(tool_name, tool_name)
     exit_code = parsed.get("exit_code")
@@ -608,7 +614,7 @@ def format_tool_result(
             )
         return f"[green]✔[/green] [dim]{escape(path)}/ (empty)[/dim]"
 
-    if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build"):
+    if tool_name in ("cargo_build", "cargo_test", "cargo_hax_into_lean", "lake_build", "hax-toolchain"):
         return format_command_result(tool_name, parsed, result_text)
 
     if result_text:
