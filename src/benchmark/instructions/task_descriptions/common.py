@@ -273,11 +273,9 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 """
 
 SEQUENTIAL_STAGE_INSTRUCTIONS = """You are running in sequential mode.
-You should start by calling `get_current_task_description` to get the description and instructions for the current task.
-Then call `list_task_summaries` to get summaries of completed tasks, which may help inform your work.
-Each of the tasks is associated with a single session. Whenever you advance to a new task or the pipeline auto-advances, you must produce a short summary of your work, and then end the session.
-The orchestration code will then start a new session with instructions for the next task, and a fresh tool set that includes the global tools and the stage-specific tools for that new task.
-If you encounter issues that require you to revisit a previous stage, use the `return_to_previous_task` tool, then end the session.
-If the get_current_task_description tool mentions tools that are not available to you, you need to produce a summary and end the session, so the orchestration code can start a new session with the proper tools for the current task.
-Whenever you end the session to hand off to another agent, you should call `task_handoff_summary` to save a summary of the current stage to the log.
-This log can be accessed using `list_previous_task_summaries` and `get_task_summary` to inform your work."""
+Each task is handled by a single session with only the tools needed for that stage.
+Do the current stage objective first. If the objective is already clear from the TASK section, do not spend the first turn on navigation tools.
+Use `list_previous_task_summaries` or `get_task_summary` only when the provided handoff context is insufficient.
+Whenever the pipeline auto-advances or you call `advance_to_next_task`/`return_to_previous_task`, save the stage handoff with `task_handoff_summary`, then end the session with a concise result.
+The orchestration code will start the next session with the next stage's tools.
+If the current task description mentions tools that are not available to you, record a handoff summary and end the session so the controller can restart with the proper tool set."""

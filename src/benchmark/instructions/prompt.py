@@ -108,6 +108,19 @@ TASK NAVIGATION:
 - If a stage fails or you need to return to the prerequisite stage, call `return_to_previous_task`.
 """
 
+SEQUENTIAL_TASK_NAVIGATION = """\
+TASK NAVIGATION:
+- Start with the current stage objective from the TASK section. Use the stage-goal tool directly when the task names one.
+- Use `get_current_task_description`, `list_tasks`, or `list_previous_task_summaries` only if the stage instructions or handoff context are unclear.
+- Successful stage-goal tools automatically advance the pipeline. When a tool result
+  includes `pipeline.advanced: true`, the current session's stage is complete:
+  call `task_handoff_summary`, then finish with a concise handoff result.
+- Do not continue into the next stage after an automatic advance. The controller will start a fresh session with the next stage's tools.
+- For stages whose objective is not tied to a stage-goal tool, call
+  `advance_to_next_task` after you have completed the stage work.
+- If a stage fails or you need to return to the prerequisite stage, call `return_to_previous_task`, record a handoff summary, and finish the session.
+"""
+
 ## Instructions / Steps
 RUST_PIPELINE_HAX = """\
 - Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7). NEVER skip to a later stage.
@@ -508,12 +521,16 @@ def _construct_sequential_prompts(name: str) -> list[str]:
 	prompts: list[str] = []
 	for i, (_summary, task_template) in enumerate(tasks, start=1):
 		stage_task = task_template.format(stage_number=i) if task_template else _summary
+		stage_task = stage_task.replace(
+			"Continue with the new current task.",
+			"Record a handoff summary and end this session.",
+		)
 		examples = _sequential_examples_for_stage(name, stage_task)
 		examples_block = f"EXAMPLES:\n{examples}\n\n" if examples else ""
 		prompt = (
 			f"ROLE:\n{role}\n\n"
 			f"TASK:\n{stage_task}\n\n"
-			f"{TASK_NAVIGATION}\n\n"
+			f"{SEQUENTIAL_TASK_NAVIGATION}\n\n"
 			f"CONSTRAINTS:\n{constraints}\n\n"
 			f"{examples_block}"
 			f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
