@@ -14,33 +14,26 @@ from src.benchmark.instructions.examples import (
 )
 
 from src.benchmark.instructions.task_descriptions.common import SEQUENTIAL_STAGE_INSTRUCTIONS
-from src.benchmark.instructions.task_descriptions.natural_language_aeneas import (
-    NATURAL_LANGUAGE_AENEAS_TASKS,
-)
-from src.benchmark.instructions.task_descriptions.natural_language_hax import (
-    NATURAL_LANGUAGE_HAX_TASKS,
-)
+from src.benchmark.instructions.task_descriptions.natural_language_aeneas import NATURAL_LANGUAGE_AENEAS_TASKS
+from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_hax import RUST_CODE_HAX_TASKS
 from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
+def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
+	"""Generate a concise overview of the pipeline stages from the task list."""
+	overview_lines = []
+	for i, (task_summary, _) in enumerate(tasks, start=1):
+		overview_lines.append(f"Stage {i}: {task_summary}")
+	return "\n".join(overview_lines)
 
-def overview_from_task_list(tasks: list[tuple[str, str]]) -> str:
-    """Generate a concise overview of the pipeline stages from the task list."""
-    overview_lines = []
-    for i, (task_summary, _) in enumerate(tasks, start=1):
-        overview_lines.append(f"Stage {i}: {task_summary}")
-    return "\n".join(overview_lines)
-
-
-def full_task_list_without_summaries(tasks: list[tuple[str, str]]) -> str:
-    """Generate a full list of tasks without summaries."""
-    task_lines = []
-    for i, (_, task_description) in enumerate(tasks, start=1):
-        formatted = task_description.format(stage_number=i) if task_description else ""
-        task_lines.append(f"- {formatted}")
-    return "\n".join(task_lines)
-
+def full_task_list_without_summaries(tasks: list[ tuple[str, str]]) -> str:
+	"""Generate a full list of tasks without summaries."""
+	task_lines = []
+	for i, (_, task_description) in enumerate(tasks, start=1):
+		formatted = task_description.format(stage_number=i) if task_description else ""
+		task_lines.append(f"- {formatted}")
+	return "\n".join(task_lines)
 
 # Metadata for benchmark pipelines and prompts
 
@@ -61,36 +54,7 @@ The user has provided Rust source code in `src/lib.rs` inside the benchmark work
 NATURAL_LANGUAGE_ROLE = """\
 You are an expert Rust developer and formal-verification engineer.
 The user has provided a natural-language description of the desired program.
-The goal of this benchmark is to verify formal correctness and panic freedom
-using pre- and postconditions as proof obligations.
-
-You must write the straightforward, direct implementation of the requested behavior.
-Working around potential panics by using wrapping_*, saturating_*, checked_*,
-overflowing_*, clamping, modulo reductions, or any other operation that silently
-alters the mathematical semantics is strictly forbidden under any circumstances.
-
-Doing so defeats the entire purpose of this benchmark: formal verification is meant
-to prove that the direct implementation is panic-free — not to hide panics behind
-behavior-changing alternatives.
-
-If an operation is only valid on part of the input domain, that is fine.
-Keep the direct operation as-is. The required preconditions for panic freedom
-belong in the specification and proof stages, not in the implementation.
-
-
-Example of a FORBIDDEN implementation:
-    fn add(a: u32, b: u32) -> u32 
-        a.wrapping_add(b) // WRONG: hides overflow, destroys proof obligation
-    
-
-Example of the REQUIRED implementation:
-    fn add(a: u32, b: u32) -> u32 
-        a + b // correct: direct operation, panic freedom proved via precondition
-    
-
-Before writing any code, remind yourself: if it compiles without panicking
-because of a fallback operation, it is wrong. Use the direct operation. Always.
-"""  # hvordan laver jeg formattering af {} de formatter ikke rigtigt i pipeline lmao
+"""
 
 ## Task / Goal
 RUST_CODE_TASK_HAX = """\
@@ -405,102 +369,100 @@ __all__ = [
 ]
 
 
-def construct_system_prompt(name: str, turn_type: BenchmarkTurnType) -> str | list[str]:
-    """Construct the system prompt(s) for a given benchmark workflow.
 
-    For CONTINUOUS turn type, returns a single str with the full pipeline prompt.
-    For SEQUENTIAL turn type, returns a list of per-stage prompts, each containing
-    only the information relevant to that stage's task.
-    """
-    if turn_type == BenchmarkTurnType.SEQUENTIAL:
-        return _construct_sequential_prompts(name)
-    match (name):
-        case "rust_code_hax":
-            return RUST_CODE_PROMPT_HAX
-        case "natural_language_hax":
-            return NATURAL_LANGUAGE_PROMPT_HAX
-        case "rust_code_aeneas":
-            return RUST_CODE_PROMPT_AENEAS
-        case "natural_language_aeneas":
-            return NATURAL_LANGUAGE_PROMPT_AENEAS
-        case "mock_pipeline":
-            # Minimal prompt used for tests and lightweight mock pipelines
-            return (
-                """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
-            )
-        case _:
-            raise ValueError(f"Unknown benchmark workflow name: {name}")
+def construct_system_prompt(name: str, turn_type: BenchmarkTurnType) -> str | list[str]:
+	"""Construct the system prompt(s) for a given benchmark workflow.
+
+	For CONTINUOUS turn type, returns a single str with the full pipeline prompt.
+	For SEQUENTIAL turn type, returns a list of per-stage prompts, each containing
+	only the information relevant to that stage's task.
+	"""
+	if turn_type == BenchmarkTurnType.SEQUENTIAL:
+		return _construct_sequential_prompts(name)
+	match (name):
+		case "rust_code_hax":
+			return RUST_CODE_PROMPT_HAX
+		case "natural_language_hax":
+			return NATURAL_LANGUAGE_PROMPT_HAX
+		case "rust_code_aeneas":
+			return RUST_CODE_PROMPT_AENEAS
+		case "natural_language_aeneas":
+			return NATURAL_LANGUAGE_PROMPT_AENEAS
+		case "mock_pipeline":
+			# Minimal prompt used for tests and lightweight mock pipelines
+			return """ROLE: Mock pipeline\n\nTASK: Minimal prompt for mock_pipeline used in tests."""
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
 
 def _construct_sequential_prompts(name: str) -> list[str]:
-    """Build per-stage prompts for sequential benchmark mode.
+	"""Build per-stage prompts for sequential benchmark mode.
 
-    Each prompt contains only the role, the stage-specific task description,
-    navigation instructions, constraints, and a directive to summarise and end.
-    """
-    match (name):
-        case "rust_code_hax":
-            tasks = RUST_CODE_HAX_TASKS
-            role = RUST_CODE_ROLE
-            constraints = CONSTRAINTS_HAX
-        case "natural_language_hax":
-            tasks = NATURAL_LANGUAGE_HAX_TASKS
-            role = NATURAL_LANGUAGE_ROLE
-            constraints = CONSTRAINTS_HAX
-        case "rust_code_aeneas":
-            tasks = RUST_CODE_AENEAS_TASKS
-            role = RUST_CODE_ROLE
-            constraints = CONSTRAINTS_AENEAS
-        case "natural_language_aeneas":
-            tasks = NATURAL_LANGUAGE_AENEAS_TASKS
-            role = NATURAL_LANGUAGE_ROLE
-            constraints = CONSTRAINTS_AENEAS
-        case "mock_pipeline":
-            return [
-                "ROLE: Mock pipeline\n\nTASK: Mock Stage 1.",
-                "ROLE: Mock pipeline\n\nTASK: Mock Stage 2.",
-            ]
-        case _:
-            raise ValueError(f"Unknown benchmark workflow name: {name}")
+	Each prompt contains only the role, the stage-specific task description,
+	navigation instructions, constraints, and a directive to summarise and end.
+	"""
+	match (name):
+		case "rust_code_hax":
+			tasks = RUST_CODE_HAX_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "natural_language_hax":
+			tasks = NATURAL_LANGUAGE_HAX_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "rust_code_aeneas":
+			tasks = RUST_CODE_AENEAS_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "natural_language_aeneas":
+			tasks = NATURAL_LANGUAGE_AENEAS_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "mock_pipeline":
+			return [
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2.",
+			]
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
-    prompts: list[str] = []
-    for i, (_summary, task_template) in enumerate(tasks, start=1):
-        stage_task = task_template.format(stage_number=i) if task_template else _summary
-        prompt = (
-            f"ROLE:\n{role}\n\n"
-            f"TASK:\n{stage_task}\n\n"
-            f"{TASK_NAVIGATION}\n\n"
-            f"CONSTRAINTS:\n{constraints}\n\n"
-            f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
-        )
-        prompts.append(prompt)
-    return prompts
-
+	prompts: list[str] = []
+	for i, (_summary, task_template) in enumerate(tasks, start=1):
+		stage_task = task_template.format(stage_number=i) if task_template else _summary
+		prompt = (
+			f"ROLE:\n{role}\n\n"
+			f"TASK:\n{stage_task}\n\n"
+			f"{TASK_NAVIGATION}\n\n"
+			f"CONSTRAINTS:\n{constraints}\n\n"
+			f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
+		)
+		prompts.append(prompt)
+	return prompts
 
 def construct_user_prompt(name: str, workspace: Path) -> str:
-    match (name):
-        case "rust_code_hax" | "rust_code_aeneas":
-            return "The Rust code has been written to src/lib.rs. Begin the pipeline."
-        case "natural_language_hax" | "natural_language_aeneas":
-            body = (workspace / "input.rs").read_text(encoding="utf-8")
-            return f"Problem description:\n\n{body}"
-        case "mock_pipeline":
-            return "Begin the mock pipeline."
-        case _:
-            raise ValueError(f"Unknown benchmark workflow name: {name}")
-
+	match (name):
+		case "rust_code_hax" | "rust_code_aeneas":
+			return "The Rust code has been written to src/lib.rs. Begin the pipeline."
+		case "natural_language_hax" | "natural_language_aeneas":
+			body = (workspace / "input.rs").read_text(encoding="utf-8")
+			return f"Problem description:\n\n{body}"
+		case "mock_pipeline":
+			return "Begin the mock pipeline."
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
 def construct_stage_summary_list(name: str) -> list[str]:
-    match (name):
-        case "rust_code_hax":
-            return [task_summary for task_summary, _ in RUST_CODE_HAX_TASKS]
-        case "natural_language_hax":
-            return [task_summary for task_summary, _ in NATURAL_LANGUAGE_HAX_TASKS]
-        case "rust_code_aeneas":
-            return [task_summary for task_summary, _ in RUST_CODE_AENEAS_TASKS]
-        case "natural_language_aeneas":
-            return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
-        case "mock_pipeline":
-            return ["Mock Stage 1", "Mock Stage 2", "Mock Stage 3"]  # mock pipeline for testing
-        case _:
-            raise ValueError(f"Unknown benchmark workflow name: {name}")
+	match (name):
+		case "rust_code_hax":
+			return [task_summary for task_summary, _ in RUST_CODE_HAX_TASKS]
+		case "natural_language_hax":
+			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_HAX_TASKS]
+		case "rust_code_aeneas":
+			return [task_summary for task_summary, _ in RUST_CODE_AENEAS_TASKS]
+		case "natural_language_aeneas":
+			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
+		case "mock_pipeline":
+			return ["Mock Stage 1", "Mock Stage 2", "Mock Stage 3"] # mock pipeline for testing
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
