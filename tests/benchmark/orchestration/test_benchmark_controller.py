@@ -302,6 +302,48 @@ async def test_benchmark_controller_creates_work_directory(tmp_path: Path) -> No
 
 
 @pytest.mark.asyncio
+async def test_benchmark_controller_skips_predefined_loader_for_manual_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    benchmark_configuration: BenchmarkConfiguration = get_mock_benchmark_configuration(tmp_path)
+    benchmark_configuration.task.benchmark_name = "manual-rust"
+    benchmark_configuration.task.task_id = ""
+    benchmark_configuration.task.input_type = "rust_code"
+    benchmark_configuration.task.input_text = "pub fn manual() {}"
+
+    controller = BenchmarkController(callback=lambda x: print(x))
+    controller._model_manager = _FakeModelManager(  # type: ignore[method-assign]
+        available_clients=["copilot"],
+        available_models={"copilot": ["fake-model"]},
+    )
+
+    def _unexpected_resolve(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("manual input should not resolve a predefined task")
+
+    async def _run_continuous(
+        config: BenchmarkConfiguration,
+        workspace: Path,
+        view: BenchmarkView,
+    ) -> BenchmarkSessionOutcome:
+        del config, workspace, view
+        return BenchmarkSessionOutcome(pipeline_record=[])
+
+    monkeypatch.setattr(
+        "src.benchmark.orchestration.benchmark_controller.PredefinedTaskLoader.resolve",
+        _unexpected_resolve,
+    )
+    controller.run_continuous_benchmark = _run_continuous  # type: ignore[method-assign]
+
+    view = await controller.start_with_configuration(config=benchmark_configuration)
+    await view.wait()
+
+    workspace = tmp_path / "manual-rust"
+    assert (workspace / "src" / "lib.rs").read_text(encoding="utf-8") == "pub fn manual() {}"
+    assert (workspace / "input.rs").read_text(encoding="utf-8") == "pub fn manual() {}"
+
+
+@pytest.mark.asyncio
 async def test_benchmark_controller_initializes_pipeline_with_continuous_or_sequental_execution(
     tmp_path: Path,
 ) -> None:

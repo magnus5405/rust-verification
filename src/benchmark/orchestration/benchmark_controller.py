@@ -72,16 +72,15 @@ class BenchmarkController:
 
         benchmark_dir = self._resolve_workspace(config)
         self._initialize_controller_state(config, benchmark_dir)
-
-        task_loader = PredefinedTaskLoader()
-
-        predefined_task = task_loader.resolve(task_id=config.task.task_id)
-
-        PredefinedTaskLoader.materialize(
-            workspace=benchmark_dir,
-            task=predefined_task,
-            verification_method=config.task.verification_method,
-        )
+        using_predefined_task = bool(config.task.task_id)
+        if using_predefined_task:
+            task_loader = PredefinedTaskLoader()
+            predefined_task = task_loader.resolve(task_id=config.task.task_id)
+            PredefinedTaskLoader.materialize(
+                workspace=benchmark_dir,
+                task=predefined_task,
+                verification_method=config.task.verification_method,
+            )
 
         def _bench_log_write(text: str) -> None:
             view.add_log_entry(text.rstrip("\n"))
