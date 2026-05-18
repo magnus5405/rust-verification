@@ -385,6 +385,37 @@ class TestPropTestCounts:
         assert calc.prop_total == 0
 
 
+class TestRecoveredTestCounts:
+    def test_reads_latest_unit_and_prop_counts_from_benchmark_log(self, tmp_path: Path) -> None:
+        records = [
+            _record("cargo_test", exit_code=101, timestamp_milliseconds=1000),
+            _record("cargo_test", exit_code=0, timestamp_milliseconds=2000),
+        ]
+        root = _make_benchmark_root(tmp_path, records=records)
+        (root / "benchmark.log").write_text(
+            "\n".join(
+                [
+                    "     Running tests/test_unit.rs (target/debug/deps/test_unit-old)",
+                    "test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out",
+                    "     Running tests/test_prop.rs (target/debug/deps/test_prop-old)",
+                    "test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out",
+                    "     Running tests/test_unit.rs (target/debug/deps/test_unit-new)",
+                    "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+                    "     Running tests/test_prop.rs (target/debug/deps/test_prop-new)",
+                    "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        calc = CommonBenchmarkDataCalculator(root)
+
+        assert calc.unit_pass == 9
+        assert calc.unit_total == 9
+        assert calc.prop_pass == 4
+        assert calc.prop_total == 4
+
+
 class TestSubagentFlags:
     def test_test_subagent_ran_detects_generate(self, tmp_path: Path) -> None:
         records = [_record("subagent_generate_rust_tests")]

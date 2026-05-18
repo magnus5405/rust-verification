@@ -301,8 +301,15 @@ class V1BenchmarkMetricsCalculator:
         coverage_f = float(coverage_val)
 
         # --- Test rates ---
+        score_unit_pass = c.unit_pass if c.tests_passed_once else 0
+        score_unit_total = c.unit_total if c.tests_passed_once else 0
+        score_prop_pass = c.prop_pass if c.tests_passed_once else 0
+        score_prop_total = c.prop_total if c.tests_passed_once else 0
         unit_rate, prop_rate = self._compute_rates(
-            c.unit_pass, c.unit_total, c.prop_pass, c.prop_total
+            score_unit_pass,
+            score_unit_total,
+            score_prop_pass,
+            score_prop_total,
         )
 
         # --- Quality ---
@@ -353,12 +360,17 @@ class V1BenchmarkMetricsCalculator:
                 tokens_total=c.tokens_total,
             ),
             tests=V1BenchmarkTests(
-                snapshot=V1BenchmarkTestSnapshot(),
-                achievement=V1BenchmarkTestAchievement(
+                snapshot=V1BenchmarkTestSnapshot(
                     unit_pass=c.unit_pass if c.unit_total > 0 else None,
                     unit_total=c.unit_total if c.unit_total > 0 else None,
                     prop_pass=c.prop_pass if c.prop_total > 0 else None,
                     prop_total=c.prop_total if c.prop_total > 0 else None,
+                ),
+                achievement=V1BenchmarkTestAchievement(
+                    unit_pass=score_unit_pass if score_unit_total > 0 else None,
+                    unit_total=score_unit_total if score_unit_total > 0 else None,
+                    prop_pass=score_prop_pass if score_prop_total > 0 else None,
+                    prop_total=score_prop_total if score_prop_total > 0 else None,
                     tests_passed_once=c.tests_passed_once,
                 ),
             ),

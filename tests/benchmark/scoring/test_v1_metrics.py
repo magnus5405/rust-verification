@@ -306,6 +306,67 @@ class TestV1BenchmarkMetricsCalculator:
         assert 0.0 <= s.score <= 1.0
         assert s.efficiency_denominator > 0
 
+    def test_test_counts_populate_snapshot_and_achievement(self, tmp_path: Path) -> None:
+        records = [
+            _record("cargo_test", exit_code=0, duration_seconds=3.0, timestamp_milliseconds=1000),
+            _record("lake_build", exit_code=0, duration_seconds=7.5, timestamp_milliseconds=5000),
+        ]
+        root = _make_benchmark_root(tmp_path, records=records)
+        (root / "benchmark.log").write_text(
+            "\n".join(
+                [
+                    "     Running tests/test_unit.rs (target/debug/deps/test_unit)",
+                    "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+                    "     Running tests/test_prop.rs (target/debug/deps/test_prop)",
+                    "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        common = CommonBenchmarkDataCalculator(root)
+        metrics = V1BenchmarkMetricsCalculator(common).calculate_metrics()
+
+        assert metrics.tests.snapshot.unit_pass == 9
+        assert metrics.tests.snapshot.unit_total == 9
+        assert metrics.tests.snapshot.prop_pass == 4
+        assert metrics.tests.snapshot.prop_total == 4
+        assert metrics.tests.achievement.unit_pass == 9
+        assert metrics.tests.achievement.unit_total == 9
+        assert metrics.tests.achievement.prop_pass == 4
+        assert metrics.tests.achievement.prop_total == 4
+        assert metrics.scoring.quality_unit > 0
+        assert metrics.scoring.quality_prop > 0
+
+    def test_failed_tests_keep_snapshot_without_achievement(self, tmp_path: Path) -> None:
+        records = [
+            _record("cargo_test", exit_code=101, duration_seconds=3.0, timestamp_milliseconds=1000),
+        ]
+        root = _make_benchmark_root(tmp_path, records=records)
+        (root / "benchmark.log").write_text(
+            "\n".join(
+                [
+                    "     Running tests/test_unit.rs (target/debug/deps/test_unit)",
+                    "test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out",
+                    "     Running tests/test_prop.rs (target/debug/deps/test_prop)",
+                    "test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        common = CommonBenchmarkDataCalculator(root)
+        metrics = V1BenchmarkMetricsCalculator(common).calculate_metrics()
+
+        assert metrics.tests.snapshot.unit_pass == 7
+        assert metrics.tests.snapshot.unit_total == 9
+        assert metrics.tests.snapshot.prop_pass == 3
+        assert metrics.tests.snapshot.prop_total == 4
+        assert metrics.tests.achievement.unit_pass is None
+        assert metrics.tests.achievement.prop_pass is None
+        assert metrics.scoring.quality_unit == 0.0
+        assert metrics.scoring.quality_prop == 0.0
+
     def test_scoring_with_coverage_info(self, tmp_path: Path) -> None:
         records = [
             _record("cargo_build", exit_code=0, timestamp_milliseconds=1000),

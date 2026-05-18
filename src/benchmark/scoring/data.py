@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Coroutine, TypeVar
 
-from src.benchmark.benchmark import LlvmCoverageMetrics, collect_llvm_cov_metrics, scan_extraction_for_sorry
+from src.benchmark.benchmark import (
+    LlvmCoverageMetrics,
+    collect_llvm_cov_metrics,
+    scan_extraction_for_sorry,
+)
 from src.benchmark.orchestration.benchmark_session import BenchmarkSessionOutcome
 from src.benchmark.pipeline import Pipeline, PipelineRecordOutcome
 
@@ -36,6 +41,8 @@ _TEST_RESULT_RE = re.compile(
     r"\s*(?P<ignored>\d+) ignored"
 )
 
+_TEST_COUNT_KEYS = ("unit_pass", "unit_total", "prop_pass", "prop_total")
+
 
 def _parse_test_result(stdout: str) -> tuple[int, int]:
     """Parse a cargo test stdout and return (passed, total) counts.
@@ -51,6 +58,18 @@ def _parse_test_result(stdout: str) -> tuple[int, int]:
             total = passed + failed + ignored
             return (passed, total)
     return (0, 0)
+
+
+def _empty_test_counts() -> dict[str, int | None]:
+    return {key: None for key in _TEST_COUNT_KEYS}
+
+
+def _has_test_counts(counts: dict[str, int | None]) -> bool:
+    return any(counts.get(key) is not None for key in _TEST_COUNT_KEYS)
+
+
+def _count_or_zero(value: int | None) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def _sum_durations_for_tool(pipeline_record: list[PipelineRecordOutcome], tool_name: str) -> float:
@@ -179,10 +198,12 @@ class CommonBenchmarkDataCalculator:
         self.tests_present_once = self._calculate_tests_present_once()
         self.tests_passed = self._calculate_tests_passed()
 
-        # Unit test counts from the last successful cargo_test run
+        self._test_counts = self._calculate_test_counts_snapshot()
+
+        # Unit test counts from the latest available cargo_test output
         self.unit_pass, self.unit_total = self._calculate_unit_test_counts()
 
-        # Property test counts from the last successful cargo_test run
+        # Property test counts from the latest available cargo_test output
         self.prop_pass, self.prop_total = self._calculate_prop_test_counts()
 
         # Timing metrics
@@ -266,22 +287,94 @@ class CommonBenchmarkDataCalculator:
         return bool(last.exit_code == 0)
 
     def _calculate_unit_test_counts(self) -> tuple[int, int]:
-        """Return (unit_pass, unit_total) from the pipeline record.
-
-        Since PipelineRecordOutcome doesn't carry stdout, test counts cannot
-        be determined from the outcome alone. Use calculate_test_counts() to
-        run cargo test externally and get actual counts.
-        """
-        return (0, 0)
+        """Return (unit_pass, unit_total) from recovered test-count data."""
+        return (
+            _count_or_zero(self._test_counts.get("unit_pass")),
+            _count_or_zero(self._test_counts.get("unit_total")),
+        )
 
     def _calculate_prop_test_counts(self) -> tuple[int, int]:
-        """Return (prop_pass, prop_total) from the pipeline record.
+        """Return (prop_pass, prop_total) from recovered test-count data."""
+        return (
+            _count_or_zero(self._test_counts.get("prop_pass")),
+            _count_or_zero(self._test_counts.get("prop_total")),
+        )
 
-        Since PipelineRecordOutcome doesn't carry stdout, test counts cannot
-        be determined from the outcome alone. Use calculate_test_counts() to
-        run cargo test externally and get actual counts.
+    def _calculate_test_counts_snapshot(self) -> dict[str, int | None]:
+        """Recover unit/property counts for the final metrics snapshot.
+
+        Historical ``PipelineRecordOutcome`` entries do not include stdout, so
+        completed benchmark folders can otherwise only tell us whether tests
+        passed. Prefer the benchmark log, which contains the original Cargo test
+        output. If the log is missing, fall back to re-running the two explicit
+        test targets when a Cargo workspace is present.
         """
-        return (0, 0)
+        counts = self._calculate_test_counts_from_benchmark_log()
+        if _has_test_counts(counts):
+            return counts
+
+        if not self._should_rerun_tests_for_counts():
+            return counts
+
+        try:
+            rerun_counts = _run_async(self.calculate_test_counts())
+        except Exception:
+            return counts
+        return rerun_counts if _has_test_counts(rerun_counts) else counts
+
+    def _should_rerun_tests_for_counts(self) -> bool:
+        if not (self.benchmark_root / "Cargo.toml").is_file():
+            return False
+        tests_dir = self.benchmark_root / "tests"
+        has_known_targets = (tests_dir / "test_unit.rs").is_file() or (
+            tests_dir / "test_prop.rs"
+        ).is_file()
+        return bool(has_known_targets and (self.tests_present_once or self.tests_passed_once))
+
+    def _calculate_test_counts_from_benchmark_log(self) -> dict[str, int | None]:
+        counts = _empty_test_counts()
+        log_path = self.benchmark_root / "benchmark.log"
+        if not log_path.is_file():
+            return counts
+
+        try:
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return counts
+
+        current_target: str | None = None
+        unknown_results: list[tuple[int, int]] = []
+
+        for line in lines:
+            if "Running tests/test_unit.rs" in line or "--test test_unit" in line:
+                current_target = "unit"
+            elif "Running tests/test_prop.rs" in line or "--test test_prop" in line:
+                current_target = "prop"
+
+            parsed = _parse_test_result(line)
+            if parsed == (0, 0):
+                continue
+
+            passed, total = parsed
+            if current_target == "unit":
+                counts["unit_pass"] = passed
+                counts["unit_total"] = total
+            elif current_target == "prop":
+                counts["prop_pass"] = passed
+                counts["prop_total"] = total
+            else:
+                unknown_results.append((passed, total))
+            current_target = None
+
+        if not _has_test_counts(counts):
+            if len(unknown_results) >= 2:
+                unit, prop = unknown_results[-2:]
+                counts["unit_pass"], counts["unit_total"] = unit
+                counts["prop_pass"], counts["prop_total"] = prop
+            elif len(unknown_results) == 1:
+                counts["unit_pass"], counts["unit_total"] = unknown_results[-1]
+
+        return counts
 
     # ------------------------------------------------------------------
     # Subagent helpers
@@ -390,59 +483,69 @@ class CommonBenchmarkDataCalculator:
         """Run cargo test and return unit/prop test pass/total counts.
 
         Returns a dict with keys: unit_pass, unit_total, prop_pass, prop_total.
-        Values are None if the test run failed or produced no parseable output.
+        Values are None if a test target is absent or produces no parseable
+        output; failing tests still return their passed/total counts.
 
         If *workspace* is not given, defaults to ``self.benchmark_root``.
         """
-        import asyncio
-
         ws = workspace if workspace is not None else self.benchmark_root
 
-        result: dict[str, int | None] = {
-            "unit_pass": None,
-            "unit_total": None,
-            "prop_pass": None,
-            "prop_total": None,
-        }
+        result = _empty_test_counts()
 
-        proc = await asyncio.create_subprocess_exec(
-            "cargo", "test",
-            "--", "--format", "terse",
-            cwd=str(ws),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout_bytes, stderr_bytes = await proc.communicate()
-        stdout = stdout_bytes.decode("utf-8", errors="replace")
-        stderr = stderr_bytes.decode("utf-8", errors="replace")
-        combined = f"{stdout}\n{stderr}"
+        unit = await self._run_cargo_test_target_for_counts(ws, "test_unit")
+        if unit is not None:
+            result["unit_pass"], result["unit_total"] = unit
 
-        # cargo test runs both unit and prop test binaries; the output has
-        # two "test result:" lines. We parse both.
-        results: list[tuple[int, int]] = []
-        for line in combined.splitlines():
-            m = _TEST_RESULT_RE.search(line)
-            if m:
-                passed = int(m.group("passed"))
-                failed = int(m.group("failed"))
-                ignored = int(m.group("ignored"))
-                total = passed + failed + ignored
-                results.append((passed, total))
-
-        if len(results) >= 2:
-            result["unit_pass"], result["unit_total"] = results[0]
-            result["prop_pass"], result["prop_total"] = results[1]
-        elif len(results) == 1:
-            result["unit_pass"], result["unit_total"] = results[0]
-            result["prop_pass"], result["prop_total"] = results[0]
+        prop = await self._run_cargo_test_target_for_counts(ws, "test_prop")
+        if prop is not None:
+            result["prop_pass"], result["prop_total"] = prop
 
         return result
+
+    async def _run_cargo_test_target_for_counts(
+        self,
+        workspace: Path,
+        target_name: str,
+    ) -> tuple[int, int] | None:
+        target_path = workspace / "tests" / f"{target_name}.rs"
+        if not target_path.is_file():
+            return None
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "cargo",
+                "test",
+                "--test",
+                target_name,
+                "--manifest-path",
+                str(workspace / "Cargo.toml"),
+                "--",
+                "--format",
+                "terse",
+                cwd=str(workspace),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except (FileNotFoundError, OSError):
+            return None
+
+        try:
+            stdout_bytes, stderr_bytes = await proc.communicate()
+        except Exception:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            return None
+
+        combined = "\n".join(
+            part.decode("utf-8", errors="replace") for part in (stdout_bytes, stderr_bytes) if part
+        )
+        parsed = _parse_test_result(combined)
+        return parsed if parsed != (0, 0) else None
 
     async def verify_lake_build(
         self,
         pipeline_name: str,
         workspace: Path,
-
     ) -> bool:
         """Run lake build in the workspace and return whether it succeeded.
 
@@ -507,5 +610,3 @@ class CommonBenchmarkDataCalculator:
             tests_present_once=self.tests_present_once,
             tests_passed_once=self.tests_passed_once,
         )
-
-
