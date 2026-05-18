@@ -1,7 +1,0 @@
-task_id: crate_sliding_window_stats
-name: Sliding Window Stats Crate
-input_type: cargo_crate
-crate_dir: crate
-tags: [crate, data-structures, sliding-window, statistics]
-difficulty: medium
-verification_method: aeneas

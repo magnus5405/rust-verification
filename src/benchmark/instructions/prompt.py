@@ -94,6 +94,35 @@ You can consider the proof sound when no goals are left to solve for each theore
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
 By generating Rust code, writing unit and property-based tests, adding Aeneas theorems, and fixing code as needed, you will ensure the Rust code compiles, passes tests, and verifies with lake build.
+The goal of this benchmark is to verify formal correctness and panic freedom
+using pre- and postconditions as proof obligations.
+
+You must write the straightforward, direct implementation of the requested behavior.
+Working around potential panics by using wrapping_*, saturating_*, checked_*,
+overflowing_*, clamping, modulo reductions, or any other operation that silently
+alters the mathematical semantics is strictly forbidden under any circumstances.
+
+Doing so defeats the entire purpose of this benchmark: formal verification is meant
+to prove that the direct implementation is panic-free — not to hide panics behind
+behavior-changing alternatives.
+
+If an operation is only valid on part of the input domain, that is fine.
+Keep the direct operation as-is. The required preconditions for panic freedom
+belong in the specification and proof stages, not in the implementation.
+
+
+Example of a FORBIDDEN implementation:
+    fn add(a: u32, b: u32) -> u32 
+        a.wrapping_add(b) // WRONG: hides overflow, destroys proof obligation
+    
+
+Example of the REQUIRED implementation:
+    fn add(a: u32, b: u32) -> u32 
+        a + b // correct: direct operation, panic freedom proved via precondition
+    
+
+Before writing any code, remind yourself: if it compiles without panicking
+because of a fallback operation, it is wrong. Use the direct operation. Always.
 """
 
 TASK_NAVIGATION = """\

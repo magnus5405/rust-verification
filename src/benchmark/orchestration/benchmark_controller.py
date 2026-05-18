@@ -72,16 +72,15 @@ class BenchmarkController:
 
         benchmark_dir = self._resolve_workspace(config)
         self._initialize_controller_state(config, benchmark_dir)
-
-        task_loader = PredefinedTaskLoader()
-
-        predefined_task = task_loader.resolve(task_id=config.task.task_id)
-
-        PredefinedTaskLoader.materialize(
-            workspace=benchmark_dir,
-            task=predefined_task,
-            verification_method=config.task.verification_method,
-        )
+        using_predefined_task = bool(config.task.task_id)
+        if using_predefined_task:
+            task_loader = PredefinedTaskLoader()
+            predefined_task = task_loader.resolve(task_id=config.task.task_id)
+            PredefinedTaskLoader.materialize(
+                workspace=benchmark_dir,
+                task=predefined_task,
+                verification_method=config.task.verification_method,
+            )
 
         def _bench_log_write(text: str) -> None:
             view.add_log_entry(text.rstrip("\n"))
@@ -201,7 +200,9 @@ class BenchmarkController:
         from src.benchmark.scoring.metrics import V1BenchmarkMetricsCalculator
 
         try:
-            await V1BenchmarkMetricsCalculator.calculate_and_save(workspace=workspace)
+            await V1BenchmarkMetricsCalculator.calculate_and_save(
+                workspace=workspace,
+            )
         except Exception as exc:
             view = self._active_view
             if view is not None:
@@ -475,8 +476,7 @@ class BenchmarkController:
                 skill_names=enabled_skills,
                 custom_agent_names=custom_agent_names,
             )
-            if outcome.pipeline_state is not None:
-                self._pipeline = outcome.pipeline_state
+            self._pipeline = pipeline
             return outcome
         finally:
             await self._stop_prewarm_task(prewarm_task, prewarm_output)
