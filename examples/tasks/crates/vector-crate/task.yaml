@@ -1,0 +1,7 @@
+task_id: vector-crate
+name: vector crate operations
+input_type: cargo_crate
+crate_dir: crate
+tags: [crate, vector operations, vec, array_fun]
+difficulty: medium
+verification_method: aeneas

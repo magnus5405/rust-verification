@@ -19,9 +19,11 @@ from src.benchmark.instructions.Examples import (
     AENEAS_PROOF_ARRAY,
     AENEAS_PROOF_SQUARE,
     AENEAS_PROOF_INVARIANT,
+    AENEAS_PROOF_RECURSIVE,
     IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY,
     IDEA_OF_AENEAS_PROOF_SQUARE,
     IDEA_OF_AENEAS_PROOF_INVARIANT,
+    IDEA_OF_AENEAS_PROOF_RECURSIVE,
     UNIT_TESTS_ARRAY,
     PROPERTY_TESTS_ARRAY,
     UNIT_TESTS_SQUARE,
@@ -49,10 +51,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add hax annotations to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_ARRAY)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -66,10 +74,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests that :
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_SQUARE)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -85,10 +99,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests that :
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_ARRAY)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -104,10 +124,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add hax annotations:
 ```
 {double_curly_braces(HAX_ANNOTATIONS_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_ANNOTATIONS_SQUARE)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -121,10 +147,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -137,10 +169,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_SQUARE)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -153,10 +191,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_INVARIANT_HAX)}
 ```
+Add property tests that:
+```rs
+{double_curly_braces(PROP_TESTS_INVARIANT_HAX)}
+```
 Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTATIONS_INVARIANT)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_IF_HAX_ANNOTATIONS_INVARIANT)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -170,11 +214,26 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_DIVISOR_WHILE_LOOP_AENEAS)}
 ```
+Add property tests that :
+```rs
+{double_curly_braces(PROP_TESTS_DIVISOR_WHILE_LOOP_AENEAS)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_INVARIANT)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_INVARIANT)}
 Then run `lake_build` to verify the proof.
+"""
+
+RUST_CODE_EXAMPLE_RECURSIVE_AENEAS = f"""\
+Recursive Aeneas Proof Example:
+```lean
+{double_curly_braces(AENEAS_PROOF_RECURSIVE)}
+```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_RECURSIVE)}
 """
 
 RUST_CODE_EXAMPLE_COUNTDOWN_HAX = f"""\
@@ -186,10 +245,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_COUNTDOWN)}
 ```
+Add property tests that:
+```rs
+{double_curly_braces(PROP_TESTS_COUNTDOWN)}
+```
 Add hax annotations:
 ```rs
 {double_curly_braces(HAX_ANNOTAIONS_TERMINATION)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_HAX_COUNTDOWN)}
 Run `cargo_hax_into_lean` to translate to Lean.
 Then run `lake_build` to verify the proof.
 """
@@ -205,10 +270,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```rs
 {double_curly_braces(UNIT_TESTS_ARRAY)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROPERTY_TESTS_ARRAY)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```rs
 {double_curly_braces(AENEAS_PROOF_ARRAY)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -223,10 +294,16 @@ Add unit tests that cover normal cases, edge cases, and failure modes:
 ```
 {double_curly_braces(UNIT_TESTS_SQUARE)}
 ```
+Add property tests:
+```rs
+{double_curly_braces(PROP_TESTS_SQUARE)}
+```
 Add Aeneas Lean proof to ensure this function is safe and does not panic:
 ```
 {double_curly_braces(AENEAS_PROOF_SQUARE)}
 ```
+Proof idea:
+{double_curly_braces(IDEA_OF_AENEAS_PROOF_SQUARE)}
 Then run `lake_build` to verify the proof.
 """
 
@@ -248,9 +325,11 @@ __all__ = [
     "AENEAS_PROOF_ARRAY",
     "AENEAS_PROOF_SQUARE",
     "AENEAS_PROOF_INVARIANT",
+    "AENEAS_PROOF_RECURSIVE",
     "IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY",
     "IDEA_OF_AENEAS_PROOF_SQUARE",
     "IDEA_OF_AENEAS_PROOF_INVARIANT",
+    "IDEA_OF_AENEAS_PROOF_RECURSIVE",
     "NATURAL_LANGUAGE_EXAMPLE_ARRAY_HAX",
     "NATURAL_LANGUAGE_EXAMPLE_SQUARE_HAX",
     "RUST_CODE_EXAMPLE_ARRAY_HAX",
@@ -261,6 +340,7 @@ __all__ = [
     "RUST_CODE_EXAMPLE_SQUARE_AENEAS",
     "RUST_CODE_EXAMPLE_INVARIANT_HAX",
     "RUST_CODE_EXAMPLE_INVARIANT_AENEAS",
+    "RUST_CODE_EXAMPLE_RECURSIVE_AENEAS",
     "RUST_CODE_EXAMPLE_COUNTDOWN_HAX",
     "UNIT_TESTS_ARRAY",
     "PROPERTY_TESTS_ARRAY",

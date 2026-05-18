@@ -95,6 +95,37 @@ theorem divisor_while_loop_spec (x y : U64) (h : y.val >  1) :
 """
 
 IDEA_OF_AENEAS_PROOF_INVARIANT = """\
+Proving while-loop theorems in Aeneas usually follows this framework:
+
+1. Start from the generated loop shape
+First inspect the generated Lean function. 
+If the Rust code contains a `while` loop, Aeneas often translates it using the `loop` combinator. In that case, 
+the main proof entry point is `loop.spec_decr_nat`.
+
+2. Split loop proof from wrapper proof
+You usually need:
+- one theorem for the auxiliary loop function (the loop behavior itself),
+- one theorem for the main wrapper function.
+In practice, the wrapper theorem unfolds the top-level definition and applies the loop theorem.
+
+3. Choose the invariant and measure from the loop body
+Read the loop update carefully and pick:
+- an invariant: what must stay true before and after every iteration;
+- a termination measure: a natural number that strictly decreases on every iteration.
+These choices are the core of the proof. If they are too weak or misaligned with the loop update, the proof becomes difficult.
+if you find that you cannot continue the proof, you should try and strengthen the invariant, by as little as possible.
+
+4. Prove the loop obligations
+For the auxiliary loop theorem, prove:
+- initialization: the invariant holds at loop entry;
+- preservation: one body step keeps the invariant true;
+- decrease: in the continue branch, the measure strictly decreases.
+This step typically uses arithmetic lemmas tied to the exact loop update.
+
+In short: inspect generated loop shape, isolate loop theorem vs wrapper theorem, choose the correct post and pre condtions
+choose a strong invariant and decreasing measure. If you are unsure on which tatic to apply check the aeneas skil quickref
+if unsure on how to approch the proof, look at the proof patterens skill. 
+      
 Proof idea of divisor_while_loop_loop_spec and divisor_while_loop_spec:
 - The function repeatedly divides `x` by `y` until the current value becomes strictly smaller than `y`.
 - The Hypothesis `h : y.val > 1` is essential.

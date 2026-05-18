@@ -31,7 +31,7 @@ async def run_benchmark(
 ) -> None:
     """Prepare a workspace and hand off to the session controller."""
 
-    if app.state.input_mode == "predefined_task":
+    if predefined_task_id:
         prepared = prepare_predefined_benchmark(
             loader=app._predefined_loader,
             model_manager=app._modelManager,

@@ -1035,6 +1035,7 @@ class BenchmarkSessionOutcome:
     input_tokens: int = 0
     output_tokens: int = 0
     llm_turn_elapsed_seconds: float = 0.0
+    pipeline_state: Optional[Pipeline] = None
     
     def __init__(
             self,
@@ -1044,6 +1045,7 @@ class BenchmarkSessionOutcome:
             input_tokens: int = 0,
             output_tokens: int = 0,
             llm_turn_elapsed_seconds: float = 0.0,
+            pipeline_state: Optional[Pipeline] = None,
     ):
         self.pipeline_record = pipeline_record
         self.response_text = response_text
@@ -1051,6 +1053,7 @@ class BenchmarkSessionOutcome:
         self.input_tokens = input_tokens
         self.output_tokens = output_tokens
         self.llm_turn_elapsed_seconds = llm_turn_elapsed_seconds
+        self.pipeline_state = pipeline_state
 
     def save_as_json(self, path: Path) -> None:
         with path.open("w", encoding="utf-8") as f:
@@ -1083,14 +1086,14 @@ class BenchmarkSessionOutcome:
     
 
 
-def skipped_coverage_info(reason: str) -> LlvmCoverageMetrics:
-    return LlvmCoverageMetrics(
-        coverage_tool="cargo-llvm-cov",
-        coverage_error=reason,
-        coverage=None,
-        coverage_line_pct=None,
-        coverage_region_pct=None,
-    )
+def skipped_coverage_info(reason: str) -> dict[str, Any]:
+    return {
+        "coverage_tool": "cargo-llvm-cov",
+        "coverage_error": reason,
+        "coverage": None,
+        "coverage_line_pct": None,
+        "coverage_region_pct": None,
+    }
 
 
 async def persist_benchmark_metrics(
@@ -1261,6 +1264,8 @@ async def run_benchmark_session(
         ),
         include_sub_agent_streaming_events=True,
     )
+    session_cfg.set_config_directory(workspace / "agent")
+
     if skill_names is not None:
         session_cfg.skills = list(skill_names)
 
@@ -1396,6 +1401,7 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
             user_prompt=(
                 "Write deterministic Rust unit tests for the benchmark crate. "
                 "Use the preloaded rust-test-writer skill and write tests/test_unit.rs. "
+                "Inspect the whole src/ tree, not only src/lib.rs. "
                 "Use relative paths such as src/lib.rs, Cargo.toml, and tests/test_unit.rs; "
                 "do not pass absolute workspace paths or escape spaces in paths."
             ),
@@ -1409,6 +1415,7 @@ def custom_agents_config(agent_names: set[str] | None = None) -> List[SubagentCo
             user_prompt=(
                 "Write property-based Rust tests for the benchmark crate. "
                 "Use the preloaded rust-property-test-writer skill and write tests/test_prop.rs. "
+                "Inspect the whole src/ tree, not only src/lib.rs. "
                 "Use relative paths such as src/lib.rs, Cargo.toml, and tests/test_prop.rs; "
                 "do not pass absolute workspace paths or escape spaces in paths."
             ),

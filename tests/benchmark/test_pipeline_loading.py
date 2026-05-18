@@ -35,3 +35,20 @@ def test_load_all_pipelines() -> None:
         
         # Verify we can access the current step
         assert pipeline.current_step().stage_name is not None
+
+
+def test_cargo_crate_aeneas_pipeline_loads_with_crate_stages() -> None:
+    pipeline = Pipeline.load("cargo_crate_aeneas", workspace_root=Path("."))
+
+    assert pipeline.name == "cargo_crate_aeneas"
+    assert [step.stage_name for step in pipeline.steps] == [
+        "read_crate",
+        "cargo_build",
+        "test_writing",
+        "cargo_test",
+        "aeneas_proof",
+        "lean_verification",
+        "completed",
+    ]
+    assert "Cargo.toml" in pipeline.current_step().prompt
+    assert pipeline.steps[2].allows_write_path("tests/test_unit.rs")

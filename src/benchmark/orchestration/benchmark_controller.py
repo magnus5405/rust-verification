@@ -203,6 +203,12 @@ class BenchmarkController:
         try:
             await V1BenchmarkMetricsCalculator.calculate_and_save(
                 workspace=workspace,
+                outcome_path=workspace / "metrics/outcome.json",
+                benchmark_name=config.task.benchmark_name,
+                input_type=config.task.input_type,
+                model=config.models.main_model.model_name,
+                task_id=config.task.task_id,
+                skip_coverage=True,
             )
         except Exception as exc:
             view = self._active_view
@@ -477,7 +483,8 @@ class BenchmarkController:
                 skill_names=enabled_skills,
                 custom_agent_names=custom_agent_names,
             )
-            self._pipeline = pipeline
+            if outcome.pipeline_state is not None:
+                self._pipeline = outcome.pipeline_state
             return outcome
         finally:
             await self._stop_prewarm_task(prewarm_task, prewarm_output)

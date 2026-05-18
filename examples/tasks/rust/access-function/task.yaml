@@ -1,4 +1,4 @@
-task_id: access_function
+task_id: access-function
 name: Access element at index in array (value semantics)
 input_type: rust_code
 rust_input_file: input.rs

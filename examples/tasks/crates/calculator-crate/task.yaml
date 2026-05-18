@@ -1,0 +1,7 @@
+task_id: calculator-crate
+name: A simple calculator crate with basic arithmetic operations
+input_type: cargo_crate
+crate_dir: crate
+tags: [crate, calculator, arithmetic]
+difficulty: easy
+verification_method: aeneas
