@@ -283,6 +283,32 @@ async def _run_subagent_write_rust_property_tests(
 async def subagent_generate_rust_tests_fn(
     runtime: ToolRuntime, params: SubagentGenerateRustTestsParams
 ) -> dict[str, Any]:
+    # Guard: refuse to overwrite existing test files.
+    unit_target = safe_resolve(runtime.ws, params.unit_tests_path)
+    prop_target = safe_resolve(runtime.ws, params.prop_tests_path)
+    existing: list[str] = []
+    if unit_target.exists():
+        existing.append(str(unit_target.relative_to(runtime.ws)))
+    if prop_target.exists():
+        existing.append(str(prop_target.relative_to(runtime.ws)))
+    if existing:
+        message = (
+            "BLOCKED: test file(s) already exist — "
+            + ", ".join(existing)
+            + ". Complete the task by editing the test files with `write_file`."
+        )
+        runtime.logger(message)
+        outcome = runtime.record(
+            tool_name="subagent_generate_rust_tests",
+            exit_code=1,
+            stdout="",
+            stderr=message,
+            duration_seconds=0.0,
+        )
+        return add_pipeline_notification(
+            {"exit_code": 1, "error": message}, outcome
+        )
+
     gen_t0 = time.monotonic()
     unit_result, prop_result = await asyncio.gather(
         _run_subagent_write_rust_tests(
