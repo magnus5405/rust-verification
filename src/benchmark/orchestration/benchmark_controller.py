@@ -201,9 +201,7 @@ class BenchmarkController:
         from src.benchmark.scoring.metrics import V1BenchmarkMetricsCalculator
 
         try:
-            await V1BenchmarkMetricsCalculator.calculate_and_save(
-                workspace=workspace,
-            )
+            await V1BenchmarkMetricsCalculator.calculate_and_save(workspace=workspace)
         except Exception as exc:
             view = self._active_view
             if view is not None:
@@ -477,7 +475,8 @@ class BenchmarkController:
                 skill_names=enabled_skills,
                 custom_agent_names=custom_agent_names,
             )
-            self._pipeline = pipeline
+            if outcome.pipeline_state is not None:
+                self._pipeline = outcome.pipeline_state
             return outcome
         finally:
             await self._stop_prewarm_task(prewarm_task, prewarm_output)

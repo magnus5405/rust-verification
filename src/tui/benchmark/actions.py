@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from textual.widgets import Select, TextArea
 
+from src.tui.benchmark.widgets.crate_input import configure_crate_input
 from src.tui.benchmark.widgets.nl_input import configure_nl_input
 from src.tui.benchmark.widgets.rust_input import configure_rust_input
 
@@ -26,9 +27,9 @@ def apply_input_mode(app: "BenchmarkApp", button_id: str) -> None:
         configure_nl_input(text_area)
     elif button_id == "rb-crate":
         app.state.input_mode = "cargo_crate"
-        predefined_select.display = False
-        predefined_select.disabled = True
-        configure_rust_input(text_area)
+        predefined_select.display = True
+        predefined_select.disabled = False
+        configure_crate_input(text_area)
     elif button_id == "rb-predefined":
         app.state.input_mode = "predefined_task"
         predefined_select.display = True

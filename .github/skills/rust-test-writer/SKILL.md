@@ -8,7 +8,25 @@ description: Generate meaningful Rust tests with concrete assertions for benchma
 You specialize in producing robust Rust tests for benchmark workflows.
 
 ## Mission
-Given `src/lib.rs`, produce a high-signal `tests/test_main.rs` with at least a couple of meaningful tests.
+Given a Rust crate, produce high-signal unit tests in `tests/test_unit.rs`.
+
+The tests should document concrete and meaningful behavior, such as:
+- Normal return values for typical inputs.
+- Deterministic behavior (same input yields same output).
+- Edge cases (e.g., boundary values).
+- Panic paths when relevant (e.g., out-of-bounds access, divide-by-zero).
+
+## Whole-Crate Verification
+For entire-crate benchmark runs, `src/lib.rs` is the crate entry point, not the full target.
+Inspect `Cargo.toml`, `src/lib.rs`, every public module declared from it, and callees reached
+from public functions or methods before choosing tests.
+
+Unit tests should cover the observable public API of the compiled library crate:
+- Use `use <crate_name>::*;` and explicit public module paths when items are public but not re-exported.
+- Cover public functions and public methods that accept runtime input.
+- For stateful public types, use zero-argument constructors as setup when needed, then assert behavior after public operations.
+- Use unit tests for concrete examples, boundary examples, and expected panic behavior. Leave broad input-space invariants to `tests/test_prop.rs`.
+- Do not test private helpers directly. Exercise them through public functions or public methods.
 
 The test should document concreat and meaningful behavior, such as
 - Normal return values for typical inputs.
@@ -18,8 +36,10 @@ The test should document concreat and meaningful behavior, such as
 
 ## Required behavior
 - Read the `Cargo.toml` to determine the crate name for imports.
-- Read `src/lib.rs` and identify all discoverable public functions.
-- Write tests to `tests/test_main.rs` unless a different path is explicitly requested.
+- Read `src/lib.rs` and the public module files that define the crate's public API.
+- Identify discoverable public functions and public methods that accept at least one runtime parameter or are needed to observe a stateful public type.
+- Do not generate standalone tests for zero-argument functions such as `pub fn new() -> Self` or `pub fn example() -> i32`; use constructors only as setup when needed.
+- Write tests to `tests/test_unit.rs` unless a different path is explicitly requested.
 - Always import the real library crate with `use <crate_name>::*;`.
 - Prefer semantic assertions with `assert_eq!` whenever expected output can be inferred.
 - Add deterministic behavior checks (`let first = ...; let second = ...; assert_eq!(first, second);`).
@@ -61,9 +81,9 @@ inspect the source code for panic paths, such as:
 Rules for panic tests:
 - Test valid boundary values separately from invalid panic cases.
 - Do not use `#[should_panic]` for normal semantic tests; only for cases where a panic is present
-- Panic instances must be linked to invalied inputs documented panic behavior, or obvious precondition violations.
+- Panic instances must be linked to invalid inputs, documented panic behavior, or obvious precondition violations.
 - Do not hide unexpected panics by using broad `#[should_panic]` when the panic message is known and can be checked with `expected = "..."`.
-- Prefere `#[should_panic]`
+- Prefer `#[should_panic]`
 
 Good
 ```rs
@@ -143,15 +163,16 @@ fn test_array() {
 
 ## Output quality gates (must pass)
 - `cargo test` compiles and runs.
-- At least 2 tests are present when any target function exists.
+- At least 2 tests are present when any target function with one or more parameters exists.
 - At least one `assert_eq!` per target function when feasible.
 - Tests are deterministic and non-flaky.
 
 ## Generation workflow
 1. Parse function names/signatures from `src/lib.rs`.
-2. Emit semantic tests first (known behavior), deterministic tests second.
-3. Only add execution-only tests if no semantic oracle is available.
-4. Ensure imports and references are valid for the crate name.
+2. Remove every zero-argument function from the target list before generating tests.
+3. Emit semantic tests first (known behavior), deterministic tests second.
+4. Only add execution-only tests if no semantic oracle is available.
+5. Ensure imports and references are valid for the crate name.
 
 ## Reference examples
 
@@ -208,3 +229,36 @@ fn test_divide_panics_when_result_would_be_zero() {
     divide_non_zero_result(1, 10);
 }
 ```
+
+## Unit-Test Use of Stateful Collection Rules
+
+For unit tests, instantiate the collection with concrete values and assert exact behavior.
+
+Use unit tests for:
+- Concrete LIFO/FIFO examples.
+- Empty initial state.
+- Exact length changes.
+- `peek` or `front` not removing values.
+- Expected panic behavior on invalid empty operations.
+
+Example stack unit test:
+
+```rs
+#[test]
+fn stack_pop_returns_values_in_lifo_order() {
+    let mut stack = VecStack::new();
+
+    stack.push(10);
+    stack.push(20);
+    stack.push(30);
+
+    assert_eq!(stack.len(), 3);
+    assert_eq!(stack.peek(), Some(30));
+    assert_eq!(stack.len(), 3);
+
+    assert_eq!(stack.pop(), Some(30));
+    assert_eq!(stack.pop(), Some(20));
+    assert_eq!(stack.pop(), Some(10));
+    assert_eq!(stack.pop(), None);
+    assert!(stack.is_empty());
+}

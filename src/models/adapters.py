@@ -405,9 +405,9 @@ class _CopilotClientAdapterImpl(SDKClient):
         else:
             working_directory = getattr(session_cfg, "working_directory", None)
 
-        copilot_mcp_servers: dict[
-            str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig
-        ] = {}
+        copilot_mcp_servers: dict[str, CopilotMCPStdioServerConfig | CopilotMCPHTTPServerConfig] = (
+            {}
+        )
         copilot_mcp_servers = CopilotMCPLocalServerConfigAdapter.adapt_mapping(
             getattr(session_cfg, "mcp_servers", None) or {}
         )
@@ -475,7 +475,10 @@ class _CopilotClientAdapterImpl(SDKClient):
 
         system_prompt = getattr(session_cfg, "system_prompt", None) or ""
         if system_prompt != "":
-            system_message: SystemMessageReplaceConfig = {"mode": "replace", "content": system_prompt}
+            system_message: SystemMessageReplaceConfig = {
+                "mode": "replace",
+                "content": system_prompt,
+            }
             copilot_config_dict["system_message"] = system_message
 
         copilot_session = await self._impl.create_session(copilot_config_dict)
@@ -499,8 +502,10 @@ class _CopilotClientAdapterImpl(SDKClient):
     def get_tool_factory(self) -> ToolFactoryInterface[Any, Any] | None:
         """Copilot sessions do not expose a separate tool factory on the client."""
         return None
-    
-    def _build_copilot_provider_config(self, session_cfg: SessionConfiguration) -> Optional[CopilotProviderConfig]:
+
+    def _build_copilot_provider_config(
+        self, session_cfg: SessionConfiguration
+    ) -> Optional[CopilotProviderConfig]:
         provider_config = session_cfg.provider_config
         if provider_config is None:
             return None
@@ -534,9 +539,13 @@ class _CopilotClientAdapterImpl(SDKClient):
         )
         return copilot_provider_config
 
-    def _normalize_provider_kind(self, provider_kind: SDKProviderKind) -> Literal["openai", "azure", "anthropic"]:
+    def _normalize_provider_kind(
+        self, provider_kind: SDKProviderKind
+    ) -> Literal["openai", "azure", "anthropic"]:
         match provider_kind:
-            case SDKProviderKind.OPENAI_COMPATIBLE | SDKProviderKind.OPENAI | SDKProviderKind.OLLAMA:
+            case (
+                SDKProviderKind.OPENAI_COMPATIBLE | SDKProviderKind.OPENAI | SDKProviderKind.OLLAMA
+            ):
                 return "openai"
             case SDKProviderKind.ANTHROPIC:
                 return "anthropic"
@@ -546,6 +555,7 @@ class _CopilotClientAdapterImpl(SDKClient):
 
 class _CopilotSessionAdapterImpl(SDKSession):
     """Adapter wrapping a Copilot session to expose SDKSession interface."""
+
     _session: CopilotSession
 
     def __init__(

@@ -37,6 +37,10 @@ from src.benchmark.instructions.Examples.countdown import (
     UNIT_TESTS_COUNTDOWN,
     PROP_TESTS_COUNTDOWN,
 )
+from src.benchmark.instructions.Examples.rec import (
+    AENEAS_PROOF_RECURSIVE,
+    IDEA_OF_AENEAS_PROOF_RECURSIVE,
+)
 
 __all__ = [
     "CODE_ARRAY",
@@ -68,4 +72,6 @@ __all__ = [
     "IDEA_OF_HAX_COUNTDOWN",
     "UNIT_TESTS_COUNTDOWN",
     "PROP_TESTS_COUNTDOWN",
+    "AENEAS_PROOF_RECURSIVE",
+    "IDEA_OF_AENEAS_PROOF_RECURSIVE",
 ]

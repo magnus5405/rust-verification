@@ -1,0 +1,7 @@
+task_id: array-crate-while-loops
+name: array crate operations (while loops)
+input_type: cargo_crate
+crate_dir: crate
+tags: [crate, array operations, fixed array, while loop]
+difficulty: medium
+verification_method: aeneas

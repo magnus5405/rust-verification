@@ -65,8 +65,9 @@ _WRITE_RUST_TESTS_SKILL = SubagentSkill(
     title="Rust Test Writer",
     objective="Generate deterministic, meaningful Rust tests before the first cargo_test run.",
     required_actions=(
-        "Read src/lib.rs and target the current crate API.",
+        "Read src/lib.rs plus public module source and target the current crate API.",
         "Write test code to tests/test_unit.rs (or the requested tests_path).",
+        "Only test public items callable from an integration test; import through public module paths when needed.",
         "Prefer assert_eq!-based semantic checks over execution-only checks.",
         "Cover all discovered public functions with at least one meaningful assertion.",
         "Include boundary/edge cases where function semantics make them relevant.",
@@ -94,8 +95,9 @@ _WRITE_RUST_PROPERTY_TESTS_SKILL = SubagentSkill(
     title="Rust Property Test Writer",
     objective="Generate deterministic property-based Rust tests before the first cargo_test run.",
     required_actions=(
-        "Read src/lib.rs and target the current crate API.",
+        "Read src/lib.rs plus public module source and target the current crate API.",
         "Write property-based tests to tests/test_prop.rs (or the requested tests_path).",
+        "Only test public items callable from an integration test; import through public module paths when needed.",
         "Use proptest with concrete invariants, not only random execution.",
         "Focus on algebraic and safety properties relevant to discovered functions.",
         "Keep tests deterministic and reproducible.",

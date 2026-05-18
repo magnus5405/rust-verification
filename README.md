@@ -246,7 +246,7 @@ ruff check src/ tests/
 ### Type checking
 
 ```bash
-mypy src/
+mypy src/ tests/
 ```
 
 ### Running tests

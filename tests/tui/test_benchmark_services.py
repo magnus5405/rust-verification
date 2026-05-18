@@ -19,6 +19,7 @@ from src.models.model_interface import SDKSessionEvent, SDKSessionEventType
 from src.tui.benchmark.session_controller import BenchmarkSessionController
 from src.tui.benchmark.services.benchmark_runner import run_benchmark
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
+from src.tui.benchmark.services.workspace_service import prepare_manual_benchmark
 from src.tui.benchmark.state import PreparedBenchmark
 
 
@@ -82,6 +83,54 @@ async def test_persist_benchmark_result_writes_reasoning_effort(
     payload = json.loads((workspace / "results" / "metrics.json").read_text(encoding="utf-8"))
     assert payload["meta"]["model"] == "chatgpt-5.3-codex"
     assert payload["meta"]["reasoning_effort"] == "xhigh"
+
+
+def test_prepare_manual_benchmark_copies_cargo_crate(tmp_path: Path) -> None:
+    crate = tmp_path / "source-crate"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text(
+        (
+            '[package]\nname = "source_crate"\nversion = "0.1.0"\nedition = "2021"\n'
+            '\n[dev-dependencies]\nproptest = "0.1.0"\n'
+        ),
+        encoding="utf-8",
+    )
+    (crate / "src" / "lib.rs").write_text("pub fn answer() -> u32 { 42 }\n", encoding="utf-8")
+    (crate / "config.yaml").write_text("crate_config: true\n", encoding="utf-8")
+
+    manager = _DummyModelManager(tmp_path / "workspaces")
+    prepared = prepare_manual_benchmark(
+        model_manager=manager,
+        name="crate-run",
+        input_text=str(crate),
+        mode="cargo_crate",
+        verification_method="aeneas",
+    )
+
+    cargo_toml = (prepared.workspace / "Cargo.toml").read_text(encoding="utf-8")
+    assert 'name = "source_crate"' in cargo_toml
+    assert "[dev-dependencies]" in cargo_toml
+    assert 'proptest = "1.11.0"' in cargo_toml
+    assert 'cargo-llvm-cov = "0.8.5"' in cargo_toml
+    assert (prepared.workspace / "src" / "lib.rs").read_text(encoding="utf-8") == (
+        "pub fn answer() -> u32 { 42 }\n"
+    )
+    assert (prepared.workspace / "input.rs").read_text(encoding="utf-8") == str(crate)
+    assert "crate-run" in (prepared.workspace / "config.yaml").read_text(encoding="utf-8")
+    assert "crate_config" not in (prepared.workspace / "config.yaml").read_text(encoding="utf-8")
+
+
+def test_prepare_manual_benchmark_rejects_non_crate_path(tmp_path: Path) -> None:
+    manager = _DummyModelManager(tmp_path / "workspaces")
+
+    with pytest.raises(ValueError, match="Cargo.toml"):
+        prepare_manual_benchmark(
+            model_manager=manager,
+            name="bad-crate-run",
+            input_text=str(tmp_path),
+            mode="cargo_crate",
+            verification_method="aeneas",
+        )
 
 
 @pytest.mark.asyncio

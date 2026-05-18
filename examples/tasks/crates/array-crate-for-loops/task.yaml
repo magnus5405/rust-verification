@@ -1,0 +1,7 @@
+task_id: array-crate-for-loops
+name: array crate operations (for loops)
+input_type: cargo_crate
+crate_dir: crate
+tags: [crate, array operations, fixed array, for loop]
+difficulty: medium
+verification_method: aeneas

@@ -22,6 +22,7 @@ from src.benchmark.instructions.examples import (
 )
 from src.benchmark.instructions.prompt import (
     BENCHMARK_PROMPT_BRIEFS,
+    CARGO_CRATE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_HAX,
     RUST_CODE_PROMPT_HAX,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
@@ -39,6 +40,7 @@ from src.benchmark.instructions.skills import (
 __all__ = [
     "BENCHMARK_PIPELINE_STEPS",
     "BENCHMARK_PROMPT_BRIEFS",
+    "CARGO_CRATE_PROMPT_AENEAS",
     "CODE_ARRAY",
     "CODE_INVARIANT",
     "CODE_SQUARE",

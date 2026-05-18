@@ -30,6 +30,12 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- `rust-property-test-writer` writes property tests in `tests/test_prop.rs`
  - Wait for both delegated agents to finish before continuing.
  - Then review and improve tests with `write_file` if needed.
+ - For full-crate verification, `src/lib.rs` is only the entry point:
+	- Inspect public module files and callees reached from public functions or methods.
+	- Generate tests against the compiled library crate, not by including source files directly.
+ - Split the two test suites by responsibility:
+	- Unit tests in `tests/test_unit.rs` cover concrete examples, boundary cases, and expected panics.
+	- Property tests in `tests/test_prop.rs` cover broad valid-domain invariants with bounded inputs.
  - NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
 	- VERIFY that tests returned by the subagents are not smoke tests,
@@ -39,7 +45,7 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Assert properties with `prop_assert!` and `prop_assert_eq!`
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
-	- Cover ALL public functions in the crate
+	- Cover ALL relevant public functions and methods in the crate
  - When both native agents finish successfully, the pipeline advances automatically.
    If you finish test writing manually and the pipeline has not advanced, call `advance_to_next_task`.
 """
@@ -66,9 +72,26 @@ STAGE {stage_number} — AENEAS PROOF SKELETON GENERATION:
 
 STAGE_ADD_AENEAS_PROOF = """\
 STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
- - FIRST load the Aeneas skills in the main agent with the `skill` tool:
-   `aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, and `proof-patterns`.
- - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
+  - FIRST load the Aeneas skills in this order:
+    1. `aeneas-lean-core`
+    2. `lean-lsp-mcp`
+    3. `proof-patterns`
+    4. `aeneas-tactics-quickref`
+ - Use the skills as follows:
+  - Before writing any theorem statement, follow the "Spec before proof work" checklist from `aeneas-lean-core`.
+  - For each target function, write a theorem that proves:
+    - functional correctness, using a meaningful postcondition that describes the returned value and/or final state; and
+    - panic freedom, using only the preconditions needed to rule out real panic or failure cases.
+  - Do not add preconditions merely to make the proof easier; add them only when needed to avoid `Result.fail` or make the stated postcondition meaningful.
+  - If the Rust function handles an input by returning an error/status value, describe that case in the postcondition instead of excluding it with a precondition.
+  - Do not use `True` as the main postcondition for a correctness theorem when a meaningful functional postcondition can be expressed.
+  - For every loop or recursive helper used by a target function, write the necessary helper spec first.
+  - Loop specs must include explicit invariants strong enough to prove safety and the final postcondition.  
+  - Recursive functions and while-loop encodings must include an explicit termination measure and decreasing proof. 
+  - Consult `proof-patterns` for common proof structures.
+  - Before editing a proof, use the workflow from `lean-lsp-mcp` to inspect the function body, result shape, and current goals.
+  - When selecting tactics or getting stuck, consult `aeneas-tactics-quickref` and prefer its tactic order.
+  - This stage is REQUIRED. You MUST add Aeneas specification theorems, with relevant preconditions and postconditions.  
    The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
    These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
@@ -76,6 +99,112 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
  - When the MCP server reports that all proof obligations are discharged, proceed to the next stage with `advance_to_next_task`.
+
+ - HANDLING AENEAS-GENERATED AXIOMS (external functions like `Vec::pop`, `Vec::push`, FFI, SIMD, etc):
+   - Sometimes Aeneas cannot translate a Rust function and emits an axiom in the external Lean files.
+     This is expected. The axiom is a placeholder declaration for an opaque function.
+   - Aeneas emits an `axiom` for every external/opaque Rust function in `FunsExternal_Template.lean`
+     (and similarly in `TypesExternal_Template.lean` for types). The generated `Funs.lean` and
+     your proofs reference these names directly.
+   - DO NOT delete, rename, or rewrite the axiom in the `_Template.lean` file. Removing it leaves
+     dangling references in the generated code and breaks the build.
+   - INSTEAD, write a hand-written Lean 4 `def` in `FunsExternal.lean` (or `TypesExternal.lean`)
+     that models the external function closely enough for the proof you are doing.
+     The model should use the SAME fully-qualified name, the SAME type signature, and the SAME
+     `@[rust_fun "..."]` attribute as the template axiom.
+   - Use the hand-written `def` in the proof by unfolding or simplifying it, for example
+     `simp only [<qualified.name>]` or `unfold <qualified.name>`. The point is to expose concrete
+     behavior so the remaining proof obligations can be solved by assumptions and tactics such as
+     `agrind`, `scalar_tac`, or `grind`.
+   - The template axiom stays in place. Proving safety is about adding the concrete Lean
+     definitions needed by the current proof and finding the smallest precondition that rules out
+     failure paths, not about removing or weakening generated axioms.
+
+   Example — modelling `Vec::pop` to prove panic freedom of `VecStack::pop`:
+
+   `FunsExternal_Template.lean` (leave as-is — DO NOT EDIT):
+   ```lean
+   @[rust_fun "alloc::vec::{{{{alloc::vec::Vec<@T>}}}}::pop"]
+   axiom alloc.vec.Vec.pop
+     {{{{T : Type}}}} (A : Type) :
+     alloc.vec.Vec T → Result ((Option T) × (alloc.vec.Vec T))
+   ```
+
+   `FunsExternal.lean` (write the corresponding `def` with the SAME name, type, and attribute):
+   ```lean
+   @[rust_fun "alloc::vec::{{{{alloc::vec::Vec<@T>}}}}::pop"]
+   def alloc.vec.Vec.pop
+     {{{{T : Type}}}} (A : Type) :
+     alloc.vec.Vec T → Result ((Option T) × (alloc.vec.Vec T)) :=
+   fun v =>
+     match v.val.getLast? with
+     | none => .ok (none, v)
+     | some x =>
+       .ok (some x, ⟨v.val.dropLast, by
+         have := v.property; simp [List.length_dropLast]; agrind⟩)
+   ```
+
+   Rust code under verification:
+   ```rust
+   pub struct VecStack {{{{
+       data: Vec<i32>,
+   }}}}
+
+   impl VecStack {{{{
+       pub fn pop(&mut self) -> i32 {{{{
+           let n = self.data.len();
+           let val = self.data[n - 1];
+           self.data.pop();
+           val
+       }}}}
+   }}}}
+   ```
+
+   Panic-freedom spec — note `simp only [alloc.vec.Vec.pop]` unfolds the hand-written `def`:
+   ```lean
+   @[step]
+   theorem vecStack_pop_spec (self : stack_with_vec.VecStack) (h1 : self.data.len.val > 0) :
+     stack_with_vec.VecStack.pop self ⦃ c => c.1.val = self.data[self.data.len.val - 1]! ⦄ := by
+     unfold stack_with_vec.VecStack.pop
+     step as ⟨ c, hc ⟩
+     step as ⟨ c1, hc1 ⟩
+     simp only [alloc.vec.Vec.pop]
+     split
+     simp
+     agrind
+     simp
+     agrind
+   ```
+   Another example — modelling `core.mem.swap`:
+   ```lean
+   /- FunsExternal_Template.lean: leave as-is -/
+   axiom core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T))
+
+   /- FunsExternal.lean: add a concrete model for proofs to unfold -/
+   def core.mem.swap
+     (T : Type) : T → T → State → Result (State × (T × T)) :=
+   fun x y s => .ok (s, (y, x))
+   ```
+If you are unsure which external Aeneas axioms need hand-written models, prioritize the functions that can panic.
+
+Look at the Rust source code and identify every operation that may panic, for example:
+- indexing, such as `vec[i]`
+- `Vec::remove(i)`
+- arithmetic overflow, depending on the type/operation
+
+Then check the generated Lean files.
+
+If a panicable Rust operation corresponds to an axiom in `FunsExternal_Template.lean`, you should provide a concrete Lean `def` for it in `FunsExternal.lean` with the same fully-qualified name and type signature.
+
+If the panicable operation is already translated directly in `Funs.lean`, then you do not need to write an external model for it. Aeneas already generated the Lean code needed to reason about it.
+
+In proofs, unfold the hand-written external model when needed, for example:
+
+```lean
+simp only [core.mem.swap]
+```
+unfold core.mem.swap
 """
 
 STAGE_LEAN_VERIFICATION_AENEAS = """\
@@ -129,11 +258,9 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS AND RUN TOOLCHAIN:
 """
 
 SEQUENTIAL_STAGE_INSTRUCTIONS = """You are running in sequential mode.
-You should start by calling `get_current_task_description` to get the description and instructions for the current task.
-Then call `list_task_summaries` to get summaries of completed tasks, which may help inform your work.
-Each of the tasks is associated with a single session. Whenever you advance to a new task or the pipeline auto-advances, you must produce a short summary of your work, and then end the session.
-The orchestration code will then start a new session with instructions for the next task, and a fresh tool set that includes the global tools and the stage-specific tools for that new task.
-If you encounter issues that require you to revisit a previous stage, use the `return_to_previous_task` tool, then end the session.
-If the get_current_task_description tool mentions tools that are not available to you, you need to produce a summary and end the session, so the orchestration code can start a new session with the proper tools for the current task.
-Whenever you end the session to hand off to another agent, you should call `task_handoff_summary` to save a summary of the current stage to the log.
-This log can be accessed using `list_previous_task_summaries` and `get_task_summary` to inform your work."""
+Each task is handled by a single session with only the tools needed for that stage.
+Do the current stage objective first. If the objective is already clear from the TASK section, do not spend the first turn on navigation tools.
+Use `list_previous_task_summaries` or `get_task_summary` only when the provided handoff context is insufficient.
+Whenever the pipeline auto-advances or you call `advance_to_next_task`/`return_to_previous_task`, save the stage handoff with `task_handoff_summary`, then end the session with a concise result.
+The orchestration code will start the next session with the next stage's tools.
+If the current task description mentions tools that are not available to you, record a handoff summary and end the session so the controller can restart with the proper tool set."""

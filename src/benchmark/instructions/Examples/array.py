@@ -42,6 +42,24 @@ theorem swap_spec (arr : Array Std.U8 N) (i j : Usize) (h1 : i.val < N ∧ j.val
 """
 
 IDEA_OF_AENEAS_AENEAS_PROOF_ARRAY = """\
+In general, when proving functions that use arrays in Aeneas:
+
+1. First inspect each array access in the generated Lean code and identify the bounds required for every index operation.
+
+2. A central part of array proofs is showing that the relevant preconditions and postconditions hold for all required indices. Universal quantification is often useful for this:
+   - the preconditions should ensure panic freedom byt for example ensuing all index accesses are in bounds
+   - the postcondtions should describe functional correctness
+
+3. If the function updates an array, the postcondition should usually describe:
+   - the new values at the updated positions, for example the value at index `i` after the update and the value at index `j` after the update;
+   - and, when relevant, that all other indices remain unchanged.
+
+4. Array proofs often require:
+   - proving bounds for indexing operations;
+   - using `step*` to symbolically execute the array operations;
+   - splitting conjunctions in the postcondition with `split_conj` so that each part can be proved separately.
+
+5. More generally, when writing Aeneas proofs, first try to use the Aeneas-specific tactics from the tactic reference. It explains which tactics are preferred and which are banned. Prefer the allowed tactics whenever possible, since they are better suited to Aeneas-generated goals and usually make the proof clearer and more robust. Avoid banned tactics unless there is a very strong reason to use them.   
 Proof idea of swap_spec:
 The function swaps the elements at indices `i` and `j` in the array.
 The hypothesis ``h1 : i.val < N ∧ j.val < N`` guarantees that both accessed positions are in bounds.
