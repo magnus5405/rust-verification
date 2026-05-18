@@ -58,12 +58,12 @@ def only_adds_hax_annotations(existing_lines: list[str], new_lines: list[str]) -
     while new_index < len(new_lines):
         if (
             existing_index < len(existing_lines)
-            and existing_lines[existing_index] == new_lines[new_index]
+            and existing_lines[existing_index].strip() == new_lines[new_index].strip()
         ):
             existing_index += 1
             new_index += 1
             continue
-        if line_is_hax_annotation(new_lines[new_index]):
+        if line_is_hax_annotation(new_lines[new_index].strip()):
             new_index += 1
             continue
         return False
