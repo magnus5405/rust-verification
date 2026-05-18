@@ -1,14 +1,20 @@
 """Model and SDK tool interfaces for AI code generation and configuration."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
+from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, List, Literal, Optional, TypeVar, TypedDict
 
 from typing_extensions import NotRequired
 
-from src.models.tools import ToolDef
+from src.utils.client_id import normalize_sdk_client_id
+
+if TYPE_CHECKING:
+    from src.models.config.config import ProviderConfig
+    from src.models.tools import ToolDef
 
 ToolT = TypeVar("ToolT")
 ToolStateT = TypeVar("ToolStateT")
@@ -35,7 +41,7 @@ class SDKClient(ABC):
     """Abstract interface for AI models."""
 
     @abstractmethod
-    def __init__(self, model_name: str, config: Optional[Dict[str, Any]] = None):
+    def __init__(self, model_name: Optional[str] = None, config: Optional[Dict[str, Any]] = None):
         """
         Initialize the model.
 
@@ -189,13 +195,19 @@ class SDKSessionEventType(str, Enum):
     # UNKNOWN is used for forward compatibility
     UNKNOWN = "unknown"
 
+@dataclass(frozen=True)
+class SDKSessionEventData:
+    agents: list[str]
+    shells: list[str]
 
 @dataclass(frozen=True)
 class SDKSessionEvent:
     """Normalized event object with the same shape used by TUI stream callbacks."""
 
     type: SDKSessionEventType
-    data: Any = None
+    data: Any | None = None
+
+
 
 @dataclass(frozen=True)
 class ToolRequestArgs:
@@ -254,32 +266,6 @@ class ToolRequestResultKind(str, Enum):
     ALLOWED_REQUEST = "allowed"
     REJECTED_REQUEST = "rejected"
     NONEXISTENT_TOOL = "nonexistent"
-
-
-class SDKClientKind(str, Enum):
-    COPILOT_CLIENT = "copilot"
-
-
-def normalize_sdk_client_id(client: Any) -> str:
-    """Normalize enum or legacy string client identifiers to backend ids."""
-    raw = getattr(client, "value", client)
-    if not isinstance(raw, str):
-        return str(raw) if raw is not None else ""
-
-    try:
-        return SDKClientKind(raw).value
-    except ValueError:
-        pass
-
-    prefix = f"{SDKClientKind.__name__}."
-    if raw.startswith(prefix):
-        member_name = raw[len(prefix) :]
-        try:
-            return SDKClientKind[member_name].value
-        except KeyError:
-            return raw
-
-    return raw
 
 
 class ToolRequestResult:
@@ -368,9 +354,11 @@ class SessionConfiguration:
     def __init__(
         self,
         permission_handler: ToolRequestHandler,
+        skills: list[str] = [],
         client: str = "",
         model: str = "",
         streaming: bool = False,
+        available_tool_names: list[str] = [],
         system_prompt: str = "",
         user_prompt: str = "",
         tools: list[ToolDef] = [],
@@ -380,19 +368,20 @@ class SessionConfiguration:
         mcp_servers: dict[str, MCPLocalServerConfig] | None = None,
         working_directory: Path | None = None,
         available_tools: list[str] | None = None,
-        excluded_tools: list[str] | None = None,
         default_agent_excluded_tools: list[str] | None = None,
         include_sub_agent_streaming_events: bool = True,
         provider_id: str = "",
-        provider_config: dict[str, Any] | None = None,
+        provider_config: ProviderConfig | dict[str, Any] | None = None,
         model_capabilities: Any | None = None,
     ) -> None:
         self.permission_handler = permission_handler
         self.client = normalize_sdk_client_id(client)
+        self.skills = skills
         self.model = model
         self.streaming = streaming
         self.system_prompt = system_prompt
         self.user_prompt = user_prompt
+        self.available_tool_names = available_tool_names
         self.tools = tools
         self.reasoning_effort = reasoning_effort
         self.skill_directories = skill_directories
@@ -400,7 +389,6 @@ class SessionConfiguration:
         self.mcp_servers = mcp_servers or {}
         self.working_directory = working_directory
         self.available_tools = available_tools
-        self.excluded_tools = excluded_tools
         self.default_agent_excluded_tools = default_agent_excluded_tools
         self.include_sub_agent_streaming_events = include_sub_agent_streaming_events
         self.provider_id = provider_id
@@ -419,7 +407,7 @@ class SessionConfiguration:
         """Return the selected provider profile identifier."""
         return self.provider_id
 
-    def get_provider_config(self) -> dict[str, Any] | None:
+    def get_provider_config(self) -> ProviderConfig | dict[str, Any] | None:
         """Return Copilot SDK custom provider configuration, if any."""
         return self.provider_config
 
@@ -474,6 +462,7 @@ class ModelSelectionOption:
     name: str
     supported_reasoning_efforts: list[str] = field(default_factory=list)
     default_reasoning_effort: str | None = None
+    capabilities: Any | None = None
 
 
 @dataclass(frozen=True)

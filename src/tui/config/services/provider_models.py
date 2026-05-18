@@ -1,5 +1,5 @@
 """Model discovery helpers for provider-profile configuration."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ import urllib.request
 from typing import Any, Awaitable, Callable
 
 from src.models.model_interface import ModelSelectionOption
+from src.models.model_capabilities import model_capabilities_from_ollama_show
 from src.models.provider_profiles import (
     normalize_base_url,
     normalize_provider_type,
@@ -37,8 +38,18 @@ def _json_request(
     return payload if isinstance(payload, dict) else {}
 
 
-def _model_option(model_id: str, name: str | None = None) -> ModelSelectionOption:
-    return ModelSelectionOption(id=model_id, name=name or model_id)
+def _model_option(
+    model_id: str,
+    name: str | None = None,
+    *,
+    capabilities: Any | None = None,
+) -> ModelSelectionOption:
+    return ModelSelectionOption(
+        id=model_id,
+        name=name or model_id,
+        supported_reasoning_efforts=[],
+        capabilities=capabilities,
+    )
 
 
 async def discover_provider_models(
@@ -88,11 +99,18 @@ def discover_ollama_models(base_url: str) -> list[ModelSelectionOption]:
             )
         except (OSError, urllib.error.URLError, json.JSONDecodeError):
             continue
-        capabilities = details.get("capabilities", [])
-        if isinstance(capabilities, list) and "tools" not in capabilities:
+        advertised_capabilities = details.get("capabilities", [])
+        if isinstance(advertised_capabilities, list) and "tools" not in advertised_capabilities:
             continue
+        model_capabilities = model_capabilities_from_ollama_show(details)
         name = raw_model.get("name")
-        options.append(_model_option(model_id, name if isinstance(name, str) else None))
+        options.append(
+            _model_option(
+                model_id,
+                name if isinstance(name, str) else None,
+                capabilities=model_capabilities,
+            )
+        )
     return options
 
 

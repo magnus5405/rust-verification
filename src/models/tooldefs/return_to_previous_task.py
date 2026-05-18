@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from src.models.tooldefs.helpers import add_pipeline_notification
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -17,14 +18,14 @@ async def return_to_previous_task(
     _params: ReturnToPreviousTaskParams,
 ) -> dict[str, Any]:
     """Return to the previous task in the benchmark workflow."""
-    _runtime.record(
+    outcome = _runtime.record(
         "return_to_previous_task",
         0,
         "",
         "",
         duration_seconds=0.0,
     )
-    return {}
+    return add_pipeline_notification({}, outcome)
 
 
 def return_to_previous_task_tool(runtime: ToolRuntime) -> ToolDef:

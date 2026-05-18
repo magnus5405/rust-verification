@@ -18,7 +18,7 @@ from src.tui.routes import ROUTE_BENCHMARK, ROUTE_CONFIG, ROUTE_REPORT
 _ROUTE_LOADING_MESSAGES = {
     ROUTE_BENCHMARK: "Initializing benchmark runner...",
     ROUTE_REPORT: "Scanning benchmarks...",
-    ROUTE_CONFIG: "Connecting to backend...",
+    ROUTE_CONFIG: "Loading profiles...",
 }
 
 _HOME_CSS = """
@@ -52,7 +52,7 @@ class HomeScreen(Screen[None]):
 
     TITLE = "Rust Verification"
     BINDINGS = [
-        Binding("q", "quit", "Quit"),
+        Binding("ctrl+q", "quit", "Quit"),
         Binding("b", "open_benchmark", "Benchmark"),
         Binding("r", "open_report", "Reports"),
         Binding("c", "open_config", "Config"),
@@ -105,6 +105,9 @@ class HomeScreen(Screen[None]):
 
     async def action_open_report(self) -> None:
         await self._open_route(ROUTE_REPORT)
+
+    async def action_quit(self) -> None:
+        self.app.exit()
 
 
 class RootTuiApp(App[None]):

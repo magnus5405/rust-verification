@@ -13,10 +13,12 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
 
+from src.benchmark.instructions.task_descriptions.common import SEQUENTIAL_STAGE_INSTRUCTIONS
 from src.benchmark.instructions.task_descriptions.natural_language_aeneas import NATURAL_LANGUAGE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.natural_language_hax import NATURAL_LANGUAGE_HAX_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_aeneas import RUST_CODE_AENEAS_TASKS
 from src.benchmark.instructions.task_descriptions.rust_code_hax import RUST_CODE_HAX_TASKS
+from src.benchmark.orchestration.benchmark_data import BenchmarkTurnType
 
 def overview_from_task_list(tasks: list[ tuple[str, str]]) -> str:
 	"""Generate a concise overview of the pipeline stages from the task list."""
@@ -74,12 +76,14 @@ By generating Rust code, writing unit and property-based tests, adding Aeneas th
 
 TASK_NAVIGATION = """\
 TASK NAVIGATION:
-- The pipeline does not auto-advance or auto-revert stages.
 - Use `list_tasks` to inspect the available stages when needed.
 - Use `get_current_task_description` to confirm the current stage before acting.
-- When the current stage is complete, call `advance_to_next_task` to move forward.
+- Successful stage-goal tools automatically advance the pipeline. When a tool result
+  includes `pipeline.advanced: true`, continue with the new current task and do not
+  call `advance_to_next_task` for the completed stage.
+- For stages whose objective is not tied to a stage-goal tool, call
+  `advance_to_next_task` after you have completed the stage work.
 - If a stage fails or you need to return to the prerequisite stage, call `return_to_previous_task`.
-- Do not assume the orchestrator will advance or revert stages for you.
 """
 
 ## Instructions / Steps
@@ -91,9 +95,9 @@ RUST_PIPELINE_HAX = """\
 - Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
 - Retry up to {max_retries} times per step on failure before moving on.
 - You MUST complete ALL 7 stages. Do NOT stop early or give up.
-- Use native custom agents through the `task` tool for prerequisites:
-	- Delegate to `rust-test-writer` and `rust-property-test-writer` before `cargo_test`
-	- Delegate to `hax-annotator` before `cargo_hax_into_lean`
+- Use the specialist subagent wrapper tools for prerequisites:
+	- Delegate to `subagent_generate_rust_tests` before `cargo_test`
+	- Delegate to `subagent_add_hax_annotations` before `cargo_hax_into_lean`
 """
 
 RUST_PIPELINE_AENEAS = """\
@@ -364,8 +368,17 @@ __all__ = [
     "RUST_CODE_PROMPT_AENEAS",
 ]
 
-def construct_system_prompt(name: str) -> str:
-	"""Construct the system prompt for a given benchmark workflow."""
+
+
+def construct_system_prompt(name: str, turn_type: BenchmarkTurnType) -> str | list[str]:
+	"""Construct the system prompt(s) for a given benchmark workflow.
+
+	For CONTINUOUS turn type, returns a single str with the full pipeline prompt.
+	For SEQUENTIAL turn type, returns a list of per-stage prompts, each containing
+	only the information relevant to that stage's task.
+	"""
+	if turn_type == BenchmarkTurnType.SEQUENTIAL:
+		return _construct_sequential_prompts(name)
 	match (name):
 		case "rust_code_hax":
 			return RUST_CODE_PROMPT_HAX
@@ -381,6 +394,51 @@ def construct_system_prompt(name: str) -> str:
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
+
+def _construct_sequential_prompts(name: str) -> list[str]:
+	"""Build per-stage prompts for sequential benchmark mode.
+
+	Each prompt contains only the role, the stage-specific task description,
+	navigation instructions, constraints, and a directive to summarise and end.
+	"""
+	match (name):
+		case "rust_code_hax":
+			tasks = RUST_CODE_HAX_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "natural_language_hax":
+			tasks = NATURAL_LANGUAGE_HAX_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_HAX
+		case "rust_code_aeneas":
+			tasks = RUST_CODE_AENEAS_TASKS
+			role = RUST_CODE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "natural_language_aeneas":
+			tasks = NATURAL_LANGUAGE_AENEAS_TASKS
+			role = NATURAL_LANGUAGE_ROLE
+			constraints = CONSTRAINTS_AENEAS
+		case "mock_pipeline":
+			return [
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 1.",
+				"ROLE: Mock pipeline\n\nTASK: Mock Stage 2.",
+			]
+		case _:
+			raise ValueError(f"Unknown benchmark workflow name: {name}")
+
+	prompts: list[str] = []
+	for i, (_summary, task_template) in enumerate(tasks, start=1):
+		stage_task = task_template.format(stage_number=i) if task_template else _summary
+		prompt = (
+			f"ROLE:\n{role}\n\n"
+			f"TASK:\n{stage_task}\n\n"
+			f"{TASK_NAVIGATION}\n\n"
+			f"CONSTRAINTS:\n{constraints}\n\n"
+			f"STAGE SUMMARY:\n{SEQUENTIAL_STAGE_INSTRUCTIONS}\n\n"
+		)
+		prompts.append(prompt)
+	return prompts
+
 def construct_user_prompt(name: str, workspace: Path) -> str:
 	match (name):
 		case "rust_code_hax" | "rust_code_aeneas":
@@ -388,6 +446,8 @@ def construct_user_prompt(name: str, workspace: Path) -> str:
 		case "natural_language_hax" | "natural_language_aeneas":
 			body = (workspace / "input.rs").read_text(encoding="utf-8")
 			return f"Problem description:\n\n{body}"
+		case "mock_pipeline":
+			return "Begin the mock pipeline."
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
 
@@ -402,7 +462,7 @@ def construct_stage_summary_list(name: str) -> list[str]:
 		case "natural_language_aeneas":
 			return [task_summary for task_summary, _ in NATURAL_LANGUAGE_AENEAS_TASKS]
 		case "mock_pipeline":
-			return ["Mock Stage 1", "Mock Stage 2"] # mock pipeline for testing
+			return ["Mock Stage 1", "Mock Stage 2", "Mock Stage 3"] # mock pipeline for testing
 		case _:
 			raise ValueError(f"Unknown benchmark workflow name: {name}")
 

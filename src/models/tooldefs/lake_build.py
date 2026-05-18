@@ -195,13 +195,14 @@ async def lake_build(runtime: ToolRuntime, params: LakeBuildParams) -> dict[str,
     if runtime.metrics is not None:
         runtime.metrics.add_lake_build_time(lake_dt)
         runtime.metrics.note_lake_build_outcome(raw["exit_code"], runtime.ws)
-    runtime.record(
+    outcome = runtime.record(
         "lake_build",
         raw["exit_code"],
         raw["stdout"],
         raw["stderr"],
         duration_seconds=lake_dt,
     )
+    raw["pipeline"] = outcome.to_dict()
     return format_result(raw)
 
 

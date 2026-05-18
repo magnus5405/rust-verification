@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from enum import Enum
+from typing import Any, Optional
 from urllib.parse import urlsplit, urlunsplit
 
+from src.models.config.config import ProviderConfig, WireApiKind
 from src.tui.models import ResolvedProviderConfig
+
 
 
 HOSTED_COPILOT_PROVIDER_TYPES = {"copilot", "github-copilot", ""}
@@ -51,43 +54,48 @@ def ollama_openai_base_url(base_url: str) -> str:
 
 
 def copilot_provider_config_for_provider(
-    provider: ResolvedProviderConfig | None,
-) -> dict[str, Any] | None:
+    provider: ProviderConfig | ResolvedProviderConfig | None,
+) -> Optional[dict[str, Any]]:
     """Convert a stored provider profile to the Copilot SDK provider payload."""
 
     if provider is None:
         return None
 
-    provider_type = normalize_provider_type(provider.type)
+    raw_provider_type = getattr(provider, "provider_kind", getattr(provider, "type", "copilot"))
+    provider_type = normalize_provider_type(
+        raw_provider_type.value if isinstance(raw_provider_type, Enum) else str(raw_provider_type)
+    )
     if provider_type in HOSTED_COPILOT_PROVIDER_TYPES:
         return None
 
-    wire_api = provider.wire_api or "completions"
+    raw_wire_api = provider.wire_api or "completions"
+    wire_api = raw_wire_api.value if isinstance(raw_wire_api, WireApiKind) else str(raw_wire_api)
     payload: dict[str, Any] = {"wire_api": wire_api}
+    base_url = provider.base_url
+    if base_url is None:
+        return None
     if provider_type == "ollama":
         payload.update(
             {
                 "type": "openai",
-                "base_url": ollama_openai_base_url(provider.base_url),
+                "base_url": ollama_openai_base_url(base_url),
             }
         )
     elif provider_type == "anthropic":
         payload["type"] = "anthropic"
         if provider.base_url:
-            payload["base_url"] = normalize_base_url(provider.base_url)
+            payload["base_url"] = normalize_base_url(base_url)
     else:
         payload["type"] = "openai"
         if provider.base_url:
-            payload["base_url"] = normalize_base_url(provider.base_url)
+            payload["base_url"] = normalize_base_url(base_url)
 
     if provider.api_key:
         payload["api_key"] = provider.api_key
-    if provider.bearer_token:
-        payload["bearer_token"] = provider.bearer_token
     return payload
 
 
-def provider_display_name(provider_id: str, provider_type: str) -> str:
+def provider_display_name(provider_id: str, provider_type: str | None = None) -> str:
     """Return a compact label for provider-profile selectors."""
 
     names = {
@@ -97,5 +105,11 @@ def provider_display_name(provider_id: str, provider_type: str) -> str:
         "anthropic": "Anthropic",
         "openai-compatible": "OpenAI-compatible",
     }
-    label = names.get(normalize_provider_type(provider_type), provider_type or provider_id)
-    return label if provider_id == provider_type or provider_id == "copilot" else f"{provider_id} ({label})"
+    normalized_type = normalize_provider_type(provider_type or provider_id)
+    name = names.get(normalized_type, provider_id)
+
+    # Just return the profile id
+    if provider_id not in {"default", normalized_type}:
+        return f"{provider_id}"
+
+    return name

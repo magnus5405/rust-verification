@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from src.benchmark.aeneas_util import aeneas_init
@@ -5,7 +7,7 @@ from src.benchmark.workspace import BenchmarkWorkspace
 
 
 @pytest.mark.asyncio
-async def test_aeneas_toolchain_tool(tmp_path):
+async def test_aeneas_toolchain_tool(tmp_path: Path) -> None:
     workspace = BenchmarkWorkspace(tmp_path)
     ws_root = workspace.create("test_aeneas_toolchain")
     assert ws_root == tmp_path / "test_aeneas_toolchain"

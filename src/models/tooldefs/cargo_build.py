@@ -33,13 +33,14 @@ async def action(runtime: ToolRuntime, params: CargoBuildParams) -> dict[str, An
     bd = float(raw.get("duration_seconds", 0.0))
     if runtime.metrics is not None:
         runtime.metrics.add_cargo_build_time(bd, True)
-    runtime.record(
+    outcome = runtime.record(
         "cargo_build",
         raw["exit_code"],
         raw["stdout"],
         raw["stderr"],
         duration_seconds=bd,
     )
+    raw["pipeline"] = outcome.to_dict()
     return format_result(raw)
 
 

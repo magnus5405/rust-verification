@@ -1,35 +1,34 @@
 STAGE_READ_CODE = """\
 STAGE {stage_number} — READ CODE:
  - Use `read_file` (path="src/lib.rs") to read the provided code.
- - Then proceed to the next stage with `advance_to_next_task`.
+ - A successful read automatically advances the pipeline. Continue with the new current task.
 """
 
 STAGE_GENERATE_CODE = """\
 STAGE {stage_number} — GENERATE CODE:
  - Generate correct, idiomatic, safe Rust code that solves the problem defined by the natural-language description.
  - Write it to `src/lib.rs` using `write_file`.
- - After writing the code, use `advance_to_next_task` to proceed to the next stage.
+ - A successful write automatically advances the pipeline. Continue with the new current task.
 """
 
 STAGE_CARGO_BUILD = """\
 STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the code.
- - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When cargo_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_CARGO_BUILD_RUST_CODE = """\
 STAGE {stage_number} — CARGO BUILD:
  - Run `cargo_build`. If exit_code != 0, abort the session and summarise the results.
- - When cargo_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When cargo_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_GENERATE_UNIT_TESTS = """\
 STAGE {stage_number} — GENERATE AND RUN TESTS:
- - FIRST use the `task` tool to delegate baseline test generation to native custom agents:
+ - FIRST use the `subagent_generate_rust_tests` tool to delegate baseline test generation to specialist subagents:
 	- `rust-test-writer` writes unit tests in `tests/test_unit.rs`
 	- `rust-property-test-writer` writes property tests in `tests/test_prop.rs`
  - Wait for both delegated agents to finish before continuing.
- - These native agents replace the legacy `subagent_generate_rust_tests` wrapper for normal benchmark runs.
  - Then review and improve tests with `write_file` if needed.
  - NEVER write smoke tests, trivial pass-through tests, or tests that just
 	call a function without asserting on the result.
@@ -41,21 +40,22 @@ STAGE {stage_number} — GENERATE AND RUN TESTS:
 	- Test edge cases and boundary conditions (e.g. 0, max values, empty inputs)
 	- Test failure modes or invalid inputs where applicable
 	- Cover ALL public functions in the crate
- - Then run `advance_to_next_task` to proceed to the testing stage.
+ - When both native agents finish successfully, the pipeline advances automatically.
+   If you finish test writing manually and the pipeline has not advanced, call `advance_to_next_task`.
 """
 
 STAGE_CARGO_TEST = """\
 STAGE {stage_number} — CARGO TEST:
  - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to a previous stage (Either code-writing or test-generation) and adjust the tests and/or code.
  - Do NOT proceed until cargo_test returns exit_code 0.
- - When all tests pass, proceed to the next stage with `advance_to_next_task`.
+ - When all tests pass, the pipeline advances automatically. Continue with the new current task.
  """
 
 STAGE_CARGO_TEST_RUST_CODE = """\
 STAGE {stage_number} — CARGO TEST:
  - Run `cargo_test`. If exit_code != 0, use `return_to_previous_task` to return to the previous stage and adjust the tests.
  - Do NOT proceed until cargo_test returns exit_code 0.
- - When all tests pass, proceed to the next stage with `advance_to_next_task`.
+ - When all tests pass, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_AENEAS_INIT = """\
@@ -83,7 +83,7 @@ STAGE {stage_number} — LEAN VERIFICATION:
  - Run `lake_build` (lean_dir="proofs") to verify the generated Lean proofs.
  - If it fails: ALWAYS call `return_to_previous_task` to go back to the Aeneas proof stage. Strengthen the theorems/specs/proofs. Use lean-lsp-mcp and the skills for Aeneas to check the proof. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS improving the theorems/specs/proofs, just do it.
- - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_LEAN_VERIFICATION_HAX = """\
@@ -94,23 +94,22 @@ STAGE {stage_number} — LEAN VERIFICATION:
 	cargo_hax_into_lean, lake_build. Do NOT summarise. Do NOT present options.
  - Do NOT ask "What would you like to do?". The fix IS preconditions—do it.
  - NEVER edit generated Lean files under proofs/lean/ (including extraction/*.lean).
- - When lake_build returns exit_code 0, proceed to the next stage with `advance_to_next_task`.
+ - When lake_build returns exit_code 0, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_CARGO_HAX_INTO_LEAN = """\
 STAGE {stage_number} — CARGO HAX INTO LEAN:
  - Run `cargo_hax_into_lean` to translate Rust+hax to Lean.
  - If it fails, use `return_to_previous_task` to return to the hax-annotation stage and adjust the hax annotations.
- - If it succeeds, use `advance_to_next_task` to proceed to the next stage.
+ - If it succeeds, the pipeline advances automatically. Continue with the new current task.
 """
 
 STAGE_ADD_HAX_ANNOTATIONS = """\
 STAGE {stage_number} — ADD HAX ANNOTATIONS:
  - This stage is REQUIRED. You MUST add hax annotations before proceeding.
- - FIRST use the `task` tool to delegate to the native custom agent `hax-annotator`.
+ - FIRST use the `subagent_add_hax_annotations` tool to delegate to the specialist subagent `hax-annotator`.
 	It applies baseline hax contracts and writes `specs/hax_annotations.txt`.
  - Wait for `hax-annotator` to finish before continuing.
- - This native agent replaces the legacy `subagent_add_hax_annotations` wrapper for normal benchmark runs.
  - Then read the current `src/lib.rs`, and strengthen annotations as needed:
 	- `#[hax_lib::requires(true)]` can be used when the goal is only to assert panic freedom for all inputs.
 	- `#[hax_lib::requires(...)]` can be used when panic freedom or correctness requires explicit assumptions on the function arguments
@@ -143,3 +142,13 @@ STAGE {stage_number} — ADD HAX ANNOTATIONS:
 	  does not depend on the exact result)
  - After writing the annotations, use `advance_to_next_task` to proceed to the next stage.
 """
+
+SEQUENTIAL_STAGE_INSTRUCTIONS = """You are running in sequential mode.
+You should start by calling `get_current_task_description` to get the description and instructions for the current task.
+Then call `list_task_summaries` to get summaries of completed tasks, which may help inform your work.
+Each of the tasks is associated with a single session. Whenever you advance to a new task or the pipeline auto-advances, you must produce a short summary of your work, and then end the session.
+The orchestration code will then start a new session with instructions for the next task, and a fresh tool set that includes the global tools and the stage-specific tools for that new task.
+If you encounter issues that require you to revisit a previous stage, use the `return_to_previous_task` tool, then end the session.
+If the get_current_task_description tool mentions tools that are not available to you, you need to produce a summary and end the session, so the orchestration code can start a new session with the proper tools for the current task.
+Whenever you end the session to hand off to another agent, you should call `task_handoff_summary` to save a summary of the current stage to the log.
+This log can be accessed using `list_previous_task_summaries` and `get_task_summary` to inform your work."""

@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from src.models.tooldefs.helpers import safe_resolve
+from src.models.tooldefs.helpers import add_pipeline_notification, safe_resolve
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -21,23 +21,25 @@ async def read_file(runtime: ToolRuntime, params: ReadFileParams) -> dict[str, A
     if not target.exists():
         if runtime.metrics is not None:
             runtime.metrics.add_read_time(time.monotonic() - read_t0)
-        runtime.record(
+        outcome = runtime.record(
             tool_name="read_file",
             exit_code=1,
             stdout="",
             stderr=f"File not found: {params.path}",
+            duration_seconds=time.monotonic() - read_t0,
         )
-        return {"error": f"File not found: {params.path}"}
+        return add_pipeline_notification({"error": f"File not found: {params.path}"}, outcome)
     content = target.read_text(encoding="utf-8", errors="replace")
     if runtime.metrics is not None:
         runtime.metrics.add_read_time(time.monotonic() - read_t0)
-    runtime.record(
+    outcome = runtime.record(
         tool_name="read_file",
         exit_code=0,
         stdout=content,
         stderr="",
+        duration_seconds=time.monotonic() - read_t0,
     )
-    return {"content": content, "path": params.path}
+    return add_pipeline_notification({"content": content, "path": params.path}, outcome)
 
 
 def read_file_tool(runtime: ToolRuntime) -> ToolDef:

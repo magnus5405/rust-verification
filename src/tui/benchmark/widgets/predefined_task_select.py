@@ -10,4 +10,5 @@ class PredefinedTaskSelect(Select[str]):
             prompt="Select predefined task…",
             id="predefined-select",
             disabled=True,
+            tooltip="Benchmark task",
         )

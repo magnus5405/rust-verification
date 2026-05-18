@@ -10,4 +10,5 @@ class VerificationMethodSelect(Select[str]):
             prompt="Method",
             id="verification-method-select",
             disabled=True,
+            tooltip="Verification mode",
         )

@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Any
 from textual.timer import Timer
 from textual.widgets import Static
 
-from src.models.model_interface import SDKClientKind
+from src.utils.client_id import SDKClientKind
+
 
 if TYPE_CHECKING:
     from src.benchmark.benchmark import BenchmarkMetricsCollector
@@ -27,8 +28,11 @@ class BenchmarkUiState:
     saved_sdk_option: SDKClientKind = SDKClientKind.COPILOT_CLIENT
     model_id: str = ""
     reasoning: str | None = None
+    config_error: str | None = None
     input_mode: str = "rust_code"
     selected_verification_method: str | None = None
+    selected_turn_type: str = "continuous"
+    max_retries: int = 1
     busy: bool = False
     benchmark_active: bool = False
     active_benchmark_name: str = ""
@@ -43,6 +47,7 @@ class BenchmarkUiState:
     reasoning_buffer: list[str] = field(default_factory=list)
     live_output_widget: Static | None = None
     live_output_lines: list[str] = field(default_factory=list)
+    live_output_title: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
     step_mode: str | None = None

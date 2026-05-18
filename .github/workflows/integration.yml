@@ -44,10 +44,10 @@ jobs:
       - rust-verification
 
     outputs:
-      container_changed: ${{ steps.changes.outputs.container_changed }}
+      skip_integration: ${{ steps.changes.outputs.skip_integration }}
 
     steps:
-      - name: Detect container-related changes
+      - name: Detect integration-relevant changes
         id: changes
         uses: actions/github-script@v9
         with:
@@ -55,25 +55,15 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
-            function isContainerPath(path) {
-              return (
-                path.startsWith('.devcontainer/') ||
-                path === 'requirements.txt' ||
-                path === 'pyproject.toml' ||
-                path === '.github/workflows/build-container.yml' ||
-                path === '.github/workflows/build-container-base.yml' ||
-                path === '.github/workflows/container-integration.yml' ||
-                path.startsWith('tests/container/')
-              );
+            function isMarkdownPath(path) {
+              return path.toLowerCase().endsWith('.md');
             }
 
             let files = [];
-
             if (context.eventName === 'workflow_dispatch') {
-              core.setOutput('container_changed', 'false');
+              core.setOutput('skip_integration', 'false');
               return;
             }
-
             if (context.eventName === 'pull_request') {
               const prNumber = context.payload.pull_request.number;
               const changed = await github.paginate(
@@ -89,27 +79,21 @@ jobs:
             } else if (context.eventName === 'push') {
               const base = context.payload.before;
               const head = context.sha;
-
               const { data } = await github.rest.repos.compareCommits({
                 owner,
                 repo,
                 base,
                 head,
               });
-
               files = (data.files || []).map(f => f.filename);
             }
-
             console.log(files.join('\n'));
-            core.setOutput(
-              'container_changed',
-              files.some(isContainerPath) ? 'true' : 'false'
-            );
-
+            const markdownOnly = files.length > 0 && files.every(isMarkdownPath);
+            core.setOutput('skip_integration', markdownOnly ? 'true' : 'false');
   integration:
     name: Integration Tests
     needs: prepare
-    if: needs.prepare.outputs.container_changed != 'true'
+    if: needs.prepare.outputs.skip_integration != 'true'
     runs-on:
       - self-hosted
       - linux
@@ -136,7 +120,6 @@ jobs:
       - name: Ensure container image is available
         run: |
           IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
-
           if docker image inspect rust-verification-container:latest >/dev/null 2>&1; then
             echo "Local container image already exists."
           else
@@ -145,11 +128,9 @@ jobs:
             docker tag "$IMAGE" rust-verification-container:latest
             docker image rm "$IMAGE" || true
           fi
-
       - name: Refresh from GHCR if available
         run: |
           IMAGE="ghcr.io/${{ github.repository_owner }}/rust-verification-container:latest"
-
           if docker pull "$IMAGE"; then
             docker tag "$IMAGE" rust-verification-container:latest
             docker image rm "$IMAGE" || true
@@ -157,51 +138,73 @@ jobs:
           else
             echo "GHCR image not available or not accessible, using local image."
           fi
-
       - name: Workspace permissions
         run: |
           echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
           echo "HOST_WORKDIR=$HOST_WORKDIR"
-
           ls -la "$GITHUB_WORKSPACE"
           chown -R 1000:1000 "$GITHUB_WORKSPACE"
           chmod -R u+rwX "$GITHUB_WORKSPACE"
           ls -ld "$GITHUB_WORKSPACE"
+      - name: Prepare checked-out workspace container
+        shell: bash
+        run: |
+          CI_CONTAINER="rust-verification-ci-${{ github.run_id }}-${{ github.run_attempt }}"
+          echo "CI_CONTAINER=$CI_CONTAINER" >> "$GITHUB_ENV"
+          docker rm -f "$CI_CONTAINER" >/dev/null 2>&1 || true
 
+          docker create \
+            --name "$CI_CONTAINER" \
+            -w /tmp \
+            rust-verification-container:latest \
+            sleep infinity
+          docker start "$CI_CONTAINER"
+
+          docker exec --user root "$CI_CONTAINER" \
+            bash -c 'rm -rf /workspaces/hax && mkdir -p /workspaces/hax && chown vscode:vscode /workspaces/hax'
+          docker cp "$GITHUB_WORKSPACE/." "$CI_CONTAINER:/workspaces/hax"
+          docker exec --user root "$CI_CONTAINER" chown -R vscode:vscode /workspaces/hax
+          docker exec --user vscode -w /workspaces/hax "$CI_CONTAINER" \
+            bash -c 'test -d src && test -d tests && (git rev-parse --short HEAD || true)'
       - name: Lint
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
             -w /workspaces/hax \
-            rust-verification-container:latest \
-            bash -c 'ruff check src'
-
+            "$CI_CONTAINER" \
+            bash -c 'ruff check src tests'
       - name: Type check
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
             -w /workspaces/hax \
-            rust-verification-container:latest \
-            bash -c 'mypy src'
-
+            "$CI_CONTAINER" \
+            bash -c 'mypy src tests'
       - name: Run tests
         shell: bash
         run: |
-          docker run --rm \
+          docker exec \
             --user vscode \
             -e HOME=/home/vscode \
             -e PYTHONUNBUFFERED=1 \
             -e PYTHONDONTWRITEBYTECODE=1 \
             -w /workspaces/hax \
-            rust-verification-container:latest \
+            "$CI_CONTAINER" \
             bash -c 'python -m pytest -v -p no:cacheprovider tests'
+      - name: Remove checked-out workspace container
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${CI_CONTAINER:-}" ]; then
+            docker rm -f "$CI_CONTAINER" >/dev/null 2>&1 || true
+          fi

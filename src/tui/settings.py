@@ -1,9 +1,10 @@
 """Persistent settings helpers for the Textual UI package."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +19,14 @@ from src.tui.models import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SETTINGS_ENV_VAR = "RUST_VERIFICATION_SETTINGS"
+PREFERENCES_ENV_VAR = "RUST_VERIFICATION_PREFERENCES"
 
 
-def _default_settings_path() -> Path:
-    explicit = os.environ.get(SETTINGS_ENV_VAR)
+def _default_preferences_path() -> Path:
+    explicit = os.environ.get(PREFERENCES_ENV_VAR)
     if explicit:
         return Path(explicit).expanduser()
-    return REPO_ROOT / ".project-config" / "agent_settings.json"
+    return REPO_ROOT / ".project-config" / "user_preferences.json"
 
 
 def _default_legacy_config_path() -> Path:
@@ -40,10 +41,61 @@ def _default_legacy_config_path() -> Path:
     return Path.home() / ".config" / "rust-verification" / "config.yaml"
 
 
-SETTINGS_PATH = _default_settings_path()
+PREFERENCES_PATH = _default_preferences_path()
 LEGACY_CONFIG_PATH = _default_legacy_config_path()
 LEGACY_REPO_CONFIG_PATH = Path(__file__).resolve().parents[1] / "models" / "config" / "config.yaml"
 DEFAULT_PROVIDER_ID = "default"
+VALID_BENCHMARK_TYPES = {"rust_code", "natural_language", "cargo_crate", "predefined_task"}
+VALID_TURN_TYPES = {"continuous", "sequential"}
+
+
+@dataclass(slots=True)
+class UserPreferences:
+    """Persisted UI selections that are not part of model_config.json."""
+
+    selected_provider: str = DEFAULT_PROVIDER_ID
+    verification_method: str = "aeneas"
+    benchmark_type: str = "rust_code"
+    predefined_task_id: str = ""
+    turn_type: str = "continuous"
+    max_retries: int = 1
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> "UserPreferences":
+        prefs = cls()
+        if not isinstance(data, dict):
+            return prefs
+        selected_provider = data.get("selected_provider")
+        if isinstance(selected_provider, str) and selected_provider.strip():
+            prefs.selected_provider = selected_provider
+        verification_method = data.get("verification_method")
+        if isinstance(verification_method, str) and verification_method in {"hax", "aeneas"}:
+            prefs.verification_method = verification_method
+        benchmark_type = data.get("benchmark_type")
+        if isinstance(benchmark_type, str) and benchmark_type in VALID_BENCHMARK_TYPES:
+            prefs.benchmark_type = benchmark_type
+        predefined_task_id = data.get("predefined_task_id")
+        if isinstance(predefined_task_id, str):
+            prefs.predefined_task_id = predefined_task_id
+        turn_type = data.get("turn_type")
+        if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
+            prefs.turn_type = turn_type
+        max_retries = data.get("max_retries")
+        if isinstance(max_retries, int) and max_retries >= 0:
+            prefs.max_retries = max_retries
+        return prefs
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "selected_provider": self.selected_provider,
+            "verification_method": self.verification_method,
+            "benchmark_type": self.benchmark_type,
+            "turn_type": self.turn_type,
+            "max_retries": self.max_retries,
+        }
+        if self.predefined_task_id:
+            payload["predefined_task_id"] = self.predefined_task_id
+        return payload
 
 SDK_ENV_KEYS: dict[str, dict[str, str]] = {
     "copilot": {
@@ -93,12 +145,16 @@ PROVIDER_ENV_KEYS: dict[str, dict[str, str]] = {
 
 
 def _load_dotenv() -> None:
+    """Load the project .env file when python-dotenv is available."""
+
     try:
         from dotenv import load_dotenv
-
-        load_dotenv(REPO_ROOT / ".env")
-    except ImportError:
+    except Exception:
         return
+    load_dotenv(REPO_ROOT / ".env")
+
+
+
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -203,6 +259,8 @@ def _merge_settings(base: TuiSettings, overlay: TuiSettings) -> TuiSettings:
             provider_target.model = overlay_provider.model
         if overlay_provider.reasoning_effort is not None:
             provider_target.reasoning_effort = overlay_provider.reasoning_effort
+        if overlay_provider.subagent_profile_id is not None:
+            provider_target.subagent_profile_id = overlay_provider.subagent_profile_id
         if overlay_provider.wire_api:
             provider_target.wire_api = overlay_provider.wire_api
         if overlay_provider.bearer_token:
@@ -221,43 +279,76 @@ def _legacy_settings(legacy_path: Path | None = None) -> TuiSettings:
     return TuiSettings()
 
 
-def load_settings(
-    path: Path | None = None,
-    *,
-    legacy_path: Path | None = None,
-) -> TuiSettings:
-    """Load persisted settings, preferring JSON and falling back to legacy YAML."""
-
-    json_path = path or SETTINGS_PATH
-    base = _legacy_settings(legacy_path)
-    json_settings = TuiSettings.from_dict(_read_json(json_path))
-    return _merge_settings(base, json_settings)
+def _ensure_settings_defaults(settings: TuiSettings) -> TuiSettings:
+    settings.get_sdk("copilot")
+    if not settings.providers:
+        settings.providers[DEFAULT_PROVIDER_ID] = ProviderSettings(type="copilot")
+    default_provider = settings.providers.get(DEFAULT_PROVIDER_ID)
+    if default_provider is not None and not default_provider.type:
+        default_provider.type = "copilot"
+    return settings
 
 
-def save_settings(settings: TuiSettings, path: Path | None = None) -> Path:
-    """Persist TUI settings to JSON."""
+def load_user_preferences(path: Path | None = None) -> UserPreferences:
+    """Load persisted UI preferences from JSON."""
 
-    json_path = path or SETTINGS_PATH
+    _load_dotenv()
+    json_path = path or PREFERENCES_PATH
+    if json_path.is_file():
+        return UserPreferences.from_dict(_read_json(json_path))
+    legacy = _legacy_settings()
+    return UserPreferences(
+        selected_provider=legacy.selected_provider,
+        verification_method=legacy.verification_method,
+    )
+
+
+def save_user_preferences(preferences: UserPreferences, path: Path | None = None) -> Path:
+    """Persist UI preferences to JSON."""
+
+    json_path = path or PREFERENCES_PATH
     json_path.parent.mkdir(parents=True, exist_ok=True)
     with json_path.open("w", encoding="utf-8") as handle:
-        json.dump(settings.to_dict(), handle, indent=2, sort_keys=True)
+        json.dump(preferences.to_dict(), handle, indent=2, sort_keys=True)
     return json_path
 
 
-def migrate_legacy_config(
-    path: Path | None = None,
+def update_user_preferences(
+    *,
+    selected_provider: str | None = None,
+    verification_method: str | None = None,
+    benchmark_type: str | None = None,
+    predefined_task_id: str | None = None,
+    turn_type: str | None = None,
+    max_retries: int | None = None,
+    preferences: UserPreferences | None = None,
+) -> UserPreferences:
+    """Update persisted preferences while preserving unrelated values."""
+
+    current = preferences or load_user_preferences()
+    if isinstance(selected_provider, str) and selected_provider.strip():
+        current.selected_provider = selected_provider
+    if isinstance(verification_method, str) and verification_method in {"hax", "aeneas"}:
+        current.verification_method = verification_method
+    if isinstance(benchmark_type, str) and benchmark_type in VALID_BENCHMARK_TYPES:
+        current.benchmark_type = benchmark_type
+    if predefined_task_id is not None:
+        current.predefined_task_id = predefined_task_id
+    if isinstance(turn_type, str) and turn_type in VALID_TURN_TYPES:
+        current.turn_type = turn_type
+    if isinstance(max_retries, int) and max_retries >= 0:
+        current.max_retries = max_retries
+    save_user_preferences(current)
+    return current
+
+
+def load_legacy_settings(
     *,
     legacy_path: Path | None = None,
-) -> Path | None:
-    """Write the current legacy settings into the JSON store when no JSON exists yet."""
+) -> TuiSettings:
+    """Load legacy settings from YAML config files."""
 
-    json_path = path or SETTINGS_PATH
-    if json_path.exists():
-        return json_path
-    legacy_settings = _legacy_settings(legacy_path)
-    if legacy_settings == TuiSettings():
-        return None
-    return save_settings(legacy_settings, json_path)
+    return _legacy_settings(legacy_path)
 
 
 def _resolve_global_value(saved: str, env_var: str, default: str) -> str:
@@ -314,104 +405,105 @@ def _provider_env_overlay(provider_id: str, provider_type: str) -> ProviderSetti
     )
 
 
-def resolve_runtime_settings(
-    settings: TuiSettings | None = None,
+def _resolve_sdk_config(sdk_id: str, sdk: Any) -> ResolvedSdkConfig:
+    env_keys = SDK_ENV_KEYS.get(sdk_id, {})
+    env_reasoning = os.environ.get(env_keys.get("reasoning_effort", ""), "")
+    reasoning_effort = sdk.reasoning_effort
+    if reasoning_effort is None and env_reasoning:
+        reasoning_effort = env_reasoning
+    return ResolvedSdkConfig(
+        sdk_id=sdk_id,
+        enabled=bool(sdk.enabled or any(os.environ.get(key, "") for key in env_keys.values())),
+        api_key=sdk.api_key or os.environ.get(env_keys.get("api_key", ""), ""),
+        model=sdk.model or os.environ.get(env_keys.get("model", ""), ""),
+        reasoning_effort=reasoning_effort,
+        extra=dict(sdk.extra),
+    )
+
+
+def _resolve_provider_config(
+    provider_id: str,
+    provider: ProviderSettings,
     *,
-    path: Path | None = None,
-    legacy_path: Path | None = None,
-) -> ResolvedAppConfig:
-    """Resolve persisted settings with environment and default fallback."""
+    fallback_sdk: ResolvedSdkConfig | None = None,
+) -> ResolvedProviderConfig:
+    provider_type = provider.type or ("copilot" if provider_id == DEFAULT_PROVIDER_ID else provider_id)
+    env_overlay = _provider_env_overlay(provider_id, provider_type)
+    reasoning_effort = provider.reasoning_effort
+    if reasoning_effort is None and fallback_sdk is not None:
+        reasoning_effort = fallback_sdk.reasoning_effort
+    if reasoning_effort is None:
+        reasoning_effort = env_overlay.reasoning_effort
+    return ResolvedProviderConfig(
+        provider_id=provider_id,
+        type=provider_type,
+        enabled=bool(
+            provider.enabled
+            or env_overlay.enabled
+            or (fallback_sdk.enabled if fallback_sdk is not None else False)
+        ),
+        api_key=provider.api_key or (fallback_sdk.api_key if fallback_sdk else "") or env_overlay.api_key,
+        base_url=provider.base_url or env_overlay.base_url,
+        model=provider.model or (fallback_sdk.model if fallback_sdk else "") or env_overlay.model,
+        reasoning_effort=reasoning_effort,
+        subagent_profile_id=provider.subagent_profile_id,
+        wire_api=provider.wire_api or env_overlay.wire_api,
+        bearer_token=provider.bearer_token or env_overlay.bearer_token,
+        extra=dict(provider.extra),
+    )
+
+
+def resolve_runtime_settings(settings: TuiSettings | None = None) -> ResolvedAppConfig:
+    """Apply environment fallback to persisted TUI settings."""
 
     _load_dotenv()
-    persisted = settings or load_settings(path, legacy_path=legacy_path)
-    selected_provider = _resolve_selected_provider(persisted)
+    persisted = _ensure_settings_defaults(
+        TuiSettings.from_dict(settings.to_dict()) if settings is not None else TuiSettings()
+    )
     selected_sdk = _resolve_global_value(
         persisted.selected_sdk,
         GLOBAL_ENV_KEYS["selected_sdk"],
         "copilot",
     )
-    selected_sdk = "copilot"
+    selected_provider = _resolve_selected_provider(persisted)
     verification_method = _resolve_global_value(
         persisted.verification_method,
         GLOBAL_ENV_KEYS["verification_method"],
         "aeneas",
     )
-    if verification_method not in {"hax", "aeneas"}:
-        verification_method = "aeneas"
 
-    resolved_sdks: dict[str, ResolvedSdkConfig] = {}
-    known_sdk_ids = set(persisted.sdks.keys()) | set(SDK_ENV_KEYS.keys())
-    for sdk_id in sorted(known_sdk_ids):
-        sdk_settings = persisted.get_sdk(sdk_id)
-        env_keys = SDK_ENV_KEYS.get(sdk_id, {})
-        resolved_sdks[sdk_id] = ResolvedSdkConfig(
-            sdk_id=sdk_id,
-            enabled=sdk_settings.enabled or bool(sdk_settings.api_key or sdk_settings.model),
-            api_key=sdk_settings.api_key or os.environ.get(env_keys.get("api_key", ""), ""),
-            model=sdk_settings.model or os.environ.get(env_keys.get("model", ""), ""),
-            reasoning_effort=(
-                sdk_settings.reasoning_effort
-                or os.environ.get(env_keys.get("reasoning_effort", ""), "")
-            ),
-            extra=dict(sdk_settings.extra),
-        )
-
-    provider_settings: dict[str, ProviderSettings] = {
-        provider_id: ProviderSettings.from_dict(provider.to_dict())
-        for provider_id, provider in persisted.providers.items()
+    sdk_ids = set(persisted.sdks) | set(SDK_ENV_KEYS)
+    sdks = {
+        sdk_id: _resolve_sdk_config(sdk_id, persisted.get_sdk(sdk_id))
+        for sdk_id in sorted(sdk_ids)
     }
+
+    provider_settings = dict(persisted.providers)
     provider_settings.update(_provider_profiles_from_env())
-
-    provider_settings.setdefault(DEFAULT_PROVIDER_ID, ProviderSettings(type="copilot"))
-    if selected_provider not in provider_settings and selected_provider in PROVIDER_ENV_KEYS:
-        provider_settings[selected_provider] = ProviderSettings(type=selected_provider)
-
-    # Mirror legacy SDK settings into the default hosted Copilot provider for compatibility.
-    copilot_legacy = resolved_sdks.get("copilot")
-    copilot_provider = provider_settings.setdefault(DEFAULT_PROVIDER_ID, ProviderSettings(type="copilot"))
-    copilot_provider.type = "copilot"
-    if copilot_legacy:
-        copilot_provider.enabled = copilot_provider.enabled or copilot_legacy.enabled
-        copilot_provider.api_key = copilot_provider.api_key or copilot_legacy.api_key
-        copilot_provider.model = copilot_provider.model or copilot_legacy.model
-        copilot_provider.reasoning_effort = (
-            copilot_provider.reasoning_effort or copilot_legacy.reasoning_effort or None
+    if selected_provider not in provider_settings:
+        provider_settings[selected_provider] = ProviderSettings(
+            type="copilot" if selected_provider == DEFAULT_PROVIDER_ID else selected_provider
         )
 
-    resolved_providers: dict[str, ResolvedProviderConfig] = {}
-    for provider_id, provider in sorted(provider_settings.items()):
-        env_overlay = _provider_env_overlay(provider_id, provider.type or provider_id)
-        resolved_providers[provider_id] = ResolvedProviderConfig(
-            provider_id=provider_id,
-            type=provider.type or provider_id,
-            enabled=provider.enabled
-            or env_overlay.enabled
-            or bool(
-                provider.api_key
-                or provider.base_url
-                or provider.model
-                or env_overlay.api_key
-                or env_overlay.base_url
-                or env_overlay.model
-            ),
-            api_key=provider.api_key or env_overlay.api_key,
-            base_url=provider.base_url or env_overlay.base_url,
-            model=provider.model or env_overlay.model,
-            reasoning_effort=(
-                provider.reasoning_effort or env_overlay.reasoning_effort or ""
-            ),
-            wire_api=provider.wire_api or env_overlay.wire_api,
-            bearer_token=provider.bearer_token or env_overlay.bearer_token,
-            extra=dict(provider.extra),
+    providers = {
+        provider_id: _resolve_provider_config(
+            provider_id,
+            provider,
+            fallback_sdk=sdks.get("copilot") if provider.type == "copilot" else None,
         )
+        for provider_id, provider in sorted(provider_settings.items())
+    }
 
     return ResolvedAppConfig(
         selected_sdk=selected_sdk,
         selected_provider=selected_provider,
         verification_method=verification_method,
-        sdks=resolved_sdks,
-        providers=resolved_providers,
+        sdks=sdks,
+        providers=providers,
     )
+
+
+
 
 
 def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> dict[str, Any]:
@@ -446,6 +538,7 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
                 "base_url": provider.base_url,
                 "model": provider.model,
                 "reasoning_effort": provider.reasoning_effort,
+                "subagent_profile_id": provider.subagent_profile_id,
                 "wire_api": provider.wire_api,
                 "bearer_token": provider.bearer_token,
                 "extra": dict(provider.extra),
@@ -458,133 +551,12 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
         if resolved.sdks["copilot"].reasoning_effort:
             flat["copilot_reasoning_effort"] = resolved.sdks["copilot"].reasoning_effort
         flat["copilot_api_key"] = resolved.sdks["copilot"].api_key
+        flat["model"] = resolved.sdks["copilot"].model
+        if resolved.sdks["copilot"].reasoning_effort:
+            flat["reasoning_effort"] = resolved.sdks["copilot"].reasoning_effort
     for provider_id, provider in resolved.providers.items():
         flat[f"{provider_id}_model"] = provider.model
         if provider.reasoning_effort:
             flat[f"{provider_id}_reasoning_effort"] = provider.reasoning_effort
     return flat
 
-
-def update_sdk_settings(
-    sdk_id: str,
-    *,
-    model: str | None = None,
-    reasoning_effort: str | None = None,
-    clear_reasoning_effort: bool = False,
-    api_key: str | None = None,
-    verification_method: str | None = None,
-    selected_sdk: str | None = None,
-    settings: TuiSettings | None = None,
-) -> TuiSettings:
-    """Update persisted settings while preserving unrelated SDK entries."""
-
-    current = TuiSettings.from_dict((settings or load_settings()).to_dict())
-    current.selected_sdk = selected_sdk or sdk_id or current.selected_sdk
-    if verification_method in {"hax", "aeneas"}:
-        current.verification_method = verification_method
-
-    sdk_settings = current.get_sdk(sdk_id)
-    sdk_settings.enabled = True
-    if model is not None:
-        sdk_settings.model = model
-    if clear_reasoning_effort:
-        sdk_settings.reasoning_effort = ""
-    elif reasoning_effort is not None:
-        sdk_settings.reasoning_effort = reasoning_effort
-    if api_key is not None:
-        sdk_settings.api_key = api_key
-
-    if sdk_id == "copilot":
-        provider_settings = current.get_provider(DEFAULT_PROVIDER_ID)
-        provider_settings.type = "copilot"
-        provider_settings.enabled = True
-        if model is not None:
-            provider_settings.model = model
-        if clear_reasoning_effort:
-            provider_settings.reasoning_effort = ""
-        elif reasoning_effort is not None:
-            provider_settings.reasoning_effort = reasoning_effort
-        if api_key is not None:
-            provider_settings.api_key = api_key
-        selected = selected_sdk or sdk_id
-        current.selected_provider = (
-            DEFAULT_PROVIDER_ID if selected == "copilot" else selected or current.selected_provider
-        )
-
-    return current
-
-
-def update_provider_settings(
-    provider_id: str,
-    *,
-    provider_type: str | None = None,
-    model: str | None = None,
-    reasoning_effort: str | None = None,
-    clear_reasoning_effort: bool = False,
-    api_key: str | None = None,
-    base_url: str | None = None,
-    wire_api: str | None = None,
-    bearer_token: str | None = None,
-    verification_method: str | None = None,
-    selected_provider: str | None = None,
-    settings: TuiSettings | None = None,
-) -> TuiSettings:
-    """Update one provider profile while preserving unrelated entries."""
-
-    current = TuiSettings.from_dict((settings or load_settings()).to_dict())
-    current.selected_provider = selected_provider or provider_id or current.selected_provider
-    current.selected_sdk = "copilot"
-    if verification_method in {"hax", "aeneas"}:
-        current.verification_method = verification_method
-
-    provider_settings = current.get_provider(provider_id)
-    provider_settings.enabled = True
-    if provider_type is not None:
-        provider_settings.type = provider_type
-    if model is not None:
-        provider_settings.model = model
-    if clear_reasoning_effort:
-        provider_settings.reasoning_effort = ""
-    elif reasoning_effort is not None:
-        provider_settings.reasoning_effort = reasoning_effort
-    if api_key is not None:
-        provider_settings.api_key = api_key
-    if base_url is not None:
-        provider_settings.base_url = base_url
-    if wire_api is not None:
-        provider_settings.wire_api = wire_api
-    if bearer_token is not None:
-        provider_settings.bearer_token = bearer_token
-
-    if (provider_type or provider_settings.type) == "copilot":
-        sdk_settings = current.get_sdk("copilot")
-        sdk_settings.enabled = True
-        if model is not None:
-            sdk_settings.model = model
-        if clear_reasoning_effort:
-            sdk_settings.reasoning_effort = ""
-        elif reasoning_effort is not None:
-            sdk_settings.reasoning_effort = reasoning_effort
-        if api_key is not None:
-            sdk_settings.api_key = api_key
-
-    return current
-
-
-def delete_provider_settings(
-    provider_id: str,
-    *,
-    settings: TuiSettings | None = None,
-) -> TuiSettings:
-    """Delete a non-hosted provider profile."""
-
-    current = TuiSettings.from_dict((settings or load_settings()).to_dict())
-    if len(current.providers) > 1:
-        current.providers.pop(provider_id, None)
-    if current.selected_provider == provider_id:
-        current.selected_provider = next(iter(current.providers), DEFAULT_PROVIDER_ID)
-    if not current.providers:
-        current.providers[DEFAULT_PROVIDER_ID] = ProviderSettings(type="copilot")
-        current.selected_provider = DEFAULT_PROVIDER_ID
-    current.selected_sdk = "copilot"
-    return current

@@ -187,6 +187,49 @@ def write_aeneas_lake_manifest(crate_name: str, proofs_dir: Path) -> None:
     )
 
 
+def _copy_aeneas_lean_toolchain(root: Path) -> None:
+    """Copy the Aeneas Lean toolchain into ``root/proofs``."""
+    aeneas_lean_toolchain_src = _aeneas_lean_dir() / "lean-toolchain"
+    aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
+    aeneas_lean_toolchain_dest.parent.mkdir(parents=True, exist_ok=True)
+    if aeneas_lean_toolchain_dest.is_symlink() or aeneas_lean_toolchain_dest.is_file():
+        aeneas_lean_toolchain_dest.unlink()
+    elif aeneas_lean_toolchain_dest.exists():
+        shutil.rmtree(aeneas_lean_toolchain_dest)
+    shutil.copy(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
+
+
+def ensure_aeneas_mcp_project_shell(project_root: Path) -> None:
+    """Create the minimal Lean project files needed to configure Aeneas MCP tools.
+
+    The real Charon/Aeneas extraction can then finish in the background before
+    the agent reaches the proof stage. This shell is intentionally tiny and is
+    overwritten by :func:`aeneas_init` once generated files are available.
+    """
+    crate_name = cargo_crate_name(project_root)
+    proofs_dir = project_root / "proofs"
+    proofs_dir.mkdir(parents=True, exist_ok=True)
+
+    _copy_aeneas_lean_toolchain(project_root)
+    (proofs_dir / "lakefile.lean").write_text(
+        f"""import Lake
+open Lake DSL
+
+require aeneas from "{AENEAS_TOOLCHAIN_DIR}backends/lean"
+
+package {crate_name} {r"{}"}
+
+@[default_target]
+lean_lib {crate_name}""",
+        encoding="utf-8",
+    )
+    write_aeneas_lake_manifest(crate_name, proofs_dir)
+
+    root_module = proofs_dir / f"{crate_name}.lean"
+    if not root_module.exists():
+        root_module.write_text("-- Aeneas workspace prewarm is still running.\n", encoding="utf-8")
+
+
 async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict[str, Any]:
     crate_name = cargo_crate_name(project_root)
 
@@ -301,15 +344,7 @@ import {crate_name}.Code.Types
     root = workspace
     root.mkdir(parents=True, exist_ok=True)
 
-    # copy /path/to/aeneas/backends/lean/lean-toolchain proofs/lean-toolchain
-    aeneas_lean_toolchain_src = _aeneas_lean_dir() / "lean-toolchain"
-    aeneas_lean_toolchain_dest = root / "proofs" / "lean-toolchain"
-    aeneas_lean_toolchain_dest.parent.mkdir(parents=True, exist_ok=True)
-    if aeneas_lean_toolchain_dest.is_symlink() or aeneas_lean_toolchain_dest.is_file():
-        aeneas_lean_toolchain_dest.unlink()
-    elif aeneas_lean_toolchain_dest.exists():
-        shutil.rmtree(aeneas_lean_toolchain_dest)
-    shutil.copy(aeneas_lean_toolchain_src, aeneas_lean_toolchain_dest)
+    _copy_aeneas_lean_toolchain(root)
 
     # create ./crate_name/lakefile.lean
     (root / "proofs" / "lakefile.lean").write_text(lakefile_text, encoding="utf-8")

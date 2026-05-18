@@ -4,16 +4,18 @@ This includes testing that the tools can generate the expected Rust and Lean cod
 As well as basic functionality such as reading, writing, and manipulating files and directories.
 While making sure it is not allowed to access files outside of the designated benchmark work directory.
 """
+# mypy: disable-error-code="arg-type"
 
 import asyncio
 import json
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-
 from src.benchmark.pipeline import Pipeline
 from src.models.tools import (
+    GLOBAL_ALLOWED_TOOLS,
     PipelineState,
     _annotate_hax_subagent_content,
     _default_lake_dir,
@@ -26,6 +28,8 @@ from src.models.tools import (
     create_benchmark_tools,
 )
 
+def fake_specialist_runner(x: Any) -> Any:
+    pass
 
 def test_default_lake_dir_prefers_hax_output(tmp_path: Path) -> None:
     """lake build should default to proofs/lean when Hax output exists there."""
@@ -51,7 +55,7 @@ def test_default_lake_dir_rejects_symlink_escape(tmp_path: Path) -> None:
 def test_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None:
     """A loaded Pipeline should carry workspace-root metadata and step permissions."""
     pipeline = Pipeline.load("rust_code_hax", tmp_path)
-    pipeline.active_step = 2
+    pipeline.change_task(2)
 
     assert pipeline.workspace_root == tmp_path.resolve()
     assert pipeline.current_stage_name() == "test_writing"
@@ -68,16 +72,16 @@ def test_aeneas_pipeline_loads_workspace_and_permissions(tmp_path: Path) -> None
     assert pipeline.current_stage_name() == "read_code"
     assert pipeline.allows_tool("cargo_build") is False
 
-    pipeline.active_step = 4
+    pipeline.change_task(4)
     assert pipeline.current_stage_name() == "aeneas_proof"
     assert pipeline.allows_tool("skill") is True
     assert pipeline.allows_tool("lean-lsp-lean_run_code") is True
-    assert pipeline.current_step().skills == (
+    assert set(pipeline.current_step().skills) == {
         "aeneas-lean-core",
         "aeneas-tactics-quickref",
         "lean-lsp-mcp",
         "proof-patterns",
-    )
+    }
     assert pipeline.allows_write_path("proofs/Properties/Foo.lean") is True
     assert pipeline.allows_write_path("src/lib.rs") is False
 
@@ -261,6 +265,7 @@ async def test_run_cmd_output_to_file_preserves_zero_exit_code(tmp_path: Path) -
 class TestToolStageEnforcement:
     """Tools must refuse to run when prerequisites are not met."""
 
+
     def test_create_benchmark_tools_returns_tuple(self, tmp_path: Path) -> None:
         ws = tmp_path / "bench"
         ws.mkdir()
@@ -269,13 +274,17 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
-        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline_mode="rust_code_hax")
+        mock_pipeline = Pipeline.load("mock_pipeline", ws)
+
+        tools, state = create_benchmark_tools(ws, logger=lambda x: None, pipeline=mock_pipeline, specialist_runner=fake_specialist_runner, pipeline_mode="rust_code_hax", tool_names=GLOBAL_ALLOWED_TOOLS)
         assert isinstance(tools, list)
-        assert len(tools) == 15
+        assert len(tools) == 9
         assert isinstance(state, PipelineState)
 
     def test_only_expected_tools_are_exposed(self, tmp_path: Path) -> None:
         """No arbitrary command execution tool should be exposed."""
+
+
         ws = tmp_path / "bench"
         ws.mkdir()
         (ws / "src").mkdir()
@@ -283,33 +292,31 @@ class TestToolStageEnforcement:
         (ws / "Cargo.toml").write_text(
             '[package]\nname = "bench"\nversion = "0.1.0"\nedition = "2021"\n'
         )
+        mock_pipeline = Pipeline.load("mock_pipeline", ws)
+
         tools, _ = create_benchmark_tools(
-            workspace=ws, logger=(lambda x: None), pipeline_mode="rust_code_hax"
+            workspace=ws, logger=(lambda x: None), pipeline=mock_pipeline, specialist_runner=fake_specialist_runner, pipeline_mode="rust_code_hax", tool_names=GLOBAL_ALLOWED_TOOLS
         )
         assert {tool.name for tool in tools} == {
-            "subagent_generate_rust_tests",
-            "subagent_write_rust_tests",
-            "subagent_write_rust_property_tests",
-            "subagent_add_hax_annotations",
-            "cargo_build",
-            "cargo_test",
-            "cargo_hax_into_lean",
-            "lake_build",
-            "write_file",
             "read_file",
             "list_files",
             "get_current_task_description",
             "list_tasks",
             "advance_to_next_task",
             "return_to_previous_task",
+            "list_previous_task_summaries",
+            "task_handoff_summary",
+            "get_task_summary",
         }
 
 
+
 def test_run_cmd_includes_duration_seconds() -> None:
-    async def _go():
+    async def _go() -> dict[str, object]:
         return await _run_cmd("true")
 
     raw = asyncio.run(_go())
     assert raw["exit_code"] == 0
     assert "duration_seconds" in raw
-    assert raw["duration_seconds"] >= 0.0
+    duration_seconds = cast(float, raw["duration_seconds"])
+    assert duration_seconds >= 0.0

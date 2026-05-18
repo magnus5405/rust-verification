@@ -11,7 +11,11 @@ from src.benchmark.reporting.loader import load_report_dataset
 from src.benchmark.reporting.models import TaskModelCell
 
 
-def _metrics(score: float = 0.5, task_id: str = "t1", model: str = "m1") -> dict:
+def _metrics(
+    score: float = 0.5,
+    task_id: str = "t1",
+    model: str = "m1",
+) -> dict[str, object]:
     return {
         "meta": {"task_id": task_id, "input_type": "rust_code", "model": model},
         "model": model,

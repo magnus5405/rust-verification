@@ -13,7 +13,7 @@ class ShortcutInput(Input):
 
     def on_key(self, event: Key) -> None:
         screen = cast(Any, self.screen)
-        if event.key == "q":
+        if event.key == "ctrl+q":
             event.stop()
             self.screen.run_worker(screen.action_quit())
         elif event.key == "ctrl+s":
@@ -30,7 +30,7 @@ class SdkCredentialsForm(Vertical):
     def compose(self) -> ComposeResult:
         with Horizontal(id="provider-profile-row"):
             with Vertical(id="provider-id-field"):
-                yield Label("Profile", id="provider-id-label")
+                yield Label("Profile Name", id="provider-id-label")
                 yield ShortcutInput(placeholder="provider id", id="provider-id")
             with Vertical(id="provider-type-field"):
                 yield Label("Type", id="provider-type-label")
@@ -53,6 +53,9 @@ class SdkCredentialsForm(Vertical):
                     ],
                     id="provider-wire-api",
                 )
+            with Vertical(id="subagent-profile-field"):
+                yield Label("Subagent profile", id="subagent-profile-label")
+                yield Select([], id="subagent-profile")
 
         with Horizontal(id="provider-token-base-url-row"):
             with Vertical(id="api-key-field"):

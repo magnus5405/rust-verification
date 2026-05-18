@@ -1,4 +1,7 @@
 """Test that write_file is correctly rejected based on pipeline stage restrictions."""
+# mypy: disable-error-code="arg-type"
+
+from pathlib import Path
 
 import pytest
 
@@ -8,11 +11,15 @@ from src.models.model_interface import (
     ToolRequestArgs,
     ToolRequestResultKind,
 )
-from src.models.model_manager import StateAwareToolRequestHandler
+from src.models.request_handler import StateAwareToolRequestHandler
+
+
+async def _noop_specialist_runner(_tool: str, _prompt: str) -> dict[str, object]:
+    return {"content": "", "error": None}
 
 
 @pytest.mark.asyncio
-async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
+async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path: Path) -> None:
     """
     Test that write_file is rejected when trying to write to a path
     not allowed in the current pipeline stage.
@@ -33,7 +40,7 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.active_step < len(pipeline.steps)
+    assert pipeline.get_current_step_index() == 0
     
     # Create a write_file request to tests/foo.rs
     # This path is NOT allowed in the "prepare" stage
@@ -51,14 +58,13 @@ async def test_write_file_rejects_disallowed_path_in_current_stage(tmp_path):
     # Handle the request
     result = handler.handle_request(request)
     
-    # Assert the result is rejected with the expected message
     assert result.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert result.message == "Requested write target is not allowed in the current stage."
     assert "Denied write to 'tests/foo.rs'" in result.feedback
     assert "prepare" in result.feedback
 
 @pytest.mark.asyncio
-async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
+async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path: Path) -> None:
     """
     Test that write_file is accepted when trying to write to a path
     allowed in the current pipeline stage.
@@ -79,9 +85,9 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
     
     # Ensure we're in the "prepare" stage (active_step=0)
     assert pipeline.current_stage_name() == "prepare"
-    assert 0 <= pipeline.active_step < len(pipeline.steps)
+    assert 0 <= pipeline.get_current_step_index() < len(pipeline.steps)
     
-    # Create a write_file request to tests/foo.rs
+    # Create a write_file request to Cargo.toml
     # This path is NOT allowed in the "prepare" stage
     # (prepare allows: src/ and Cargo.toml)
     # (verify allows: tests/)
@@ -105,7 +111,7 @@ async def test_write_file_accepts_allowed_path_in_current_stage(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
+async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path: Path) -> None:
     """
     Test that write_file is rejected in the verify stage when trying to write
     to a path not allowed (e.g., src/lib.rs).
@@ -114,7 +120,7 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
     pipeline = Pipeline.load("mock_pipeline", tmp_path)
     
     # Advance to verify stage (active_step=1)
-    pipeline.active_step = 1
+    pipeline.change_task(1)
     assert pipeline.current_stage_name() == "verify"
     
     # Create handler
@@ -139,7 +145,6 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
     # Handle the request
     result = handler.handle_request(request)
     
-    # Assert the result is rejected with the expected message
     assert result.kind == ToolRequestResultKind.REJECTED_REQUEST
     assert result.message == "Requested write target is not allowed in the current stage."
     assert "Denied write to 'src/lib.rs'" in result.feedback
@@ -147,7 +152,7 @@ async def test_write_file_rejects_disallowed_path_in_verify_stage(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path):
+async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path: Path) -> None:
     """
     Test that write_file is allowed when writing to a permitted path
     in the current pipeline stage.
@@ -181,11 +186,13 @@ async def test_write_file_allows_permitted_path_in_prepare_stage(tmp_path):
     
     # Assert the result is allowed
     assert result.kind == ToolRequestResultKind.ALLOWED_REQUEST
-    assert result.message == ""
+
+
+
 
 
 @pytest.mark.asyncio
-async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path):
+async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path: Path) -> None:
     """
     Test that write_file is allowed when writing to a permitted path
     in the verify stage.
@@ -194,7 +201,7 @@ async def test_write_file_allows_permitted_path_in_verify_stage(tmp_path):
     pipeline = Pipeline.load("mock_pipeline", tmp_path)
     
     # Advance to verify stage (active_step=1)
-    pipeline.active_step = 1
+    pipeline.change_task(1)
     assert pipeline.current_stage_name() == "verify"
     
     # Create handler

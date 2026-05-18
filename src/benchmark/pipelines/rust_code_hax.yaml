@@ -2,14 +2,16 @@ name: rust_code_hax
 system_prompt: RUST_CODE_HAX
 steps:
   - stage_name: read_code
-    tools: []
+    tools: 
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files: []
-    goal: NONE
+    goal: read_file
   - stage_name: cargo_build
     tools:
       - cargo_build
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -17,17 +19,18 @@ steps:
   - stage_name: test_writing
     tools:
       - write_file
+      - read_file
       - subagent_generate_rust_tests
-    skills:
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
+    skills: []
     allowed_paths: []
     allowed_files:
       - tests/test_unit.rs
       - tests/test_prop.rs
     goal: NONE
   - stage_name: cargo_test
-    tools: []
+    tools:
+      - cargo_test
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -35,24 +38,28 @@ steps:
   - stage_name: hax_annotation
     tools:
       - write_file
+      - read_file
       - subagent_add_hax_annotations
-    skills:
-      - subagent_add_hax_annotations
+    skills: 
+      - hax_annotator
     allowed_paths: []
     allowed_files:
       - src/lib.rs
       - specs/hax_annotations.txt
     goal: NONE
-  - stage_name: cargo_build_with_hax
-    tools: []
+  - stage_name: cargo_build
+    tools:
+      - cargo_build
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files:
     goal: cargo_build
-    goal: lake_build
   - stage_name: hax_translation
     tools:
+      - cargo_build
       - cargo_hax_into_lean
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files: []
@@ -60,6 +67,7 @@ steps:
   - stage_name: lean_verification
     tools:
       - lake_build
+      - read_file
     skills: []
     allowed_paths: []
     allowed_files: []

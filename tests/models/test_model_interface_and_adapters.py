@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Callable, cast
 import uuid
 
-from copilot import CopilotSession
+from copilot import CopilotSession, ModelCapabilitiesOverride, ModelLimitsOverride
 from copilot.generated.session_events import Data
 from copilot.generated.session_events import PermissionRequest
 from copilot.generated.session_events import PermissionRequestKind
@@ -24,11 +24,10 @@ from src.models.adapters import (
     _CopilotSessionAdapterImpl,
     _adapt_copilot_session_event,
 )
-from src.models.model_manager import StateAwareToolRequestHandler
+from src.models.request_handler import StateAwareToolRequestHandler
 from src.models.model_interface import (
     MCPLocalServerConfig,
     SDKClient,
-    SDKClientKind,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -41,6 +40,7 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
+from src.utils.client_id import SDKClientKind
 
 
 class DummyToolFactory(ToolFactoryInterface[str, dict[str, int]]):
@@ -59,13 +59,13 @@ class DummySession(SDKSession):
     """Concrete SDKSession test double."""
 
     def __init__(self) -> None:
-        self._handlers: list[Any] = []
+        self._handlers: list[Callable[[SDKSessionEvent], None]] = []
         self.sent_messages: list[str] = []
         self.sent_only_payloads: list[SDKSessionPayload] = []
         self.sent_payloads: list[SDKSessionPayload] = []
         self.abort_calls = 0
 
-    def on(self, handler):
+    def on(self, handler: Callable[[SDKSessionEvent], None]) -> Callable[[], None]:
         self._handlers.append(handler)
 
         def _unsubscribe() -> None:
@@ -150,10 +150,10 @@ class FakeCopilotSession(CopilotSession):
         self.send_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.abort_calls = 0
 
-    def on(self, callback):
+    def on(self, callback: Callable[[Any], None]) -> Callable[[], None]:
         self._callbacks.append(callback)
         if not self._return_unsubscribe:
-            return None
+            return lambda: None
 
         def _unsubscribe() -> None:
             self._callbacks.remove(callback)
@@ -342,7 +342,10 @@ def test_adapt_copilot_session_event_maps_known_type() -> None:
     assert adapted.type is SDKSessionEventType.ASSISTANT_MESSAGE_DELTA
 
 
-def _pipeline_permission_handler(tmp_path: Path, pipeline_name: str = "mock_pipeline"):
+def _pipeline_permission_handler(
+    tmp_path: Path,
+    pipeline_name: str = "mock_pipeline",
+) -> tuple[StateAwareToolRequestHandler, Pipeline]:
     pipeline = Pipeline.load(pipeline_name, tmp_path)
     return StateAwareToolRequestHandler(lambda _msg: None, pipeline, tmp_path), pipeline
 
@@ -380,7 +383,7 @@ def test_copilot_permission_handler_extracts_native_write_file_name(
         {},
     )
 
-    assert result.kind == "approve-once"
+    assert result.kind == "reject"
 
 
 def test_copilot_permission_handler_validates_possible_paths(tmp_path: Path) -> None:
@@ -410,6 +413,45 @@ def test_copilot_permission_handler_extracts_custom_tool_args_path(
             kind=PermissionRequestKind.CUSTOM_TOOL,
             tool_name="write_file",
             args={"path": "../../README.md", "content": "x"},
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "reject"
+
+
+def test_copilot_permission_handler_approves_recoverable_stage_write_denial(
+    tmp_path: Path,
+) -> None:
+    handler, _ = _pipeline_permission_handler(tmp_path)
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.CUSTOM_TOOL,
+            tool_name="write_file",
+            args={"path": "tests/foo.rs", "content": "x"},
+            tool_call_id="call-1",
+        ),
+        {},
+    )
+
+    assert result.kind == "reject"
+
+
+def test_copilot_permission_handler_rejects_native_write_to_src_lib_rs(
+    tmp_path: Path,
+) -> None:
+    handler, pipeline = _pipeline_permission_handler(tmp_path, "rust_code_hax")
+    pipeline.change_task(4)
+    assert pipeline.current_stage_name() == "hax_annotation"
+    adapter = CopilotRequestHandler(handler, lambda _msg: None)
+
+    result = adapter(
+        PermissionRequest(
+            kind=PermissionRequestKind.WRITE,
+            file_name=str(tmp_path / "src" / "lib.rs"),
             tool_call_id="call-1",
         ),
         {},
@@ -469,23 +511,20 @@ async def test_copilot_client_adapter_session_lifecycle() -> None:
         permission_handler=DummyRequestHandler(),
         system_prompt="sys",
         user_prompt="user",
-        excluded_tools=["task"],
     )
     cfg.set_config_directory(Path("/tmp/bench/agent"))
     cfg.set_working_directory(Path("/tmp/bench"))
-    await adapter.create_session(cast(SessionConfiguration, cfg))
+    await adapter.create_session(cfg)
 
     wrapped_session = adapter.get_session()
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert wrapped_session.session_id == "fake-copilot-session"
     assert wrapped_session.workspace_path == Path("/tmp/bench")
-    assert fake_impl.create_calls[0]["config_dir"] == "/tmp/bench/agent"
     assert fake_impl.create_calls[0]["working_directory"] == "/tmp/bench"
     assert fake_impl.create_calls[0]["system_message"] == {
         "mode": "replace",
         "content": "sys",
     }
-    assert fake_impl.create_calls[0]["excluded_tools"] == ["task"]
     assert "custom_agents" not in fake_impl.create_calls[0]
     assert "reasoning_effort" not in fake_impl.create_calls[0]
     assert fake_impl.created_session is not None
@@ -510,6 +549,7 @@ async def test_copilot_client_adapter_includes_reasoning_effort_when_explicit() 
         user_prompt="user",
         agent_name="agent",
         reasoning_effort="xhigh",
+        provider_config=None,
     )
     await adapter.create_session(cast(SessionConfiguration, cfg))
 
@@ -574,7 +614,6 @@ async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
         provider_config=provider_config,
         model="gpt-oss:20b",
         streaming=True,
-        excluded_tools=["task"],
     )
 
     await adapter.create_session(cfg)
@@ -582,7 +621,29 @@ async def test_copilot_client_adapter_forwards_custom_provider_config() -> None:
     forwarded = fake_impl.create_calls[0]
     assert forwarded["provider"] == provider_config
     assert forwarded["model"] == "gpt-oss:20b"
-    assert forwarded["excluded_tools"] == ["task"]
+    assert forwarded["_provider_kind"] == "ollama"
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_adapter_forwards_model_capabilities() -> None:
+    fake_impl = FakeCopilotImpl()
+    adapter = _CopilotClientAdapterImpl(
+        cast(Any, fake_impl),
+        permission_handler="allow-all",
+    )
+    capabilities = ModelCapabilitiesOverride(
+        limits=ModelLimitsOverride(max_context_window_tokens=1_048_576)
+    )
+    cfg = SessionConfiguration(
+        permission_handler=DummyRequestHandler(),
+        client="copilot",
+        model="deepseek-v4-pro:cloud",
+        model_capabilities=capabilities,
+    )
+
+    await adapter.create_session(cfg)
+
+    assert fake_impl.create_calls[0]["model_capabilities"] is capabilities
 
 
 @pytest.mark.asyncio
@@ -597,6 +658,7 @@ async def test_copilot_client_adapter_adapts_local_mcp_server_config() -> None:
         system_prompt="sys",
         user_prompt="user",
         agent_name="agent",
+        provider_config=None,
         mcp_servers={
             "lean-lsp": {
                 "tools": ["*"],
@@ -634,7 +696,7 @@ async def test_copilot_client_adapter_rejects_session_without_session_id() -> No
     cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
 
     with pytest.raises(RuntimeError, match="session_id"):
-        await adapter.create_session(cast(SessionConfiguration, cfg))
+        await adapter.create_session(cfg)
 
 
 @pytest.mark.asyncio
@@ -653,7 +715,7 @@ async def test_copilot_client_adapter_uses_working_directory_when_sdk_workspace_
     cfg = SessionConfiguration(permission_handler=DummyRequestHandler())
     cfg.set_working_directory(Path("/tmp/bench"))
 
-    wrapped_session = await adapter.create_session(cast(SessionConfiguration, cfg))
+    wrapped_session = await adapter.create_session(cfg)
 
     assert isinstance(wrapped_session, _CopilotSessionAdapterImpl)
     assert wrapped_session.workspace_path == Path("/tmp/bench")

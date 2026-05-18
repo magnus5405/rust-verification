@@ -16,7 +16,7 @@ class TestChatInput(Input):
 
     def on_key(self, event: Key) -> None:
         screen = cast(Any, self.screen)
-        if event.key == "q":
+        if event.key == "ctrl+q":
             event.stop()
             self.screen.run_worker(screen.action_quit())
         elif event.key == "ctrl+s":

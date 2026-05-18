@@ -7,14 +7,13 @@ reused by any model/SDK integration through a shared factory interface.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from pydantic import BaseModel
 
 from src.benchmark.pipeline import Pipeline, PipelineStageRecord
 from src.models.tooldefs import helpers as tool_helpers
 from src.models.tooldefs.helpers import (
-    SpecialistRunner,
     annotate_hax_subagent_content,
     default_lake_dir,
     ensure_hax_lakefile,
@@ -25,6 +24,9 @@ from src.models.tooldefs.helpers import (
     rust_tests_bypass_library_coverage,
     safe_resolve,
 )
+
+if TYPE_CHECKING:
+    from src.benchmark.orchestration.specialist_runner import SpecialistRunner
 
 
 GLOBAL_ALLOWED_TOOLS: set[str] = {
@@ -38,12 +40,14 @@ GLOBAL_ALLOWED_TOOLS: set[str] = {
     "list_files",
     "skill",
     "sql",
-    "task",
     "view",
     "list_tasks",
     "get_current_task_description",
     "advance_to_next_task",
-    "return_to_previous_task",}
+    "return_to_previous_task",
+    "list_previous_task_summaries",
+    "get_task_summary",
+    "task_handoff_summary"}
 
 class ToolDef:
     def __init__(
@@ -73,7 +77,7 @@ class ToolRuntime:
     def __init__(
         self,
         workspace: Path,
-        specialist_runner: SpecialistRunner | None = None,
+        specialist_runner: Callable[[str, str], Awaitable[Any]] | None = None,
         metrics: Any | None = None,
         logger: Callable[[str], None] | None = None,
         on_output: Callable[[str], None] | None = None,
@@ -84,37 +88,17 @@ class ToolRuntime:
         self.ws = workspace.resolve()
         self.specialist_runner = specialist_runner
         self.metrics = metrics
-        self.logger = logger or _noop_logger
+        self.logger = logger if logger is not None else _noop_logger
         self.on_output = on_output
         self.pipeline = pipeline
         self.record = self.pipeline.record
 
 
-def create_benchmark_tools(
-    workspace: Path,
-    pipeline_mode: str,
-    logger: Callable[[str], None] | None = None,
-    on_output: Callable[[str], None] | None = None,
-    specialist_runner: SpecialistRunner | None = None,
-    metrics: Any | None = None,
-) -> tuple[list[ToolDef], Pipeline]:
-    """Return benchmark tools bound to *workspace* and the pipeline state."""
-    ws = workspace.resolve()
-    pipeline = Pipeline.load(pipeline_mode, ws)
-
-    runtime = ToolRuntime(
-        workspace=ws,
-        specialist_runner=specialist_runner,
-        metrics=metrics,
-        on_output=on_output,
-        logger=logger or _noop_logger,
-        pipeline=pipeline,
-    )
-
-    # Imported lazily to avoid circular imports (tooldefs import ToolRuntime).
+def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
+    from src.models.tooldefs.hax_toolchain import hax_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
@@ -128,25 +112,60 @@ def create_benchmark_tools(
         subagent_write_rust_property_tests_tool,
         subagent_write_rust_tests_tool,
     )
+    from src.models.tooldefs.task_handoff_summary import (
+        get_task_summary_tool,
+        list_previous_task_summaries_tool,
+        task_handoff_summary_tool,
+    )
     from src.models.tooldefs.write_file import write_file_tool
 
-    tool_defs = [
-        subagent_generate_rust_tests(runtime),
-        subagent_write_rust_tests_tool(runtime),
-        subagent_write_rust_property_tests_tool(runtime),
-        subagent_add_hax_annotations_tool(runtime),
-        cargo_hax_into_lean_tool(runtime),
-        cargo_build_tool(runtime),
-        cargo_test_tool(runtime),
-        lake_build_tool(runtime),
-        write_file_tool(runtime),
-        read_file_tool(runtime),
-        list_files_tool(runtime),
-        get_current_task_description_tool(runtime),
-        list_tasks_tool(runtime),
-        advance_to_next_task_tool(runtime),
-        return_to_previous_task_tool(runtime),
+    tool_defs: list[Callable[[ToolRuntime], ToolDef]] = [
+        subagent_generate_rust_tests,
+        subagent_write_rust_tests_tool,
+        subagent_write_rust_property_tests_tool,
+        subagent_add_hax_annotations_tool,
+        cargo_hax_into_lean_tool,
+        cargo_build_tool,
+        cargo_test_tool,
+        hax_toolchain_tool,
+        lake_build_tool,
+        write_file_tool,
+        read_file_tool,
+        list_files_tool,
+        get_current_task_description_tool,
+        list_tasks_tool,
+        advance_to_next_task_tool,
+        return_to_previous_task_tool,
+        list_previous_task_summaries_tool,
+        task_handoff_summary_tool,
+        get_task_summary_tool,
     ]
+    return tool_defs
+
+
+def create_benchmark_tools(
+    workspace: Path,
+    pipeline_mode: str,
+    tool_names: set[str],
+    pipeline: Pipeline,
+    specialist_runner: SpecialistRunner,
+    logger: Callable[[str], None] | None = None,
+    on_output: Callable[[str], None] | None = None,
+) -> tuple[list[ToolDef], Pipeline]:
+    """Return benchmark tools bound to *workspace* and the pipeline state."""
+    ws = workspace.resolve()
+
+    runtime = ToolRuntime(
+        workspace=ws,
+        specialist_runner=specialist_runner,
+        on_output=on_output,
+        logger=logger or _noop_logger,
+        pipeline=pipeline,
+    )
+
+    unbound_tool_defs = initialize_tool_defs()
+    initialized_tool_defs = [tool_def_fn(runtime) for tool_def_fn in unbound_tool_defs]
+    tool_defs = [tool_def for tool_def in initialized_tool_defs if tool_def.name in tool_names]
 
     return tool_defs, pipeline
 

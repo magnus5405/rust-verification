@@ -1,5 +1,5 @@
 """Typed models used by the Textual UI package."""
-
+# mypy: ignore-errors
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -67,6 +67,7 @@ class ProviderSettings:
     base_url: str = ""
     model: str = ""
     reasoning_effort: str | None = None
+    subagent_profile_id: str | None = None
     wire_api: str = ""
     bearer_token: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
@@ -79,6 +80,9 @@ class ProviderSettings:
         reasoning_effort = (
             str(data.get("reasoning_effort", "") or "") if "reasoning_effort" in data else None
         )
+        subagent_profile_id = data.get("subagent_profile_id")
+        if not isinstance(subagent_profile_id, str) or not subagent_profile_id.strip():
+            subagent_profile_id = None
         return cls(
             type=str(data.get("type", "copilot") or "copilot"),
             enabled=bool(data.get("enabled", False)),
@@ -86,6 +90,7 @@ class ProviderSettings:
             base_url=str(data.get("base_url", "") or ""),
             model=str(data.get("model", "") or ""),
             reasoning_effort=reasoning_effort,
+            subagent_profile_id=subagent_profile_id,
             wire_api=str(data.get("wire_api", "") or ""),
             bearer_token=str(data.get("bearer_token", "") or ""),
             extra=dict(extra) if isinstance(extra, dict) else {},
@@ -103,6 +108,8 @@ class ProviderSettings:
             payload["base_url"] = self.base_url
         if self.reasoning_effort is not None:
             payload["reasoning_effort"] = self.reasoning_effort
+        if self.subagent_profile_id:
+            payload["subagent_profile_id"] = self.subagent_profile_id
         if self.wire_api:
             payload["wire_api"] = self.wire_api
         if self.bearer_token:
@@ -110,6 +117,115 @@ class ProviderSettings:
         if self.extra:
             payload["extra"] = dict(self.extra)
         return payload
+
+
+@dataclass(slots=True)
+class ResolvedSdkConfig:
+    """Runtime SDK settings after persisted values and environment fallback."""
+
+    sdk_id: str
+    enabled: bool = False
+    api_key: str = ""
+    model: str = ""
+    reasoning_effort: str | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "enabled": self.enabled,
+            "api_key": self.api_key,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "extra": dict(self.extra),
+        }
+        return payload
+
+
+@dataclass(init=False, slots=True)
+class ResolvedProviderConfig:
+    """Runtime provider-profile settings used by TUI and benchmark sessions."""
+
+    provider_id: str
+    type: str
+    enabled: bool
+    api_key: str
+    base_url: str
+    model: str
+    reasoning_effort: str | None
+    subagent_profile_id: str | None
+    wire_api: str
+    bearer_token: str
+    extra: dict[str, Any]
+
+    def __init__(
+        self,
+        provider_id: str,
+        type: str = "copilot",
+        *,
+        enabled: bool = False,
+        api_key: str | None = "",
+        base_url: str | None = "",
+        model: str | None = "",
+        reasoning_effort: str | None = None,
+        subagent_profile_id: str | None = None,
+        wire_api: str | None = "",
+        bearer_token: str | None = "",
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        self.provider_id = provider_id
+        self.type = type or "copilot"
+        self.enabled = enabled
+        self.api_key = api_key or ""
+        self.base_url = base_url or ""
+        self.model = model or ""
+        self.reasoning_effort = reasoning_effort
+        self.subagent_profile_id = subagent_profile_id
+        self.wire_api = wire_api or ""
+        self.bearer_token = bearer_token or ""
+        self.extra = dict(extra or {})
+
+    @property
+    def provider_kind(self) -> str:
+        return self.type
+
+    @property
+    def profile_id(self) -> str:
+        return self.provider_id
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "provider_id": self.provider_id,
+            "type": self.type,
+            "enabled": self.enabled,
+            "api_key": self.api_key,
+            "base_url": self.base_url,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "subagent_profile_id": self.subagent_profile_id,
+            "wire_api": self.wire_api,
+            "bearer_token": self.bearer_token,
+            "extra": dict(self.extra),
+        }
+        return payload
+
+
+def _default_resolved_sdk_map() -> dict[str, ResolvedSdkConfig]:
+    return {"copilot": ResolvedSdkConfig(sdk_id="copilot")}
+
+
+def _default_resolved_provider_map() -> dict[str, ResolvedProviderConfig]:
+    return {"default": ResolvedProviderConfig(provider_id="default", type="copilot")}
+
+
+@dataclass(slots=True)
+class ResolvedAppConfig:
+    """Runtime app settings with environment fallback applied."""
+
+    selected_sdk: str = "copilot"
+    selected_provider: str = "default"
+    verification_method: str = "aeneas"
+    sdks: dict[str, ResolvedSdkConfig] = field(default_factory=_default_resolved_sdk_map)
+    providers: dict[str, ResolvedProviderConfig] = field(default_factory=_default_resolved_provider_map)
 
 
 @dataclass(slots=True)
@@ -129,7 +245,8 @@ class TuiSettings:
 
     def get_provider(self, provider_id: str) -> ProviderSettings:
         if provider_id not in self.providers:
-            self.providers[provider_id] = ProviderSettings(type=provider_id)
+            provider_type = "copilot" if provider_id == "default" else provider_id
+            self.providers[provider_id] = ProviderSettings(type=provider_type)
         return self.providers[provider_id]
 
     def to_dict(self) -> dict[str, Any]:
@@ -184,55 +301,7 @@ class TuiSettings:
         return settings
 
 
-@dataclass(slots=True)
-class ResolvedSdkConfig:
-    """Runtime settings for a single SDK after fallback resolution."""
-
-    sdk_id: str
-    enabled: bool = False
-    api_key: str = ""
-    model: str = ""
-    reasoning_effort: str = ""
-    extra: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass(slots=True)
-class ResolvedProviderConfig:
-    """Runtime settings for one provider profile after fallback resolution."""
-
-    provider_id: str
-    type: str = "copilot"
-    enabled: bool = False
-    api_key: str = ""
-    base_url: str = ""
-    model: str = ""
-    reasoning_effort: str = ""
-    wire_api: str = ""
-    bearer_token: str = ""
-    extra: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass(slots=True)
-class ResolvedAppConfig:
-    """Runtime application settings after persisted and env fallback resolution."""
-
-    selected_sdk: str = "copilot"
-    selected_provider: str = "default"
-    verification_method: str = "aeneas"
-    sdks: dict[str, ResolvedSdkConfig] = field(default_factory=dict)
-    providers: dict[str, ResolvedProviderConfig] = field(default_factory=dict)
-
-    @property
-    def active_sdk(self) -> ResolvedSdkConfig:
-        if self.selected_sdk not in self.sdks:
-            self.sdks[self.selected_sdk] = ResolvedSdkConfig(sdk_id=self.selected_sdk)
-        return self.sdks[self.selected_sdk]
-
-    @property
-    def active_provider(self) -> ResolvedProviderConfig:
-        if self.selected_provider not in self.providers:
-            self.providers[self.selected_provider] = ResolvedProviderConfig(
-                provider_id=self.selected_provider,
-                type=self.selected_provider,
-            )
-        return self.providers[self.selected_provider]

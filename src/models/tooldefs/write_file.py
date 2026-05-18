@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from typing import Any
-
+import time
 from pydantic import BaseModel, Field
 
 
-from src.models.tooldefs.helpers import bump_lean_lsp_invalidation, safe_resolve
+from src.models.tooldefs.helpers import (
+    add_pipeline_notification,
+    bump_lean_lsp_invalidation,
+    safe_resolve,
+)
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
@@ -66,6 +70,8 @@ def only_adds_hax_annotations(existing_lines: list[str], new_lines: list[str]) -
 
 
 async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str, Any]:
+    start_time_seconds = time.monotonic()
+
     target = safe_resolve(runtime.ws, params.path)
     target.parent.mkdir(parents=True, exist_ok=True)
     normalized_path = str(target.relative_to(runtime.ws)).replace("\\", "/")
@@ -86,30 +92,30 @@ async def write_file(runtime: ToolRuntime, params: WriteFileParams) -> dict[str,
             existing_lines,
             new_lines,
         ):
-            runtime.record(
+            outcome = runtime.record(
                 tool_name="write_file",
                 exit_code=1,
                 stdout=normalized_path,
                 stderr="Attempt to write lib.rs with additional lines that are not Hax annotations.\n"
                 "        Hax-annotation should only be done by inserting new lines containing the annotations.",
+                duration_seconds=time.monotonic() - start_time_seconds,
             )
-            return {"status": "error", "path": normalized_path}
+            return add_pipeline_notification(
+                {"status": "error", "path": normalized_path},
+                outcome,
+            )
 
     target.write_text(params.content, encoding="utf-8")
     bump_lean_lsp_invalidation(runtime.ws, target)
 
-    if normalized_path.startswith("src/") and hasattr(runtime.pipeline, "on_src_written"):
-        runtime.pipeline.on_src_written()
-    elif normalized_path.startswith("tests/") and hasattr(runtime.pipeline, "on_tests_written"):
-        runtime.pipeline.on_tests_written()
-
-    runtime.record(
+    outcome = runtime.record(
         tool_name="write_file",
         exit_code=0,
         stdout=normalized_path,
         stderr="",
+        duration_seconds=time.monotonic() - start_time_seconds,
     )
-    return {"status": "ok", "path": normalized_path}
+    return add_pipeline_notification({"status": "ok", "path": normalized_path}, outcome)
 
 
 def write_file_tool(runtime: ToolRuntime) -> ToolDef:

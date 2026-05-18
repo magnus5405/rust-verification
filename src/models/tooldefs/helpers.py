@@ -22,6 +22,13 @@ _LEAN_PROJECT_CONTROL_FILES = {
     "lean-toolchain",
 }
 
+_LEAN_SHARED_BUILD_CACHE_ROOT = Path(
+    os.environ.get(
+        "LEAN_BENCHMARK_BUILD_CACHE_DIR",
+        str(Path.home() / ".cache" / "lean-benchmark-builds"),
+    )
+)
+
 
 def normalize_lean_project_path(project_path: str | Path) -> Path:
     """Return a canonical Lean project root or raise a clear workspace error."""
@@ -267,6 +274,10 @@ async def run_cmd(
 
         try:
             stdout_str = await asyncio.wait_for(tail_log_and_wait(), timeout=timeout)
+        except asyncio.CancelledError:
+            proc.kill()
+            await proc.wait()
+            raise
         except asyncio.TimeoutError:
             proc.kill()
             return with_dur(
@@ -287,6 +298,10 @@ async def run_cmd(
     if on_output is None:
         try:
             stdout_bytes, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.CancelledError:
+            proc.kill()
+            await proc.wait()
+            raise
         except asyncio.TimeoutError:
             proc.kill()
             return with_dur(
@@ -328,6 +343,10 @@ async def run_cmd(
             timeout=timeout,
         )
         await proc.wait()
+    except asyncio.CancelledError:
+        proc.kill()
+        await proc.wait()
+        raise
     except asyncio.TimeoutError:
         proc.kill()
         return with_dur(
@@ -350,8 +369,21 @@ async def run_cmd(
 def format_result(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Format tool result based on exit code."""
     if raw["exit_code"] == 0:
-        return {"exit_code": 0, "stdout": raw.get("stdout", "")}
+        result: Dict[str, Any] = {"exit_code": 0, "stdout": raw.get("stdout", "")}
+        if raw.get("pipeline", {}).get("message"):
+            result["pipeline"] = raw["pipeline"]
+        return result
+    if not raw.get("pipeline", {}).get("message"):
+        raw.pop("pipeline", None)
     return raw
+
+
+def add_pipeline_notification(result: Dict[str, Any], outcome: Any) -> Dict[str, Any]:
+    """Attach pipeline transition info only when it has a user-visible message."""
+    pipeline = outcome.to_dict()
+    if pipeline.get("message"):
+        result["pipeline"] = pipeline
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -406,306 +438,13 @@ def rust_tests_bypass_library_coverage(tests_src: str) -> bool:
     return False
 
 
-_PUB_FN_RE = re.compile(
-    r"^\s*pub\s+fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
-    r"(?:\s*<[^>\n]*>)?\s*\((?P<args>[^)]*)\)"
-    r"(?:\s*->\s*(?P<ret>[^\{]+))?",
-    re.MULTILINE,
-)
-
-_FN_RE = re.compile(
-    r"^\s*(?:pub(?:\([^)]*\))?\s+)?fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
-    r"(?:\s*<[^>\n]*>)?\s*\((?P<args>[^)]*)\)"
-    r"(?:\s*->\s*(?P<ret>[^\{]+))?",
-    re.MULTILINE,
-)
-
 _HAX_ANNOTATION_FN_RE = re.compile(
     r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?"
     r"(?:unsafe\s+)?(?:extern\s+\"[^\"]+\"\s+)?fn\s+",
 )
 
-_INTEGER_RUST_TYPES = {
-    "u8",
-    "u16",
-    "u32",
-    "u64",
-    "u128",
-    "usize",
-    "i8",
-    "i16",
-    "i32",
-    "i64",
-    "i128",
-    "isize",
-}
-
-
-def sample_value_for_rust_type(type_name: str) -> str:
-    """Return a conservative sample value for a Rust type string."""
-    t = type_name.strip()
-    if not t:
-        return "Default::default()"
-    if t in {"u8", "u16", "u32", "u64", "u128", "usize"}:
-        return "1"
-    if t in {"i8", "i16", "i32", "i64", "i128", "isize"}:
-        return "1"
-    if t in {"f32", "f64"}:
-        return "1.0"
-    if t == "bool":
-        return "true"
-    if t == "char":
-        return "'a'"
-    if t == "String":
-        return 'String::from("sample")'
-    if t == "&str":
-        return '"sample"'
-    if t.startswith("&"):
-        if t.startswith("&["):
-            # Works for borrowed arrays/slices in simple generated tests.
-            return "&[1u8, 2u8, 3u8]"
-        if "str" in t:
-            return '"sample"'
-        return "&1"
-    if t.startswith("Option<"):
-        return "None"
-    if t.startswith("Vec<"):
-        return "Vec::new()"
-    if t.startswith("[") and t.endswith("]"):
-        return "[]"
-    return "Default::default()"
-
-
-def extract_public_functions(source: str) -> list[dict[str, Any]]:
-    """Extract public function signatures from src/lib.rs for test generation."""
-    functions: list[dict[str, Any]] = []
-    for match in _PUB_FN_RE.finditer(source):
-        name = match.group("name").strip()
-        args_src = (match.group("args") or "").strip()
-        ret = (match.group("ret") or "").strip()
-        args: list[tuple[str, str]] = []
-        if args_src:
-            for part in args_src.split(","):
-                item = part.strip()
-                if not item or item == "self" or item.startswith("&self"):
-                    continue
-                if ":" not in item:
-                    continue
-                arg_name, arg_type = item.split(":", 1)
-                args.append((arg_name.strip(), arg_type.strip()))
-        functions.append({"name": name, "args": args, "ret": ret})
-    return functions
-
-
-def extract_all_functions(source: str) -> list[dict[str, Any]]:
-    """Extract top-level function signatures from src/lib.rs for private-unit tests."""
-    functions: list[dict[str, Any]] = []
-    for match in _FN_RE.finditer(source):
-        name = match.group("name").strip()
-        args_src = (match.group("args") or "").strip()
-        ret = (match.group("ret") or "").strip()
-        args: list[tuple[str, str]] = []
-        if args_src:
-            for part in args_src.split(","):
-                item = part.strip()
-                if not item or item == "self" or item.startswith("&self"):
-                    continue
-                if ":" not in item:
-                    continue
-                arg_name, arg_type = item.split(":", 1)
-                args.append((arg_name.strip(), arg_type.strip()))
-        functions.append({"name": name, "args": args, "ret": ret})
-    return functions
-
-
-def generate_property_tests_subagent_content(workspace: Path, lib_source: str) -> str:
-    """Generate baseline property tests with proptest and meaningful invariants."""
-    crate_name = cargo_crate_name(workspace)
-    functions = extract_public_functions(lib_source)
-    if not functions:
-        functions = extract_all_functions(lib_source)
-
-    lines: list[str] = [
-        f"use {crate_name}::*;",
-        "use proptest::prelude::*;",
-        "",
-        "// Auto-generated by specialist property-test subagent.",
-        "proptest! {",
-    ]
-
-    generated_any = False
-    for index, fn_info in enumerate(functions, start=1):
-        fn_name = fn_info["name"]
-        args: list[tuple[str, str]] = fn_info["args"]
-        arg_bindings: list[str] = []
-        call_args: list[str] = []
-        supports = True
-        for arg_idx, (_, arg_type) in enumerate(args, start=1):
-            t = arg_type.strip().replace("&", "").replace("mut ", "").strip()
-            var_name = f"arg_{arg_idx}"
-            if t in {"u8", "u16", "u32", "u64", "u128", "usize"}:
-                strategy = f"any::<{t}>()"
-            elif t in {"i8", "i16", "i32", "i64", "i128", "isize"}:
-                strategy = f"any::<{t}>()"
-            elif t in {"bool", "f32", "f64"}:
-                strategy = f"any::<{t}>()"
-            else:
-                supports = False
-                break
-            arg_bindings.append(f"{var_name} in {strategy}")
-            call_args.append(var_name)
-
-        if not supports:
-            continue
-
-        generated_any = True
-        call_expr = f"{fn_name}({', '.join(call_args)})" if call_args else f"{fn_name}()"
-        signature = ", ".join(arg_bindings)
-        lines.extend(
-            [
-                "    #[test]",
-                f"    fn generated_prop_{fn_name}_deterministic_{index}({signature}) {{",
-                f"        let first = {call_expr};",
-                f"        let second = {call_expr};",
-                "        prop_assert_eq!(first, second);",
-                "    }",
-                "",
-            ]
-        )
-
-    if not generated_any:
-        lines.extend(
-            [
-                "    #[test]",
-                "    fn generated_prop_smoke_equivalence(_x in any::<u8>()) {",
-                "        prop_assert_eq!(1u8 + 1u8, 2u8);",
-                "    }",
-                "",
-            ]
-        )
-
-    lines.append("}")
-    return "\n".join(lines) + "\n"
-
-
-def is_integer_type(type_name: str) -> bool:
-    """Return True when *type_name* is a Rust integer type (possibly borrowed)."""
-    t = type_name.strip().replace("mut ", "").replace("&", "").strip()
-    return t in _INTEGER_RUST_TYPES
-
-
-def semantic_test_cases(
-    fn_name: str,
-    args: list[tuple[str, str]],
-) -> list[tuple[str, str, str]]:
-    """Return small, concrete semantic assertions for common arithmetic APIs."""
-    name = fn_name.lower()
-    arg_types = [arg_type for _, arg_type in args]
-
-    if name in {"inc", "increment"} and len(arg_types) == 1 and is_integer_type(arg_types[0]):
-        return [
-            ("increments_zero", f"{fn_name}(0)", "1"),
-            ("increments_small", f"{fn_name}(41)", "42"),
-        ]
-
-    if name in {"dec", "decrement"} and len(arg_types) == 1 and is_integer_type(arg_types[0]):
-        return [
-            ("decrements_one", f"{fn_name}(1)", "0"),
-            ("decrements_small", f"{fn_name}(9)", "8"),
-        ]
-
-    if (
-        name in {"add", "sum", "plus"}
-        and len(arg_types) == 2
-        and all(is_integer_type(t) for t in arg_types)
-    ):
-        return [
-            ("adds_basic", f"{fn_name}(1, 2)", "3"),
-            ("adds_zero", f"{fn_name}(7, 0)", "7"),
-        ]
-
-    if (
-        name in {"sub", "subtract", "minus"}
-        and len(arg_types) == 2
-        and all(is_integer_type(t) for t in arg_types)
-    ):
-        return [
-            ("subtracts_basic", f"{fn_name}(3, 1)", "2"),
-            ("subtracts_zero", f"{fn_name}(5, 0)", "5"),
-        ]
-
-    if (
-        name in {"mul", "multiply", "times"}
-        and len(arg_types) == 2
-        and all(is_integer_type(t) for t in arg_types)
-    ):
-        return [
-            ("multiplies_basic", f"{fn_name}(3, 4)", "12"),
-            ("multiplies_zero", f"{fn_name}(7, 0)", "0"),
-        ]
-
-    if (
-        len(arg_types) == 2
-        and (
-            "array" in name
-            or "access" in name
-            or "index" in name
-            or (name.startswith("get") and len(name) > 3)
-        )
-        and arg_types[0].strip().startswith("&[")
-        and is_integer_type(arg_types[1])
-    ):
-        return [
-            ("access_first", f"{fn_name}(&[10u8, 20u8, 30u8], 0)", "10"),
-            ("access_last", f"{fn_name}(&[10u8, 20u8, 30u8], 2)", "30"),
-        ]
-
-    if (
-        ("division" in name or "div" in name)
-        and len(arg_types) == 2
-        and all(is_integer_type(t) for t in arg_types)
-    ):
-        return [
-            ("division_identity", f"{fn_name}(27, 1)", "27"),
-            ("division_halving_5x", f"{fn_name}(64, 2)", "2"),
-        ]
-
-    return []
-
-
-def is_smoke_like_test_content(content: str) -> bool:
-    """Return True when generated tests look like smoke-only tests."""
-    lower = content.lower()
-    has_test_attr = "#[test]" in content
-    has_assert_eq = "assert_eq!" in content
-    has_trivial_assert_true = "assert!(true)" in lower
-    return has_test_attr and (has_trivial_assert_true or not has_assert_eq)
-
 
 SpecialistRunner = Callable[[str, str], Awaitable[Dict[str, Any]]]
-
-
-def workspace_has_tests(workspace: Path) -> bool:
-    """Return True when the benchmark workspace currently contains Rust tests."""
-    tests_dir = workspace / "tests"
-    if tests_dir.is_dir():
-        for tf in tests_dir.rglob("*.rs"):
-            content = tf.read_text(encoding="utf-8", errors="replace")
-            if "#[test]" in content:
-                return True
-
-    lib_rs = workspace / "src" / "lib.rs"
-    if lib_rs.exists():
-        src = lib_rs.read_text(encoding="utf-8", errors="replace")
-        if "#[test]" in src:
-            return True
-
-    return False
-
-
-def source_has_hax_annotations(source: str) -> bool:
-    """Return True when the source text already contains hax annotations."""
-    return "hax_lib::" in source
 
 
 def annotate_hax_subagent_content(lib_source: str) -> tuple[str, str, int]:
@@ -843,12 +582,6 @@ LEAN_HAX_WARMUP_ROOT: Path = Path(
 LEAN_HAX_WARMUP_PACKAGES: Path = LEAN_HAX_WARMUP_ROOT / ".lake" / "packages"
 _LEAN_LAKE_ARTIFACT_CACHE_DIR = Path(
     os.environ.get("LEAN_LAKE_CACHE_DIR", str(Path.home() / ".cache" / "lean-lake-artifacts"))
-)
-_LEAN_SHARED_BUILD_CACHE_ROOT = Path(
-    os.environ.get(
-        "LEAN_BENCHMARK_BUILD_CACHE_DIR",
-        str(Path.home() / ".cache" / "lean-benchmark-builds"),
-    )
 )
 
 

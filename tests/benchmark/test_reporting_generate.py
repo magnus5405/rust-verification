@@ -13,7 +13,7 @@ pytest.importorskip("pandas")
 from src.benchmark.reporting.report import ReportConfig, generate_report  # noqa: E402
 
 
-def _metrics(score: float) -> dict:
+def _metrics(score: float) -> dict[str, object]:
     return {
         "meta": {"task_id": "t1", "input_type": "rust_code", "model": "m1"},
         "model": "m1",

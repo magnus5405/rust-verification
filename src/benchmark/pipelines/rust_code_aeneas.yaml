@@ -5,7 +5,7 @@ steps:
     skills: []
     allowed_paths: []
     allowed_files: []
-    goal: NONE
+    goal: read_file
   - stage_name: cargo_build
     tools:
       - cargo_build
@@ -17,9 +17,7 @@ steps:
     tools:
       - write_file
       - subagent_generate_rust_tests
-    skills:
-      - subagent_write_rust_tests
-      - subagent_write_rust_property_tests
+    skills: []
     allowed_paths: []
     allowed_files:
       - tests/test_unit.rs

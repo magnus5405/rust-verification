@@ -24,6 +24,11 @@ def apply_input_mode(app: "BenchmarkApp", button_id: str) -> None:
         predefined_select.display = False
         predefined_select.disabled = True
         configure_nl_input(text_area)
+    elif button_id == "rb-crate":
+        app.state.input_mode = "cargo_crate"
+        predefined_select.display = False
+        predefined_select.disabled = True
+        configure_rust_input(text_area)
     elif button_id == "rb-predefined":
         app.state.input_mode = "predefined_task"
         predefined_select.display = True

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import Any
 
 from src.benchmark.aggregate import aggregate_batch, compute_flaky_rate
 
@@ -19,7 +21,7 @@ def _metrics(
     coverage: float = 0.8,
     tokens: int = 100,
     elapsed: float = 12.0,
-) -> dict:
+) -> dict[str, Any]:
     return {
         "lean": {"lean_valid": lean_valid},
         "pipeline": {
@@ -42,7 +44,7 @@ def test_flaky_rate() -> None:
     assert compute_flaky_rate(0, 0) == 0.0
 
 
-def test_aggregate_batch_success_rates(tmp_path) -> None:
+def test_aggregate_batch_success_rates(tmp_path: Path) -> None:
     batch = tmp_path / "batch"
     run_dirs = []
     for i in range(4):

@@ -10,6 +10,7 @@ def build_rust_input() -> TextArea:
         theme="monokai",
         show_line_numbers=True,
         soft_wrap=True,
+        tooltip="Benchmark task",
     )
 
 

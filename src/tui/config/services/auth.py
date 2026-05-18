@@ -1,11 +1,11 @@
 """SDK-backed auth and quick-chat providers used by the config TUI."""
 
+# mypy: ignore-errors
 from __future__ import annotations
 
-import json
-import urllib.request
-from typing import Any, Callable
+from typing import Callable
 
+from src.models.config.config import SettingsManager
 from src.models.model_interface import (
     ConfigChatSessionEvent,
     ConfigChatSessionInterface,
@@ -22,46 +22,34 @@ from src.models.model_interface import (
     ToolRequestResult,
     ToolRequestResultKind,
 )
-from src.models.provider_profiles import copilot_provider_config_for_provider
+from src.models.provider_profiles import copilot_provider_config_for_provider, normalize_provider_type
 from src.tui.config.services.provider_models import discover_provider_models
 from src.tui.models import ResolvedProviderConfig
-from src.tui.settings import resolve_runtime_settings
 
 
-def _get_sdk_api_key(sdk_id: str) -> str:
-    """Resolve an SDK token from persistent settings or environment fallback."""
-
-    resolved = resolve_runtime_settings()
-    token = resolved.sdks.get(sdk_id, None)
-    if token and token.api_key:
-        return token.api_key
-    provider = resolved.providers.get(sdk_id, None)
-    if provider and provider.api_key:
-        return provider.api_key
-    if sdk_id == "copilot":
-        raise EnvironmentError(
-            "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
-        )
-    raise EnvironmentError(f"{sdk_id} credentials are not configured.")
-
-
-def _fetch_github_user(token: str) -> str | None:
-    """Fetch GitHub username using the token via REST API."""
-
-    request = urllib.request.Request(
-        "https://api.github.com/user",
-        headers={
-            "Authorization": f"token {token}",
-            "Accept": "application/vnd.github+json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            data: dict[str, Any] = json.loads(response.read())
-            login = data.get("login")
-            return str(login) if isinstance(login, str) else None
-    except Exception:
-        return None
+def _validate_provider_credentials(provider: ResolvedProviderConfig) -> None:
+    """Validate that required credentials are configured for the provider type.
+    
+    Raises EnvironmentError if required credentials are missing.
+    """
+    provider_type = normalize_provider_type(provider.type)
+    
+    if provider_type == "copilot":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "GITHUB_TOKEN not set. Add it in the Configuration screen or .env in the project root."
+            )
+    elif provider_type == "openai":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "OpenAI API key is required. Add it in the Configuration screen or set OPENAI_API_KEY environment variable."
+            )
+    elif provider_type == "anthropic":
+        if not provider.api_key:
+            raise EnvironmentError(
+                "Anthropic API key is required. Add it in the Configuration screen or set ANTHROPIC_API_KEY environment variable."
+            )
+    # ollama and openai-compatible don't require API keys (just need endpoint/base_url)
 
 
 class _AllowAllToolRequestHandler(ToolRequestHandler):
@@ -109,7 +97,7 @@ class _SdkConfigChatSession(ConfigChatSessionInterface):
         self._sdk_session.on(_on_sdk_event)
 
     async def send_and_wait(self, prompt: str) -> None:
-        await self._sdk_session.send_and_wait({"prompt": prompt, "timeout": 30.0})
+        await self._sdk_session.send_and_wait({"prompt": prompt, "timeout": 120.0})
 
 
 class SdkConfigModelProvider(ConfigModelInterface):
@@ -132,7 +120,11 @@ class SdkConfigModelProvider(ConfigModelInterface):
     async def start(self) -> None:
         if self._started:
             return
-        await self._client.start()
+        # Only start the Copilot SDK client for Copilot provider type
+        # For custom providers (Ollama, OpenAI, etc.), the client doesn't need to be started
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            await self._client.start()
         self._started = True
 
     async def stop(self) -> None:
@@ -140,36 +132,52 @@ class SdkConfigModelProvider(ConfigModelInterface):
             await self._client.stop_session()
         except Exception:
             pass
-        await self._client.stop()
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            await self._client.stop()
         self._started = False
 
     async def get_authenticated_user(self) -> str | None:
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type != "copilot":
+            return None
         if not self._started:
             await self.start()
         user = await self._client.get_authenticated_user()
         if user:
             return user
-        if self._sdk_id == "copilot":
-            return _fetch_github_user(_get_sdk_api_key("copilot"))
-        return None
+        return SettingsManager.get_github_user()
 
     async def list_models(self) -> list[ModelSelectionOption]:
-        if not self._started:
-            await self.start()
-        return await discover_provider_models(
-            self._provider,
-            hosted_model_discovery=self._client.list_models,
-        )
+        # Validate provider credentials before attempting to list models
+        _validate_provider_credentials(self._provider)
+        
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            if not self._started:
+                await self.start()
+            return await discover_provider_models(
+                self._provider,
+                hosted_model_discovery=self._client.list_models,
+            )
+        else:
+            # For non-copilot providers, discover models without needing client startup
+            return await discover_provider_models(
+                self._provider,
+                hosted_model_discovery=self._client.list_models,
+            )
 
     async def create_chat_session(
         self,
         model_id: str,
         reasoning_effort: str | None = None,
     ) -> ConfigChatSessionInterface:
-        if not self._started:
-            await self.start()
-        if self._client.get_session() is not None:
-            await self._client.stop_session()
+        provider_type = normalize_provider_type(self._provider.type)
+        if provider_type == "copilot":
+            if not self._started:
+                await self.start()
+            if self._client.get_session() is not None:
+                await self._client.stop_session()
         session_cfg = SessionConfiguration(
             client=self._sdk_id,
             model=model_id,

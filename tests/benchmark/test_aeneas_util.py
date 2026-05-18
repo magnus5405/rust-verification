@@ -7,6 +7,7 @@ from src.benchmark.aeneas_util import (
     _copy_cached_aeneas_packages,
     aeneas_init,
     create_file_structure_aeneas,
+    ensure_aeneas_mcp_project_shell,
 )
 
 
@@ -129,3 +130,33 @@ def test_create_file_structure_aeneas_writes_matching_path_manifest(tmp_path: Pa
     }
     assert manifest["packages"][1]["name"] == "mathlib"
     assert manifest["packages"][1]["inherited"] is True
+
+
+def test_ensure_aeneas_mcp_project_shell_creates_minimal_project(tmp_path: Path) -> None:
+    toolchain = tmp_path / "toolchain"
+    lean_dir = toolchain / "backends" / "lean"
+    lean_dir.mkdir(parents=True)
+    (lean_dir / "lean-toolchain").write_text("leanprover/lean4:v4.28.0-rc1\n", encoding="utf-8")
+
+    workspace = tmp_path / "bench"
+    workspace.mkdir()
+    (workspace / "Cargo.toml").write_text(
+        '[package]\nname = "demo-crate"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+
+    with patch("src.benchmark.aeneas_util.AENEAS_TOOLCHAIN_DIR", str(toolchain) + "/"):
+        ensure_aeneas_mcp_project_shell(workspace)
+
+    proofs = workspace / "proofs"
+    assert (proofs / "lean-toolchain").read_text(encoding="utf-8") == (
+        "leanprover/lean4:v4.28.0-rc1\n"
+    )
+    assert 'require aeneas from "' in (proofs / "lakefile.lean").read_text(encoding="utf-8")
+    assert (
+        (proofs / "demo_crate.lean")
+        .read_text(encoding="utf-8")
+        .startswith("-- Aeneas workspace prewarm")
+    )
+    manifest = json.loads((proofs / "lake-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["name"] == "demo_crate"

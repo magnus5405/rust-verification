@@ -1,8 +1,10 @@
-import pytest
 from pathlib import Path
+
+import pytest
+
 from src.benchmark.pipeline import Pipeline
 
-def test_load_all_pipelines():
+def test_load_all_pipelines() -> None:
     """Test that all pipeline YAML files in src/benchmark/pipelines/ can be loaded."""
     # The pipelines directory is relative to the pipeline.py file
     # In the repo structure, it's src/benchmark/pipelines/

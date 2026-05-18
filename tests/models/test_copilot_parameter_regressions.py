@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from copilot import ModelCapabilitiesOverride, ModelLimitsOverride
 from copilot.session import SystemMessageConfig
 from copilot.tools import Tool
 import pytest
@@ -23,8 +24,10 @@ from src.models.model_interface import (
 from src.models.sdk.copilot import CopilotClientImpl, _copilot_client_config
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
 
+
 def mock_logger(x: str) -> None:
     print(x)
+
 
 class AllowAllRequestHandler(ToolRequestHandler):
     """Minimal permission handler used to satisfy session construction."""
@@ -58,8 +61,6 @@ class RejectingSessionFactory:
         self.create_calls.append(config)
         if "system_message" not in config:
             raise KeyError("system_message")
-        if "config_dir" not in config:
-            raise KeyError("config_dir")
         return cast(SDKSession, _sdk_session())
 
 
@@ -111,7 +112,7 @@ class KeywordOnlySessionSdk:
         on_user_input_request: Any = None,
         infinite_sessions: dict[str, Any] | None = None,
         hooks: dict[str, Any] | None = None,
-        provider = None,
+        provider: Any = None,
         streaming: bool = True,
         include_sub_agent_streaming_events: bool | None = None,
         mcp_servers: dict[str, Any] | None = None,
@@ -215,7 +216,6 @@ async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -
             }
         },
     )
-    session_cfg.set_config_directory(Path("/tmp/copilot-agent"))
 
     await adapter.create_session(session_cfg)
 
@@ -225,7 +225,6 @@ async def test_copilot_adapter_normalizes_prompt_and_config_directory_fields() -
         "mode": "replace",
         "content": "system prompt text",
     }
-    assert forwarded["config_dir"] == "/tmp/copilot-agent"
     assert forwarded["mcp_servers"] == {
         "lean-lsp": {
             "tools": ["lean_goal"],
@@ -246,7 +245,7 @@ async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
     adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_mock_permission_handler,
@@ -273,7 +272,147 @@ async def test_copilot_client_preserves_structured_mcp_server_payload() -> None:
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path) -> None:
+async def test_copilot_client_preserves_model_capabilities_override() -> None:
+    """Model capability overrides should reach the Copilot SDK create_session call."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+    capabilities = ModelCapabilitiesOverride(
+        limits=ModelLimitsOverride(max_context_window_tokens=1_048_576)
+    )
+
+    with env_patch, sdk_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            cast(
+                Any,
+                {
+                    "on_permission_request": adapted_mock_permission_handler,
+                    "tools": [],
+                    "model": "deepseek-v4-pro:cloud",
+                    "model_capabilities": capabilities,
+                },
+            )
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.create_session_calls[0]["model_capabilities"] is capabilities
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_does_not_require_github_token_for_ollama_session() -> None:
+    """Ollama/OpenAI-compatible provider sessions should not need GitHub auth."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=AssertionError("GITHUB_TOKEN should not be read for Ollama"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch as sdk_ctor, token_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            cast(
+                Any,
+                {
+                    "on_permission_request": adapted_mock_permission_handler,
+                    "tools": [],
+                    "model": "gpt-oss:20b",
+                    "provider": {
+                        "type": "openai",
+                        "wire_api": "completions",
+                        "base_url": "http://localhost:11434/v1",
+                    },
+                    "_provider_kind": "ollama",
+                },
+            )
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.get_auth_status.await_count == 0
+    sdk_config = sdk_ctor.call_args.args[0]
+    assert getattr(sdk_config, "github_token", None) is None
+    assert getattr(sdk_config, "use_logged_in_user", None) is False
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_does_not_require_github_token_for_custom_openai_base_url() -> None:
+    """Legacy OpenAI-compatible payloads can be identified by their custom base URL."""
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=AssertionError("GITHUB_TOKEN should not be read for compatible providers"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch, token_patch:
+        client = CopilotClientImpl()
+        await client.create_session(
+            {
+                "on_permission_request": adapted_mock_permission_handler,
+                "tools": [],
+                "model": "compatible-model",
+                "provider": {
+                    "type": "openai",
+                    "wire_api": "completions",
+                    "base_url": "http://example.test/v1",
+                },
+            }
+        )
+
+    assert sdk.create_session_calls
+    assert sdk.get_auth_status.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_requires_github_token_for_openai_provider() -> None:
+    sdk = ValidatingSdk()
+    env_patch = patch.dict("os.environ", {}, clear=True)
+    sdk_patch = patch("src.models.sdk.copilot.SdkClient", return_value=sdk)
+    token_patch = patch(
+        "src.models.sdk.copilot._get_github_token",
+        side_effect=EnvironmentError("GITHUB_TOKEN not set"),
+    )
+
+    mock_permission_handler = AllowAllRequestHandler()
+    adapted_mock_permission_handler = CopilotRequestHandler(mock_permission_handler, mock_logger)
+
+    with env_patch, sdk_patch, token_patch:
+        client = CopilotClientImpl()
+        with pytest.raises(EnvironmentError, match="GITHUB_TOKEN"):
+            await client.create_session(
+                cast(
+                    Any,
+                    {
+                        "on_permission_request": adapted_mock_permission_handler,
+                        "tools": [],
+                        "model": "gpt-4.1",
+                        "provider": {
+                            "type": "openai",
+                            "wire_api": "responses",
+                            "base_url": "https://api.openai.com/v1",
+                        },
+                        "_provider_kind": "openai",
+                    },
+                )
+            )
+
+    assert sdk.create_session_calls == []
+
+
+@pytest.mark.asyncio
+async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path: Path) -> None:
     """Current Copilot SDK create_session requires keyword args, not a config positional."""
     sdk = KeywordOnlySessionSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
@@ -283,7 +422,7 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
     adapted_mock_permission_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_mock_permission_handler,
@@ -293,7 +432,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
                 "skill_directories": [],
                 "reasoning_effort": "xhigh",
                 "working_directory": "/tmp/bench",
-                "excluded_tools": ["task"],
                 "default_agent": {"excluded_tools": ["subagent_write_rust_tests"]},
                 "include_sub_agent_streaming_events": True,
             }
@@ -303,7 +441,6 @@ async def test_copilot_client_supports_keyword_only_create_session_sdk(tmp_path)
     assert sdk.create_session_calls[0]["model"] == "gpt-5.3-codex"
     assert sdk.create_session_calls[0]["reasoning_effort"] == "xhigh"
     assert sdk.create_session_calls[0]["working_directory"] == "/tmp/bench"
-    assert sdk.create_session_calls[0]["excluded_tools"] == ["task"]
     assert sdk.create_session_calls[0]["default_agent"] == {
         "excluded_tools": ["subagent_write_rust_tests"]
     }
@@ -326,7 +463,7 @@ async def test_copilot_client_rejects_sdk_session_without_session_id(tmp_path: P
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         with pytest.raises(RuntimeError, match="session_id"):
             await client.create_session({"on_permission_request": adapted_handler})
 
@@ -341,7 +478,7 @@ async def test_copilot_client_rejects_missing_required_workspace_path(tmp_path: 
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         with pytest.raises(RuntimeError, match="workspace_path"):
             await client.create_session(
                 {
@@ -352,7 +489,9 @@ async def test_copilot_client_rejects_missing_required_workspace_path(tmp_path: 
 
 
 @pytest.mark.asyncio
-async def test_copilot_client_create_session_allows_missing_optional_mcp_servers(tmp_path) -> None:
+async def test_copilot_client_create_session_allows_missing_optional_mcp_servers(
+    tmp_path: Path,
+) -> None:
     """Regression: create_session should not crash when mcp_servers is omitted."""
     sdk = ValidatingSdk()
     env_patch = patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_fake_for_tests"})
@@ -362,7 +501,7 @@ async def test_copilot_client_create_session_allows_missing_optional_mcp_servers
     adapted_handler = CopilotRequestHandler(handler, mock_logger)
 
     with env_patch, sdk_patch:
-        client = CopilotClientImpl(model_name="gpt-4")
+        client = CopilotClientImpl()
         await client.create_session(
             {
                 "on_permission_request": adapted_handler,
