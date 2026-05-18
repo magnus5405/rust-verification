@@ -19,7 +19,6 @@ from src.benchmark.instructions.examples import (
     RUST_CODE_EXAMPLE_SQUARE_HAX,
 )
 from src.benchmark.instructions.prompt import (
-    CARGO_CRATE_PROMPT_AENEAS,
     NATURAL_LANGUAGE_PROMPT_AENEAS,
     RUST_CODE_PROMPT_AENEAS,
     construct_system_prompt,

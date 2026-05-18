@@ -201,15 +201,7 @@ class BenchmarkController:
         from src.benchmark.scoring.metrics import V1BenchmarkMetricsCalculator
 
         try:
-            await V1BenchmarkMetricsCalculator.calculate_and_save(
-                workspace=workspace,
-                outcome_path=workspace / "metrics/outcome.json",
-                benchmark_name=config.task.benchmark_name,
-                input_type=config.task.input_type,
-                model=config.models.main_model.model_name,
-                task_id=config.task.task_id,
-                skip_coverage=True,
-            )
+            await V1BenchmarkMetricsCalculator.calculate_and_save(workspace=workspace)
         except Exception as exc:
             view = self._active_view
             if view is not None:

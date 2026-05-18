@@ -608,12 +608,18 @@ class BenchmarkView:
 
     def _refresh_predefined_select(self, preferred_task_id: str = "") -> None:
         predefined_select = self.query_one("#predefined-select", Select)
+        current_value = predefined_select.value
         prompt, options = self._task_selector_options()
         predefined_select.prompt = prompt
         predefined_select.set_options(options)
         option_ids = {value for _, value in options}
-        if preferred_task_id in option_ids:
-            predefined_select.value = preferred_task_id
+        selected_task_id = (
+            preferred_task_id
+            if preferred_task_id
+            else current_value if isinstance(current_value, str) else ""
+        )
+        if selected_task_id in option_ids:
+            predefined_select.value = selected_task_id
 
     def _refresh_verification_select(self) -> None:
         verification_select = self.query_one("#verification-method-select", Select)

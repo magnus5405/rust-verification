@@ -19,6 +19,7 @@ from src.models.model_interface import SDKSessionEvent, SDKSessionEventType
 from src.tui.benchmark.session_controller import BenchmarkSessionController
 from src.tui.benchmark.services.benchmark_runner import run_benchmark
 from src.tui.benchmark.services.metrics_service import persist_benchmark_result
+from src.tui.benchmark.services.workspace_service import prepare_manual_benchmark
 from src.tui.benchmark.state import PreparedBenchmark
 
 

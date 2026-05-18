@@ -1086,14 +1086,14 @@ class BenchmarkSessionOutcome:
     
 
 
-def skipped_coverage_info(reason: str) -> dict[str, Any]:
-    return {
-        "coverage_tool": "cargo-llvm-cov",
-        "coverage_error": reason,
-        "coverage": None,
-        "coverage_line_pct": None,
-        "coverage_region_pct": None,
-    }
+def skipped_coverage_info(reason: str) -> LlvmCoverageMetrics:
+    return LlvmCoverageMetrics(
+        coverage_tool="cargo-llvm-cov",
+        coverage_error=reason,
+        coverage=None,
+        coverage_line_pct=None,
+        coverage_region_pct=None,
+    )
 
 
 async def persist_benchmark_metrics(
@@ -1264,7 +1264,6 @@ async def run_benchmark_session(
         ),
         include_sub_agent_streaming_events=True,
     )
-    session_cfg.set_config_directory(workspace / "agent")
 
     if skill_names is not None:
         session_cfg.skills = list(skill_names)
