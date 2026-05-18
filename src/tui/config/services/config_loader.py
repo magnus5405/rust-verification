@@ -182,7 +182,13 @@ def _load_model_profiles() -> tuple[list[ModelProfile], str | None, str | None]:
         profiles = [SettingsManager.default_model_profile()]
     else:
         profiles = _profiles_with_selected_first(profiles, preferences.selected_provider)
-    SettingsManager.save_model_profiles(profiles)
+    try:
+        SettingsManager.save_model_profiles(profiles)
+    except OSError:
+        # Creating the generated default profile is best-effort. Build/test
+        # containers may mount the checkout read-only, but the screen can still
+        # operate from the in-memory profile.
+        pass
     return profiles, preferences.selected_provider, preferences.verification_method
 
 

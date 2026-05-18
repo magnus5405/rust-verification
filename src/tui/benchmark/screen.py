@@ -1034,6 +1034,8 @@ class BenchmarkView:
         await self.session_controller.run_session_turn(prompt, container)
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if not event.select.has_focus:
+            return
         if event.select.id == "verification-method-select":
             value = event.value
             if isinstance(value, str) and value != self.state.selected_verification_method:

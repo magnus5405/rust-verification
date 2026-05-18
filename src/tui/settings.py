@@ -338,7 +338,12 @@ def update_user_preferences(
         current.turn_type = turn_type
     if isinstance(max_retries, int) and max_retries >= 0:
         current.max_retries = max_retries
-    save_user_preferences(current)
+    try:
+        save_user_preferences(current)
+    except OSError:
+        # Preference persistence should not crash the TUI in read-only test or
+        # container mounts. The in-memory update is still returned to callers.
+        pass
     return current
 
 
@@ -559,4 +564,3 @@ def flatten_settings(config: ResolvedAppConfig | TuiSettings | None = None) -> d
         if provider.reasoning_effort:
             flat[f"{provider_id}_reasoning_effort"] = provider.reasoning_effort
     return flat
-

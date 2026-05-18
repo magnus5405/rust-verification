@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -624,9 +625,14 @@ class TestCalculateAndSave:
         outcome_path = fixture_dir / "metrics" / "outcome.json"
         assert outcome_path.is_file(), f"Fixture not found: {outcome_path}"
 
-        # Symlink the fixture into tmp_path so the workspace structure is available
+        # Copy the small, source-like parts of the fixture into tmp_path so the
+        # test can write results even when the repository checkout is read-only.
         workspace = tmp_path / "test158"
-        workspace.symlink_to(fixture_dir.resolve())
+        shutil.copytree(
+            fixture_dir,
+            workspace,
+            ignore=shutil.ignore_patterns("results", "target"),
+        )
 
         metrics = await V1BenchmarkMetricsCalculator.calculate_and_save(
             workspace=workspace,
