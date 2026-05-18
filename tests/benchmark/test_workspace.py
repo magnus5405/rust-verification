@@ -17,6 +17,17 @@ def test_create_workspace_omits_hax_dependency_for_aeneas(tmp_path: Path) -> Non
     assert "hax-lib" not in cargo_toml
 
 
+def test_create_workspace_does_not_create_unused_directories(tmp_path: Path) -> None:
+    workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
+    ws = workspace_mgr.create("run_minimal", overwrite=True)
+
+    for dirname in ("src", "tests", "proofs", "results"):
+        assert (ws / dirname).is_dir()
+
+    for dirname in ("agent", "graphs", "specs"):
+        assert not (ws / dirname).exists()
+
+
 def test_create_workspace_adds_hax_dependency_for_hax(tmp_path: Path) -> None:
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     ws = workspace_mgr.create("run_hax", verification_method="hax", overwrite=True)

@@ -1201,7 +1201,6 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
             default_agent_excluded_tools=DEFAULT_AGENT_EXCLUDED_TOOLS,
             include_sub_agent_streaming_events=True,
         )
-        session_cfg.set_config_directory(workspace / "agent")
         session_cfg.skill_directories = benchmark_skill_directories(verification_method)
         session_cfg.reasoning_effort = self.app.state.reasoning or ""
 

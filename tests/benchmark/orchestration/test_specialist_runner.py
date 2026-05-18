@@ -138,7 +138,7 @@ async def test_specialist_runner_sets_session_config_fields(
     assert session_cfg.get_working_directory() == tmp_path
     assert session_cfg.available_tools == []
     assert session_cfg.skill_directories == ["/tmp/skills"]
-    assert session_cfg.get_config_directory() == tmp_path / "agent"
+    assert session_cfg.get_config_directory() is None
 
 
 @pytest.mark.asyncio

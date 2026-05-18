@@ -480,8 +480,6 @@ class SpecialistRunnerFactory:
                 skills=self.skill_names,
                 available_tools=[],
             )
-            if self.workspace is not None:
-                session_cfg.set_config_directory(self.workspace / "agent")
             if self.bench_log is not None:
                 self.model_manager.set_permission_logger(self.bench_log)
 

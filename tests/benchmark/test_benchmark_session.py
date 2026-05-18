@@ -587,7 +587,7 @@ async def test_run_benchmark_session_binds_pipeline_before_session_creation(
     assert model_manager.pipeline is pipeline
     assert model_manager.session_cfg is not None
     assert model_manager.session_cfg.permission_handler is model_manager.permission_handler
-    assert model_manager.session_cfg.get_config_directory() == workspace / "agent"
+    assert model_manager.session_cfg.get_config_directory() is None
     assert model_manager.session_cfg.get_mcp_servers() == aeneas_mcp_server(
         benchmark_name,
         str(workspace) + "/proofs",
