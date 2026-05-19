@@ -13,7 +13,7 @@ import asyncio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TASKS_CONFIG_PATH = REPO_ROOT / ".project-config" / "benchmark_tasks.json"
-MAX_RUNS_PER_TASK = 2
+MAX_RUNS_PER_TASK = 1
 
 def _get_cmdline_command(task: "BenchmarkTask", benchmark_dir: Path) -> str:
     return f"python -m src benchmark run --sequential --task {task.benchmark} --profile {task.model} --verification-method {task.verification_method} --max-retries 10 --override-directory {benchmark_dir}"
@@ -117,10 +117,7 @@ def run_task(task: BenchmarkTask) -> int:
     log_to_file(f"Running task: {task.benchmark} | {task.model} | {task.verification_method} (finished runs: {task.finished_runs})")
     log_to_file(f"Command: {cmd}")
     proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-    if proc.stdout:
-        log_to_file(f"stdout:\n{proc.stdout}")
-    if proc.stderr:
-        log_to_file(f"stderr:\n{proc.stderr}")
+
     log_to_file(f"Finished task: {task.benchmark} | {task.model} | {task.verification_method} with exit code {proc.returncode}")
     if proc.returncode != 0:
         log_to_file(f"Task failed: {task.benchmark} | {task.model} | {task.verification_method}.")
