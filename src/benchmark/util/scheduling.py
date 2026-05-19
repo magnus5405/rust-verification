@@ -1,8 +1,10 @@
 from dataclasses import dataclass, asdict
-from datetime import datetime, time
+from datetime import datetime
 import json
 from pathlib import Path
+import shutil
 import subprocess
+import time
 from typing import Optional
 
 from src.benchmark.util.ollama_usage import fetch_ollama_usage
@@ -21,6 +23,7 @@ def log_to_file(message: str) -> None:
     log_file = REPO_ROOT / ".project-config" / "benchmark_run.log"
     with open(log_file, "a") as f:
         f.write(message + "\n")
+        f.close()
 
 @dataclass
 class BenchmarkTask:
@@ -113,6 +116,11 @@ def run_task(task: BenchmarkTask) -> int:
     if proc.stderr:
         log_to_file(f"stderr:\n{proc.stderr}")
     log_to_file(f"Finished task: {task.benchmark} | {task.model} | {task.verification_method} with exit code {proc.returncode}")
+    if proc.returncode != 0:
+        log_to_file(f"Task failed: {task.benchmark} | {task.model} | {task.verification_method}.")
+        #wipe the benchmark dir
+        log_to_file(f"Wiping benchmark directory due to failure: {benchmark_dir}")
+        shutil.rmtree(benchmark_dir)
     return proc.returncode
 
 def increment_task_run_count(tasks: list[BenchmarkTask], target_task: BenchmarkTask) -> None:
@@ -134,11 +142,13 @@ def main() -> None:
     log_to_file(f"{datetime.now()}: Loaded {len(loaded_tasks)} tasks from JSON.")
 
     while unfinished_tasks_exist(loaded_tasks, MAX_RUNS_PER_TASK) and not stopped_early():
+        log_to_file(f"{datetime.now()}: Running tasks. Amount of completed tasks: {sum(task.finished_runs for task in loaded_tasks)} / {len(loaded_tasks) * MAX_RUNS_PER_TASK}.")
         #fetch an actionable task
         task = fetch_actionable_task(loaded_tasks)
         if not task:
             log_to_file(f"{datetime.now()}: No actionable tasks available, waiting before retrying...")
             time.sleep(600)  # wait 10 minutes before checking again
+            log_to_file(f"{datetime.now()}: Retrying to fetch actionable task...")
             continue
         else:
             stdout = run_task(task)
