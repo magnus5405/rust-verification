@@ -256,6 +256,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Output root directory (default: <repo>/benchmarks)",
     )
 
+    run_p.add_argument(
+        "--override-directory",
+        type=Path,
+        default=None,
+        help="(For debugging) Override the benchmark directory for this run, ignoring the usual structure and run numbering. (default: None)",
+    )
+
     bench_sub.add_parser("list-tasks", help="List predefined task IDs")
 
     report_p = bench_sub.add_parser(
@@ -497,6 +504,16 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
     out_root = (args.output or (_REPO_ROOT / "benchmarks")).resolve()
     pipeline_mode = pipeline_mode_for_predefined(task, effective_method)
 
+    # --override-directory bypasses the normal batch-dir / run-numbering flow
+    override_dir: Path | None = None
+    if args.override_directory is not None:
+        override_dir = args.override_directory.resolve()
+        if args.repeat > 1:
+            logger.warning(
+                "--repeat is ignored when --override-directory is set; running once"
+            )
+            args.repeat = 1
+
 
     profile_id = args.profile or SettingsManager.DEFAULT_MODEL_PROFILE_ID
     profile = SettingsManager.resolve_profile_model_config(profile_id)
@@ -530,18 +547,30 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         reasoning if reasoning else "<none>",
     )
 
-    batch_dir = _benchmark_batch_dir(
-        out_root,
-        task_id=task.task_id,
-        verification_method=effective_method,
-        model=model,
-        reasoning_effort=reasoning,
-        disambiguate_reasoning=False,
-    )
-    run_dirs: list[Path] = []
-    next_run_index = _next_run_index(batch_dir)
-    for i in range(args.repeat):
-        run_name = f"run_{next_run_index + i:03d}"
+    if override_dir is not None:
+        # --override-directory: use the given directory as the workspace directly
+        logger.info("Using override directory: %s", override_dir)
+        batch_dir = override_dir.parent
+        run_dirs: list[Path] = []
+        next_run_index = 1  # not used meaningfully; we skip run numbering
+        run_names = [override_dir.name]
+        repeat = 1
+    else:
+        batch_dir = _benchmark_batch_dir(
+            out_root,
+            task_id=task.task_id,
+            verification_method=effective_method,
+            model=model,
+            reasoning_effort=reasoning,
+            disambiguate_reasoning=False,
+        )
+        run_dirs = []
+        next_run_index = _next_run_index(batch_dir)
+        run_names = [f"run_{next_run_index + i:03d}" for i in range(args.repeat)]
+        repeat = args.repeat
+
+    for i in range(repeat):
+        run_name = run_names[i]
         if _log_benchmark_name_error(run_name):
             return 1
         if not pretty_mode:
@@ -551,7 +580,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 model,
                 run_name,
                 i + 1,
-                args.repeat,
+                repeat,
             )
 
 
@@ -572,15 +601,28 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
 
 
         ws_mgr = BenchmarkWorkspace(base_dir=batch_dir)
-        try:
-            ws = ws_mgr.create(
-                run_name,
-                input_type=task.input_type,
-                verification_method=effective_method,
-            )
-        except ValueError as exc:
-            logger.error("%s", exc)
-            return 1
+        if override_dir is not None:
+            # Use create() so the full workspace layout (Cargo.toml, src/, config.yaml, etc.) is set up
+            ws_mgr = BenchmarkWorkspace(base_dir=override_dir.parent)
+            try:
+                ws = ws_mgr.create(
+                    override_dir.name,
+                    input_type=task.input_type,
+                    verification_method=effective_method,
+                )
+            except (ValueError, FileExistsError) as exc:
+                logger.error("%s", exc)
+                return 1
+        else:
+            try:
+                ws = ws_mgr.create(
+                    run_name,
+                    input_type=task.input_type,
+                    verification_method=effective_method,
+                )
+            except (ValueError, FileExistsError) as exc:
+                logger.error("%s", exc)
+                return 1
 
         turn_type = BenchmarkTurnType.SEQUENTIAL if args.sequential else BenchmarkTurnType.CONTINUOUS
 
@@ -607,7 +649,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         if pretty_mode:
             pretty_title = task.name.strip() if task.name else task.task_id
             meta = format_pretty_meta_line(
-                pipeline_mode, model_labels, task.task_id, args.repeat
+                pipeline_mode, model_labels, task.task_id, repeat
             )
             outcome = await run_with_braille_spinner(
                 view.wait(),
@@ -615,7 +657,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 meta_line=meta,
                 model=model,
                 run_index=i + 1,
-                repeat_total=args.repeat,
+                repeat_total=repeat,
                 run_label=run_label,
                 get_stage=lambda: pipeline_step_holder[0],
                 benchmark_started_monotonic=benchmark_started_monotonic,
@@ -638,9 +680,9 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
             passed = run_passed(metrics_data, session_error)
             rl = format_reasoning_label(reasoning)
             if passed:
-                print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
+                print(f"✓ Ran `{model}` : `{rl}` ({i + 1}/{repeat}) {run_label}")
             else:
-                print(f"✗ Failed `{model}` : `{rl}` ({i + 1}/{args.repeat}) {run_label}")
+                print(f"✗ Failed `{model}` : `{rl}` ({i + 1}/{repeat}) {run_label}")
             tok = metrics_data.get("tokens", {}) if metrics_data else {}
             tok_n = tok.get("tokens_total") if isinstance(tok, dict) else None
             tok_int = int(tok_n) if isinstance(tok_n, (int, float)) else 0
@@ -658,7 +700,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
                 model,
                 run_name,
                 i + 1,
-                args.repeat,
+                repeat,
                 summary_line,
             )
         if outcome and outcome.session_error:
