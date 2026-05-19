@@ -597,6 +597,7 @@ async def _benchmark_run_async(args: argparse.Namespace) -> int:
         bridge = HeadlessBenchmarkBridge(
             on_pipeline_step=_on_pipeline_step,
             on_visible=_on_visible,
+            show_stream_deltas=False,
         )
 
 

@@ -447,6 +447,10 @@ class BenchmarkSessionBridge:
         """Optional hook to handle raw session events (e.g., usage info)."""
         pass
 
+    def show_stream_deltas(self) -> bool:
+        """Return whether headless views should print live assistant token deltas."""
+        return True
+
 
 class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
     """CLI: no Textual mounts; schedule coroutines on the running asyncio loop."""
@@ -455,9 +459,12 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
         self,
         on_pipeline_step: Callable[[int], None] | None = None,
         on_visible: Callable[[str], None] | None = None,
+        *,
+        show_stream_deltas: bool = True,
     ) -> None:
         self._on_pipeline_step = on_pipeline_step
         self._on_visible = on_visible
+        self._show_stream_deltas = show_stream_deltas
 
     def schedule_coro(self, coro: Awaitable[Any]) -> None:
         try:
@@ -489,6 +496,9 @@ class HeadlessBenchmarkBridge(BenchmarkSessionBridge):
 
     def on_stream_event(self, event: Any) -> None:
         pass
+
+    def show_stream_deltas(self) -> bool:
+        return self._show_stream_deltas
 
     def on_pipeline_progress_changed(self, pipeline: Any) -> None:
         if self._on_pipeline_step is None:
@@ -580,7 +590,8 @@ class BenchmarkStreamHandler:
 
     def _start_assistant_stream_widget(self, full_markup: str, content: str = "") -> None:
         if self._is_headless():
-            self.bridge.emit_user_visible(full_markup, "assistant-msg")
+            if self.bridge.show_stream_deltas():
+                self.bridge.emit_user_visible(full_markup, "assistant-msg")
             return
         w = Static(self._render_assistant_content(content), classes="assistant-msg")
         self.state.streaming_widget = w
@@ -663,10 +674,11 @@ class BenchmarkStreamHandler:
             full = "".join(self.state.subagent_reasoning_buffers[name])
             self.bench_log(f"Subagent {name} thinking: {text}")
             if self._is_headless():
-                self.bridge.emit_user_visible(
-                    self._render_subagent_reasoning(name, text),
-                    "reasoning-msg",
-                )
+                if self.bridge.show_stream_deltas():
+                    self.bridge.emit_user_visible(
+                        self._render_subagent_reasoning(name, text),
+                        "reasoning-msg",
+                    )
                 self.bridge.scroll_output()
                 return True
             self._update_subagent_widget(
@@ -681,10 +693,11 @@ class BenchmarkStreamHandler:
         full = "".join(self.state.subagent_message_buffers[name])
         self.bench_log(f"Subagent {name}: {text}")
         if self._is_headless():
-            self.bridge.emit_user_visible(
-                self._render_subagent_message(name, text),
-                "assistant-msg",
-            )
+            if self.bridge.show_stream_deltas():
+                self.bridge.emit_user_visible(
+                    self._render_subagent_message(name, text),
+                    "assistant-msg",
+                )
             self.bridge.scroll_output()
             return True
         self._update_subagent_widget(
@@ -738,10 +751,11 @@ class BenchmarkStreamHandler:
                 self.state.reasoning_buf.append(text)
                 full = "".join(self.state.reasoning_buf)
                 if self._is_headless():
-                    self.bridge.emit_user_visible(
-                        f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
-                        "reasoning-msg",
-                    )
+                    if self.bridge.show_stream_deltas():
+                        self.bridge.emit_user_visible(
+                            f"\n[bold magenta]Thinking:[/bold magenta] [dim]{escape(text)}[/dim]",
+                            "reasoning-msg",
+                        )
                 elif self.state.reasoning_widget is None:
                     w = Static(self._render_reasoning_content(full), classes="reasoning-msg")
                     self.state.reasoning_widget = w
@@ -960,7 +974,8 @@ class BenchmarkStreamHandler:
             full = "".join(self.state.response_buf)
             full_markup = f"\n[bold green]Agent:[/bold green] {escape(full)}"
             if self._is_headless():
-                self.bridge.emit_user_visible(escape(delta), "assistant-msg")
+                if self.bridge.show_stream_deltas():
+                    self.bridge.emit_user_visible(escape(delta), "assistant-msg")
                 self.bridge.scroll_output()
                 return
             if self.state.streaming_widget:

@@ -282,6 +282,81 @@ def test_stream_handler_routes_subagent_deltas_outside_root_response() -> None:
     assert "Subagent rust-test-writer: writing tests" in "\n".join(log_lines)
 
 
+def test_headless_stream_handler_can_suppress_live_token_deltas() -> None:
+    visible: list[str] = []
+    log_lines: list[str] = []
+    bridge = HeadlessBenchmarkBridge(
+        on_visible=visible.append,
+        show_stream_deltas=False,
+    )
+    handler = BenchmarkStreamHandler(
+        bridge=bridge,
+        step_mode="rust_code_hax",
+        bench_log=log_lines.append,
+    )
+
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="hello "),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="world"),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            SimpleNamespace(delta_content="thinking"),
+        )
+    )
+
+    assert visible == []
+    assert handler.state.response_buf == ["hello ", "world"]
+    assert handler.state.reasoning_buf == ["thinking"]
+
+    handler(
+        _event(
+            SDKSessionEventType.SUBAGENT_STARTED,
+            SimpleNamespace(
+                agent_name="rust-test-writer",
+                tool_call_id="task_1",
+                agent_id="agent_1",
+            ),
+        )
+    )
+    visible.clear()
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_MESSAGE_DELTA,
+            SimpleNamespace(delta_content="subagent token", parent_tool_call_id="task_1"),
+        )
+    )
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_REASONING_DELTA,
+            SimpleNamespace(delta_content="subagent thought", agent_id="agent_1"),
+        )
+    )
+
+    assert visible == []
+    assert handler.state.subagent_message_buffers["rust-test-writer"] == ["subagent token"]
+    assert handler.state.subagent_reasoning_buffers["rust-test-writer"] == ["subagent thought"]
+
+    handler(
+        _event(
+            SDKSessionEventType.ASSISTANT_TURN_END,
+            SimpleNamespace(),
+        )
+    )
+    rendered_log = "\n".join(log_lines)
+    assert "Agent: hello world" in rendered_log
+    assert "Thinking: thinking" in rendered_log
+
+
 def test_stream_handler_message_renderers_use_markdown() -> None:
     handler = BenchmarkStreamHandler(
         bridge=_CollectingBridge(),
