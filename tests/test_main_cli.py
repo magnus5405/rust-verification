@@ -88,6 +88,7 @@ async def test_benchmark_run_reports_invalid_cli_benchmark_name(
             max_retries=3,
             sequential=False,
             output=tmp_path,
+            override_directory=None,
         )
     )
 
