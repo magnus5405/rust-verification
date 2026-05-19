@@ -116,14 +116,17 @@ def run_task(task: BenchmarkTask) -> int:
     cmd = _get_cmdline_command(task, benchmark_dir)
     log_to_file(f"Running task: {task.benchmark} | {task.model} | {task.verification_method} (finished runs: {task.finished_runs})")
     log_to_file(f"Command: {cmd}")
-    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    
+    try:
+        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=6*60*60)  # set a timeout of 6 hours to prevent hanging indefinitely
+    except subprocess.TimeoutExpired:
+        log_to_file(f"Task timed out: {task.benchmark} | {task.model} | {task.verification_method}.")
+        return -1  # use -1 to indicate timeout
 
     log_to_file(f"Finished task: {task.benchmark} | {task.model} | {task.verification_method} with exit code {proc.returncode}")
     if proc.returncode != 0:
         log_to_file(f"Task failed: {task.benchmark} | {task.model} | {task.verification_method}.")
-        #wipe the benchmark dir
-        log_to_file(f"Wiping benchmark directory due to failure: {benchmark_dir}")
-        shutil.rmtree(benchmark_dir)
+        
     return proc.returncode
 
 def increment_task_run_count(tasks: list[BenchmarkTask], target_task: BenchmarkTask) -> None:
@@ -166,12 +169,13 @@ def main() -> None:
             stdout = run_task(task)
             if stdout == 0:
                 log_to_file(f"Task completed successfully: {task.benchmark} | {task.model} | {task.verification_method}")
-                increment_task_run_count(loaded_tasks, task)
-                #save the updated tasks to JSON after each run to ensure progress is not lost
-                BenchmarkTask.save_to_json(loaded_tasks)
             else:
                 log_to_file(f"Task failed with exit code {stdout}: {task.benchmark} | {task.model} | {task.verification_method}")
-                # Do not increment the run count on failure, so it can be retried
+
+            increment_task_run_count(loaded_tasks, task)
+            #save the updated tasks to JSON after each run to ensure progress is not lost
+            BenchmarkTask.save_to_json(loaded_tasks)
+            
 
 
             
