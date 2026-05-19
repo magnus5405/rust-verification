@@ -16,13 +16,15 @@ TASKS_CONFIG_PATH = REPO_ROOT / ".project-config" / "benchmark_tasks.json"
 MAX_RUNS_PER_TASK = 2
 
 def _get_cmdline_command(task: "BenchmarkTask", benchmark_dir: Path) -> str:
-    return f"python -m src benchmark run --sequential --task {task.benchmark} --model {task.model} --verification_method {task.verification_method} --max-retries 10 --override-directory {benchmark_dir}"
+    return f"python -m src benchmark run --sequential --task {task.benchmark} --profile {task.model} --verification_method {task.verification_method} --max-retries 10 --override-directory {benchmark_dir}"
 
 def log_to_file(message: str) -> None:
-    print(message)
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] {message}"
+    print(line)
     log_file = REPO_ROOT / ".project-config" / "benchmark_run.log"
     with open(log_file, "a") as f:
-        f.write(message + "\n")
+        f.write(line + "\n")
         f.close()
 
 @dataclass
@@ -140,22 +142,22 @@ def main() -> None:
     ollama_up = True
 
     loaded_tasks: list[BenchmarkTask] = BenchmarkTask.load_from_json()
-    log_to_file(f"{datetime.now()}: Loaded {len(loaded_tasks)} tasks from JSON.")
+    log_to_file(f"Loaded {len(loaded_tasks)} tasks from JSON.")
 
     while unfinished_tasks_exist(loaded_tasks, MAX_RUNS_PER_TASK) and not stopped_early() and ollama_up:
-        log_to_file(f"{datetime.now()}: Running tasks. Amount of completed tasks: {sum(task.finished_runs for task in loaded_tasks)} / {len(loaded_tasks) * MAX_RUNS_PER_TASK}.")
+        log_to_file(f"Running tasks. Amount of completed tasks: {sum(task.finished_runs for task in loaded_tasks)} / {len(loaded_tasks) * MAX_RUNS_PER_TASK}.")
         #fetch an actionable task
         try:
             task = fetch_actionable_task(loaded_tasks)
         except ValueError:
             #ollama usage failed, probably due to webpage update bricking the parser. abort.
             ollama_up = False
-            log_to_file(f"{datetime.now()}: Failed to fetch Ollama usage, likely due to webpage changes breaking the parser. Aborting scheduled benchmark run.")
+            log_to_file("Failed to fetch Ollama usage, likely due to webpage changes breaking the parser. Aborting scheduled benchmark run.")
             break
         if not task:
-            log_to_file(f"{datetime.now()}: No actionable tasks available, waiting before retrying...")
+            log_to_file("No actionable tasks available, waiting before retrying...")
             time.sleep(600)  # wait 10 minutes before checking again
-            log_to_file(f"{datetime.now()}: Retrying to fetch actionable task...")
+            log_to_file("Retrying to fetch actionable task...")
             continue
         else:
             stdout = run_task(task)
