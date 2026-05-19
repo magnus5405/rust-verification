@@ -148,6 +148,8 @@ def main() -> None:
     loaded_tasks: list[BenchmarkTask] = BenchmarkTask.load_from_json()
     log_to_file(f"Loaded {len(loaded_tasks)} tasks from JSON.")
 
+    
+
     while unfinished_tasks_exist(loaded_tasks, MAX_RUNS_PER_TASK) and not stopped_early() and ollama_up:
         log_to_file(f"Running tasks. Amount of completed tasks: {sum(task.finished_runs for task in loaded_tasks)} / {len(loaded_tasks) * MAX_RUNS_PER_TASK}.")
         #fetch an actionable task
@@ -173,6 +175,12 @@ def main() -> None:
             else:
                 log_to_file(f"Task failed with exit code {stdout}: {task.benchmark} | {task.model} | {task.verification_method}")
                 # Do not increment the run count on failure, so it can be retried
+
+
+            
+    if stopped_early():
+        log_to_file("STOP file detected. Exiting without running any tasks.")
+        return
 
 if __name__ == "__main__":
     main()
