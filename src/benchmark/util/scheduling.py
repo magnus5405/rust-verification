@@ -106,7 +106,7 @@ def run_task(task: BenchmarkTask) -> int:
     """Run the given task using its command line and return the exit code."""
 
     #generate a new benchmark directory for this run in benchmarks/scheduled/{model}/{benchmark}/{verification_method}/run_{run_number}
-    benchmark_dir = REPO_ROOT / "benchmarks" / "scheduled" / task.model / task.benchmark / task.verification_method
+    benchmark_dir = REPO_ROOT / "benchmarks" / "scheduled" / task.model / task.benchmark / task.verification_method / f"run_{task.finished_runs + 1}"
     
     #delete the directory if it exists
     if benchmark_dir.exists():
