@@ -137,14 +137,21 @@ def main() -> None:
     initial_usage = asyncio.run(fetch_ollama_usage())
     log_to_file(f"Ollama session usage: {initial_usage.session:.2%}")
     log_to_file(f"Ollama weekly usage: {initial_usage.weekly:.2%}")
+    ollama_up = True
 
     loaded_tasks: list[BenchmarkTask] = BenchmarkTask.load_from_json()
     log_to_file(f"{datetime.now()}: Loaded {len(loaded_tasks)} tasks from JSON.")
 
-    while unfinished_tasks_exist(loaded_tasks, MAX_RUNS_PER_TASK) and not stopped_early():
+    while unfinished_tasks_exist(loaded_tasks, MAX_RUNS_PER_TASK) and not stopped_early() and ollama_up:
         log_to_file(f"{datetime.now()}: Running tasks. Amount of completed tasks: {sum(task.finished_runs for task in loaded_tasks)} / {len(loaded_tasks) * MAX_RUNS_PER_TASK}.")
         #fetch an actionable task
-        task = fetch_actionable_task(loaded_tasks)
+        try:
+            task = fetch_actionable_task(loaded_tasks)
+        except ValueError:
+            #ollama usage failed, probably due to webpage update bricking the parser. abort.
+            ollama_up = False
+            log_to_file(f"{datetime.now()}: Failed to fetch Ollama usage, likely due to webpage changes breaking the parser. Aborting scheduled benchmark run.")
+            break
         if not task:
             log_to_file(f"{datetime.now()}: No actionable tasks available, waiting before retrying...")
             time.sleep(600)  # wait 10 minutes before checking again
@@ -160,6 +167,9 @@ def main() -> None:
             else:
                 log_to_file(f"Task failed with exit code {stdout}: {task.benchmark} | {task.model} | {task.verification_method}")
                 # Do not increment the run count on failure, so it can be retried
+
+if __name__ == "__main__":
+    main()
 
 
 
