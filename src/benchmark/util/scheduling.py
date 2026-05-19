@@ -16,7 +16,7 @@ TASKS_CONFIG_PATH = REPO_ROOT / ".project-config" / "benchmark_tasks.json"
 MAX_RUNS_PER_TASK = 2
 
 def _get_cmdline_command(task: "BenchmarkTask", benchmark_dir: Path) -> str:
-    return f"python -m src benchmark run --sequential --task {task.benchmark} --profile {task.model} --verification_method {task.verification_method} --max-retries 10 --override-directory {benchmark_dir}"
+    return f"python -m src benchmark run --sequential --task {task.benchmark} --profile {task.model} --verification-method {task.verification_method} --max-retries 10 --override-directory {benchmark_dir}"
 
 def log_to_file(message: str) -> None:
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
