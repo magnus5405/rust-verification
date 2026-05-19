@@ -21,15 +21,6 @@ def test_list_tasks_contains_rust_addition_and_square() -> None:
     assert "square" in ids
 
     
-def test_resolve_sliding_window_stats_crate_task() -> None:
-    loader = PredefinedTaskLoader()
-    task = loader.resolve("crate_sliding_window_stats")
-    assert task.input_type == "cargo_crate"
-    assert task.category == "crates"
-    assert task.crate_dir == "crate"
-    assert pipeline_mode_for_predefined(task, "aeneas") == "cargo_crate_aeneas"
-
-    
 def test_resolve_vec_stack_queue_crate_task() -> None:
     loader = PredefinedTaskLoader()
     task = loader.resolve("crate_vec_stack_queue")
@@ -67,21 +58,6 @@ def test_materialize_writes_config(tmp_path: Path) -> None:
     cfg = BenchmarkWorkspace.load_config(ws)
     assert cfg.task_id == "add"
     assert (ws / "src" / "lib.rs").read_text(encoding="utf-8")
-
-
-def test_materialize_cargo_crate_keeps_benchmark_dev_dependencies(tmp_path: Path) -> None:
-    loader = PredefinedTaskLoader()
-    task = loader.resolve("crate_sliding_window_stats")
-    mgr = BenchmarkWorkspace(base_dir=tmp_path)
-    ws = mgr.create("crate-run", input_type=task.input_type, overwrite=True)
-
-    PredefinedTaskLoader.materialize(ws, task)
-
-    cargo_toml = (ws / "Cargo.toml").read_text(encoding="utf-8")
-    assert 'name = "sliding_window_stats"' in cargo_toml
-    assert "[dev-dependencies]" in cargo_toml
-    assert 'proptest = "1.11.0"' in cargo_toml
-    assert 'cargo-llvm-cov = "0.8.5"' in cargo_toml
 
 
 

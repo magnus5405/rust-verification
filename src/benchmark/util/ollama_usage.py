@@ -12,10 +12,12 @@ import httpx
 
 # Regex to extract usage percentages from the settings page HTML.
 # The page renders progress bars like:
+#   <span class="text-sm ">Session usage</span>
+#   ...
 #   <div class="h-full rounded-full bg-neutral-300" style="width: 39.1%"></div>
 # preceded by a label like "Session usage" or "Weekly usage".
 _USAGE_BAR_RE = re.compile(
-    r'<span\s+class="text-sm">(Session usage|Weekly usage)</span>'
+    r'<span\s+class="text-sm\s*">(Session usage|Weekly usage)</span>'
     r'.*?'
     r'style="width:\s*([\d.]+)%"',
     re.DOTALL,
