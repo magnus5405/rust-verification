@@ -107,7 +107,11 @@ def run_task(task: BenchmarkTask) -> int:
 
     #generate a new benchmark directory for this run in benchmarks/scheduled/{model}/{benchmark}/{verification_method}/run_{run_number}
     benchmark_dir = REPO_ROOT / "benchmarks" / "scheduled" / task.model / task.benchmark / task.verification_method
-    benchmark_dir.mkdir(parents=True, exist_ok=True)
+    
+    #delete the directory if it exists
+    if benchmark_dir.exists():
+        log_to_file(f"Benchmark directory already exists, deleting: {benchmark_dir}")
+        shutil.rmtree(benchmark_dir)
 
     cmd = _get_cmdline_command(task, benchmark_dir)
     log_to_file(f"Running task: {task.benchmark} | {task.model} | {task.verification_method} (finished runs: {task.finished_runs})")
