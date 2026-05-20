@@ -64,6 +64,8 @@ class BenchmarkController:
     async def start_with_configuration(self, config: BenchmarkConfiguration) -> BenchmarkView:
         """Validate configuration, create a view, and start the benchmark task."""
 
+        self._start_timestamp = time.monotonic()
+
         # await self._model_manager.start_all_clients()
 
         await self._validate_model(config.models.main_model)
@@ -248,6 +250,10 @@ class BenchmarkController:
             prewarm_output,
         )
 
+        def timeout_exceeded() -> bool:
+            elapsed = time.monotonic() - self._start_timestamp
+            return elapsed >= 2400  # 40 minutes, arbitrary timeout to prevent infinite loops in sequential stages
+
         try:
             pipeline = self._pipeline
             aggregate = BenchmarkSessionOutcome(pipeline_record=[])
@@ -260,6 +266,12 @@ class BenchmarkController:
             pipeline_complete = False
 
             while not pipeline_complete:
+                if timeout_exceeded():
+                    view.add_log_entry(
+                        "[session] Benchmark session has exceeded the time limit of 40 minutes; aborting remaining stages."
+                    )
+                    break
+
                 current_pipeline_step = pipeline.get_current_step_index()
 
                 if current_pipeline_step >= (number_of_pipeline_stages - 1):
