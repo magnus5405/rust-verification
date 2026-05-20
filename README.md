@@ -22,7 +22,10 @@ This project builds on the excellent work of the following languages, tools, and
   A verification toolchain translating Rust programs to multiple proof backends.
 
 - **Aeneas** – https://github.com/AeneasVerif/aeneas
-  A Rust verification tool that extracts a verification-friendly intermediate representation.
+  A verification toolchain for Rust programs using Charon's intermediate representation
+
+- **Charon** - https://https://github.com/AeneasVerif/charon
+  A tool that compiles rust programs to a format usable by program verifiers such as Aeneas
 
 - **OCaml** – https://ocaml.org
   A functional programming language widely used in compilers, formal methods, and verification tooling.
