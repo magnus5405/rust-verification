@@ -121,6 +121,7 @@ class CommonBenchmarkDataPayload:
     lean_attempts: int
     lean_build_success: bool
     lean_has_sorry: bool
+    lean_valid: bool
     response_length: int
     build_passed: bool
     tests_passed: bool
