@@ -118,7 +118,7 @@ def run_task(task: BenchmarkTask) -> int:
     log_to_file(f"Command: {cmd}")
     
     try:
-        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=6*60*60)  # set a timeout of 6 hours to prevent hanging indefinitely
+        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=2400)  # set a timeout of 40 minutes to prevent hanging indefinitely
     except subprocess.TimeoutExpired:
         log_to_file(f"Task timed out: {task.benchmark} | {task.model} | {task.verification_method}.")
         return -1  # use -1 to indicate timeout
