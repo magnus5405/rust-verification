@@ -41,6 +41,11 @@ from src.benchmark.instructions.Examples.rec import (
     AENEAS_PROOF_RECURSIVE,
     IDEA_OF_AENEAS_PROOF_RECURSIVE,
 )
+from src.benchmark.instructions.Examples.forloop import (
+    CODE_FOR_LOOP,
+    AENEAS_PROOF_FOR_LOOP_TEMPLATE,
+    IDEA_OF_AENEAS_PROOF_FOR_LOOP_TEMPLATE,
+)
 
 __all__ = [
     "CODE_ARRAY",
@@ -74,4 +79,7 @@ __all__ = [
     "PROP_TESTS_COUNTDOWN",
     "AENEAS_PROOF_RECURSIVE",
     "IDEA_OF_AENEAS_PROOF_RECURSIVE",
+    "CODE_FOR_LOOP",
+    "AENEAS_PROOF_FOR_LOOP_TEMPLATE",
+    "IDEA_OF_AENEAS_PROOF_FOR_LOOP_TEMPLATE",
 ]

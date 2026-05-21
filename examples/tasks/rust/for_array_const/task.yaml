@@ -1,0 +1,6 @@
+task_id: for_array_const
+name: Add a constant to array elements with a for loop
+input_type: rust_code
+rust_input_file: input.rs
+tags: [loops]
+difficulty: hard

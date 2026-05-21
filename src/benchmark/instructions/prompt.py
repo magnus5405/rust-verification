@@ -13,6 +13,7 @@ from src.benchmark.instructions.examples import (
     NATURAL_LANGUAGE_EXAMPLE_SQUARE_AENEAS,
     RUST_CODE_EXAMPLE_ARRAY_AENEAS,
     RUST_CODE_EXAMPLE_INVARIANT_AENEAS,
+    RUST_CODE_EXAMPLE_FOR_LOOP_AENEAS,
     RUST_CODE_EXAMPLE_RECURSIVE_AENEAS,
     RUST_CODE_EXAMPLE_SQUARE_AENEAS,
 )
@@ -89,7 +90,6 @@ Functions that cannot panic should be covered by crate-level unit/property tests
 Do not add Aeneas proof obligations for crate functions that are absent from that file unless you discover a real panic path the heuristic missed.
 You can consider the proof sound when no goals are left to solve for each theorem, and the Lean files build with lake build.
 """
-
 
 NATURAL_LANGUAGE_TASK_AENEAS = """\
 You have been given a natural-language description of a Rust program. Your job is to implement the program in Rust, then ensure it is correct and fully verified by completing the benchmark pipeline stages.
@@ -224,6 +224,8 @@ AENEAS_RUST_CODE_EXAMPLES = f"""\
 {RUST_CODE_EXAMPLE_SQUARE_AENEAS}
 
 {RUST_CODE_EXAMPLE_INVARIANT_AENEAS}
+
+{RUST_CODE_EXAMPLE_FOR_LOOP_AENEAS}
 
 {RUST_CODE_EXAMPLE_RECURSIVE_AENEAS}
 """
