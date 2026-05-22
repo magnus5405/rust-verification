@@ -76,23 +76,23 @@ def fetch_actionable_task(tasks: list[BenchmarkTask]) -> Optional[BenchmarkTask]
     is above 80%, or the weekly is above 90%, to avoid hitting limits and causing long delays.
     In that case try to find a task with a local model, or return None if none are available.
     """
-    usage = asyncio.run(fetch_ollama_usage())
-    usage_high = usage.session > 0.80 or usage.weekly > 0.90
-    if usage_high:
-        log_to_file(f"Cloud usage is high. Ollama session usage: {usage.session:.2%}, weekly usage: {usage.weekly:.2%}. Will prioritize local model tasks.")
+    #usage = asyncio.run(fetch_ollama_usage())
+    #usage_high = usage.session > 0.80 or usage.weekly > 0.90
+    #if usage_high:
+    #    log_to_file(f"Cloud usage is high. Ollama session usage: {usage.session:.2%}, weekly usage: {usage.weekly:.2%}. Will prioritize local model tasks.")
 
-    LOCAL_MODEL_SUBSTRINGS = ("GPT-OSS_20B", "gemma4_26B")
+    #LOCAL_MODEL_SUBSTRINGS = ("GPT-OSS_20B", "gemma4_26B")
 
-    def _is_local(model: str) -> bool:
-        lower = model.lower()
-        return any(sub in lower for sub in LOCAL_MODEL_SUBSTRINGS)
+    #def _is_local(model: str) -> bool:
+    #    lower = model.lower()
+    #    return any(sub in lower for sub in LOCAL_MODEL_SUBSTRINGS)
 
     # First pass: try to find a task respecting usage limits
     for task in tasks:
         if task.finished_runs >= MAX_RUNS_PER_TASK:
             continue
-        if usage_high and not _is_local(task.model):
-            continue
+        #if usage_high and not _is_local(task.model):
+        #    continue
         return task
 
     # If usage is high and no local tasks are available, return None
@@ -136,9 +136,9 @@ def increment_task_run_count(tasks: list[BenchmarkTask], target_task: BenchmarkT
 
 def main() -> None:
     # this will raise an exception if we can't get usage, fail fast
-    initial_usage = asyncio.run(fetch_ollama_usage())
-    log_to_file(f"Ollama session usage: {initial_usage.session:.2%}")
-    log_to_file(f"Ollama weekly usage: {initial_usage.weekly:.2%}")
+    #initial_usage = asyncio.run(fetch_ollama_usage())
+    #log_to_file(f"Ollama session usage: {initial_usage.session:.2%}")
+    #log_to_file(f"Ollama weekly usage: {initial_usage.weekly:.2%}")
     ollama_up = True
 
     loaded_tasks: list[BenchmarkTask] = BenchmarkTask.load_from_json()
