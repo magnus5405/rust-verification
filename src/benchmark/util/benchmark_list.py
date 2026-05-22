@@ -30,7 +30,6 @@ the-divider"""
 
 MODEL_LIST = """kimi-k2.6
 deepseek-v4-pro
-nemotron-3-super
 qwen3.5_397b
 GPT-OSS_20B
 gemma4_26B"""
