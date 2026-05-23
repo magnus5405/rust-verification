@@ -150,17 +150,10 @@ tactic sequence. Agents often confuse these, trying to write tactics for a `def`
 trying to produce a term for a `theorem`. Know which one you're filling:
 
 - **`def`** (sorry'd definition): provide a concrete Lean expression. Common patterns:
-  - Byte assembly: `arrayToSpecBytes field1 ++ arrayToSpecBytes field2`
-  - Extraction: `(arrayToSpecBytes field).extract start len`
   - Casting: `expr.cast (by scalar_tac)`  or  `expr.cast (by simp [...])`
   - Concatenation: `a ++ b ++ c` with `Vector.append`
 - **`theorem`** (sorry'd theorem): provide a tactic proof (`by unfold ...; step*; ...`)
 
-When you encounter `noncomputable def foo ... := sorry`, step back and ask:
-*"What concrete data should this be?"* Read the docstring and the expected type
-carefully. The answer is almost always a composition of conversion functions
-(`arrayToSpecBytes`, `sliceToSpecBytes`, `toPoly`) applied to the relevant fields,
-possibly with `.extract`, `.cast`, or `++`.
 
 **⛔ Sorry'd definitions are NEVER acceptable — not even at scaffold stage.** A `def`
 with `sorry` as its body is not a placeholder — it is a hole that makes every theorem
@@ -169,9 +162,6 @@ a correct statement), a sorry'd *definition* poisons the statement itself: any
 postcondition that mentions the definition can be trivially satisfied because `sorry`
 unifies with any type.
 
-This applies to ALL definitions: bridge/conversion functions (e.g., `aesBlockToArray`,
-`toSpecBytes`), spec helper functions (e.g., `ghashAfterMacData`, `computeTagSpec`),
-well-formedness predicates, and any `noncomputable def` used in theorem statements.
 
 **The fix is always the same: write the concrete body immediately.** If you cannot
 write the body because:
@@ -813,10 +803,7 @@ sorry                                -- main FC goal at the end
 | `scalar_tac` | Integer arithmetic/bounds | `scalar_tac`, `scalar_tac +nonLin` |
 | `simp_scalar` | Simplify scalar exprs | `simp_scalar [lemmas]` |
 | `simp_lists` | Simplify list/slice structural ops (setSlice!, replicate, append, take, drop, length, get/set) | `simp_lists [lemmas]` |
-| `bvify` | Lift to BitVec | `bvify N`, `bvify N at h` |
-| `bv_tac` | Decide BitVec goals | `bv_tac N` |
 | `natify` | Convert to Nat | `natify`, `natify at h` |
-| `zmodify` | Convert to ZMod | `zmodify`, `zmodify [to N]` |
 | `simp_ifs` | Simplify if-then-else | `simp_ifs` |
 | `simp_bool_prop` | Simplify bool/prop | `simp_bool_prop` |
 | `ring_eq_nf` | Cancel common terms in equalities | `ring_eq_nf`, `ring_eq_nf at h` |
@@ -965,19 +952,6 @@ termination_by n.val
 decreasing_by scalar_decr_tac
 ```
 
-### Pattern 3: Function with backward continuation
-```lean
-@[step]
-theorem list_nth_mut.spec {T : Type} [Inhabited T] (l : CList T) (i : U32)
-    (h : i.val < l.toList.length) :
-    list_nth_mut l i
-    ⦃ (x : T) (back : T → CList T) =>
-      x = l.toList[i.val]! ∧
-      ∀ x', (back x').toList = l.toList.set i.val x' ⦄ := by
-  unfold list_nth_mut list_nth_mut_loop
-  step*
-  · agrind
-```
 
 ### Loop Translation: Prefer
 

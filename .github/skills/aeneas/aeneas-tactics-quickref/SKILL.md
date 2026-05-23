@@ -33,12 +33,8 @@ What does the goal look like?
 │  ├─ Nonlinear → agrind, then grind, then simp_scalar, then scalar_tac +nonLin
 │  └─ Scalar simplification (min, max, %) → simp_scalar
 │
-| simp_scalar
+│ simp_scalar
 │  └─ bv_tac error shows non-decomposed expr (e.g. `(x &&& y).bv`) → missing @[bvify_simps] lemma
-│
-├─ Modular arithmetic
-│  ├─ Equivalence (a ≡ b [MOD n]) → zmodify; ring / simp
-│  └─ Bounds (a < n) → stay Nat/Int; agrind / grind / scalar_tac
 │
 ├─ List/Array/Slice structural (setSlice!, replicate, append, take, drop, length)
 │  → simp_lists  (designed for these operations)
@@ -296,22 +292,6 @@ eliminates the most common source of verbose, fragile cdot blocks.
 - **Simplify shifts early**: rewrite `>>>` as `/ 2^n`, `<<<` as `* 2^n`
 - **Sorry'd proofs must be fast**: do not leave expensive `step*`, `cases p`, or `first | ...` before a sorry. Use plain `sorry` (with a comment sketching the approach). Expensive sorry'd proofs waste build time on every `lake build` for zero verification value.
 
-## Attribute Management Cheatsheet
-
-```lean
--- Swap to simpler cast spec
-attribute [-step] UScalar.cast.step_spec
-attribute [local step] UScalar.cast_inBounds_spec
-
--- Register lemma for specific tactic
-attribute [local simp_scalar_simps] my_lemma
-attribute [local simp_lists_simps] my_lemma
-attribute [local agrind] my_lemma
-
--- Register constant for all tactics
-@[simp, scalar_tac_simps, bvify_simps, agrind =]
-theorem MY_CONST_val : MY_CONST.val = 42 := by decide
-```
 
 **Safety:** simp_scalar/simp_lists are simp-based. Activating many local lemmas is safe (no complexity explosion).
 
