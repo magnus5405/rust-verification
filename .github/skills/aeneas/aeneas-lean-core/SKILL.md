@@ -984,24 +984,6 @@ theorem list_nth_mut.spec {T : Type} [Inhabited T] (l : CList T) (i : U32)
 - **Fixed-point combinator** (default): Translates loops using a `loop` fixed-point operator. Proofs use `loop.spec_decr_nat` (Pattern 5 below). The proof infrastructure for this mode is less mature — fewer lemmas, less automation, and less battle-tested.
 
 
-### Pattern 4: Recursive loop (most common loop pattern)
-```lean
--- Loops become _loop auxiliary functions. Write a separate theorem for each.
--- The loop invariant is both the precondition and postcondition.
-@[step]
-theorem zero_loop.spec (x : alloc.vec.Vec U32) (i : Usize) (h : i.val ≤ x.length) :
-  zero_loop x i ⦃ x' =>
-    x'.length = x.length ∧
-    (∀ j, j < i.val → x'[j]! = x[j]!) ∧
-    (∀ j, i.val ≤ j → j < x.length → x'[j]! = 0#u32) ⦄ := by
-  unfold zero_loop
-  simp; split
-  · step ...    -- step applies zero_loop.spec recursively
-  · simp; scalar_tac
-termination_by x.length - i.val
-decreasing_by scalar_decr_tac
-```
-
 ### Pattern 5: Loop with `loop.spec_decr_nat` (fixed-point combinator)
 ```lean
 -- Some loops use the `loop` combinator instead of direct recursion
@@ -1106,24 +1088,6 @@ calls in proofs about the generated Rust code. The generated model can be unstab
 change when Rust code is re-extracted), making such proofs hard to maintain. Prefer
 `simp [*]`, `agrind`, or targeted rewrites.
 
-**Exception:** Large `simp only` calls are fine in proofs about auxiliary specifications
-(pure mathematical lemmas), where the definitions are stable.
-
-### Register Rust global/const definitions with solver attributes
-Pure (i.e., not living in `Result`) Rust global/const scalar definitions should be
-registered with all relevant solver attributes:
-```lean
-@[simp, scalar_tac_simps, agrind =, grind =, bvify]
-theorem MY_CONST_val : MY_CONST.val = 42 := by decide
-```
-This is generally safe and lets all solvers use the concrete value directly.
-
-**Why this matters for `step` / `step*`:** When `step` applies a function spec, it
-generates precondition sub-goals (e.g., bounds checks). If the solver (`agrind`,
-`scalar_tac`, etc.) already knows the concrete values of global constants via its
-attributes, it can discharge these sub-goals automatically — they disappear entirely.
-Without the attributes, each sub-goal requires a manual `simp [CONST]; solver` call
-in a cdot block, which is verbose and fragile.
 
 **Detecting missing attributes — patterns to look for:**
 
@@ -1332,14 +1296,6 @@ the goal match the hypothesis:
 2. Compare the goal term with the hypothesis/theorem you're applying — look for
    subterms that are "the same value" but written differently
 3. Add `rw` calls to normalize those subterms before `exact`
-
-**Common instances in Aeneas proofs:**
-- **Foldl invariant proofs**: goal has concrete coordinates `(rhoXY ⟨n, hn⟩).1`
-  but the invariant hypothesis uses tuple projections `state_n.2.1`
-- **Array indexing**: goal has `arr[5*y+x]!` but hypothesis has `arr[i]!` where
-  `i = 5*y+x`
-- **Spec unfolding**: goal has `(Spec.f A).get x y z` partially reduced but the
-  characterization lemma states it in unreduced form
 
 **This also applies to `apply`:** If `apply thm` is slow, the same pattern is at
 work — `thm`'s conclusion and the goal differ in reducible subterms. Use `rw` to
