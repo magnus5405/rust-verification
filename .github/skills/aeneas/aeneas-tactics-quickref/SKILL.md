@@ -33,11 +33,7 @@ What does the goal look like?
 │  ├─ Nonlinear → agrind, then grind, then simp_scalar, then scalar_tac +nonLin
 │  └─ Scalar simplification (min, max, %) → simp_scalar
 │
-├─ Bit-vector / Bitwise
-│  ├─ **Always use `bv_tac N` for bitwise ops** (&&&, |||, ^^^, ~~~, >>>, <<<, %)
-│  ├─ Pure BitVec goal → bv_tac N
-│  ├─ Nat goal about bitwise result → bvify N; bv_tac N
-│  ├─ bvify fails → have h : bv_prop := by bv_tac N; natify at h; simp_scalar
+| simp_scalar
 │  └─ bv_tac error shows non-decomposed expr (e.g. `(x &&& y).bv`) → missing @[bvify_simps] lemma
 │
 ├─ Modular arithmetic
@@ -86,11 +82,7 @@ What does the goal look like?
 | `step*?` | Generate `let*` proof script | `step*?` | Use when you need named hypotheses (see below) |
 | `scalar_tac` | Integer arithmetic/bounds | `scalar_tac`, `scalar_tac +nonLin` | `@[scalar_tac_simps]` |
 | `simp_scalar` | Simplify scalar exprs | `simp_scalar`, `simp_scalar [lemmas]` | `@[simp_scalar_simps]` |
-| `simp_lists` | Simplify list get/set | `simp_lists`, `simp_lists [lemmas]` | `@[simp_lists_simps]` |
-| `bvify` | Lift to BitVec | `bvify N`, `bvify N at h` | `@[bvify_simps]` |
-| `bv_tac` | Decide BitVec goals | `bv_tac N` | — |
-| `natify` | Convert to Nat | `natify`, `natify at h` | `@[natify_simps]` |
-| `zmodify` | Convert to ZMod | `zmodify`, `zmodify [to N]`, `zmodify at h` | `@[zmodify_simps]` |
+| `simp_lists` | Simplify list get/set | `simp_lists`, `simp_lists [lemmas]` | `@[simp_lists_simps]` | |
 | `simp_ifs` | Simplify if-then-else | `simp_ifs` | — |
 | `simp_bool_prop` | Bool/prop simplification | `simp_bool_prop` | `@[simp_bool_prop_simps]` |
 | `ring_eq_nf` | Cancel common terms in equalities | `ring_eq_nf`, `ring_eq_nf at h` | — |
@@ -280,9 +272,7 @@ eliminates the most common source of verbose, fragile cdot blocks.
 |---|---|
 | `split_conjs` then `· agrind` per goal | Goal is a conjunction — scaffold then fix failures (same as `step*`) |
 | `simp [*]; agrind` | `agrind` alone fails (grind issue workaround) |
-| `bvify N; bv_tac N` | Nat goal about bitwise operation |
 | `have h := ...; natify at h; simp_scalar at h` | Reverse bv lifting (goal → bv → back to Nat) |
-| `zify at h; zify; simp [h, Int.mul_emod]` | Modular equivalence via Int |
 | `unfold fn; split; step` | Recursive function (avoid termination issue) |
 | chain of `have` + `simp_scalar` | Non-linear arithmetic (modulo, division) |
 | `calc _ = _ := by simp_scalar` | Equational chains for arithmetic |
@@ -367,55 +357,6 @@ set_option trace.Aeneas.progress true -- detailed progress
 -- ⚠️ maxHeartbeats: see guidelines below
 -- ⛔ NEVER set_option maxRecDepth — see below
 ```
-
-### Profiling proof time
-
-**⚠️ `trace.profiler` only measures tactic execution time — NOT kernel type-checking.**
-When a tactic introduces auxiliary theorems (e.g., `agrind`, `grind`), the kernel must
-type-check those proof terms *after* the tactic finishes. `trace.profiler` does not
-include this cost. **The discrepancy can be huge** — a tactic may report 50ms in the
-profiler but actually take 5s wall-clock because the kernel spends 4.95s checking the
-proof term it produced.
-
-Use `trace.profiler` to identify which tactic is slow at the *tactic* level:
-
-```lean
--- Per-tactic timing breakdown (tactic execution only, excludes kernel checking)
-set_option trace.profiler true in
-set_option trace.profiler.threshold 10 in  -- report tactics > 10ms (default: 100ms)
-
--- Overall proof timing (coarser, shows elaboration phases)
-set_option profiler true in
-set_option profiler.threshold 10 in
-```
-
-To measure **true wall-clock time including kernel type-checking**, use the `measure`
-tactic wrapper. Define it locally (or in a shared utilities file):
-
-```lean
-/-- Measure wall-clock time of a tactic (including kernel type-checking). -/
-elab "measure" t:tactic : tactic => do
-  let start ← IO.monoNanosNow
-  Lean.Elab.Tactic.evalTactic t
-  let stop ← IO.monoNanosNow
-  IO.eprintln s!"[measure] {(stop - start) / 1000000}ms"
-```
-
-Then wrap the tactic or proof script you want to measure:
-
-```lean
-theorem my_fn.spec ... := by
-  measure (agrind)          -- measures agrind + kernel checking of its proof term
-  measure (simp [*]; grind) -- measures the whole sequence
-```
-
-**When to use which:**
-- **`trace.profiler`**: first pass — find which tactic is slow at the tactic level
-- **`measure`**: second pass — verify true wall-clock cost including kernel checking.
-  If `trace.profiler` says a tactic is fast but `measure` says it's slow, the
-  bottleneck is kernel type-checking of the proof term the tactic produced. The fix
-  is to use a tactic that produces simpler proof terms, or extract the sub-goal as
-  an auxiliary lemma (which gets its own smaller proof term).
 
 ### ⚠️ `maxHeartbeats` guidelines
 
