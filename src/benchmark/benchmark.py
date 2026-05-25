@@ -115,9 +115,19 @@ def scan_lean_for_sorry(lean_dir: Path) -> bool:
 def scan_extraction_for_sorry(workspace: Path, proofs_subdir: str = "proofs") -> bool:
     """Scan ``proofs/.../extraction/**/*.lean`` when present; else whole lean project."""
     lean_dir = lean_project_root(workspace, proofs_subdir)
+    
+    #list all subdirectories of "proofs", needed for aeneas
+    proofs_dir = lean_dir / proofs_subdir
+    if proofs_dir.is_dir():
+        for proof_dir in proofs_dir.iterdir():
+            if proof_dir.is_dir():
+                return scan_lean_for_sorry(proof_dir)
+
+    #Check the hax extraction directory
     extraction = lean_dir / "extraction"
     if extraction.is_dir():
         return scan_lean_for_sorry(extraction)
+    
     return scan_lean_for_sorry(lean_dir)
 
 
