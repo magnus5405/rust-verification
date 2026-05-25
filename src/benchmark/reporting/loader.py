@@ -2,38 +2,22 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
+from src.benchmark.reporting.models import TaskRunMetrics
 
 from src.benchmark.discovery import (
     SKIP_DIR_NAMES,
-    discover_aggregate_batch_dirs,
     discover_metrics_json_paths,
 )
-from src.benchmark.reporting.models import ReportDataset, TaskModelCell
+from src.benchmark.reporting.models import ReportDataset, TaskModelCell, TaskRun
+from src.benchmark.scoring.metrics import V1BenchmarkMetrics
 
 _RUN_DIR_RE = re.compile(r"^run_\d{3}$")
 
 
-def _load_json(path: Path) -> Optional[Any]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return None
-
-
-def _load_metrics(metrics_path: Path) -> Optional[Dict[str, Any]]:
-    raw = _load_json(metrics_path)
-    if isinstance(raw, dict):
-        return raw
-    return None
 
 
 def _infer_task_model_from_path(ws: Path) -> tuple[Optional[str], Optional[str]]:
@@ -45,80 +29,29 @@ def _infer_task_model_from_path(ws: Path) -> tuple[Optional[str], Optional[str]]
     return task_id, model_slug
 
 
-def _cell_from_aggregate(
-    batch_dir: Path, data: Dict[str, Any], warnings: List[str]
-) -> TaskModelCell:
-    task_id = str(data.get("task_id") or "unknown")
-    model = str(data.get("model") or "unknown")
-    input_type = str(data.get("input_type") or "rust_code")
-    runs: List[tuple[Path, Optional[Dict[str, Any]]]] = []
-    seen: Set[Path] = set()
-
-    for ref in data.get("run_references") or []:
-        if not isinstance(ref, dict):
-            continue
-        rd = ref.get("run_dir")
-        if not rd:
-            continue
-        p = Path(str(rd)).resolve()
-        mp = p / "results" / "metrics.json"
-        m = _load_metrics(mp)
-        if m is None:
-            mpath = ref.get("metrics_path")
-            if mpath:
-                m = _load_metrics(Path(str(mpath)))
-        if m is None and mp.is_file():
-            warnings.append(f"Could not parse metrics: {mp}")
-        runs.append((p, m))
-        seen.add(p)
-
-    for p in sorted(batch_dir.glob("run_*")):
-        if not p.is_dir():
-            continue
-        pr = p.resolve()
-        if pr in seen:
-            continue
-        mp = p / "results" / "metrics.json"
-        m = _load_metrics(mp) if mp.is_file() else None
-        if mp.is_file() and m is None:
-            warnings.append(f"Could not parse metrics: {mp}")
-        runs.append((pr, m))
-        seen.add(pr)
-
-    return TaskModelCell(
-        task_id=task_id,
-        model=model,
-        input_type=input_type,
-        batch_dir=batch_dir.resolve(),
-        aggregate=data,
-        runs=runs,
-    )
-
-
 def _cell_from_single_workspace(ws: Path, warnings: List[str]) -> Optional[TaskModelCell]:
     mp = ws / "results" / "metrics.json"
-    m = _load_metrics(mp)
-    if not m:
-        if mp.is_file():
-            warnings.append(f"Could not parse metrics: {mp}")
+
+    m = V1BenchmarkMetrics.from_json_file(mp)
+
+    if not mp.is_file() or m is None:
         return None
 
-    meta = m.get("meta") or {}
-    task_id = meta.get("task_id")
-    if task_id is None or task_id == "":
-        inferred_task, _ = _infer_task_model_from_path(ws)
-        task_id = inferred_task or str(meta.get("benchmark_name") or "unknown")
-    else:
-        task_id = str(task_id)
 
-    model = meta.get("model") or m.get("model")
-    if model is None or model == "":
+    meta = m.meta
+    task_id = meta.task_id
+    if task_id == "":
+        inferred_task, _ = _infer_task_model_from_path(ws)
+        task_id = inferred_task or meta.benchmark_name
+
+    model = meta.model
+    if model == "":
         _, inferred_model = _infer_task_model_from_path(ws)
         model = inferred_model or "unknown"
-    else:
-        model = str(model)
 
-    input_type = str(meta.get("input_type") or "rust_code")
+    input_type = meta.input_type
+
+    run = TaskRun(batch_dir=ws.resolve(), metrics=TaskRunMetrics.from_v1_metrics(m))
 
     return TaskModelCell(
         task_id=task_id,
@@ -126,7 +59,7 @@ def _cell_from_single_workspace(ws: Path, warnings: List[str]) -> Optional[TaskM
         input_type=input_type,
         batch_dir=None,
         aggregate=None,
-        runs=[(ws.resolve(), m)],
+        runs=[run],
     )
 
 
@@ -150,7 +83,7 @@ def _workspace_slug_for_report(c: TaskModelCell, slug_root: Optional[Path]) -> s
     if c.batch_dir:
         ref = c.batch_dir.resolve()
     elif c.runs:
-        ref = c.runs[0][0].resolve()
+        ref = c.runs[0].batch_dir.resolve()
     if ref is None:
         return "unknown"
     if slug_root is not None:
@@ -170,8 +103,8 @@ def _workspace_paths_for_cell(c: TaskModelCell) -> Set[Path]:
     out: Set[Path] = set()
     if c.batch_dir:
         out.add(c.batch_dir.resolve())
-    for p, _ in c.runs:
-        out.add(p.resolve())
+    for run in c.runs:
+        out.add(run.batch_dir.resolve())
     return out
 
 
@@ -245,13 +178,13 @@ def load_report_dataset(
     """Load and normalize cells from one or more filesystem roots."""
     tf = {x.strip() for x in (task_filters or []) if x.strip()}
     mf = {x.strip() for x in (model_filters or []) if x.strip()}
-    dataset = ReportDataset()
+    dataset = ReportDataset(cells=[], warnings=[])
     cells: List[TaskModelCell] = []
     claimed_run_dirs: Set[Path] = set()
 
     def ingest_cell(cell: TaskModelCell) -> None:
-        for p, _ in cell.runs:
-            claimed_run_dirs.add(p.resolve())
+        for run in cell.runs:
+            claimed_run_dirs.add(run.batch_dir.resolve())
         cells.append(cell)
 
     def _p(msg: str) -> None:
@@ -272,17 +205,7 @@ def load_report_dataset(
 
         _p(f"Reading {root} …")
 
-        agg = root / "aggregate.json"
         met = root / "results" / "metrics.json"
-
-        if agg.is_file():
-            data = _load_json(agg)
-            if not isinstance(data, dict):
-                dataset.warnings.append(f"Invalid aggregate.json: {agg}")
-            else:
-                ingest_cell(_cell_from_aggregate(root, data, dataset.warnings))
-                _p(f"  Loaded root aggregate.json (+{len(cells) - cells_before} cells).")
-            continue
 
         if met.is_file():
             cell = _cell_from_single_workspace(root, dataset.warnings)
@@ -290,20 +213,6 @@ def load_report_dataset(
                 ingest_cell(cell)
             _p(f"  Loaded root metrics ({len(cells) - cells_before} new cells).")
             continue
-
-        _p("  Scanning for aggregate batches (skipping target/.git/node_modules/results/)…")
-        batch_dirs = discover_aggregate_batch_dirs(root)
-        bd = len(batch_dirs)
-        _p(f"  Found {bd} batch {'directory' if bd == 1 else 'directories'} with aggregate.json.")
-        for batch_dir in sorted(batch_dirs):
-            ap = batch_dir / "aggregate.json"
-            if not ap.is_file():
-                continue
-            data = _load_json(ap)
-            if not isinstance(data, dict):
-                dataset.warnings.append(f"Invalid aggregate.json: {ap}")
-                continue
-            ingest_cell(_cell_from_aggregate(batch_dir.resolve(), data, dataset.warnings))
 
         _p("  Scanning for extra metrics-only workspaces (pruned walk, results/metrics.json)…")
         for mp in discover_metrics_json_paths(root):

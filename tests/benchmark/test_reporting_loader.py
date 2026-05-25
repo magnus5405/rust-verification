@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from src.benchmark.reporting.loader import load_report_dataset
-from src.benchmark.reporting.models import TaskModelCell
+from src.benchmark.reporting.models import TaskModelCell, TaskRun, TaskRunMetrics
+from src.benchmark.scoring.metrics import V1BenchmarkMetrics
 
 
 def _metrics(
@@ -39,39 +40,6 @@ def _metrics(
     }
 
 
-def test_load_batch_aggregate(tmp_path: Path) -> None:
-    batch = tmp_path / "task_a" / "model_x"
-    run_dirs = []
-    for i in range(2):
-        rd = batch / f"run_{i + 1:03d}"
-        (rd / "results").mkdir(parents=True)
-        (rd / "results" / "metrics.json").write_text(
-            json.dumps(_metrics(score=0.4 + i * 0.1)), encoding="utf-8"
-        )
-        run_dirs.append(rd)
-
-    agg = {
-        "task_id": "task_a",
-        "model": "model-full",
-        "input_type": "rust_code",
-        "batch_dir": str(batch),
-        "runs_total": 2,
-        "success_rate": 1.0,
-        "lean_valid_rate": 1.0,
-        "mean_score": 0.45,
-        "run_references": [{"run_dir": str(r.resolve())} for r in run_dirs],
-        "per_run": {"run_success": [True, True], "lean_valid": [True, True]},
-    }
-    (batch / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
-
-    ds = load_report_dataset([tmp_path])
-    assert len(ds.cells) == 1
-    c = ds.cells[0]
-    assert c.task_id == "task_a"
-    assert c.model == "model-full"
-    assert c.n_runs == 2
-    assert len(c.scores_from_runs()) == 2
-
 
 def test_load_single_run_workspace(tmp_path: Path) -> None:
     ws = tmp_path / "solo"
@@ -91,35 +59,20 @@ def test_load_single_run_workspace(tmp_path: Path) -> None:
 def test_task_model_filter(tmp_path: Path) -> None:
     batch = tmp_path / "b1"
     rd = batch / "run_001"
+
+
+
     (rd / "results").mkdir(parents=True)
-    (rd / "results" / "metrics.json").write_text(json.dumps(_metrics()), encoding="utf-8")
-    agg = {
-        "task_id": "keep_me",
-        "model": "gpt-5",
-        "input_type": "rust_code",
-        "batch_dir": str(batch),
-        "runs_total": 1,
-        "success_rate": 1.0,
-        "lean_valid_rate": 1.0,
-        "mean_score": 0.5,
-        "run_references": [{"run_dir": str(rd.resolve())}],
-        "per_run": {"run_success": [True], "lean_valid": [True]},
-    }
-    (batch / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
+
+    metrics = _metrics(score=0.5, task_id="keep_me", model="gpt_model")
+
+    (rd / "results" / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
 
     ds = load_report_dataset([tmp_path], task_filters=["other"])
     assert len(ds.cells) == 0
     ds2 = load_report_dataset([tmp_path], task_filters=["keep_me"], model_filters=["gpt"])
     assert len(ds2.cells) == 1
 
-
-def test_bad_json_warning(tmp_path: Path) -> None:
-    batch = tmp_path / "bad"
-    batch.mkdir()
-    (batch / "aggregate.json").write_text("{not json", encoding="utf-8")
-    ds = load_report_dataset([tmp_path])
-    assert ds.cells == []
-    assert any("Invalid aggregate" in w for w in ds.warnings)
 
 
 def test_mean_timing_components_averages_runs(tmp_path: Path) -> None:
@@ -135,15 +88,21 @@ def test_mean_timing_components_averages_runs(tmp_path: Path) -> None:
             "elapsed_seconds_read": 1.0,
         }
         (rd / "results" / "metrics.json").write_text(json.dumps(m), encoding="utf-8")
-    m1 = json.loads((r1 / "results" / "metrics.json").read_text(encoding="utf-8"))
-    m2 = json.loads((r2 / "results" / "metrics.json").read_text(encoding="utf-8"))
+    m1 = V1BenchmarkMetrics.from_json_file(r1 / "results" / "metrics.json")
+    m2 = V1BenchmarkMetrics.from_json_file(r2 / "results" / "metrics.json")
+    assert isinstance(m1, V1BenchmarkMetrics)
+    assert isinstance(m2, V1BenchmarkMetrics)
+
+    run1 = TaskRun(batch_dir=r1.resolve(), metrics=TaskRunMetrics.from_v1_metrics(m1))
+    run2 = TaskRun(batch_dir=r2.resolve(), metrics=TaskRunMetrics.from_v1_metrics(m2))
+
     cell = TaskModelCell(
         task_id="t",
         model="m",
         input_type="rust_code",
         batch_dir=None,
         aggregate=None,
-        runs=[(r1.resolve(), m1), (r2.resolve(), m2)],
+        runs=[run1, run2],
     )
     parts = cell.mean_timing_components()
     assert parts["elapsed_seconds_llm_turn"] == pytest.approx(20.0)

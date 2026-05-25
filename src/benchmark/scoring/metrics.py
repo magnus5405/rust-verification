@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+import json
+
 from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
 
 # ---------------------------------------------------------------------------
@@ -231,6 +233,45 @@ class V1BenchmarkMetrics:
                 "stages": self.pipeline.stages,
             },
         }
+    
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Optional[V1BenchmarkMetrics]:
+        try:
+            return cls(
+                meta=V1BenchmarkMeta(**data.get("meta", {})),
+                timing=V1BenchmarkTiming(**data.get("timing", {})),
+                tokens=V1BenchmarkTokens(**data.get("tokens", {})),
+                tests=V1BenchmarkTests(
+                    snapshot=V1BenchmarkTestSnapshot(**data.get("tests", {}).get("snapshot", {})),
+                    achievement=V1BenchmarkTestAchievement(**data.get("tests", {}).get("achievement", {})),
+                ),
+                coverage=V1BenchmarkCoverage(**data.get("coverage", {})),
+                lean=V1BenchmarkLean(**data.get("lean", {})),
+                scoring=V1BenchmarkScoring(**data.get("scoring", {})),
+                model=data.get("model", ""),
+                elapsed_seconds=data.get("elapsed_seconds", 0.0),
+                input_tokens=data.get("input_tokens", 0),
+                output_tokens=data.get("output_tokens", 0),
+                response_length=data.get("response_length", 0),
+                pipeline=V1BenchmarkPipeline(**data.get("pipeline", {})),
+            )
+        except Exception as e:
+            print(f"Error parsing V1BenchmarkMetrics from dict: {e}")
+            return None
+
+    @classmethod
+    def from_json_file(cls, path: Path) -> Optional[V1BenchmarkMetrics]:
+        """Load from a metrics.json file."""
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        # Note: this is a very naive implementation of from_dict that assumes the JSON structure matches the dataclass structure exactly. In production code, you'd want to add error handling and validation here.
+        try:
+            metrics = cls.from_dict(data)
+            assert metrics is not None, "Parsed metrics is None"
+            return metrics
+        except Exception as e:
+            print(f"Error loading V1BenchmarkMetrics from {path}: {e}")
+            return None
 
 
 # ---------------------------------------------------------------------------

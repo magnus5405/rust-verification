@@ -148,6 +148,7 @@ class CommonBenchmarkDataCalculator:
         benchmark_root: Path,
     ) -> None:
         self.benchmark_root = benchmark_root.resolve()
+        
 
         # -- load outcome ---------------------------------------------------
         outcome_path = self.benchmark_root / "metrics" / "outcome.json"
@@ -162,7 +163,17 @@ class CommonBenchmarkDataCalculator:
         self.benchmark_name: str = cfg.name
         self.input_type: str = cfg.input_type
         self.task_id: str = cfg.task_id or ""
-        self.model: str = ""
+        #load the benchmark log
+        benchmark_log = open(self.benchmark_root / "benchmark.log", "r")
+        #read the first 10 lines and parse the model line, returning "" on failure Model: gpt-oss:20b
+        for _ in range(10):
+            line = benchmark_log.readline()
+            if line.startswith("Model:"):
+                self.model = line.split("Model:")[1].strip()
+                break
+        else:
+            self.model = ""
+
         self.timestamp: str = datetime.now(timezone.utc).isoformat()
 
         pipeline_name = self._pipeline_name_from_config(cfg)
@@ -601,6 +612,7 @@ class CommonBenchmarkDataCalculator:
             lean_attempts=self.lean_attempts,
             lean_build_success=self.lean_build_success,
             lean_has_sorry=self.lean_has_sorry,
+            lean_valid=self.lean_valid,
             response_length=self.response_length,
             build_passed=self.build_passed,
             tests_passed=self.tests_passed,

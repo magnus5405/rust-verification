@@ -426,7 +426,7 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         if c0.batch_dir:
             gdir = c0.batch_dir / "graphs"
         elif c0.runs:
-            gdir = c0.runs[0][0] / "graphs"
+            gdir = c0.runs[0].batch_dir / "graphs"
         else:
             gdir = None
         if gdir is not None:

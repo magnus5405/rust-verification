@@ -2,21 +2,68 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.benchmark.scoring.metrics import V1BenchmarkMetrics
+
+@dataclass
+class TaskRun:
+    """One run of one (task, model) cell: batch directory plus optional metrics.json data."""
+    batch_dir: Path
+    metrics: TaskRunMetrics
+
+@dataclass
+class TaskRunMetrics:
+    """Metrics extracted from one run of one (task, model) cell, with optional fields for all metrics we care about."""
+    elapsed_seconds_task: Dict[str, float]
+    lean_valid: Optional[bool] = None
+    build_passed: Optional[bool] = None
+    tests_passed_once: Optional[bool] = None
+    hax_passed: Optional[bool] = None
+    lake_passed: Optional[bool] = None
+    quality_lean: Optional[float] = None
+    quality_unit: Optional[float] = None
+    quality_prop: Optional[float] = None
+    coverage: Optional[float] = None
+    tokens_total: Optional[int] = None
+    elapsed_seconds_total: Optional[float] = None
+    scoring: Optional[float] = None
+
+    @classmethod
+    def from_v1_metrics(cls, metrics: V1BenchmarkMetrics) -> "TaskRunMetrics":
+        # Build a list of tuples of (field_name, field_value) for all fields in metrics.timing dataclass
+        timing_fields = [(k, v) for k, v in metrics.timing.__dict__.items() if isinstance(v, (int, float))]
+        elapsed_seconds_task = {
+            k: float(v)
+            for k, v in timing_fields
+        }
+        return cls(
+            lean_valid=metrics.lean.lean_valid,
+            build_passed=metrics.pipeline.build_passed,
+            tests_passed_once=metrics.pipeline.tests_passed_once,
+            hax_passed=metrics.pipeline.hax_passed,
+            lake_passed=metrics.pipeline.lake_passed,
+            quality_lean=metrics.scoring.quality_lean,
+            quality_unit=metrics.scoring.quality_unit,
+            quality_prop=metrics.scoring.quality_prop,
+            coverage=metrics.coverage.coverage,
+            tokens_total=metrics.tokens.tokens_total,
+            elapsed_seconds_task=elapsed_seconds_task,
+            elapsed_seconds_total=metrics.timing.elapsed_seconds_total,
+            scoring=metrics.scoring.score,
+        )
 
 @dataclass
 class TaskModelCell:
     """One (task, model) benchmark cell: optional batch aggregate plus per-run metrics."""
-
+    runs: List[TaskRun]
     task_id: str
     model: str
     input_type: str
     batch_dir: Optional[Path]
     aggregate: Optional[Dict[str, Any]]
-    runs: List[Tuple[Path, Optional[Dict[str, Any]]]] = field(default_factory=list)
     """Distinct label for plots/CSV when several cells share the same task_id+model (e.g. entire-tree mode)."""
     report_task_id: Optional[str] = None
 
@@ -35,12 +82,12 @@ class TaskModelCell:
 
     def scores_from_runs(self) -> List[float]:
         out: List[float] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 continue
-            sc = (m.get("scoring") or {}).get("score")
-            if isinstance(sc, (int, float)):
-                out.append(float(sc))
+            scoring = run.metrics.scoring
+            if isinstance(scoring, (int, float)):
+                out.append(float(scoring))
         return out
 
     def mean_score_value(self) -> Optional[float]:
@@ -92,30 +139,25 @@ class TaskModelCell:
         return self._lean_from_metrics()
 
     def _success_from_metrics(self) -> Optional[List[bool]]:
-        out: List[bool] = []
-        for _, m in self.runs:
-            if not m:
-                out.append(False)
-                continue
-            pipeline = m.get("pipeline") or {}
-            out.append(
+        result: List[bool] = []
+        for run in self.runs:
+            result.append(
                 bool(
-                    pipeline.get("build_passed")
-                    and pipeline.get("tests_passed_once")
-                    and pipeline.get("hax_passed")
-                    and pipeline.get("lake_passed")
+                    run.metrics.build_passed
+                    and run.metrics.tests_passed_once
+                    and run.metrics.hax_passed
+                    and run.metrics.lake_passed
                 )
             )
-        return out if self.runs else None
+        return result
 
     def _lean_from_metrics(self) -> Optional[List[bool]]:
         out: List[bool] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 out.append(False)
                 continue
-            lean = m.get("lean") or {}
-            out.append(bool(lean.get("lean_valid")))
+            out.append(bool(run.metrics.lean_valid))
         return out if self.runs else None
 
     def mean_coverage(self) -> Optional[float]:
@@ -124,10 +166,10 @@ class TaskModelCell:
         if isinstance(mc, (int, float)):
             return float(mc)
         covs: List[float] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 continue
-            c = (m.get("coverage") or {}).get("coverage")
+            c = run.metrics.coverage
             if isinstance(c, (int, float)):
                 covs.append(float(c))
         if covs:
@@ -140,10 +182,10 @@ class TaskModelCell:
         if isinstance(mt, (int, float)):
             return float(mt)
         ts: List[int] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 continue
-            t = (m.get("tokens") or {}).get("tokens_total")
+            t = run.metrics.tokens_total
             if isinstance(t, int):
                 ts.append(t)
         if ts:
@@ -156,10 +198,10 @@ class TaskModelCell:
         if isinstance(me, (int, float)):
             return float(me)
         es: List[float] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 continue
-            el = (m.get("timing") or {}).get("elapsed_seconds_total")
+            el = run.metrics.elapsed_seconds_total
             if isinstance(el, (int, float)):
                 es.append(float(el))
         if es:
@@ -171,13 +213,12 @@ class TaskModelCell:
         leans: List[float] = []
         units: List[float] = []
         props: List[float] = []
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 return None, None, None
-            sc = m.get("scoring") or {}
-            qa = sc.get("quality_lean")
-            qb = sc.get("quality_unit")
-            qc = sc.get("quality_prop")
+            qa = run.metrics.quality_lean
+            qb = run.metrics.quality_unit
+            qc = run.metrics.quality_prop
             if (
                 not isinstance(qa, (int, float))
                 or not isinstance(qb, (int, float))
@@ -196,19 +237,17 @@ class TaskModelCell:
         """Per-run means of each ``timing.elapsed_seconds_*`` field except ``elapsed_seconds_total``."""
         sums: Dict[str, float] = {}
         counts: Dict[str, int] = {}
-        for _, m in self.runs:
-            if not m:
+        for run in self.runs:
+            if not run.metrics:
                 continue
-            t = m.get("timing")
-            if not isinstance(t, dict):
-                continue
-            for k, v in t.items():
-                if not isinstance(k, str) or not k.startswith("elapsed_seconds_"):
+            timing = run.metrics.elapsed_seconds_task
+            
+            for k, v in timing.items():
+                if not k.startswith("elapsed_seconds_"):
                     continue
                 if k == "elapsed_seconds_total":
                     continue
-                if not isinstance(v, (int, float)):
-                    continue
+
                 sums[k] = sums.get(k, 0.0) + float(v)
                 counts[k] = counts.get(k, 0) + 1
         out: Dict[str, float] = {}
@@ -223,8 +262,8 @@ class TaskModelCell:
 class ReportDataset:
     """All cells loaded for one report invocation."""
 
-    cells: List[TaskModelCell] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
+    cells: List[TaskModelCell]
+    warnings: List[str]
 
     def tasks(self) -> List[str]:
         return sorted({c.task_label for c in self.cells})
