@@ -14,7 +14,7 @@ from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
 # ---------------------------------------------------------------------------
 
 SCORE_ALPHA = 0.01
-SCORE_BETA = 0.01
+SCORE_BETA = 0.0001
 FORMULA_VERSION = "1.0"
 
 
@@ -322,7 +322,9 @@ class V1BenchmarkMetricsCalculator:
     ) -> float:
         t = max(tokens_total, 0)
         s = max(elapsed_seconds_total, 0.0)
-        denom = 1.0 + SCORE_ALPHA * math.log1p(t) + SCORE_BETA * math.log1p(s)
+        denom = 1.0
+        #ignore token use and time
+        #denom = 1.0 + SCORE_ALPHA * math.log1p(t) + SCORE_BETA * math.log1p(s)
         return quality / denom if denom > 0 else 0.0
 
     # ------------------------------------------------------------------
