@@ -7,6 +7,8 @@ import statistics
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from src.benchmark.scoring.metrics import V1BenchmarkMetrics
+
 
 def _pipeline_success_for_aggregate(input_type: str, pipeline: Dict[str, Any]) -> bool:
     """Full-benchmark success for aggregation (documented in aggregate.json)."""
@@ -64,7 +66,7 @@ def aggregate_batch(
     eff_log_times: List[float] = []
 
     success_semantics = {
-        "run_success": ("build_passed && tests_passed_once && lake_passed"),
+        "run_success": ("build_passed && tests_passed_once && lake_passed && !lake_has_sorry"),
         "lean_valid_rate": "fraction of runs with lean.lean_valid true in metrics",
         "flaky_rate": "min(successes, failures) / runs_total on run_success",
     }
@@ -77,6 +79,14 @@ def aggregate_batch(
                 "metrics_path": str(mp.resolve()) if mp.is_file() else "",
             }
         )
+
+        v1 = V1BenchmarkMetrics.from_json_file(mp)
+
+        if v1 is not None:
+            lean_valid = v1.lean.lean_valid
+        else:
+            lean_valid = False
+
         data = _load_run_metrics(mp)
         if not data:
             lean_valid_flags.append(False)
@@ -89,7 +99,7 @@ def aggregate_batch(
         timing = data.get("timing") or {}
         tok = data.get("tokens") or {}
 
-        lv = bool(lean.get("lean_valid"))
+        lv = lean_valid
         lean_valid_flags.append(lv)
         success_flags.append(_pipeline_success_for_aggregate(input_type, pipeline))
 

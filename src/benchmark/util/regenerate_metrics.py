@@ -1,11 +1,8 @@
 import asyncio
 import os
-import json
 from pathlib import Path
 from typing import Any, Coroutine
-from src.benchmark.scoring import metrics
-from src.benchmark.scoring.data import CommonBenchmarkDataCalculator
-from src.benchmark.scoring.metrics import V1BenchmarkMetrics, V1BenchmarkMetricsCalculator
+from src.benchmark.scoring.metrics import V1BenchmarkMetricsCalculator
 
 
 def regenerate() -> list[Coroutine[Any, Any, None]]:
