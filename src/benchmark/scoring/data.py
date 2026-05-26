@@ -227,7 +227,7 @@ class CommonBenchmarkDataCalculator:
         self.elapsed_seconds_coverage = self._calculate_elapsed_seconds_coverage()
 
         # Coverage metrics (computed synchronously via _run_async)
-        _run_async(self.calculate_coverage())
+        _run_async(self.calculate_coverage(20.0))
 
         # Pipeline flags
         self.build_passed = self._calculate_build_passed()
@@ -469,24 +469,38 @@ class CommonBenchmarkDataCalculator:
         ``to_payload()`` and scoring callers.  Raises ``RuntimeError`` if
         ``cargo llvm-cov`` fails to produce coverage numbers.
         """
+        error_result = False
         ws = self.benchmark_root
-        metrics = await collect_llvm_cov_metrics(
-            ws,
-            timeout_seconds=timeout_seconds,
-        )
-        if metrics.coverage is None:
-            raise RuntimeError(
-                f"cargo llvm-cov failed to produce coverage data: "
-                f"{metrics.coverage_error or 'unknown error'}"
+        try:
+            metrics = await collect_llvm_cov_metrics(
+                ws,
+                timeout_seconds=timeout_seconds,
             )
-        assert metrics.coverage_line_pct is not None, "coverage_line_pct missing"
-        assert metrics.coverage_region_pct is not None, "coverage_region_pct missing"
-        self.coverage = metrics.coverage
-        self.coverage_line_pct = metrics.coverage_line_pct
-        self.coverage_region_pct = metrics.coverage_region_pct
-        self.coverage_tool = metrics.coverage_tool
-        self.coverage_error = metrics.coverage_error
-        return metrics
+        except Exception as e:
+            error_result = True
+        if metrics.coverage is None:
+            error_result = True
+
+        if not error_result and metrics.coverage is not None:
+            self.coverage = metrics.coverage
+            self.coverage_line_pct = metrics.coverage_line_pct
+            self.coverage_region_pct = metrics.coverage_region_pct
+            self.coverage_tool = metrics.coverage_tool
+            self.coverage_error = metrics.coverage_error
+            return metrics
+        else:
+            self.coverage = 0.0
+            self.coverage_line_pct = 0.0
+            self.coverage_region_pct = 0.0
+            self.coverage_tool = "cargo_llvm_cov"
+            self.coverage_error = "Failed to collect coverage metrics"
+            return LlvmCoverageMetrics(
+                coverage=0.0,
+                coverage_line_pct=0.0,
+                coverage_region_pct=0.0,
+                coverage_tool="cargo_llvm_cov",
+                coverage_error="Failed to collect coverage metrics",
+            )
 
     async def calculate_test_counts(
         self,

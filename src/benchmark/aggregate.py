@@ -101,7 +101,7 @@ def aggregate_batch(
 
         lv = lean_valid
         lean_valid_flags.append(lv)
-        success_flags.append(_pipeline_success_for_aggregate(input_type, pipeline))
+        success_flags.append( (_pipeline_success_for_aggregate(input_type, pipeline)) and lv)
 
         q = scoring.get("quality")
         if isinstance(q, (int, float)):
