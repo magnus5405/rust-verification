@@ -65,9 +65,10 @@ STAGE {stage_number} — CARGO TEST:
 """
 
 STAGE_AENEAS_INIT = """\
-STAGE {stage_number} — AENEAS PROOF SKELETON GENERATION:
- - Run the aeneas_init tool to generate Aeneas proof skeletons based on the Rust code in src/lib.rs. This will create corresponding Lean files under proofs/lean/src/aeneas/
- - Then run `advance_to_next_task` to proceed to the next stage.
+STAGE {stage_number} — AENEAS INIT:
+ - Run `aeneas_init_subagent` to scan the crate for panic-free functions, generate charon exclusions, run charon with --exclude, and run aeneas to produce Lean proof skeletons under proofs/.
+ - The subagent writes exclusion lists to specs/aeneas_exclusions.txt and analysis notes to specs/aeneas_exclusion_notes.txt.
+ - A successful run automatically advances the pipeline. Continue with the new current task.
 """
 
 STAGE_ADD_AENEAS_PROOF = """\

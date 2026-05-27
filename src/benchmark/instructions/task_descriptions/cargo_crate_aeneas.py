@@ -1,4 +1,5 @@
 from src.benchmark.instructions.task_descriptions.common import (
+    STAGE_AENEAS_INIT,
     STAGE_CARGO_BUILD_RUST_CODE,
     STAGE_CARGO_TEST,
     STAGE_GENERATE_UNIT_TESTS,
@@ -179,7 +180,11 @@ CARGO_CRATE_AENEAS_TASKS: list[tuple[str, str]] = [
         STAGE_CARGO_TEST,
     ),
     (
-        "Load the Aeneas skills (`aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, `proof-patterns`), inspect the entire crate for public functions that can actually panic, then write Lean theorems, specifications, and proofs only for those panic-capable functions",
+        "Run `aeneas_init_subagent` to scan the crate for panic-free functions, generate charon exclusions, run charon with --exclude, and run aeneas to produce Lean proof skeletons.",
+        STAGE_AENEAS_INIT,
+    ),
+    (
+        "Load the Aeneas skills (`aeneas-lean-core`, `aeneas-tactics-quickref`, `lean-lsp-mcp`, `proof-patterns`), inspect the entire crate for public functions that can actually panic, then write Lean theorems, specifications, and proofs only for those panic-capable functions. When all proofs are complete, run `lean_evaluation` to validate proof quality.",
         STAGE_ADD_AENEAS_PANIC_PROOFS,
     ),
     (

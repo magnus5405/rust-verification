@@ -46,6 +46,7 @@ def test_cargo_crate_aeneas_pipeline_loads_with_crate_stages() -> None:
         "cargo_build",
         "test_writing",
         "cargo_test",
+        "aeneas_init",
         "aeneas_proof",
         "lean_verification",
         "completed",

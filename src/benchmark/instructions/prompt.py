@@ -181,6 +181,25 @@ RUST_PIPELINE_AENEAS = """\
   checks them with lean-lsp-mcp tools, and only runs `lake_build` as the final proof check.
 """
 
+CARGO_CRATE_PIPELINE_AENEAS = """\
+- Execute stages IN ORDER (1, 2, 3, 4, 5, 6, 7, 8). NEVER skip to a later stage.
+- When BLOCKED, call `return_to_previous_task` to go back ONLY to the prerequisite stage
+	(e.g. BLOCKED at LAKE BUILD stage -> fix AENEAS THEOREMS AND PROOF stage),
+	never go to stage 1 unless the failure explicitly requires it.
+- Execute ONE tool call at a time. Wait for the result. Do NOT batch tool calls.
+- Retry up to {max_retries} times per step on failure before moving on.
+- You MUST complete ALL 8 stages. Do NOT stop early or give up.
+- Delegate to `aeneas_init_subagent` to scan for panic-free functions, generate exclusions, and run charon + aeneas.
+- You must load the Aeneas proof skills before doing any Lean proof work:
+	- `aeneas-lean-core`
+	- `aeneas-tactics-quickref`
+	- `lean-lsp-mcp`
+	- `proof-patterns`
+- Do NOT use a proof-writing subagent for Aeneas. The main agent writes Aeneas theorem/spec/proof files with `write_file`,
+  checks them with lean-lsp-mcp tools, and only runs `lake_build` as the final proof check.
+- After writing proofs, run `lean_evaluation` to validate proof quality before proceeding to lake_build.
+"""
+
 
 STAGE_SUMMARY_HAX = """\
 STAGE {stage_number} — SUMMARY:
@@ -209,6 +228,26 @@ STAGE {stage_number} — SUMMARY:
    4. Write Aeneas proofs
    5. Proof verification (`lake_build`)
    6. Summary
+ - Every stage must have a conclusive result. Do NOT end early.
+ - Only reach this final stage when lake_build has succeeded. If lake_build failed, you are NOT done — fix and retry.
+ - Do NOT mention HAX, hax annotations, `subagent_add_hax_annotations`, or `cargo_hax_into_lean` in this Aeneas summary.
+ - Output the summary as a markdown table with columns: Stage, Result.
+ - If a stage failed, include the tool name and exit code or concise error in the Result cell.
+ - Use the exact stage labels above; do not invent, rename, remove, or reorder stages.
+ - NEVER end with a question (e.g. "What would you like to do?"). Just output the summary.
+"""
+
+CARGO_CRATE_SUMMARY_AENEAS = """\
+STAGE {stage_number} — SUMMARY:
+ - Summarise the final status of the Aeneas cargo-crate pipeline using exactly these stage labels:
+   1. Read crate
+   2. `cargo_build`
+   3. Generate & run tests
+   4. `cargo_test`
+   5. Aeneas init (`aeneas_init_subagent`)
+   6. Write Aeneas proofs & evaluate (`lean_evaluation`)
+   7. Proof verification (`lake_build`)
+   8. Summary
  - Every stage must have a conclusive result. Do NOT end early.
  - Only reach this final stage when lake_build has succeeded. If lake_build failed, you are NOT done — fix and retry.
  - Do NOT mention HAX, hax annotations, `subagent_add_hax_annotations`, or `cargo_hax_into_lean` in this Aeneas summary.
@@ -339,6 +378,29 @@ AENEAS_EVALUATION = """\
 - Generated Lean files under proofs/Code/ are read-only for this workflow; fix Aeneas specs/proofs under proofs/Properties/.
 """
 
+CARGO_CRATE_AENEAS_EVALUATION = """\
+- You may ONLY end the task when BOTH conditions are met:
+	(1) lake_build (LEAN VERIFICATION stage) has returned exit_code 0 —
+		i.e. the proof is verified and sound.
+	(2) You have output a SUMMARY stage with pass/fail status for exactly these stages:
+		1. Read crate
+		2. `cargo_build`
+		3. Generate & run tests
+		4. `cargo_test`
+		5. Aeneas init (`aeneas_init_subagent`)
+		6. Write Aeneas proofs & evaluate (`lean_evaluation`)
+		7. Proof verification (`lake_build`)
+		8. Summary
+- If lake_build has not yet succeeded with exit_code 0, you MUST keep trying.
+- If you see BLOCKED, fix the prerequisite and retry — do NOT terminate.
+- You MUST complete ALL stages. Do NOT stop at any stage, unless proof is verified.
+- NEVER ask the user questions. Fix failures autonomously and retry.
+- Always use `write_file` and `read_file` to interact with workspace files.
+- Never output raw code in your message — write it to files via tools.
+- Execute ONE tool call at a time and wait for its result.
+- Generated Lean files under proofs/Code/ are read-only for this workflow; fix Aeneas specs/proofs under proofs/Properties/.
+"""
+
 # Examples are sourced from src.models.instructions.examples.
 
 # Constructed prompts for each benchmark workflow
@@ -433,7 +495,7 @@ TASK:
 {TASK_NAVIGATION}
 
 PIPELINE:
-{RUST_PIPELINE_AENEAS}
+{CARGO_CRATE_PIPELINE_AENEAS}
 
 STAGES:
 {overview_from_task_list(CARGO_CRATE_AENEAS_TASKS)}
@@ -443,7 +505,7 @@ CONSTRAINTS:
 {CONSTRAINTS_AENEAS}
 
 EVALUATION:
-{AENEAS_EVALUATION}
+{CARGO_CRATE_AENEAS_EVALUATION}
 
 EXAMPLES:
 {AENEAS_RUST_CODE_EXAMPLES}
