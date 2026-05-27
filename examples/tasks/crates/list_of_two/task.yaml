@@ -1,0 +1,7 @@
+task_id: list_of_two
+name: list_of_two
+input_type: cargo_crate
+crate_dir: list_of_two
+tags: [crate, struct]
+difficulty: easy
+verification_method: aeneas

@@ -1,0 +1,10 @@
+[package]
+name = "list_of_two"
+version = "0.1.0"
+authors = ["<mario@supermario.dk>"]
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+
