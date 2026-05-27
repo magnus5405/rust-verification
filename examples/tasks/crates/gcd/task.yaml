@@ -1,0 +1,7 @@
+task_id: gcd
+name: Small Rust library for calculating the greatest common divisor of two numbers 
+input_type: cargo_crate
+crate_dir: rust-gcd
+tags: [crate, gcd, arithmetic]
+difficulty: easy
+verification_method: aeneas

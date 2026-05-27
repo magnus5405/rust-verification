@@ -1,0 +1,7 @@
+task_id: sha256
+name: Small Rust library for calculating the SHA-256 hash of a message
+input_type: cargo_crate
+crate_dir: rust-sha256
+tags: [crate, sha256, cryptography]
+difficulty: easy
+verification_method: aeneas
