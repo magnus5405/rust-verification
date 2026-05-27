@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -15,6 +16,25 @@ from src.models.tooldefs.aeneas_init_subagent import (
     aeneas_init_subagent_tool,
 )
 from tests.utils.test_helpers import build_mock_pipeline_handler_runtime_runner
+
+
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+
+def _mock_run_cmd_success() -> AsyncMock:
+    """Return an AsyncMock that simulates a successful subprocess run."""
+    mock = AsyncMock()
+    mock.return_value = {"exit_code": 0, "stdout": "ok", "stderr": ""}
+    return mock
+
+
+def _mock_run_cmd_failure(stderr: str = "command failed") -> AsyncMock:
+    """Return an AsyncMock that simulates a failed subprocess run."""
+    mock = AsyncMock()
+    mock.return_value = {"exit_code": 1, "stdout": "", "stderr": stderr}
+    return mock
 
 
 # ---------------------------------------------------------------------------
@@ -64,18 +84,17 @@ def test_parse_exclusion_list_filters_empty_lines() -> None:
 
 
 # ---------------------------------------------------------------------------
-# aeneas_init_subagent integration tests
+# aeneas_init_subagent integration tests (full flow with mocked run_cmd)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_aeneas_init_subagent_success(tmp_path: Path) -> None:
-    """Specialist runner returns exclusions; files are written correctly."""
+    """Specialist returns exclusions; charon and aeneas run successfully."""
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
 
-    # Override the specialist runner to return aeneas-init-specific JSON
     async def _aeneas_specialist(_name: str, _prompt: str) -> dict[str, Any]:
         return {
             "content": json.dumps({
@@ -90,7 +109,6 @@ async def test_aeneas_init_subagent_success(tmp_path: Path) -> None:
 
     mock_runtime.specialist_runner = _aeneas_specialist
 
-    # Create src/lib.rs with some Rust code
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()
     (src_dir / "lib.rs").write_text(
@@ -98,14 +116,23 @@ async def test_aeneas_init_subagent_success(tmp_path: Path) -> None:
         "pub fn risky_div(a: i32, b: i32) -> i32 { a / b }\n",
         encoding="utf-8",
     )
+    # Create Cargo.toml so the crate name is predictable
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams(exclusions_path="specs/aeneas_exclusions.txt")
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams(exclusions_path="specs/aeneas_exclusions.txt")
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert result["status"] == "ok"
     assert result["subagent"] == "Aeneas Init"
     assert result["excluded_functions"] == 2
+    assert result["llbc_file"] == "test_crate.llbc"
 
     # Verify exclusions file
     exclusions_file = mock_runtime.ws / "specs" / "aeneas_exclusions.txt"
@@ -123,7 +150,7 @@ async def test_aeneas_init_subagent_success(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_aeneas_init_subagent_no_safe_functions(tmp_path: Path) -> None:
-    """When no safe functions are found, the tool succeeds with a message."""
+    """When no safe functions are found, charon runs without --exclude flags."""
     _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
         build_mock_pipeline_handler_runtime_runner(tmp_path)
     )
@@ -142,20 +169,110 @@ async def test_aeneas_init_subagent_no_safe_functions(tmp_path: Path) -> None:
         "pub fn risky_div(a: i32, b: i32) -> i32 { a / b }\n",
         encoding="utf-8",
     )
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams()
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert result["excluded_functions"] == 0
 
-    # Exclusions file should still be created (empty)
     exclusions_file = mock_runtime.ws / "specs" / "aeneas_exclusions.txt"
     assert exclusions_file.exists()
 
-    # Notes file should contain the fallback message
     notes_file = mock_runtime.ws / "specs" / "aeneas_exclusion_notes.txt"
     assert notes_file.exists()
+
+
+@pytest.mark.asyncio
+async def test_aeneas_init_subagent_charon_failure(tmp_path: Path) -> None:
+    """When charon fails, the tool returns the charon error."""
+    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
+        build_mock_pipeline_handler_runtime_runner(tmp_path)
+    )
+
+    async def _aeneas_specialist(_name: str, _prompt: str) -> dict[str, Any]:
+        return {
+            "content": json.dumps({
+                "exclusions": ["test_crate::safe_fn"],
+                "notes": "One safe function.",
+            }),
+            "error": None,
+        }
+
+    mock_runtime.specialist_runner = _aeneas_specialist
+
+    src_dir = mock_runtime.ws / "src"
+    src_dir.mkdir()
+    (src_dir / "lib.rs").write_text("pub fn safe_fn() -> i32 { 42 }\n", encoding="utf-8")
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
+
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd",
+        _mock_run_cmd_failure("charon: compilation error"),
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
+
+    assert result["exit_code"] == 1
+    assert result["status"] == "charon_failed"
+    assert "charon failed" in str(result.get("error", ""))
+
+
+@pytest.mark.asyncio
+async def test_aeneas_init_subagent_aeneas_failure(tmp_path: Path) -> None:
+    """When aeneas fails after charon succeeds, the tool returns the aeneas error."""
+    _mock_pipeline, _mock_handler, mock_runtime, _runner_spy = (
+        build_mock_pipeline_handler_runtime_runner(tmp_path)
+    )
+
+    async def _aeneas_specialist(_name: str, _prompt: str) -> dict[str, Any]:
+        return {
+            "content": json.dumps({
+                "exclusions": ["test_crate::safe_fn"],
+                "notes": "One safe function.",
+            }),
+            "error": None,
+        }
+
+    mock_runtime.specialist_runner = _aeneas_specialist
+
+    src_dir = mock_runtime.ws / "src"
+    src_dir.mkdir()
+    (src_dir / "lib.rs").write_text("pub fn safe_fn() -> i32 { 42 }\n", encoding="utf-8")
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
+
+    # First call (charon) succeeds, second call (aeneas) fails
+    call_count = 0
+
+    async def _mixed_run_cmd(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return {"exit_code": 0, "stdout": "charon ok", "stderr": ""}
+        return {"exit_code": 1, "stdout": "", "stderr": "aeneas: translation error"}
+
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd",
+        side_effect=_mixed_run_cmd,
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
+
+    assert result["exit_code"] == 1
+    assert result["status"] == "aeneas_failed"
 
 
 @pytest.mark.asyncio
@@ -193,6 +310,11 @@ async def test_aeneas_init_subagent_no_rs_files(tmp_path: Path) -> None:
     assert ".rs" in str(result["error"])
 
 
+# ---------------------------------------------------------------------------
+# Specialist edge case tests (still need run_cmd mocked since charon runs)
+# ---------------------------------------------------------------------------
+
+
 @pytest.mark.asyncio
 async def test_aeneas_init_subagent_specialist_returns_empty_content(tmp_path: Path) -> None:
     """When specialist returns empty content, tool succeeds with no exclusions."""
@@ -207,10 +329,19 @@ async def test_aeneas_init_subagent_specialist_returns_empty_content(tmp_path: P
 
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()
-    (src_dir / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8")
+    (src_dir / "lib.rs").write_text(
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8"
+    )
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams()
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert result["excluded_functions"] == 0
@@ -230,10 +361,19 @@ async def test_aeneas_init_subagent_specialist_raises_exception(tmp_path: Path) 
 
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()
-    (src_dir / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8")
+    (src_dir / "lib.rs").write_text(
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8"
+    )
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams()
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert result["excluded_functions"] == 0
@@ -250,10 +390,19 @@ async def test_aeneas_init_subagent_no_specialist_runner(tmp_path: Path) -> None
 
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()
-    (src_dir / "lib.rs").write_text("pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8")
+    (src_dir / "lib.rs").write_text(
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n", encoding="utf-8"
+    )
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams()
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert result["excluded_functions"] == 0
@@ -280,9 +429,16 @@ async def test_aeneas_init_subagent_custom_exclusions_path(tmp_path: Path) -> No
     src_dir = mock_runtime.ws / "src"
     src_dir.mkdir()
     (src_dir / "lib.rs").write_text("pub fn safe_fn() -> i32 { 42 }\n", encoding="utf-8")
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams(exclusions_path="custom/exclusions.txt")
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams(exclusions_path="custom/exclusions.txt")
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     custom_file = mock_runtime.ws / "custom" / "exclusions.txt"
@@ -317,9 +473,16 @@ async def test_aeneas_init_subagent_scans_all_rs_files(tmp_path: Path) -> None:
     sub_dir = src_dir / "submod"
     sub_dir.mkdir()
     (sub_dir / "mod.rs").write_text("pub fn b() -> i32 { 2 }\n", encoding="utf-8")
+    (mock_runtime.ws / "Cargo.toml").write_text(
+        '[package]\nname = "test_crate"\nversion = "0.1.0"\nedition = "2021"\n',
+        encoding="utf-8",
+    )
 
-    params = AeneasInitSubagentParams()
-    result = await aeneas_init_subagent(mock_runtime, params)
+    with patch(
+        "src.models.tooldefs.aeneas_init_subagent.run_cmd", _mock_run_cmd_success()
+    ):
+        params = AeneasInitSubagentParams()
+        result = await aeneas_init_subagent(mock_runtime, params)
 
     assert result["exit_code"] == 0
     assert len(captured_prompt) == 1

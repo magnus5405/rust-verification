@@ -7,8 +7,15 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from src.benchmark.aeneas_util import (
+    _copy_cached_aeneas_packages,
+    _tool_binary,
+    create_file_structure_aeneas,
+)
 from src.models.tooldefs.helpers import (
     add_pipeline_notification,
+    cargo_crate_name,
+    run_cmd,
     safe_resolve,
 )
 from src.models.tools import ToolDef
@@ -203,26 +210,120 @@ async def aeneas_init_subagent(
     if notes_changed or not notes_target.exists():
         notes_target.write_text(notes, encoding="utf-8")
 
+    # -----------------------------------------------------------------------
+    # Run charon with --exclude to generate the LLBC file, then run aeneas
+    # -----------------------------------------------------------------------
+    crate_name = cargo_crate_name(runtime.ws)
+    charon_result: dict[str, Any] = {"exit_code": -1, "stdout": "", "stderr": ""}
+    aeneas_result: dict[str, Any] = {"exit_code": -1, "stdout": "", "stderr": ""}
+
+    # Build charon command with --exclude for each safe function
+    charon_args = [
+        _tool_binary("charon"),
+        "cargo",
+        "--preset=aeneas",
+        f"--dest-file={runtime.ws / f'{crate_name}.llbc'}",
+    ]
+    for exclusion in exclusions:
+        charon_args.append(f"--exclude={exclusion}")
+
+    runtime.logger(
+        f"Running charon with {len(exclusions)} exclusions "
+        f"(crate={crate_name}, dest={crate_name}.llbc)"
+    )
+    charon_result = await run_cmd(
+        *charon_args,
+        cwd=runtime.ws,
+        timeout=300,
+        on_output=runtime.on_output,
+    )
+
+    if charon_result["exit_code"] != 0:
+        elapsed = time.monotonic() - start_time_seconds
+        if runtime.metrics is not None:
+            runtime.metrics.add_hax_annotation_time(elapsed)
+        outcome = runtime.record(
+            tool_name="aeneas_init_subagent",
+            exit_code=charon_result["exit_code"],
+            stdout=charon_result.get("stdout", ""),
+            stderr=charon_result.get("stderr", ""),
+            duration_seconds=elapsed,
+        )
+        return add_pipeline_notification({
+            "exit_code": charon_result["exit_code"],
+            "status": "charon_failed",
+            "subagent": "Aeneas Init",
+            "excluded_functions": len(exclusions),
+            "error": f"charon failed: {charon_result.get('stderr', '')}",
+            "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
+            "notes_path": str(notes_target.relative_to(runtime.ws)),
+        }, outcome)
+
+    # Run aeneas to generate Lean code
+    runtime.logger(
+        f"Running aeneas -backend lean {crate_name}.llbc "
+        f"-dest proofs -subdir /{crate_name}/Code -split-files -namespace {crate_name}"
+    )
+    aeneas_result = await run_cmd(
+        _tool_binary("aeneas"),
+        "-backend",
+        "lean",
+        f"{crate_name}.llbc",
+        "-dest",
+        "proofs",
+        "-subdir",
+        f"/{crate_name}/Code",
+        "-split-files",
+        "-namespace",
+        crate_name,
+        cwd=runtime.ws,
+        timeout=300,
+        on_output=runtime.on_output,
+    )
+
+    # Rename template files if generated
+    types_template = runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean"
+    if types_template.exists():
+        types_template.rename(
+            runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal.lean"
+        )
+
+    funs_template = runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean"
+    if funs_template.exists():
+        funs_template.rename(
+            runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal.lean"
+        )
+
+    # Create the Aeneas Lean project scaffold
+    create_file_structure_aeneas(crate_name=crate_name, workspace=runtime.ws)
+
+    # Copy cached Aeneas Lake packages
+    _copy_cached_aeneas_packages(runtime.ws, runtime.on_output)
+
     elapsed = time.monotonic() - start_time_seconds
     if runtime.metrics is not None:
         runtime.metrics.add_hax_annotation_time(elapsed)
 
+    aeneas_exit_code = aeneas_result.get("exit_code", -1)
     outcome = runtime.record(
         tool_name="aeneas_init_subagent",
-        exit_code=0,
-        stdout=exclusions_text,
-        stderr="",
+        exit_code=aeneas_exit_code,
+        stdout=aeneas_result.get("stdout", ""),
+        stderr=aeneas_result.get("stderr", ""),
         duration_seconds=elapsed,
     )
     return add_pipeline_notification({
-        "exit_code": 0,
-        "status": "ok",
+        "exit_code": aeneas_exit_code,
+        "status": "ok" if aeneas_exit_code == 0 else "aeneas_failed",
         "subagent": "Aeneas Init",
         "excluded_functions": len(exclusions),
         "exclusions_changed": exclusions_changed,
         "notes_changed": notes_changed,
         "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
         "notes_path": str(notes_target.relative_to(runtime.ws)),
+        "llbc_file": f"{crate_name}.llbc",
+        "charon_exit_code": charon_result.get("exit_code"),
+        "aeneas_exit_code": aeneas_exit_code,
     }, outcome)
 
 
