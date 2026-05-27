@@ -213,7 +213,7 @@ async def lean_evaluation(
             "sorry_scan_passed": True,
             "error": (
                 "FAILED (Step 2/3): Unclosed proof goals detected in Lean proofs. "
-                "Use lean-lsp-mcp tools to close all goals before re-evaluating."
+                "Use lean-lsp-mcp tools to inspect the proof, and close all goals before re-evaluating."
             ),
             "step2_notes": step2_notes,
             "step2_elapsed_seconds": step2_elapsed,
