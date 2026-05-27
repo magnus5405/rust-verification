@@ -12,6 +12,7 @@ from src.benchmark.aeneas_util import (
     _tool_binary,
     create_file_structure_aeneas,
 )
+from src.models.instructions.subagent_prompt import aeneas_init_specialist_prompt
 from src.models.tooldefs.helpers import (
     add_pipeline_notification,
     cargo_crate_name,
@@ -133,32 +134,7 @@ async def aeneas_init_subagent(
     notes = ""
 
     if runtime.specialist_runner is not None:
-        specialist_prompt = (
-            "Analyze the following Rust crate source and identify every function that "
-            "is provably panic-free (cannot panic under any input).\n\n"
-            "A function is panic-free if it contains NONE of these patterns:\n"
-            "- Array/slice indexing without bounds checks (arr[i] where i may be out of bounds)\n"
-            "- Integer division or remainder that could divide by zero\n"
-            "- Integer arithmetic that could overflow in debug mode (+, -, *, <<, >>)\n"
-            "- Explicit panic!(), unreachable!(), todo!(), unimplemented!() calls\n"
-            "- unwrap() or expect() on Option/Result\n"
-            "- assert!() or assert_eq!() that could fail\n"
-            "- Indexing into Vec or other collections without bounds checks\n\n"
-            "For each function that is provably panic-free, determine the fully qualified Rust path "
-            "suitable for charon's --exclude option. The format should be one of:\n"
-            '- "crate_name::module::function_name" for free functions\n'
-            '- "crate_name::module::StructName::method_name" for inherent methods\n'
-            '- "{impl crate_name::module::TraitName for crate_name::module::TypeName}" for trait impls\n\n'
-            "Return a JSON object with keys:\n"
-            '- "exclusions": a JSON array of strings, each a charon-compatible exclusion path '
-            "for a function that is provably panic-free and should be excluded from translation\n"
-            '- "notes": a human-readable summary of which functions were excluded (safe) and '
-            "which were kept (may panic)\n\n"
-            "IMPORTANT: The goal is to exclude safe functions so that charon/aeneas only "
-            "translates the functions that CAN panic. Only exclude functions you are certain "
-            "cannot panic. If there is any doubt, keep the function (do not exclude it).\n\n"
-            f"Crate source files:\n{crate_source}"
-        )
+        specialist_prompt = aeneas_init_specialist_prompt(crate_source)
         try:
             runtime.logger("Invoking specialist runner: aeneas-init")
             specialist_result = await runtime.specialist_runner(
