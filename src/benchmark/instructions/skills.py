@@ -175,31 +175,55 @@ _AENEAS_INIT_SUBAGENT_SKILL = SubagentSkill(
     ),
 )
 
-_LEAN_EVALUATION_SKILL = SubagentSkill(
-    tool_name="lean_evaluation",
-    title="Lean Evaluation",
-    objective="Evaluate Aeneas-generated Lean proofs for completeness and correctness in three steps: sorry scan, unclosed goal check, and proof quality assessment.",
+_LEAN_EVALUATION_UNCLOSED_GOALS_SKILL = SubagentSkill(
+    tool_name="lean_evaluation_unclosed_goals",
+    title="Lean Evaluation — Unclosed Goals",
+    objective="Use lean-lsp-mcp tools to check for unclosed proof goals in Lean specification and proof files.",
     required_actions=(
-        "Step 1: Scan all .lean files under proofs/ for `sorry` declarations using regex.",
-        "Step 2: Use lean-lsp-mcp tools to check for unclosed proof goals in spec/proof files.",
-        "Step 3: Compare Rust source against Lean proofs to verify panic freedom, pre/post condition appropriateness, and coverage.",
-        "Fail fast: if any step fails, report the failure immediately and skip remaining steps.",
+        "Use lean-lsp-mcp tools (lean_goal, lean_diagnostic_messages) to inspect proof files.",
+        "Look for goals that are not closed, errors or warnings, and incomplete theorem statements.",
+        "Only report unclosed goals in user-written proof/spec files (under proofs/<crate>/Spec/ or proofs/<crate>/Properties/).",
+        "Do not flag goals in generated files (Code/Funs.lean, Code/Types.lean).",
     ),
     quality_gates=(
-        "No `sorry` declarations remain in any proof/spec file.",
         "All proof goals are closed (no unclosed theorems).",
-        "Preconditions rule out all panic sources (division by zero, OOB access, overflow, unwrap).",
-        "Postconditions are meaningful (not just `True`) and describe actual function behavior.",
-        "All public panicking functions have specification theorems.",
+        "No errors or warnings in user-written proof/spec files.",
     ),
     forbidden_actions=(
         "Do not edit Rust source files or generated Lean files (Code/Funs.lean, Code/Types.lean).",
-        "Do not skip steps — all three must be evaluated.",
-        "Do not report success if any step fails.",
+        "Do not report success if unclosed goals are found.",
     ),
     expected_outputs=(
-        "JSON with per-step pass/fail status and detailed notes.",
-        "Clear error message indicating which step failed and why.",
+        'JSON with key "unclosed_goals": true if any unclosed goals exist, false otherwise.',
+        'JSON with key "notes": a human-readable summary of findings.',
+    ),
+)
+
+_LEAN_EVALUATION_PROOF_QUALITY_SKILL = SubagentSkill(
+    tool_name="lean_evaluation_proof_quality",
+    title="Lean Evaluation — Proof Quality",
+    objective="Compare Rust source against Lean proofs to verify panic freedom, pre/post condition appropriateness, and coverage.",
+    required_actions=(
+        "Compare Rust source code against Lean specification and proof files.",
+        "Evaluate panic freedom: do preconditions rule out all panic sources (division by zero, OOB access, overflow, unwrap)?",
+        "Evaluate precondition appropriateness: are preconditions minimal, excluding only genuinely unsafe inputs?",
+        "Evaluate postcondition correctness: are postconditions meaningful (not just `True`) and describe actual function behavior?",
+        "Evaluate coverage: are all public panicking functions covered by specification theorems?",
+    ),
+    quality_gates=(
+        "Preconditions rule out all panic sources (division by zero, OOB access, overflow, unwrap).",
+        "Postconditions are meaningful (not just `True`) and describe actual function behavior.",
+        "All public panicking functions have specification theorems.",
+        "Preconditions are minimal — they only exclude genuinely unsafe inputs.",
+    ),
+    forbidden_actions=(
+        "Do not edit Rust source files or generated Lean files (Code/Funs.lean, Code/Types.lean).",
+        "Do not report success if any quality criterion fails.",
+    ),
+    expected_outputs=(
+        'JSON with key "proof_quality_pass": true/false.',
+        'JSON with keys "panic_freedom_pass", "precondition_appropriate", "postcondition_correct", "coverage_pass": true/false each.',
+        'JSON with key "notes": a human-readable summary of findings, including specific issues found.',
     ),
 )
 
@@ -208,7 +232,8 @@ SUBAGENT_SKILLS: dict[str, SubagentSkill] = {
     _WRITE_RUST_PROPERTY_TESTS_SKILL.tool_name: _WRITE_RUST_PROPERTY_TESTS_SKILL,
     _ADD_HAX_ANNOTATIONS_SKILL.tool_name: _ADD_HAX_ANNOTATIONS_SKILL,
     _AENEAS_INIT_SUBAGENT_SKILL.tool_name: _AENEAS_INIT_SUBAGENT_SKILL,
-    _LEAN_EVALUATION_SKILL.tool_name: _LEAN_EVALUATION_SKILL,
+    _LEAN_EVALUATION_UNCLOSED_GOALS_SKILL.tool_name: _LEAN_EVALUATION_UNCLOSED_GOALS_SKILL,
+    _LEAN_EVALUATION_PROOF_QUALITY_SKILL.tool_name: _LEAN_EVALUATION_PROOF_QUALITY_SKILL,
 }
 
 
@@ -230,12 +255,16 @@ SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
 AENEAS_INIT_SUBAGENT_SKILL_TEXT = get_subagent_skill_instruction(
     "aeneas_init_subagent"
 )
-LEAN_EVALUATION_SKILL_TEXT = get_subagent_skill_instruction(
-    "lean_evaluation"
+LEAN_EVALUATION_UNCLOSED_GOALS_SKILL_TEXT = get_subagent_skill_instruction(
+    "lean_evaluation_unclosed_goals"
+)
+LEAN_EVALUATION_PROOF_QUALITY_SKILL_TEXT = get_subagent_skill_instruction(
+    "lean_evaluation_proof_quality"
 )
 __all__ = [
     "AENEAS_INIT_SUBAGENT_SKILL_TEXT",
-    "LEAN_EVALUATION_SKILL_TEXT",
+    "LEAN_EVALUATION_UNCLOSED_GOALS_SKILL_TEXT",
+    "LEAN_EVALUATION_PROOF_QUALITY_SKILL_TEXT",
     "SUBAGENT_SKILLS",
     "SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
     "SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",
