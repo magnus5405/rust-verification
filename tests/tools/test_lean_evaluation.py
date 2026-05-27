@@ -292,7 +292,6 @@ async def test_lean_evaluation_proof_quality_fails(tmp_path: Path) -> None:
     assert result["exit_code"] == 1
     assert result["status"] == "failed"
     assert result["proof_quality_passed"] is False
-    assert "proof quality" in str(result["error"]).lower()
 
 
 @pytest.mark.asyncio

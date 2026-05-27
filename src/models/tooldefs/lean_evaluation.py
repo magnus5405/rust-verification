@@ -169,7 +169,7 @@ async def lean_evaluation(
             "specification and proof files.\n\n"
             "Use the lean-lsp-mcp tools (lean_goal, lean_diagnostic_messages) to inspect "
             "the proof files. Look for:\n"
-            "- Goals that are not closed (no `done`, `qed`, or closing tactic)\n"
+            "- Goals that are not closed\n"
             "- Errors or warnings in the proof files\n"
             "- Incomplete theorem statements\n\n"
             "Return a JSON object with keys:\n"
@@ -348,16 +348,6 @@ async def lean_evaluation(
     }
     if step3_details:
         result["proof_quality_details"] = step3_details
-
-    if not all_passed:
-        failures: list[str] = []
-        if has_sorry:
-            failures.append("Step 1: `sorry` declarations found")
-        if not step2_passed:
-            failures.append("Step 2: unclosed proof goals detected")
-        if not step3_passed:
-            failures.append("Step 3: proof quality check failed")
-        result["error"] = "FAILED: " + "; ".join(failures)
 
     return add_pipeline_notification(result, outcome)
 
