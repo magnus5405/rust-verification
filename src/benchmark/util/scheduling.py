@@ -7,9 +7,7 @@ import subprocess
 import time
 from typing import Optional
 
-from src.benchmark.util.ollama_usage import fetch_ollama_usage
 from src.benchmark.util.benchmark_list import BENCHMARK_LIST, MODEL_LIST
-import asyncio
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TASKS_CONFIG_PATH = REPO_ROOT / ".project-config" / "benchmark_tasks.json"
