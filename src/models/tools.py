@@ -95,6 +95,7 @@ class ToolRuntime:
 
 
 def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
+    from src.models.tooldefs.aeneas_init_subagent import aeneas_init_subagent_tool
     from src.models.tooldefs.cargo_build import cargo_build_tool
     from src.models.tooldefs.cargo_hax_into_lean import cargo_hax_into_lean_tool
     from src.models.tooldefs.cargo_test import cargo_test_tool
@@ -124,6 +125,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
         subagent_write_rust_tests_tool,
         subagent_write_rust_property_tests_tool,
         subagent_add_hax_annotations_tool,
+        aeneas_init_subagent_tool,
         cargo_hax_into_lean_tool,
         cargo_build_tool,
         cargo_test_tool,

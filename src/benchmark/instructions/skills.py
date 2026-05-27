@@ -149,10 +149,37 @@ _ADD_HAX_ANNOTATIONS_SKILL = SubagentSkill(
     example_snippets=(HAX_ANNOTATIONS_ARRAY, HAX_ANNOTATIONS_SQUARE, HAX_ANNOTATIONS_INVARIANT),
 )
 
+_AENEAS_INIT_SUBAGENT_SKILL = SubagentSkill(
+    tool_name="aeneas_init_subagent",
+    title="Aeneas Init",
+    objective="Scan Rust source for panic-free functions and produce a charon-compatible exclusion list so that only panicking functions are translated by Aeneas.",
+    required_actions=(
+        "Read all Rust source files under src/ and identify functions that are provably panic-free.",
+        "Check for absence of: unchecked indexing, division by zero, integer overflow, explicit panics, unwrap/expect, failing assertions.",
+        "Write a charon-compatible exclusion list of safe functions to specs/aeneas_exclusions.txt.",
+        "Write analysis notes to specs/aeneas_exclusion_notes.txt explaining which functions were excluded (safe) and which were kept (may panic).",
+    ),
+    quality_gates=(
+        "Every excluded function is provably panic-free with a documented reason.",
+        "Functions that could panic are NOT excluded (they are the translation targets).",
+        "Exclusion paths use charon-compatible format (crate::module::function or {impl ... for ...}).",
+    ),
+    forbidden_actions=(
+        "Do not edit Rust source files.",
+        "Do not exclude functions that could panic — only exclude provably safe functions.",
+        "Do not proceed to Aeneas translation before exclusions are written.",
+    ),
+    expected_outputs=(
+        "specs/aeneas_exclusions.txt with one charon-compatible exclusion path per safe function.",
+        "specs/aeneas_exclusion_notes.txt with human-readable analysis of which functions were excluded (safe) and which were kept (may panic).",
+    ),
+)
+
 SUBAGENT_SKILLS: dict[str, SubagentSkill] = {
     _WRITE_RUST_TESTS_SKILL.tool_name: _WRITE_RUST_TESTS_SKILL,
     _WRITE_RUST_PROPERTY_TESTS_SKILL.tool_name: _WRITE_RUST_PROPERTY_TESTS_SKILL,
     _ADD_HAX_ANNOTATIONS_SKILL.tool_name: _ADD_HAX_ANNOTATIONS_SKILL,
+    _AENEAS_INIT_SUBAGENT_SKILL.tool_name: _AENEAS_INIT_SUBAGENT_SKILL,
 }
 
 
@@ -171,7 +198,11 @@ SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT = get_subagent_skill_instruction(
 SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
     "subagent_add_hax_annotations"
 )
+AENEAS_INIT_SUBAGENT_SKILL_TEXT = get_subagent_skill_instruction(
+    "aeneas_init_subagent"
+)
 __all__ = [
+    "AENEAS_INIT_SUBAGENT_SKILL_TEXT",
     "SUBAGENT_SKILLS",
     "SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
     "SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",

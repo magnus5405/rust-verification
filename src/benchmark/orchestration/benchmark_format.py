@@ -331,6 +331,7 @@ _TOOL_ICONS: dict[str, str] = {
     "subagent_write_rust_tests": "🤖",
     "subagent_write_rust_property_tests": "🤖",
     "subagent_add_hax_annotations": "🤖",
+    "aeneas_init_subagent": "🤖",
     "read_file": "📄",
     "write_file": "📝",
     "edit": "✏️",
@@ -438,6 +439,13 @@ def format_tool_start(tool_name: str, args: Any) -> str:
         path = args_dict.get("spec_path", "specs/hax_annotations.txt")
         return (
             f"\n{icon} [bold blue]Subagent[/bold blue] Hax Annotator in progress… "
+            f"[dim]→ {escape(path)}[/dim]"
+        )
+
+    if tool_name == "aeneas_init_subagent":
+        path = args_dict.get("exclusions_path", "specs/aeneas_exclusions.txt")
+        return (
+            f"\n{icon} [bold blue]Subagent[/bold blue] Aeneas Init in progress… "
             f"[dim]→ {escape(path)}[/dim]"
         )
 
@@ -581,6 +589,7 @@ def format_tool_result(
         "subagent_write_rust_tests",
         "subagent_write_rust_property_tests",
         "subagent_add_hax_annotations",
+        "aeneas_init_subagent",
     ):
         if "error" in parsed:
             return f"[bold red]✘ Subagent blocked:[/bold red] {escape(str(parsed['error']))}"
@@ -593,8 +602,12 @@ def format_tool_result(
                 details.append(f"tests={parsed['generated_tests']}")
             if "annotated_functions" in parsed:
                 details.append(f"annotated={parsed['annotated_functions']}")
+            if "excluded_functions" in parsed:
+                details.append(f"excluded={parsed['excluded_functions']}")
             if "spec_path" in parsed:
                 details.append(f"spec={parsed['spec_path']}")
+            if "exclusions_path" in parsed:
+                details.append(f"exclusions={parsed['exclusions_path']}")
             detail_text = f" [dim]({' | '.join(details)})[/dim]" if details else ""
             return (
                 f"[bold blue]▸ Subagent completed:[/bold blue] {escape(str(subagent))}{detail_text}"

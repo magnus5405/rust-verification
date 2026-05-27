@@ -75,21 +75,25 @@ LEGACY_SUBAGENT_TOOL_NAMES: list[str] = [
     "subagent_write_rust_tests",
     "subagent_write_rust_property_tests",
     "subagent_add_hax_annotations",
+    "aeneas_init_subagent",
 ]
 DEFAULT_AGENT_EXCLUDED_TOOLS: list[str] = [
     "subagent_generate_rust_tests",
     "subagent_add_hax_annotations",
+    "aeneas_init_subagent",
 ]
 SUBAGENT_AGENT_TO_PIPELINE_TOOL: dict[str, str] = {
     "rust-test-writer": "subagent_write_rust_tests",
     "rust-property-test-writer": "subagent_write_rust_property_tests",
     "hax-annotator": "subagent_add_hax_annotations",
+    "aeneas-init": "aeneas_init_subagent",
 }
 PIPELINE_TOOL_TO_SUBAGENT_AGENTS: dict[str, set[str]] = {
     "subagent_generate_rust_tests": {"rust-test-writer", "rust-property-test-writer"},
     "subagent_write_rust_tests": {"rust-test-writer"},
     "subagent_write_rust_property_tests": {"rust-property-test-writer"},
     "subagent_add_hax_annotations": {"hax-annotator"},
+    "aeneas_init_subagent": {"aeneas-init"},
 }
 
 
