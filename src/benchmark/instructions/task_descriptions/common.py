@@ -96,6 +96,9 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
    The preconditions must be strong enough to guarantee safe execution, and the postconditions must describe the returned value and/or resulting state.  
    These theorems must ensure that the function does not fail or panic under the stated preconditions, and that it satisfies the stated postconditions.
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
+ - CRITICAL: All file_path parameters passed to lean-lsp-mcp tools must be relative to the Lean project root
+   (the proofs/ directory containing lakefile.lean), NOT the workspace root.
+   Use run_1/Code/Funs.lean, not proofs/run_1/Code/Funs.lean.
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
