@@ -332,6 +332,7 @@ _TOOL_ICONS: dict[str, str] = {
     "subagent_write_rust_property_tests": "🤖",
     "subagent_add_hax_annotations": "🤖",
     "aeneas_init_subagent": "🤖",
+    "lean_evaluation": "🔍",
     "read_file": "📄",
     "write_file": "📝",
     "edit": "✏️",
@@ -447,6 +448,13 @@ def format_tool_start(tool_name: str, args: Any) -> str:
         return (
             f"\n{icon} [bold blue]Subagent[/bold blue] Aeneas Init in progress… "
             f"[dim]→ {escape(path)}[/dim]"
+        )
+
+    if tool_name == "lean_evaluation":
+        spec_path = args_dict.get("spec_path", "proofs/<crate>/Spec/Basic.lean")
+        return (
+            f"\n{icon} [bold blue]Evaluating[/bold blue] Lean proofs… "
+            f"[dim]→ {escape(spec_path)}[/dim]"
         )
 
     if tool_name == "write_file":

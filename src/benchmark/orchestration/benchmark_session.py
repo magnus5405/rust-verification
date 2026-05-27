@@ -76,17 +76,21 @@ LEGACY_SUBAGENT_TOOL_NAMES: list[str] = [
     "subagent_write_rust_property_tests",
     "subagent_add_hax_annotations",
     "aeneas_init_subagent",
+    "lean_evaluation",
 ]
 DEFAULT_AGENT_EXCLUDED_TOOLS: list[str] = [
     "subagent_generate_rust_tests",
     "subagent_add_hax_annotations",
     "aeneas_init_subagent",
+    "lean_evaluation",
 ]
 SUBAGENT_AGENT_TO_PIPELINE_TOOL: dict[str, str] = {
     "rust-test-writer": "subagent_write_rust_tests",
     "rust-property-test-writer": "subagent_write_rust_property_tests",
     "hax-annotator": "subagent_add_hax_annotations",
     "aeneas-init": "aeneas_init_subagent",
+    "lean-evaluation-unclosed-goals": "lean_evaluation",
+    "lean-evaluation-proof-quality": "lean_evaluation",
 }
 PIPELINE_TOOL_TO_SUBAGENT_AGENTS: dict[str, set[str]] = {
     "subagent_generate_rust_tests": {"rust-test-writer", "rust-property-test-writer"},
@@ -94,6 +98,7 @@ PIPELINE_TOOL_TO_SUBAGENT_AGENTS: dict[str, set[str]] = {
     "subagent_write_rust_property_tests": {"rust-property-test-writer"},
     "subagent_add_hax_annotations": {"hax-annotator"},
     "aeneas_init_subagent": {"aeneas-init"},
+    "lean_evaluation": {"lean-evaluation-unclosed-goals", "lean-evaluation-proof-quality"},
 }
 
 

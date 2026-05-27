@@ -175,11 +175,40 @@ _AENEAS_INIT_SUBAGENT_SKILL = SubagentSkill(
     ),
 )
 
+_LEAN_EVALUATION_SKILL = SubagentSkill(
+    tool_name="lean_evaluation",
+    title="Lean Evaluation",
+    objective="Evaluate Aeneas-generated Lean proofs for completeness and correctness in three steps: sorry scan, unclosed goal check, and proof quality assessment.",
+    required_actions=(
+        "Step 1: Scan all .lean files under proofs/ for `sorry` declarations using regex.",
+        "Step 2: Use lean-lsp-mcp tools to check for unclosed proof goals in spec/proof files.",
+        "Step 3: Compare Rust source against Lean proofs to verify panic freedom, pre/post condition appropriateness, and coverage.",
+        "Fail fast: if any step fails, report the failure immediately and skip remaining steps.",
+    ),
+    quality_gates=(
+        "No `sorry` declarations remain in any proof/spec file.",
+        "All proof goals are closed (no unclosed theorems).",
+        "Preconditions rule out all panic sources (division by zero, OOB access, overflow, unwrap).",
+        "Postconditions are meaningful (not just `True`) and describe actual function behavior.",
+        "All public panicking functions have specification theorems.",
+    ),
+    forbidden_actions=(
+        "Do not edit Rust source files or generated Lean files (Code/Funs.lean, Code/Types.lean).",
+        "Do not skip steps — all three must be evaluated.",
+        "Do not report success if any step fails.",
+    ),
+    expected_outputs=(
+        "JSON with per-step pass/fail status and detailed notes.",
+        "Clear error message indicating which step failed and why.",
+    ),
+)
+
 SUBAGENT_SKILLS: dict[str, SubagentSkill] = {
     _WRITE_RUST_TESTS_SKILL.tool_name: _WRITE_RUST_TESTS_SKILL,
     _WRITE_RUST_PROPERTY_TESTS_SKILL.tool_name: _WRITE_RUST_PROPERTY_TESTS_SKILL,
     _ADD_HAX_ANNOTATIONS_SKILL.tool_name: _ADD_HAX_ANNOTATIONS_SKILL,
     _AENEAS_INIT_SUBAGENT_SKILL.tool_name: _AENEAS_INIT_SUBAGENT_SKILL,
+    _LEAN_EVALUATION_SKILL.tool_name: _LEAN_EVALUATION_SKILL,
 }
 
 
@@ -201,8 +230,12 @@ SUBAGENT_ADD_HAX_ANNOTATIONS_SKILL_TEXT = get_subagent_skill_instruction(
 AENEAS_INIT_SUBAGENT_SKILL_TEXT = get_subagent_skill_instruction(
     "aeneas_init_subagent"
 )
+LEAN_EVALUATION_SKILL_TEXT = get_subagent_skill_instruction(
+    "lean_evaluation"
+)
 __all__ = [
     "AENEAS_INIT_SUBAGENT_SKILL_TEXT",
+    "LEAN_EVALUATION_SKILL_TEXT",
     "SUBAGENT_SKILLS",
     "SUBAGENT_WRITE_RUST_PROPERTY_TESTS_SKILL_TEXT",
     "SUBAGENT_WRITE_RUST_TESTS_SKILL_TEXT",

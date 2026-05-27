@@ -101,6 +101,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
     from src.models.tooldefs.cargo_test import cargo_test_tool
     from src.models.tooldefs.hax_toolchain import hax_toolchain_tool
     from src.models.tooldefs.lake_build import lake_build_tool
+    from src.models.tooldefs.lean_evaluation import lean_evaluation_tool
     from src.models.tooldefs.list_files import list_files_tool
     from src.models.tooldefs.read_file import read_file_tool
     from src.models.tooldefs.subagent_add_hax_annotations import subagent_add_hax_annotations_tool
@@ -131,6 +132,7 @@ def initialize_tool_defs() -> list[Callable[[ToolRuntime], ToolDef]]:
         cargo_test_tool,
         hax_toolchain_tool,
         lake_build_tool,
+        lean_evaluation_tool,
         write_file_tool,
         read_file_tool,
         list_files_tool,

@@ -7,5 +7,7 @@ def specialist_system_prompt(agent_name: str) -> str:
         "rust-property-test-writer": "subagent_write_rust_property_tests",
         "hax-annotator": "subagent_add_hax_annotations",
         "aeneas-init": "aeneas_init_subagent",
+        "lean-evaluation-unclosed-goals": "lean_evaluation",
+        "lean-evaluation-proof-quality": "lean_evaluation",
     }
     return get_subagent_skill_instruction(skill_name_by_agent.get(agent_name, agent_name))
