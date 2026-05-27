@@ -467,6 +467,17 @@ class SpecialistRunnerFactory:
 
     def build_runner(self) -> SpecialistRunner:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
+            # Build MCP server config when the workspace has a proofs/ directory
+            # (needed for lean-lsp-mcp tools used by lean-evaluation subagents).
+            mcp_servers: dict[str, Any] = {}
+            lean_tool_names: list[str] = []
+            if self.workspace is not None and (self.workspace / "proofs").is_dir():
+                from src.benchmark.orchestration.benchmark_session import aeneas_mcp_server
+
+                mcp_servers = aeneas_mcp_server("aeneas", self.workspace / "proofs")
+                for server_cfg in mcp_servers.values():
+                    lean_tool_names.extend(server_cfg.get("tools", []))
+
             session_cfg = SessionConfiguration(
                 client=self.client_id,
                 provider_id=self.provider_id,
@@ -478,7 +489,8 @@ class SpecialistRunnerFactory:
                 skill_directories=self.skill_directories,
                 working_directory=self.workspace,
                 skills=self.skill_names,
-                available_tools=[],
+                mcp_servers=mcp_servers if mcp_servers else None,
+                available_tools=lean_tool_names,
             )
             if self.bench_log is not None:
                 self.model_manager.set_permission_logger(self.bench_log)

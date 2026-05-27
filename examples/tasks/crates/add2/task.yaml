@@ -1,0 +1,7 @@
+task_id: add2
+name: add2
+input_type: cargo_crate
+crate_dir: run_1
+tags: [crate, array operations, fixed array, for loop]
+difficulty: easy
+verification_method: aeneas

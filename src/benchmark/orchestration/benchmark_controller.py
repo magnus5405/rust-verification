@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
 from src.benchmark import prewarm as verification_prewarm
-from src.benchmark.aeneas_util import aeneas_init, ensure_aeneas_mcp_project_shell
+from src.benchmark.aeneas_util import ensure_aeneas_mcp_project_shell
 from src.benchmark.loader.predefined import PredefinedTaskLoader
 from src.benchmark.orchestration.benchmark_data import (
     BenchmarkConfiguration,
@@ -33,8 +33,6 @@ from src.models.model_interface import ModelSelectionOption, SDKClient
 from src.models.model_manager import ModelManager
 from src.models.model_capabilities import discover_model_capabilities_for_provider
 from src.models.provider_profiles import CUSTOM_PROVIDER_TYPES, normalize_provider_type
-from src.models.tooldefs import helpers as tool_helpers
-from src.models.tooldefs.helpers import run_cmd
 from src.models.tools import ToolDef, ToolRuntime, initialize_tool_defs
 
 
@@ -558,6 +556,24 @@ class BenchmarkController:
         if verification_method != "aeneas":
             return None
 
+        # cargo_crate_aeneas handles charon + aeneas via the aeneas_init_subagent tool
+        # which runs cargo build --lib and charon --lib. The prewarm's aeneas_init
+        # would be redundant and would fail on crates with src/main.rs binaries.
+        # Still create the MCP project shell so the Lean LSP server can initialize.
+        if self._pipeline.name == "cargo_crate_aeneas":
+            try:
+                ensure_aeneas_mcp_project_shell(workspace)
+            except Exception as exc:
+                on_output(
+                    f"Aeneas mode (cargo crate): failed to create Lean project shell: {exc}"
+                )
+                return None
+            on_output(
+                "Aeneas mode (cargo crate): created MCP project shell; "
+                "aeneas_init_subagent will handle charon + aeneas during the pipeline."
+            )
+            return None
+
         try:
             ensure_aeneas_mcp_project_shell(workspace)
         except Exception as exc:
@@ -715,33 +731,6 @@ class BenchmarkController:
             prompt_text += "\n" + summary_instruction + tasks
 
         return prompt_text
-
-    async def _prepare_verification_workspace(
-        self,
-        workspace: Path,
-        verification_method: str,
-        on_output: Callable[[str], None],
-    ) -> None:
-        if verification_method == "hax":
-            package_cache = tool_helpers.LEAN_HAX_WARMUP_PACKAGES
-            cache_state = "available" if package_cache.is_dir() else "not found"
-            on_output(f"Hax mode: Lean warm package cache {cache_state} at {package_cache}.")
-            return
-        if verification_method != "aeneas":
-            return
-        on_output("Aeneas mode: preparing proof workspace.")
-        await aeneas_init(workspace, on_output)
-        output = await run_cmd(
-            "lake",
-            "build",
-            cwd=workspace / "proofs",
-            on_output=on_output,
-            timeout=600,
-        )
-        if output["exit_code"] != 0:
-            raise RuntimeError(
-                "Initial 'lake build' failed during pre-session workspace initialization."
-            )
 
     # TODO: Move this to prompt.py?
     @staticmethod

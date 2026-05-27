@@ -233,11 +233,29 @@ lean_lib {crate_name}""",
 async def aeneas_init(project_root: Path, on_output: Callable[[Any], Any]) -> dict[str, Any]:
     crate_name = cargo_crate_name(project_root)
 
-    _ = await run_cmd(
+    # Build charon command, adding --exclude for each entry in the exclusion list
+    charon_args: list[str] = [
         _tool_binary("charon"),
         "cargo",
         "--preset=aeneas",
         "--dest-file={}".format(project_root / f"{crate_name}.llbc"),
+    ]
+
+    exclusions_path = project_root / "specs" / "aeneas_exclusions.txt"
+    if exclusions_path.is_file():
+        exclusions_text = exclusions_path.read_text(encoding="utf-8").strip()
+        if exclusions_text:
+            for line in exclusions_text.splitlines():
+                entry = line.strip()
+                if entry:
+                    charon_args.append(f"--exclude={entry}")
+            on_output(
+                f"Charon exclusion list detected at {exclusions_path}; "
+                f"adding --exclude flags."
+            )
+
+    _ = await run_cmd(
+        *charon_args,
         cwd=project_root,
         timeout=120,
         on_output=on_output,

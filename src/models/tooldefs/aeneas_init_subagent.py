@@ -7,14 +7,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from src.benchmark.aeneas_util import (
-    _copy_cached_aeneas_packages,
-    _tool_binary,
-    create_file_structure_aeneas,
-)
+from src.benchmark.aeneas_util import aeneas_init
 from src.models.instructions.subagent_prompt import aeneas_init_specialist_prompt
 from src.models.tooldefs.helpers import (
     add_pipeline_notification,
+    bump_lean_lsp_invalidation,
     cargo_crate_name,
     run_cmd,
     safe_resolve,
@@ -187,94 +184,69 @@ async def aeneas_init_subagent(
         notes_target.write_text(notes, encoding="utf-8")
 
     # -----------------------------------------------------------------------
-    # Run charon with --exclude to generate the LLBC file, then run aeneas
+    # Run aeneas_init from aeneas_util, which handles charon, aeneas,
+    # scaffold creation, and cached package population.
+    # The exclusion list at specs/aeneas_exclusions.txt is automatically
+    # detected by aeneas_init and passed as --exclude flags to charon.
     # -----------------------------------------------------------------------
     crate_name = cargo_crate_name(runtime.ws)
-    charon_result: dict[str, Any] = {"exit_code": -1, "stdout": "", "stderr": ""}
-    aeneas_result: dict[str, Any] = {"exit_code": -1, "stdout": "", "stderr": ""}
 
-    # Build charon command with --exclude for each safe function
-    charon_args = [
-        _tool_binary("charon"),
-        "cargo",
-        "--preset=aeneas",
-        f"--dest-file={runtime.ws / f'{crate_name}.llbc'}",
-    ]
-    for exclusion in exclusions:
-        charon_args.append(f"--exclude={exclusion}")
-
-    runtime.logger(
-        f"Running charon with {len(exclusions)} exclusions "
-        f"(crate={crate_name}, dest={crate_name}.llbc)"
-    )
-    charon_result = await run_cmd(
-        *charon_args,
+    # Pre-build the library target so charon can resolve the crate's .rlib
+    runtime.logger(f"Pre-building library target with cargo build --lib (crate={crate_name})")
+    cargo_build_result = await run_cmd(
+        "cargo", "build", "--lib",
         cwd=runtime.ws,
         timeout=300,
         on_output=runtime.on_output,
     )
-
-    if charon_result["exit_code"] != 0:
+    if cargo_build_result["exit_code"] != 0:
         elapsed = time.monotonic() - start_time_seconds
         if runtime.metrics is not None:
             runtime.metrics.add_hax_annotation_time(elapsed)
         outcome = runtime.record(
             tool_name="aeneas_init_subagent",
-            exit_code=charon_result["exit_code"],
-            stdout=charon_result.get("stdout", ""),
-            stderr=charon_result.get("stderr", ""),
+            exit_code=cargo_build_result["exit_code"],
+            stdout=cargo_build_result.get("stdout", ""),
+            stderr=cargo_build_result.get("stderr", ""),
             duration_seconds=elapsed,
         )
         return add_pipeline_notification({
-            "exit_code": charon_result["exit_code"],
-            "status": "charon_failed",
+            "exit_code": cargo_build_result["exit_code"],
+            "status": "cargo_build_failed",
             "subagent": "Aeneas Init",
             "excluded_functions": len(exclusions),
-            "error": f"charon failed: {charon_result.get('stderr', '')}",
+            "error": f"cargo build --lib failed: {cargo_build_result.get('stderr', '')}",
             "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
             "notes_path": str(notes_target.relative_to(runtime.ws)),
         }, outcome)
 
-    # Run aeneas to generate Lean code
     runtime.logger(
-        f"Running aeneas -backend lean {crate_name}.llbc "
-        f"-dest proofs -subdir /{crate_name}/Code -split-files -namespace {crate_name}"
+        f"Running aeneas_init with {len(exclusions)} exclusions "
+        f"(crate={crate_name})"
     )
-    aeneas_result = await run_cmd(
-        _tool_binary("aeneas"),
-        "-backend",
-        "lean",
-        f"{crate_name}.llbc",
-        "-dest",
-        "proofs",
-        "-subdir",
-        f"/{crate_name}/Code",
-        "-split-files",
-        "-namespace",
-        crate_name,
-        cwd=runtime.ws,
-        timeout=300,
+    aeneas_result = await aeneas_init(
+        runtime.ws, runtime.on_output if runtime.on_output is not None else (lambda _x: None)
+    )
+
+    # Run lake build so the Lean MCP server can pick up the generated files
+    runtime.logger(
+        f"Running lake build in proofs/ to initialize Lean MCP server (crate={crate_name})"
+    )
+    lake_result = await run_cmd(
+        "lake",
+        "build",
+        cwd=runtime.ws / "proofs",
         on_output=runtime.on_output,
+        timeout=600,
     )
-
-    # Rename template files if generated
-    types_template = runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal_Template.lean"
-    if types_template.exists():
-        types_template.rename(
-            runtime.ws / "proofs" / crate_name / "Code" / "TypesExternal.lean"
+    if lake_result["exit_code"] == 0:
+        bump_lean_lsp_invalidation(runtime.ws, runtime.ws / "proofs")
+        runtime.logger("lake build succeeded; Lean MCP server invalidation touched.")
+    else:
+        runtime.logger(
+            f"lake build failed with exit code {lake_result['exit_code']}; "
+            "Lean MCP server may not be fully initialized."
         )
-
-    funs_template = runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal_Template.lean"
-    if funs_template.exists():
-        funs_template.rename(
-            runtime.ws / "proofs" / crate_name / "Code" / "FunsExternal.lean"
-        )
-
-    # Create the Aeneas Lean project scaffold
-    create_file_structure_aeneas(crate_name=crate_name, workspace=runtime.ws)
-
-    # Copy cached Aeneas Lake packages
-    _copy_cached_aeneas_packages(runtime.ws, runtime.on_output)
 
     elapsed = time.monotonic() - start_time_seconds
     if runtime.metrics is not None:
@@ -298,7 +270,6 @@ async def aeneas_init_subagent(
         "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
         "notes_path": str(notes_target.relative_to(runtime.ws)),
         "llbc_file": f"{crate_name}.llbc",
-        "charon_exit_code": charon_result.get("exit_code"),
         "aeneas_exit_code": aeneas_exit_code,
     }, outcome)
 

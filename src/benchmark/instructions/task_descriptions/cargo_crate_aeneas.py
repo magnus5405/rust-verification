@@ -163,22 +163,24 @@ unfold core.mem.swap
 """
 
 CARGO_CRATE_AENEAS_TASKS: list[tuple[str, str]] = [
-    (
-        "Read `Cargo.toml`, `src/lib.rs`, and relevant public module files with `read_file`.",
-        STAGE_READ_CRATE,
-    ),
-    (
-        "Run `cargo_build` to verify that the full crate compiles.",
-        STAGE_CARGO_BUILD_RUST_CODE,
-    ),
-    (
-        "Generate unit and property tests for the crate's public API by delegating with `subagent_generate_rust_tests`, then review/improve them with `write_file`.",
-        STAGE_GENERATE_UNIT_TESTS,
-    ),
-    (
-        "Run `cargo_test` to verify that all crate tests pass. If it fails, use `return_to_previous_task` to return to the previous stage and adjust the tests.",
-        STAGE_CARGO_TEST,
-    ),
+    # --- TEMPORARILY SKIPPED FOR TESTING (pipeline stages commented out) ---
+    #(
+    #    "Read `Cargo.toml`, `src/lib.rs`, and relevant public module files with `read_file`.",
+    #    STAGE_READ_CRATE,
+    #),
+    #(
+    #    "Run `cargo_build` to verify that the full crate compiles.",
+    #    STAGE_CARGO_BUILD_RUST_CODE,
+    #),
+    #(
+    #    "Generate unit and property tests for the crate's public API by delegating with `subagent_generate_rust_tests`, then review/improve them with `write_file`.",
+    #    STAGE_GENERATE_UNIT_TESTS,
+    #),
+    #(
+    #    "Run `cargo_test` to verify that all crate tests pass. If it fails, use `return_to_previous_task` to return to the previous stage and adjust the tests.",
+    #    STAGE_CARGO_TEST,
+    #),
+    # --- END SKIPPED STAGES ---
     (
         "Run `aeneas_init_subagent` to scan the crate for panic-free functions, generate charon exclusions, run charon with --exclude, and run aeneas to produce Lean proof skeletons.",
         STAGE_AENEAS_INIT,

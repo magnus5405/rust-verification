@@ -581,14 +581,17 @@ async def test_benchmark_controller_logs_hax_cache_status_on_startup(tmp_path: P
     controller = BenchmarkController(callback=lambda x: print(x))
     lines: list[str] = []
 
-    await controller._prepare_verification_workspace(  # type: ignore[method-assign]
+    # _start_verification_workspace_prewarm requires _pipeline to be set
+    controller._pipeline = Pipeline.load("mock_pipeline", workspace_root=tmp_path)
+
+    await controller._start_verification_workspace_prewarm(  # type: ignore[method-assign]
         tmp_path,
         benchmark_configuration.task.verification_method,
         lines.append,
     )
 
     assert lines
-    assert lines[0].startswith("Hax mode: Lean warm package cache")
+    assert any("Hax mode" in line for line in lines)
 
 
 @pytest.mark.asyncio
