@@ -477,7 +477,7 @@ class CommonBenchmarkDataCalculator:
                 ws,
                 timeout_seconds=timeout_seconds,
             )
-        except Exception as e:
+        except Exception:
             error_result = True
         if metrics is None:
             metrics = None
