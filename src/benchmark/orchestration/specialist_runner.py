@@ -476,8 +476,9 @@ class SpecialistRunnerFactory:
                 from src.benchmark.orchestration.benchmark_session import aeneas_mcp_server
 
                 mcp_servers = aeneas_mcp_server("aeneas", self.workspace / "proofs")
-                for server_cfg in mcp_servers.values():
-                    lean_tool_names.extend(server_cfg.get("tools", []))
+                for server_prefix, server_cfg in (mcp_servers.items()):
+                    for tool_name in server_cfg.get("tools", []):
+                        lean_tool_names.append(server_prefix+"-"+tool_name)
 
             session_cfg = SessionConfiguration(
                 client=self.client_id,
