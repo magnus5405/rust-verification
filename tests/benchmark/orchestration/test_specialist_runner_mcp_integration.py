@@ -4,13 +4,16 @@ when the benchmark workspace contains a Lean proofs/ directory.
 Verifies that the SessionConfiguration created inside
 SpecialistRunnerFactory.build_runner (line ~481 of specialist_runner.py) includes
 the lean-lsp MCP server definition produced by aeneas_mcp_server().
+
+Uses the real PredefinedTaskLoader to materialize the "increment" task and lets
+the BenchmarkController run the aeneas prewarm (ensure_aeneas_mcp_project_shell)
+to create the proofs/ directory naturally.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 import pytest
 
@@ -44,21 +47,6 @@ from src.models.model_interface import (
 from src.models.model_manager import ModelManager
 from src.models.request_handler import StateAwareToolRequestHandler
 from src.utils.client_id import SDKClientKind
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _make_lean_project(path: Path) -> None:
-    """Create a minimal Lean project so aeneas_mcp_server returns a config."""
-    path.mkdir(parents=True, exist_ok=True)
-    (path / "lean-toolchain").write_text("leanprover/lean4:v4.29.0-rc1\n", encoding="utf-8")
-    (path / "lakefile.toml").write_text(
-        'name = "run_001"\nversion = "0.1.0"\n',
-        encoding="utf-8",
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -232,42 +220,23 @@ async def test_specialist_runner_session_config_includes_mcp_servers(
 ) -> None:
     """When a benchmark workspace has a proofs/ directory, the SessionConfiguration
     created by SpecialistRunnerFactory.build_runner must include the lean-lsp
-    MCP server definition."""
+    MCP server definition.
 
-    # --- 1. Prepare workspace with a Lean proofs/ directory -------------------
+    Uses the real PredefinedTaskLoader to materialize the "increment" task and
+    lets the BenchmarkController run the aeneas prewarm to create the proofs/
+    directory naturally.
+    """
+
+    # --- 1. Create a real benchmark workspace via BenchmarkWorkspace ----------
+    #         The controller will use the real PredefinedTaskLoader to
+    #         materialize the "increment" task into this workspace.
     workspace_mgr = BenchmarkWorkspace(base_dir=tmp_path)
     workspace = workspace_mgr.create("run_001", overwrite=True)
     (workspace / "metrics").mkdir(parents=True, exist_ok=True)
-    _make_lean_project(workspace / "proofs")
 
     config = _aeneas_benchmark_config(workspace)
 
-    # --- 2. Fake task loader (avoid real predefined-task materialisation) -----
-    class _FakeTaskLoader:
-        def resolve(self, task_id: str) -> SimpleNamespace:
-            return SimpleNamespace(
-                task_id=task_id,
-                name="Increment",
-                input_type="rust_code",
-                verification_method="aeneas",
-            )
-
-        @staticmethod
-        def materialize(**_kwargs: object) -> None:
-            return None
-
-    monkeypatch.setattr(
-        "src.benchmark.orchestration.benchmark_controller.PredefinedTaskLoader",
-        _FakeTaskLoader,
-    )
-
-    # --- 3. Skip verification prewarm (no real lean toolchain needed) --------
-    monkeypatch.setattr(
-        "src.benchmark.orchestration.benchmark_controller.BenchmarkController._start_verification_workspace_prewarm",
-        lambda *_args, **_kwargs: None,
-    )
-
-    # --- 4. Pin the pipeline to the aeneas_proof stage so the controller -----
+    # --- 2. Pin the pipeline to the aeneas_proof stage so the controller -----
     #         creates the SpecialistRunnerFactory with the right context.
     original_initialize = BenchmarkController._initialize_controller_state
 
@@ -286,7 +255,7 @@ async def test_specialist_runner_session_config_includes_mcp_servers(
         _patched_initialize,
     )
 
-    # --- 5. Make SpecialistRunnerFactory._send_prompt_and_wait_benchmark_turn -
+    # --- 3. Make SpecialistRunnerFactory._send_prompt_and_wait_benchmark_turn -
     #         a no-op so the specialist runner does not hang waiting for events.
     async def _noop_send_wait(
         _session: object,
@@ -301,7 +270,7 @@ async def test_specialist_runner_session_config_includes_mcp_servers(
         _noop_send_wait,
     )
 
-    # --- 6. Intercept run_benchmark_session so that instead of running a -----
+    # --- 4. Intercept run_benchmark_session so that instead of running a -----
     #         full session we directly invoke the specialist runner (which
     #         triggers SessionConfiguration creation via create_session).
 
@@ -319,31 +288,32 @@ async def test_specialist_runner_session_config_includes_mcp_servers(
         _patched_run_benchmark_session,
     )
 
-    # --- 7. Create controller with fake model manager -------------------------
+    # --- 5. Create controller with fake model manager -------------------------
     fake_manager = _FakeModelManager(models=["fake-model"])
     controller = BenchmarkController(
         callback=lambda _msg: None,
         model_manager=fake_manager,  # type: ignore[arg-type]
     )
 
-    # --- 8. Start the benchmark -----------------------------------------------
+    # --- 6. Start the benchmark -----------------------------------------------
+    #         This will use the real PredefinedTaskLoader to materialize the
+    #         "increment" task, and the real aeneas prewarm to create the
+    #         proofs/ directory via ensure_aeneas_mcp_project_shell().
     view = await controller.start_with_configuration(config)
     await view.wait()
 
-    # --- 9. Assertions --------------------------------------------------------
+    # --- 7. Assertions --------------------------------------------------------
     # The fake client records every SessionConfiguration passed to create_session.
     recorded = fake_manager._client.session_configs
 
     # We expect at least one SessionConfiguration (from the specialist runner).
-    # It may be the only one because run_benchmark_session was short-circuited.
     assert len(recorded) >= 1, (
         "Expected at least one SessionConfiguration recorded by the fake client, "
         f"got {len(recorded)}"
     )
 
     # The specialist runner's SessionConfiguration should be the one with
-    # mcp_servers populated (the main session's config would also have them,
-    # but we short-circuited the main session).
+    # mcp_servers populated.
     specialist_cfg = recorded[-1]
 
     mcp_servers: dict[str, MCPLocalServerConfig] = specialist_cfg.get_mcp_servers()
