@@ -18,6 +18,7 @@ from src.benchmark.orchestration.benchmark_format import (
 )
 from src.models.config.config import ProviderConfig
 from src.models.model_interface import (
+    MCPLocalServerConfig,
     SDKSession,
     SDKSessionEvent,
     SDKSessionEventType,
@@ -469,7 +470,7 @@ class SpecialistRunnerFactory:
         async def _run(agent_name: str, prompt: str) -> SpecialistResponse:
             # Build MCP server config when the workspace has a proofs/ directory
             # (needed for lean-lsp-mcp tools used by lean-evaluation subagents).
-            mcp_servers: dict[str, Any] = {}
+            mcp_servers: dict[str, MCPLocalServerConfig] = {}
             lean_tool_names: list[str] = []
             if self.workspace is not None and (self.workspace / "proofs").is_dir():
                 from src.benchmark.orchestration.benchmark_session import aeneas_mcp_server

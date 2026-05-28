@@ -8,7 +8,6 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from src.benchmark.aeneas_util import aeneas_init
-from src.models.instructions.subagent_prompt import aeneas_init_specialist_prompt
 from src.models.tooldefs.helpers import (
     add_pipeline_notification,
     bump_lean_lsp_invalidation,

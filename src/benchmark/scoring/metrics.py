@@ -320,8 +320,8 @@ class V1BenchmarkMetricsCalculator:
     def _compute_score(
         *, quality: float, tokens_total: int, elapsed_seconds_total: float
     ) -> float:
-        t = max(tokens_total, 0)
-        s = max(elapsed_seconds_total, 0.0)
+        #t = max(tokens_total, 0)
+        #s = max(elapsed_seconds_total, 0.0)
         denom = 1.0
         #ignore token use and time
         #denom = 1.0 + SCORE_ALPHA * math.log1p(t) + SCORE_BETA * math.log1p(s)
@@ -340,7 +340,7 @@ class V1BenchmarkMetricsCalculator:
         c = self._common
 
         # --- Coverage ---
-        coverage_val = c.coverage
+        coverage_val = c.coverage or 0
         coverage_f = float(coverage_val)
 
         # --- Test rates ---

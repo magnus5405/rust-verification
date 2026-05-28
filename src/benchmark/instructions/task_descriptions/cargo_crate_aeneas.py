@@ -1,8 +1,5 @@
 from src.benchmark.instructions.task_descriptions.common import (
     STAGE_AENEAS_INIT,
-    STAGE_CARGO_BUILD_RUST_CODE,
-    STAGE_CARGO_TEST,
-    STAGE_GENERATE_UNIT_TESTS,
     STAGE_LEAN_VERIFICATION_AENEAS,
 )
 

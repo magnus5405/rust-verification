@@ -113,9 +113,9 @@ class CommonBenchmarkDataPayload:
     unit_total: int
     prop_pass: int
     prop_total: int
-    coverage: float
-    coverage_line_pct: float
-    coverage_region_pct: float
+    coverage: Optional[float]
+    coverage_line_pct: Optional[float]
+    coverage_region_pct: Optional[float]
     coverage_tool: str
     coverage_error: Optional[str]
     lean_attempts: int
@@ -469,20 +469,17 @@ class CommonBenchmarkDataCalculator:
         ``to_payload()`` and scoring callers.  Raises ``RuntimeError`` if
         ``cargo llvm-cov`` fails to produce coverage numbers.
         """
-        error_result = False
         ws = self.benchmark_root
-        metrics: Optional[LlvmCoverageMetrics] = None
+        metrics: Optional[LlvmCoverageMetrics]
         try:
             metrics = await collect_llvm_cov_metrics(
                 ws,
                 timeout_seconds=timeout_seconds,
             )
         except Exception:
-            error_result = True
-        if metrics is None:
             metrics = None
 
-        if not error_result and metrics is not None:
+        if metrics is not None:
             self.coverage = metrics.coverage
             self.coverage_line_pct = metrics.coverage_line_pct
             self.coverage_region_pct = metrics.coverage_region_pct

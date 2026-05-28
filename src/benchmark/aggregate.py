@@ -93,7 +93,7 @@ def aggregate_batch(
             success_flags.append(False)
             continue
         pipeline = data.get("pipeline") or {}
-        lean = data.get("lean") or {}
+        
         scoring = data.get("scoring") or {}
         cov = data.get("coverage") or {}
         timing = data.get("timing") or {}

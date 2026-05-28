@@ -1,9 +1,6 @@
-import asyncio
-import os
 from pathlib import Path
-from typing import Any, Coroutine
 from src.benchmark.aggregate import aggregate_batch, write_aggregate_json
-from src.benchmark.scoring.metrics import V1BenchmarkMetrics, V1BenchmarkMetricsCalculator
+from src.benchmark.scoring.metrics import V1BenchmarkMetrics
 import datetime
 
 def _aggregate_written_in_last_10_minutes(aggregate_path: Path) -> bool:
