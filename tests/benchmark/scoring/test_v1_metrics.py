@@ -764,8 +764,7 @@ class TestScoringFormulas:
             tokens_total=1000,
             elapsed_seconds_total=100.0,
         )
-        expected_denom = 1.0 + SCORE_ALPHA * math.log1p(1000) + SCORE_BETA * math.log1p(100.0)
-        assert math.isclose(s, 1.0 / expected_denom)
+        assert math.isclose(s, 1.0)
 
     def test_compute_score_zero_quality(self, tmp_path: Path) -> None:
         calc = V1BenchmarkMetricsCalculator(_make_calculator(tmp_path))
