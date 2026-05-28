@@ -10,6 +10,6 @@ impl<const N: usize> AverageArray for [u32; N] {
             sum += self[i];
         }
 
-        sum / N
+        sum / (N as u32)
     }
 }
