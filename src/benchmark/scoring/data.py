@@ -471,6 +471,7 @@ class CommonBenchmarkDataCalculator:
         """
         error_result = False
         ws = self.benchmark_root
+        metrics: Optional[LlvmCoverageMetrics] = None
         try:
             metrics = await collect_llvm_cov_metrics(
                 ws,
@@ -478,10 +479,10 @@ class CommonBenchmarkDataCalculator:
             )
         except Exception as e:
             error_result = True
-        if metrics.coverage is None:
-            error_result = True
+        if metrics is None:
+            metrics = None
 
-        if not error_result and metrics.coverage is not None:
+        if not error_result and metrics is not None:
             self.coverage = metrics.coverage
             self.coverage_line_pct = metrics.coverage_line_pct
             self.coverage_region_pct = metrics.coverage_region_pct
