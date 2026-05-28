@@ -584,7 +584,7 @@ async def test_benchmark_controller_logs_hax_cache_status_on_startup(tmp_path: P
     # _start_verification_workspace_prewarm requires _pipeline to be set
     controller._pipeline = Pipeline.load("mock_pipeline", workspace_root=tmp_path)
 
-    await controller._start_verification_workspace_prewarm(  # type: ignore[method-assign]
+    await controller._start_verification_workspace_prewarm(  # type: ignore[misc]
         tmp_path,
         benchmark_configuration.task.verification_method,
         lines.append,
