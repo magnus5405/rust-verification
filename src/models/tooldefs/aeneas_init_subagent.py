@@ -191,35 +191,6 @@ async def aeneas_init_subagent(
     # -----------------------------------------------------------------------
     crate_name = cargo_crate_name(runtime.ws)
 
-    # Pre-build the library target so charon can resolve the crate's .rlib
-    runtime.logger(f"Pre-building library target with cargo build --lib (crate={crate_name})")
-    cargo_build_result = await run_cmd(
-        "cargo", "build", "--lib",
-        cwd=runtime.ws,
-        timeout=300,
-        on_output=runtime.on_output,
-    )
-    if cargo_build_result["exit_code"] != 0:
-        elapsed = time.monotonic() - start_time_seconds
-        if runtime.metrics is not None:
-            runtime.metrics.add_hax_annotation_time(elapsed)
-        outcome = runtime.record(
-            tool_name="aeneas_init_subagent",
-            exit_code=cargo_build_result["exit_code"],
-            stdout=cargo_build_result.get("stdout", ""),
-            stderr=cargo_build_result.get("stderr", ""),
-            duration_seconds=elapsed,
-        )
-        return add_pipeline_notification({
-            "exit_code": cargo_build_result["exit_code"],
-            "status": "cargo_build_failed",
-            "subagent": "Aeneas Init",
-            "excluded_functions": len(exclusions),
-            "error": f"cargo build --lib failed: {cargo_build_result.get('stderr', '')}",
-            "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
-            "notes_path": str(notes_target.relative_to(runtime.ws)),
-        }, outcome)
-
     runtime.logger(
         f"Running aeneas_init with {len(exclusions)} exclusions "
         f"(crate={crate_name})"
