@@ -91,6 +91,25 @@ def _find_last_record_for_tool(
     return None
 
 
+def _read_model_from_benchmark_log(benchmark_root: Path) -> str:
+    """Return the model recorded in benchmark.log, or an empty string."""
+    log_path = benchmark_root / "benchmark.log"
+    if not log_path.is_file():
+        return ""
+
+    try:
+        with log_path.open("r", encoding="utf-8", errors="replace") as benchmark_log:
+            for _ in range(10):
+                line = benchmark_log.readline()
+                if not line:
+                    break
+                if line.startswith("Model:"):
+                    return line.split("Model:", 1)[1].strip()
+    except OSError:
+        return ""
+    return ""
+
+
 @dataclass
 class CommonBenchmarkDataPayload:
     """Payload containing all calculated benchmark data for scoring."""
@@ -163,16 +182,8 @@ class CommonBenchmarkDataCalculator:
         self.benchmark_name: str = cfg.name
         self.input_type: str = cfg.input_type
         self.task_id: str = cfg.task_id or ""
-        #load the benchmark log
-        benchmark_log = open(self.benchmark_root / "benchmark.log", "r")
-        #read the first 10 lines and parse the model line, returning "" on failure Model: gpt-oss:20b
-        for _ in range(10):
-            line = benchmark_log.readline()
-            if line.startswith("Model:"):
-                self.model = line.split("Model:")[1].strip()
-                break
-        else:
-            self.model = ""
+        self.verification_method: str = getattr(cfg, "verification_method", "") or ""
+        self.model = _read_model_from_benchmark_log(self.benchmark_root)
 
         self.timestamp: str = datetime.now(timezone.utc).isoformat()
 
@@ -597,12 +608,12 @@ class CommonBenchmarkDataCalculator:
     def to_payload(self) -> CommonBenchmarkDataPayload:
         """Convert calculated data to a CommonBenchmarkDataPayload."""
         return CommonBenchmarkDataPayload(
-            benchmark_name="",
-            input_type="",
-            model="",
-            timestamp="",
-            task_id="",
-            verification_method="",
+            benchmark_name=self.benchmark_name,
+            input_type=self.input_type,
+            model=self.model,
+            timestamp=self.timestamp,
+            task_id=self.task_id,
+            verification_method=self.verification_method,
             elapsed_seconds_total=self.elapsed_seconds_total,
             elapsed_seconds_llm_turn=self.elapsed_seconds_llm_turn,
             elapsed_seconds_read=self.elapsed_seconds_read,
