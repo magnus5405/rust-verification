@@ -98,7 +98,7 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - Use lean-lsp-mcp to check the status of the proof goals as you work on the proofs.
  - CRITICAL: All file_path parameters passed to lean-lsp-mcp tools must be relative to the Lean project root
    (the proofs/ directory containing lakefile.lean), NOT the workspace root.
-   Use run_1/Code/Funs.lean, not proofs/run_1/Code/Funs.lean.
+   Use <crate_name>/Code/Funs.lean, not proofs/<crate_name>/Code/Funs.lean.
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.

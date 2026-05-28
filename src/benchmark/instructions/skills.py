@@ -181,7 +181,7 @@ _LEAN_EVALUATION_UNCLOSED_GOALS_SKILL = SubagentSkill(
     objective="Use lean-lsp-mcp tools to check for unclosed proof goals in Lean specification and proof files.",
     required_actions=(
         "Use lean-lsp-mcp tools (lean_goal, lean_diagnostic_messages) to inspect proof files.",
-        "CRITICAL: All file_path parameters must be relative to the Lean project root (proofs/ directory containing lakefile.lean), NOT the workspace root. Use run_1/Code/Funs.lean, not proofs/run_1/Code/Funs.lean.",
+        "CRITICAL: All file_path parameters must be relative to the Lean project root (proofs/ directory containing lakefile.lean), NOT the workspace root. Use <crate_name>/Code/Funs.lean, not proofs/<crate_name>/Code/Funs.lean.",
         "Look for goals that are not closed, errors or warnings, and incomplete theorem statements.",
         "Only report unclosed goals in user-written proof/spec files (under proofs/<crate>/Spec/ or proofs/<crate>/Properties/).",
         "Do not flag goals in generated files (Code/Funs.lean, Code/Types.lean).",

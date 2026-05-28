@@ -17,10 +17,10 @@ start a subprocess, launch a REPL, or run any setup commands.
 **CRITICAL — File paths:** All file paths passed to lean-lsp-mcp tools must be
 relative to the **Lean project root** (the `proofs/` directory containing
 `lakefile.lean`), NOT the workspace root. For example:
-- ✅ `run_1/Code/Funs.lean` — correct (relative to proofs/)
-- ✅ `run_1/Spec/Basic.lean` — correct (relative to proofs/)
-- ❌ `proofs/run_1/Code/Funs.lean` — WRONG (workspace-relative, will not resolve)
-- ❌ `/workspaces/rust-verification/proofs/run_1/Code/Funs.lean` — WRONG (absolute)
+- ✅ `<crate_name>/Code/Funs.lean` — correct (relative to proofs/)
+- ✅ `<crate_name>/Spec/Basic.lean` — correct (relative to proofs/)
+- ❌ `proofs/<crate_name>/Code/Funs.lean` — WRONG (workspace-relative, will not resolve)
+- ❌ `/workspaces/rust-verification/proofs/<crate_name>/Code/Funs.lean` — WRONG (absolute)
 
 **If the tools are not in your palette** (i.e., you cannot find `lean_goal`,
 `lean_diagnostic_messages`, etc. among your available tools), **STOP IMMEDIATELY

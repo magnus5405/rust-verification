@@ -61,9 +61,9 @@ def lean_evaluation_step2_prompt(crate_name: str, lean_proofs: str) -> str:
         "CRITICAL — File paths: All file_path parameters passed to lean-lsp-mcp tools "
         "must be relative to the Lean project root (the proofs/ directory containing "
         "lakefile.lean), NOT the workspace root. For example:\n"
-        "- ✅ run_1/Code/Funs.lean — correct (relative to proofs/)\n"
-        "- ✅ run_1/Spec/Basic.lean — correct (relative to proofs/)\n"
-        "- ❌ proofs/run_1/Code/Funs.lean — WRONG (workspace-relative, will not resolve)\n\n"
+        "- ✅ <crate_name>/Code/Funs.lean — correct (relative to proofs/)\n"
+        "- ✅ <crate_name>/Spec/Basic.lean — correct (relative to proofs/)\n"
+        "- ❌ proofs/<crate_name>/Code/Funs.lean — WRONG (workspace-relative, will not resolve)\n\n"
         "Return a JSON object with keys:\n"
         '- "unclosed_goals": true if any unclosed goals exist, false otherwise\n'
         '- "notes": a human-readable summary of findings\n\n'
