@@ -1,4 +1,4 @@
-task_id: the loop
+task_id: the_loop
 name: A hard difficult loop
 input_type: rust_code
 rust_input_file: input.rs

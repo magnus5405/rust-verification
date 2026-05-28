@@ -1,4 +1,4 @@
-task_id: ecludian-distance
+task_id: euclidean_distance
 name: Euclidean distance between two 2D points
 input_type: rust_code
 rust_input_file: input.rs
