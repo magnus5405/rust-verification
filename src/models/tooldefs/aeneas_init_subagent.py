@@ -126,35 +126,37 @@ async def aeneas_init_subagent(
             ),
         }, outcome)
 
-    crate_source = _format_src_tree_for_specialist(runtime.ws)
+    #crate_source = _format_src_tree_for_specialist(runtime.ws)
     exclusions: list[str] = []
     notes = ""
 
-    if runtime.specialist_runner is not None:
-        specialist_prompt = aeneas_init_specialist_prompt(crate_source)
-        try:
-            runtime.logger("Invoking specialist runner: aeneas-init")
-            specialist_result = await runtime.specialist_runner(
-                "aeneas-init", specialist_prompt
-            )
-            raw = str(specialist_result.get("content", "")).strip()
-            json_match = re.search(r"\{[\s\S]*\}", raw)
-            if json_match:
-                parsed = json.loads(json_match.group(0))
-                exclusions = [
-                    str(item).strip()
-                    for item in parsed.get("exclusions", [])
-                    if str(item).strip()
-                ]
-                notes = str(parsed.get("notes", ""))
-            else:
-                # Fall back to line-by-line parsing
-                exclusions = _parse_exclusion_list(raw)
-                notes = raw
-        except Exception as exc:
-            runtime.logger(f"Specialist runner aeneas-init failed: {exc!r}")
-            exclusions = []
-            notes = ""
+    #the exclusion subagent doesn't work currently, skip for now
+    
+    #if runtime.specialist_runner is not None:
+    #    specialist_prompt = aeneas_init_specialist_prompt(crate_source)
+    #    try:
+    #        runtime.logger("Invoking specialist runner: aeneas-init")
+    #        specialist_result = await runtime.specialist_runner(
+    #            "aeneas-init", specialist_prompt
+    #        )
+    #        raw = str(specialist_result.get("content", "")).strip()
+    #        json_match = re.search(r"\{[\s\S]*\}", raw)
+    #        if json_match:
+    #            parsed = json.loads(json_match.group(0))
+    #            exclusions = [
+    #                str(item).strip()
+    #                for item in parsed.get("exclusions", [])
+    #                if str(item).strip()
+    #            ]
+    #            notes = str(parsed.get("notes", ""))
+    #        else:
+    #            # Fall back to line-by-line parsing
+    #            exclusions = _parse_exclusion_list(raw)
+    #            notes = raw
+    #    except Exception as exc:
+    #        runtime.logger(f"Specialist runner aeneas-init failed: {exc!r}")
+    #        exclusions = []
+    #        notes = ""
 
     if not exclusions:
         message = (
