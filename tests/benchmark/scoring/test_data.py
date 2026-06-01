@@ -16,6 +16,8 @@ from src.benchmark.scoring.data import (
     _sum_durations_for_tool,
 )
 
+from tests.benchmark.scoring._helpers import make_benchmark_root
+
 
 # ---------------------------------------------------------------------------
 # Autouse fixture: mock cargo llvm-cov so the calculator constructor
@@ -72,78 +74,6 @@ def _record(
         duration_seconds=duration_seconds,
         timestamp_milliseconds=timestamp_milliseconds,
     )
-
-
-# ---------------------------------------------------------------------------
-# Helper: create a minimal benchmark folder so the calculator can load
-# metrics/outcome.json and config.yaml from it.
-# ---------------------------------------------------------------------------
-
-
-def _make_benchmark_root(
-    tmp_path: Path,
-    *,
-    records: list[PipelineRecordOutcome] | None = None,
-    input_tokens: int = 0,
-    output_tokens: int = 0,
-    llm_turn_elapsed: float = 0.0,
-    response_text: str | None = None,
-    session_error: str | None = None,
-    input_type: str = "rust_code",
-    verification_method: str | None = None,
-) -> Path:
-    """Create a minimal benchmark folder under *tmp_path* and return its root.
-
-    Writes ``metrics/outcome.json`` and ``config.yaml`` so that
-    ``CommonBenchmarkDataCalculator(benchmark_root)`` can load everything.
-    """
-    root = tmp_path / "bench"
-    root.mkdir(parents=True, exist_ok=True)
-    metrics_dir = root / "metrics"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-
-    outcome = BenchmarkSessionOutcome(
-        pipeline_record=records or [],
-        response_text=response_text,
-        session_error=session_error,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        llm_turn_elapsed_seconds=llm_turn_elapsed,
-    )
-    outcome.save_as_json(metrics_dir / "outcome.json")
-
-    # Write a minimal config.yaml so BenchmarkWorkspace.load_config works
-    vm = verification_method or "aeneas"
-    config_yaml = (
-        f"name: test\n"
-        f"input:\n"
-        f"  type: {input_type}\n"
-        f"  file: input.rs\n"
-        f"generator:\n"
-        f"  generate_tests: true\n"
-        f"  generate_specs: true\n"
-        f"  generate_proofs: true\n"
-        f"  max_retries_per_step: 3\n"
-        f"verifier:\n"
-        f"  verification_method: {vm}\n"
-        f"  backends: [lean]\n"
-        f"  hax_timeout_seconds: 120\n"
-        f"  lean_timeout_seconds: 600\n"
-        f"reporting:\n"
-        f"  save_logs: true\n"
-        f"  save_metrics: true\n"
-    )
-    (root / "config.yaml").write_text(config_yaml, encoding="utf-8")
-
-    # Write a minimal benchmark.log so CommonBenchmarkDataCalculator can parse it
-    (root / "benchmark.log").write_text(
-        "Provider: test-provider\n"
-        "Model: test-model\n"
-        "Reasoning effort: None\n",
-        encoding="utf-8",
-    )
-
-    return root
 
 
 # ---------------------------------------------------------------------------
@@ -234,13 +164,13 @@ class TestLakeBuildAttempts:
             _record("cargo_build"),
             _record("lake_build"),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.lean_attempts == 2
 
     def test_zero_when_no_lake_build(self, tmp_path: Path) -> None:
         records = [_record("cargo_build"), _record("cargo_test")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.lean_attempts == 0
 
@@ -251,7 +181,7 @@ class TestLakeBuildSuccess:
             _record("lake_build", exit_code=1),
             _record("lake_build", exit_code=0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.lean_build_success is True
         assert calc.lake_passed is True
@@ -261,14 +191,14 @@ class TestLakeBuildSuccess:
             _record("lake_build", exit_code=1),
             _record("lake_build", exit_code=1),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.lean_build_success is False
         assert calc.lake_passed is False
 
     def test_false_when_no_lake_build(self, tmp_path: Path) -> None:
         records = [_record("cargo_build")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.lean_build_success is False
 
@@ -293,7 +223,7 @@ class TestLakeHasSorry:
             "scan_extraction_for_sorry",
             fake_scan_extraction_for_sorry,
         )
-        root = _make_benchmark_root(tmp_path, records=[])
+        root = make_benchmark_root(tmp_path, records=[])
         calculator = CommonBenchmarkDataCalculator(root)
 
         assert calculator._calculate_lake_has_sorry() is scanner_result
@@ -309,7 +239,7 @@ class TestTestsPassedOnce:
             _record("cargo_test", exit_code=101),
             _record("cargo_test", exit_code=0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_passed_once is True
 
@@ -318,7 +248,7 @@ class TestTestsPassedOnce:
             _record("cargo_test", exit_code=101),
             _record("cargo_test", exit_code=101),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_passed_once is False
 
@@ -326,13 +256,13 @@ class TestTestsPassedOnce:
 class TestTestsPresentOnce:
     def test_true_when_cargo_test_exists(self, tmp_path: Path) -> None:
         records = [_record("cargo_test", exit_code=101)]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_present_once is True
 
     def test_false_when_no_cargo_test(self, tmp_path: Path) -> None:
         records = [_record("cargo_build")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_present_once is False
 
@@ -343,7 +273,7 @@ class TestTestsPassed:
             _record("cargo_test", exit_code=101, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, timestamp_milliseconds=2000),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_passed is True
 
@@ -352,13 +282,13 @@ class TestTestsPassed:
             _record("cargo_test", exit_code=0, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=101, timestamp_milliseconds=2000),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_passed is False
 
     def test_false_when_no_cargo_test(self, tmp_path: Path) -> None:
         records = [_record("cargo_build")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_passed is False
 
@@ -369,14 +299,14 @@ class TestUnitTestCounts:
         records = [
             _record("cargo_test", exit_code=0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.unit_pass == 0
         assert calc.unit_total == 0
 
     def test_zero_when_no_successful_cargo_test(self, tmp_path: Path) -> None:
         records = [_record("cargo_test", exit_code=101)]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.unit_pass == 0
         assert calc.unit_total == 0
@@ -388,7 +318,7 @@ class TestPropTestCounts:
         records = [
             _record("cargo_test", exit_code=0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.prop_pass == 0
         assert calc.prop_total == 0
@@ -400,7 +330,7 @@ class TestRecoveredTestCounts:
             _record("cargo_test", exit_code=101, timestamp_milliseconds=1000),
             _record("cargo_test", exit_code=0, timestamp_milliseconds=2000),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         (root / "benchmark.log").write_text(
             "\n".join(
                 [
@@ -428,25 +358,25 @@ class TestRecoveredTestCounts:
 class TestSubagentFlags:
     def test_test_subagent_ran_detects_generate(self, tmp_path: Path) -> None:
         records = [_record("subagent_generate_rust_tests")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_subagent_ran is True
 
     def test_unit_test_subagent_ran_detects_write(self, tmp_path: Path) -> None:
         records = [_record("subagent_write_rust_tests")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.unit_tests_subagent_ran is True
 
     def test_prop_test_subagent_ran_detects_write_prop(self, tmp_path: Path) -> None:
         records = [_record("subagent_write_rust_property_tests")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.prop_tests_subagent_ran is True
 
     def test_all_false_when_no_subagents(self, tmp_path: Path) -> None:
         records = [_record("cargo_build")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.tests_subagent_ran is False
         assert calc.unit_tests_subagent_ran is False
@@ -459,13 +389,13 @@ class TestBuildPassed:
             _record("cargo_build", exit_code=101),
             _record("cargo_build", exit_code=0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.build_passed is True
 
     def test_false_when_no_cargo_build(self, tmp_path: Path) -> None:
         records = [_record("cargo_test")]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.build_passed is False
 
@@ -476,12 +406,12 @@ class TestTimingMetrics:
             _record("read_file", timestamp_milliseconds=1000),
             _record("cargo_build", timestamp_milliseconds=5000),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_total == 4.0
 
     def test_elapsed_seconds_total_empty(self, tmp_path: Path) -> None:
-        root = _make_benchmark_root(tmp_path, records=[])
+        root = make_benchmark_root(tmp_path, records=[])
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_total == 0.0
 
@@ -491,7 +421,7 @@ class TestTimingMetrics:
             _record("read_file", duration_seconds=0.3),
             _record("cargo_build", duration_seconds=2.0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_read == 0.8
 
@@ -500,7 +430,7 @@ class TestTimingMetrics:
             _record("cargo_test", duration_seconds=3.0),
             _record("cargo_test", duration_seconds=2.0),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_test == 5.0
 
@@ -508,7 +438,7 @@ class TestTimingMetrics:
         records = [
             _record("lake_build", duration_seconds=7.5),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_verification == 7.5
 
@@ -516,14 +446,14 @@ class TestTimingMetrics:
         records = [
             _record("cargo_llvm_cov", duration_seconds=0.66),
         ]
-        root = _make_benchmark_root(tmp_path, records=records)
+        root = make_benchmark_root(tmp_path, records=records)
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.elapsed_seconds_coverage == 0.66
 
 
 class TestTokenMetrics:
     def test_token_totals(self, tmp_path: Path) -> None:
-        root = _make_benchmark_root(
+        root = make_benchmark_root(
             tmp_path, records=[], input_tokens=100, output_tokens=50
         )
         calc = CommonBenchmarkDataCalculator(root)
@@ -532,14 +462,14 @@ class TestTokenMetrics:
         assert calc.tokens_total == 150
 
     def test_response_length(self, tmp_path: Path) -> None:
-        root = _make_benchmark_root(
+        root = make_benchmark_root(
             tmp_path, records=[], response_text="Hello, world!"
         )
         calc = CommonBenchmarkDataCalculator(root)
         assert calc.response_length == 13
 
     def test_response_length_null(self, tmp_path: Path) -> None:
-        root = _make_benchmark_root(
+        root = make_benchmark_root(
             tmp_path, records=[], response_text=None
         )
         calc = CommonBenchmarkDataCalculator(root)
@@ -558,7 +488,7 @@ class TestToPayload:
             ),
             _record("lake_build", exit_code=0, duration_seconds=7.5, timestamp_milliseconds=10000),
         ]
-        root = _make_benchmark_root(
+        root = make_benchmark_root(
             tmp_path,
             records=records,
             input_tokens=1000,
