@@ -1,46 +1,44 @@
 name: cargo_crate_aeneas
 steps:
-  # --- TEMPORARILY SKIPPED FOR TESTING ---
-  # - stage_name: read_crate
-  #   tools:
-  #     - read_file
-  #     - list_files
-  #   skills: []
-  #   allowed_paths: []
-  #   allowed_files: []
-  #   goal: read_file
-  # - stage_name: cargo_build
-  #   tools:
-  #     - cargo_build
-  #     - read_file
-  #     - list_files
-  #   skills: []
-  #   allowed_paths: []
-  #   allowed_files: []
-  #   goal: cargo_build
-  # - stage_name: test_writing
-  #   tools:
-  #     - write_file
-  #     - read_file
-  #     - list_files
-  #     - subagent_generate_rust_tests
-  #   skills:
-  #     - subagent_write_rust_tests
-  #     - subagent_write_rust_property_tests
-  #   allowed_paths:
-  #     - tests/
-  #   allowed_files: []
-  #   goal: NONE
-  # - stage_name: cargo_test
-  #   tools:
-  #     - cargo_test
-  #     - read_file
-  #     - list_files
-  #   skills: []
-  #   allowed_paths: []
-  #   allowed_files: []
-  #   goal: cargo_test
-  # --- END SKIPPED STAGES ---
+  - stage_name: read_crate
+    tools:
+      - read_file
+      - list_files
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: read_file
+  - stage_name: cargo_build
+    tools:
+      - cargo_build
+      - read_file
+      - list_files
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: cargo_build
+  - stage_name: test_writing
+    tools:
+      - write_file
+      - read_file
+      - list_files
+      - subagent_generate_rust_tests
+    skills:
+      - subagent_write_rust_tests
+      - subagent_write_rust_property_tests
+    allowed_paths:
+      - tests/
+    allowed_files: []
+    goal: NONE
+  - stage_name: cargo_test
+    tools:
+      - cargo_test
+      - read_file
+      - list_files
+    skills: []
+    allowed_paths: []
+    allowed_files: []
+    goal: cargo_test
   - stage_name: aeneas_init
     tools:
       - aeneas_init_subagent

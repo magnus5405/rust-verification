@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-import re
 import time
 from typing import Any
 
@@ -13,72 +11,18 @@ from src.models.tooldefs.helpers import (
     bump_lean_lsp_invalidation,
     cargo_crate_name,
     run_cmd,
-    safe_resolve,
 )
 from src.models.tools import ToolDef
 from src.models.tools import ToolRuntime
 
 
 class AeneasInitSubagentParams(BaseModel):
-    """Parameters for the aeneas-init specialist subagent."""
+    """Parameters for the aeneas-init subagent."""
 
     exclusions_path: str = Field(
         default="specs/aeneas_exclusions.txt",
-        description="Relative path where the list of safe (non-panicking) functions to exclude will be written",
+        description="Relative path where the exclusion list will be written",
     )
-
-
-def _format_src_tree_for_specialist(workspace: Any) -> str:
-    """Read all Rust source files under src/ and format them for the specialist."""
-    src_root = workspace / "src"
-    source_sections: list[str] = []
-    for path in sorted(src_root.rglob("*")):
-        if not path.is_file() or path.suffix != ".rs":
-            continue
-        relative_path = path.relative_to(workspace).as_posix()
-        source = path.read_text(encoding="utf-8", errors="replace")
-        source_sections.append(f"File: {relative_path}\n```rust\n{source}\n```")
-    return "\n\n".join(source_sections)
-
-
-def _parse_exclusion_list(raw: str) -> list[str]:
-    """Extract function exclusion entries from specialist output.
-
-    Accepts JSON arrays, newline-separated lists, or markdown code blocks
-    containing either format.
-    """
-    text = raw.strip()
-    if not text:
-        return []
-
-    # Try JSON array first
-    json_match = re.search(r"\[[\s\S]*?\]", text)
-    if json_match:
-        try:
-            parsed = json.loads(json_match.group(0))
-            if isinstance(parsed, list):
-                return [str(item).strip() for item in parsed if str(item).strip()]
-        except json.JSONDecodeError:
-            pass
-
-    # Try code-fenced content
-    code_match = re.search(r"```[\s\S]*?\n([\s\S]*?)```", text)
-    if code_match:
-        inner = code_match.group(1).strip()
-        # Try JSON inside code fence
-        json_inner = re.search(r"\[[\s\S]*?\]", inner)
-        if json_inner:
-            try:
-                parsed = json.loads(json_inner.group(0))
-                if isinstance(parsed, list):
-                    return [str(item).strip() for item in parsed if str(item).strip()]
-            except json.JSONDecodeError:
-                pass
-        # Fall back to line-by-line
-        return [line.strip() for line in inner.splitlines() if line.strip()]
-
-    # Fall back to line-by-line
-    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 async def aeneas_init_subagent(
@@ -125,76 +69,14 @@ async def aeneas_init_subagent(
             ),
         }, outcome)
 
-    #crate_source = _format_src_tree_for_specialist(runtime.ws)
-    exclusions: list[str] = []
-    notes = ""
-
-    #the exclusion subagent doesn't work currently, skip for now
-    
-    #if runtime.specialist_runner is not None:
-    #    specialist_prompt = aeneas_init_specialist_prompt(crate_source)
-    #    try:
-    #        runtime.logger("Invoking specialist runner: aeneas-init")
-    #        specialist_result = await runtime.specialist_runner(
-    #            "aeneas-init", specialist_prompt
-    #        )
-    #        raw = str(specialist_result.get("content", "")).strip()
-    #        json_match = re.search(r"\{[\s\S]*\}", raw)
-    #        if json_match:
-    #            parsed = json.loads(json_match.group(0))
-    #            exclusions = [
-    #                str(item).strip()
-    #                for item in parsed.get("exclusions", [])
-    #                if str(item).strip()
-    #            ]
-    #            notes = str(parsed.get("notes", ""))
-    #        else:
-    #            # Fall back to line-by-line parsing
-    #            exclusions = _parse_exclusion_list(raw)
-    #            notes = raw
-    #    except Exception as exc:
-    #        runtime.logger(f"Specialist runner aeneas-init failed: {exc!r}")
-    #        exclusions = []
-    #        notes = ""
-
-    if not exclusions:
-        message = (
-            "No provably panic-free functions identified. All functions may panic, "
-            "so none will be excluded from Aeneas translation."
-        )
-        runtime.logger(message)
-        notes = notes or message
-
-    # Write exclusions file (always write, even when empty)
-    exclusions_target = safe_resolve(runtime.ws, params.exclusions_path)
-    exclusions_target.parent.mkdir(parents=True, exist_ok=True)
-    existing_exclusions = (
-        exclusions_target.read_text(encoding="utf-8") if exclusions_target.exists() else ""
-    )
-    exclusions_text = "\n".join(exclusions) + ("\n" if exclusions else "")
-    exclusions_changed = existing_exclusions != exclusions_text
-    if exclusions_changed or not exclusions_target.exists():
-        exclusions_target.write_text(exclusions_text, encoding="utf-8")
-
-    # Write companion notes file (always write, even when empty)
-    notes_target = safe_resolve(runtime.ws, "specs/aeneas_exclusion_notes.txt")
-    notes_target.parent.mkdir(parents=True, exist_ok=True)
-    existing_notes = notes_target.read_text(encoding="utf-8") if notes_target.exists() else ""
-    notes_changed = existing_notes != notes
-    if notes_changed or not notes_target.exists():
-        notes_target.write_text(notes, encoding="utf-8")
-
     # -----------------------------------------------------------------------
     # Run aeneas_init from aeneas_util, which handles charon, aeneas,
     # scaffold creation, and cached package population.
-    # The exclusion list at specs/aeneas_exclusions.txt is automatically
-    # detected by aeneas_init and passed as --exclude flags to charon.
     # -----------------------------------------------------------------------
     crate_name = cargo_crate_name(runtime.ws)
 
     runtime.logger(
-        f"Running aeneas_init with {len(exclusions)} exclusions "
-        f"(crate={crate_name})"
+        f"Running aeneas_init (crate={crate_name})"
     )
     aeneas_result = await aeneas_init(
         runtime.ws, runtime.on_output if runtime.on_output is not None else (lambda _x: None)
@@ -236,11 +118,6 @@ async def aeneas_init_subagent(
         "exit_code": aeneas_exit_code,
         "status": "ok" if aeneas_exit_code == 0 else "aeneas_failed",
         "subagent": "Aeneas Init",
-        "excluded_functions": len(exclusions),
-        "exclusions_changed": exclusions_changed,
-        "notes_changed": notes_changed,
-        "exclusions_path": str(exclusions_target.relative_to(runtime.ws)),
-        "notes_path": str(notes_target.relative_to(runtime.ws)),
         "llbc_file": f"{crate_name}.llbc",
         "aeneas_exit_code": aeneas_exit_code,
     }, outcome)
@@ -253,12 +130,9 @@ def aeneas_init_subagent_tool(runtime: ToolRuntime) -> ToolDef:
     return ToolDef(
         name="aeneas_init_subagent",
         description=(
-            "Run the specialist aeneas-init subagent. "
-            "It scans Rust source under src/ for functions that are provably panic-free, "
-            "then writes a charon-compatible exclusion list to specs/aeneas_exclusions.txt "
-            "and analysis notes to specs/aeneas_exclusion_notes.txt. "
-            "Call this before running charon/aeneas translation so that only panicking "
-            "functions are translated into Lean code (safe functions are excluded)."
+            "Run aeneas-init to translate Rust code into Lean via charon/aeneas. "
+            "Requires src/ to contain at least one .rs file. "
+            "Runs aeneas_init, then lake build in proofs/ to initialize the Lean MCP server."
         ),
         runtime=runtime,
         callable=callable_fn,
