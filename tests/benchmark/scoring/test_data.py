@@ -134,6 +134,15 @@ def _make_benchmark_root(
         f"  save_metrics: true\n"
     )
     (root / "config.yaml").write_text(config_yaml, encoding="utf-8")
+
+    # Write a minimal benchmark.log so CommonBenchmarkDataCalculator can parse it
+    (root / "benchmark.log").write_text(
+        "Provider: test-provider\n"
+        "Model: test-model\n"
+        "Reasoning effort: None\n",
+        encoding="utf-8",
+    )
+
     return root
 
 
