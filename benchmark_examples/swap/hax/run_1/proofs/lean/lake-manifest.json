@@ -1,0 +1,32 @@
+{
+ "version": "1.1.0",
+ "packagesDir": ".lake/packages",
+ "packages": [
+  {
+   "url": "https://github.com/cryspen/hax",
+   "type": "git",
+   "subDir": "hax-lib/proof-libs/lean",
+   "scope": "",
+   "rev": "ad110bfa7a2589e4e744e751a8d8b144cfe53c40",
+   "name": "Hax",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "main",
+   "inherited": false,
+   "configFile": "lakefile.toml"
+  },
+  {
+   "url": "https://github.com/leanprover-community/quote4",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "23324752757bf28124a518ec284044c8db79fee5",
+   "name": "Qq",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "v4.29.0-rc1",
+   "inherited": true,
+   "configFile": "lakefile.toml"
+  }
+ ],
+ "name": "run_1",
+ "lakeDir": ".lake"
+}

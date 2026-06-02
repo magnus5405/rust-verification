@@ -1,0 +1,14 @@
+name = "run_1"
+version = "0.1.0"
+enableArtifactCache = true
+defaultTargets = ["extraction.run_1"]
+
+[[lean_lib]]
+name = "run_1"
+roots = ["extraction.run_1"]
+
+[[require]]
+name = "Hax"
+git.url = "https://github.com/cryspen/hax"
+git.subDir = "hax-lib/proof-libs/lean"
+rev = "main"

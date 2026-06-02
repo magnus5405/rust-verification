@@ -215,6 +215,7 @@ __marimo__/
 
 # Benchmark workspaces and results
 benchmarks/
+benchmark_examples/
 benchmark_result.json
 results/
 workspaces/
