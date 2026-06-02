@@ -1,0 +1,7 @@
+task_id: sorting_crate
+name: Sorting Crate
+input_type: cargo_crate
+crate_dir: crate
+tags: [sorting, crate]
+difficulty: medium
+verification_method: aeneas

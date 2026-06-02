@@ -1,0 +1,6 @@
+task_id: merge_sort
+name: Merge Sort
+input_type: rust_code
+rust_input_file: input.rs
+tags: [sorting, divide_and_conquer]
+difficulty: medium
