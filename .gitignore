@@ -221,6 +221,7 @@ results/
 workspaces/
 bench_*
 reports/
+benchmarks_extra/
 
 # Devcontainer local mounts
 .devcontainer/elan-bin/
