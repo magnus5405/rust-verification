@@ -1,5 +1,5 @@
 task_id: math_comb
-name: math_comb: A Rust library for combinatorial mathematics
+name: math_comb
 input_type: cargo_crate
 crate_dir: math_comb
 tags: [crate, math, combinatorics]
