@@ -1,0 +1,6 @@
+task_id: gcd
+name: Greatest common divisor using Extended Euclidean Algorithm
+input_type: rust_code
+rust_input_file: input.rs
+tags: [arithmetic]
+difficulty: hard
