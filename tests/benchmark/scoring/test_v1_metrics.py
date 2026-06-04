@@ -497,11 +497,14 @@ class TestBenchmarkControllerIntegration:
             fixture_dir / "config.yaml",
             workspace / "config.yaml",
         )
-        # Copy benchmark.log so CommonBenchmarkDataCalculator can parse it
-        shutil.copy2(
-            fixture_dir / "benchmark.log",
-            workspace / "benchmark.log",
-        )
+        # benchmark.log is optional and ignored by git, but keep it when a
+        # local fixture checkout happens to have one.
+        benchmark_log_path = fixture_dir / "benchmark.log"
+        if benchmark_log_path.is_file():
+            shutil.copy2(
+                benchmark_log_path,
+                workspace / "benchmark.log",
+            )
         # Create minimal directory structure needed by sorry scanning
         (workspace / "proofs").mkdir(parents=True, exist_ok=True)
         (workspace / "src").mkdir(parents=True, exist_ok=True)

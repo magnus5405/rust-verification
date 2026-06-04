@@ -152,6 +152,21 @@ class TestFindLastRecordForTool:
         assert _find_last_record_for_tool([], "cargo_test") is None
 
 
+class TestBenchmarkLogModel:
+    def test_reads_model_from_benchmark_log(self, tmp_path: Path) -> None:
+        root = make_benchmark_root(tmp_path, model_name="fixture-model")
+        calc = CommonBenchmarkDataCalculator(root)
+
+        assert calc.model == "fixture-model"
+
+    def test_missing_benchmark_log_uses_empty_model(self, tmp_path: Path) -> None:
+        root = make_benchmark_root(tmp_path)
+        (root / "benchmark.log").unlink()
+        calc = CommonBenchmarkDataCalculator(root)
+
+        assert calc.model == ""
+
+
 # ---------------------------------------------------------------------------
 # Tests for CommonBenchmarkDataCalculator
 # ---------------------------------------------------------------------------
