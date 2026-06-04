@@ -1,0 +1,7 @@
+task_id: math_comb
+name: math_comb: A Rust library for combinatorial mathematics
+input_type: cargo_crate
+crate_dir: math_comb
+tags: [crate, math, combinatorics]
+difficulty: hard
+verification_method: aeneas
