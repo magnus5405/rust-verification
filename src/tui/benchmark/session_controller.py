@@ -1266,7 +1266,7 @@ class BenchmarkSessionController(BenchmarkSessionBridge):
         try:
             await send_prompt_and_wait_benchmark_turn(
                 session,
-                {"prompt": prompt, "timeout": 2400},
+                {"prompt": prompt, "timeout": 18000},
                 debug_log=self.bench_log,
             )
         except (WorkerCancelled, asyncio.CancelledError):

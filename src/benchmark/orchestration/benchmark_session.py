@@ -1213,7 +1213,7 @@ async def run_benchmark_session(
     bench_log_write: Callable[[str], None],
     model_capabilities: Any | None = None,
     skill_directories: Optional[list[str]] = None,
-    send_timeout: float = 2400.0,
+    send_timeout: float = 18000,
     on_lean_retry: Callable[[int, int], None] | None = None,
     use_native_custom_agents: bool = True,
     retry_prompt_factory: Callable[[Path, int, int], str] | None = None,

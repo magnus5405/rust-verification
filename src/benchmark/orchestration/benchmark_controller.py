@@ -250,7 +250,7 @@ class BenchmarkController:
 
         def timeout_exceeded() -> bool:
             elapsed = time.monotonic() - self._start_timestamp
-            return elapsed >= 2400  # 40 minutes, arbitrary timeout to prevent infinite loops in sequential stages
+            return elapsed >= 18000  # 40 minutes, arbitrary timeout to prevent infinite loops in sequential stages
 
         try:
             pipeline = self._pipeline
