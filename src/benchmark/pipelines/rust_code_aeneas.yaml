@@ -55,6 +55,7 @@ steps:
       - lean-lsp-lean_leanfinder
       - lean-lsp-lean_state_search
       - lean-lsp-lean_hammer_premise
+      - lean_evaluation
     skills:
       - aeneas-lean-core
       - aeneas-tactics-quickref
@@ -63,7 +64,7 @@ steps:
     allowed_paths:
       - proofs/
     allowed_files: []
-    goal: NONE
+    goal: lean_evaluation
   - stage_name: lean_verification
     tools:
       - lake_build

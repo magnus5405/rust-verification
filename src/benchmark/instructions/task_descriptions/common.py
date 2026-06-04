@@ -102,7 +102,7 @@ STAGE {stage_number} — ADD AENEAS THEOREMS SPECIFICATIONS AND PROOF:
  - Review and improve the generated theorems, specifications, and proofs as needed, including strengthening or simplifying assumptions, 
   refining postconditions, and adding any missing loop invariants, recursive specifications, or termination arguments.
  - Do NOT call or create a subagent to write Aeneas proofs. The main agent owns this proof work.
- - When the MCP server reports that all proof obligations are discharged, proceed to the next stage with `advance_to_next_task`.
+ - When the MCP server reports that all proof obligations are discharged, run `lean_evaluation` to validate proof quality, then proceed to the next stage with `advance_to_next_task`.
 
  - HANDLING AENEAS-GENERATED AXIOMS (external functions like `Vec::pop`, `Vec::push`, FFI, SIMD, etc):
    - Sometimes Aeneas cannot translate a Rust function and emits an axiom in the external Lean files.
