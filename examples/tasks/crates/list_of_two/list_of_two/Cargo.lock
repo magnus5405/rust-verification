@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "sha256"
+name = "list_of_two"
 version = "0.1.0"
