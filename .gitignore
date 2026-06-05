@@ -221,7 +221,8 @@ results/
 workspaces/
 bench_*
 reports/
-benchmarks_extra/
+benchmark_extra/
+
 
 # Devcontainer local mounts
 .devcontainer/elan-bin/
@@ -233,3 +234,4 @@ src/models/config/config.yaml
 src/agent/config.yaml
 .vscode/settings.json
 .copilot
+
