@@ -1,27 +1,27 @@
 # Main dependencies
-github-copilot-sdk~=0.3.0
+github-copilot-sdk~=1.0.1
 pydantic~=2.13.4
 python-dotenv~=1.2.2
 pyyaml~=6.0.3
-textual~=8.2.6
+textual~=8.2.7
 
 # Lean MCP server
-uv~=0.11.14
-lean-lsp-mcp~=0.26.2
+uv~=0.11.21
+lean-lsp-mcp~=0.27.0
 
 # Reporting / plots
-matplotlib~=3.10.9
-numpy~=2.4.5
+matplotlib~=3.11.0
+numpy~=2.4.6
 pandas~=3.0.3
 
 # Development dependencies
-pytest~=9.0.3
-pytest-asyncio~=1.3.0
-black~=26.5.0
-ruff~=0.15.13
+pytest~=9.1.0
+pytest-asyncio~=1.4.0
+black~=26.5.1
+ruff~=0.15.17
 mypy~=2.1.0
-types-PyYAML~=6.0.12.20260510
+types-PyYAML~=6.0.12.20260518
 textual-dev~=1.8.0
 
 # Lean MCP server
-lean-lsp-mcp~=0.26.2
+lean-lsp-mcp~=0.27.0
