@@ -222,6 +222,7 @@ workspaces/
 bench_*
 reports/
 benchmark_extra/
+experimentation/
 
 
 # Devcontainer local mounts
@@ -235,3 +236,4 @@ src/agent/config.yaml
 .vscode/settings.json
 .copilot
 
+benchmark_extra.zip

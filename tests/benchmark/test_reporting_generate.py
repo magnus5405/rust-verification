@@ -5,12 +5,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 pytest.importorskip("matplotlib")
 pytest.importorskip("pandas")
 
-from src.benchmark.reporting.report import ReportConfig, generate_report  # noqa: E402
+from src.benchmark.reporting.report import (  # noqa: E402
+    ReportConfig,
+    _order_tasks_by_mean_value,
+    _normalize_lean_valid_model_labels,
+    _normalize_stacked_quality_model_labels,
+    generate_report,
+)
 
 
 def _metrics(score: float) -> dict[str, object]:
@@ -84,3 +91,61 @@ def test_generate_report_smoke(tmp_path: Path) -> None:
     pngs = list(out.glob("*.png"))
     assert len(pngs) >= 1
     assert (out / "timing_breakdown_by_model.png").is_file()
+
+
+def test_order_tasks_by_mean_value_sorts_descending() -> None:
+    tasks = ["alpha", "beta", "gamma", "delta"]
+    matrix = np.array(
+        [
+            [0.2, 0.4],
+            [0.8, 0.9],
+            [np.nan, np.nan],
+            [0.5, 0.5],
+        ]
+    )
+
+    ordered_tasks, ordered_matrix = _order_tasks_by_mean_value(tasks, matrix)
+
+    assert ordered_tasks == ["beta", "delta", "alpha", "gamma"]
+    assert np.allclose(ordered_matrix[:3], np.array([[0.8, 0.9], [0.5, 0.5], [0.2, 0.4]]))
+    assert np.isnan(ordered_matrix[3]).all()
+
+
+def test_normalize_lean_valid_model_labels_maps_known_models() -> None:
+    models = [
+        "deepseek-v4-pro:cloud",
+        "gemma4:26b",
+        "gpt-oss:20b",
+        "kimi-k2.6:cloud",
+        "qwen3.5:397b-cloud",
+        "other-model",
+    ]
+
+    assert _normalize_lean_valid_model_labels(models) == [
+        "DeepSeek-V4-Pro",
+        "Gemma 4 26B",
+        "GPT-oss 20B",
+        "Kimi K2.6",
+        "Qwen 3.5 397B",
+        "other-model",
+    ]
+
+
+def test_normalize_stacked_quality_model_labels_maps_known_models() -> None:
+    models = [
+        "deepseek-v4-pro:cloud",
+        "gemma4:26b",
+        "gpt-oss:20b",
+        "kimi-k2.6:cloud",
+        "qwen3.5:397b-cloud",
+        "other-model",
+    ]
+
+    assert _normalize_stacked_quality_model_labels(models) == [
+        "DeepSeek-V4-Pro",
+        "Gemma 4 26B",
+        "GPT-oss 20B",
+        "Kimi K2.6",
+        "Qwen 3.5 397B",
+        "other-model",
+    ]

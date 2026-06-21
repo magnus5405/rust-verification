@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -149,16 +150,32 @@ def plot_heatmap(
     path_base: Path,
     fmt: FormatKind,
     progress: Optional[Callable[[str], None]] = None,
+    text_scale: float = 0.7,
+    cell_scale: float = 0.7,
 ) -> List[Path]:
-    fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.6), max(4, len(tasks) * 0.45)))
-    cmap = plt.colormaps["viridis"].copy()
-    cmap.set_bad(color=(0.9, 0.9, 0.9, 1.0))
+    fig, ax = plt.subplots(
+        figsize=(
+            len(models) * 0.44 * cell_scale,
+            len(tasks) * 0.25 * cell_scale,
+        )
+    )
+
+    colors = ['#cc2222',  # bright red
+          '#eeee00',  # bright yellow
+          '#22cc22']  # bright green
+
+    cmap = mcolors.LinearSegmentedColormap.from_list(
+        'RedYellowGreen', colors, N=256  # N is optional; 256 is the default
+    )
+
     data = np.ma.masked_invalid(matrix)
     im = ax.imshow(data, aspect="auto", vmin=0.0, vmax=1.0, cmap=cmap)
     ax.set_xticks(range(len(models)), labels=list(models), rotation=35, ha="right")
     ax.set_yticks(range(len(tasks)), labels=list(tasks))
-    ax.set_title(title)
-    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    ax.set_title(title, fontsize=12 * text_scale)
+    ax.tick_params(axis="both", labelsize=10 * text_scale)
+    colorbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    colorbar.ax.tick_params(labelsize=10 * text_scale)
     fig.tight_layout()
     return _save_fig(path_base, fmt, progress=progress)
 
@@ -173,14 +190,17 @@ def plot_stacked_quality(
     progress: Optional[Callable[[str], None]] = None,
 ) -> List[Path]:
     x = np.arange(len(models))
-    fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.8), 4.5))
+    fig, ax = plt.subplots(figsize=(max(6.5, len(models) * 0.9), 4.0))
     ax.bar(x, lean, label="Lean", color="#2ca02c")
     ax.bar(x, unit, bottom=lean, label="Unit tests × cov", color="#1f77b4")
     ax.bar(x, prop, bottom=lean + unit, label="Prop tests × cov", color="#ff7f0e")
     ax.set_xticks(x, labels=list(models), rotation=35, ha="right")
-    ax.set_ylabel("Mean quality components")
-    ax.set_title("Stacked quality composition (mean across runs)")
-    ax.legend(loc="upper right")
+    ax.set_yticks([0.0, 0.25, 0.5, 0.75, 1.0])
+    ax.minorticks_off()
+    ax.set_ylabel("Mean quality components", fontsize=11)
+    ax.set_title("Stacked quality composition (mean across runs)", fontsize=13)
+    ax.tick_params(axis="both", labelsize=10)
+    ax.legend(loc="upper right", fontsize=10)
     fig.tight_layout()
     return _save_fig(path_base, fmt, progress=progress)
 

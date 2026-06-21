@@ -94,6 +94,42 @@ def _mirror_outputs(files: List[Path], dest_dir: Path) -> List[Path]:
     return mirrored
 
 
+def _order_tasks_by_mean_value(tasks: List[str], matrix: np.ndarray) -> tuple[List[str], np.ndarray]:
+    """Sort tasks by descending row mean, with alphabetical tie-breaking."""
+    if not tasks:
+        return tasks, matrix
+
+    task_order: List[tuple[str, float, int]] = []
+    for index, task in enumerate(tasks):
+        row = matrix[index]
+        valid_values = [float(value) for value in row.tolist() if not np.isnan(value)]
+        mean_value = sum(valid_values) / len(valid_values) if valid_values else float("-inf")
+        task_order.append((task, mean_value, index))
+
+    ordered_indices: List[int] = [
+        index
+        for _task, _mean_value, index in sorted(task_order, key=lambda item: (-item[1], item[0]))
+    ]
+    return [tasks[index] for index in ordered_indices], matrix[ordered_indices, :]
+
+
+LEAN_VALID_MODEL_LABELS: Dict[str, str] = {
+    "deepseek-v4-pro:cloud": "DeepSeek-V4-Pro",
+    "gemma4:26b": "Gemma 4 26B",
+    "gpt-oss:20b": "GPT-oss 20B",
+    "kimi-k2.6:cloud": "Kimi K2.6",
+    "qwen3.5:397b-cloud": "Qwen 3.5 397B",
+}
+
+
+def _normalize_lean_valid_model_labels(models: List[str]) -> List[str]:
+    return [LEAN_VALID_MODEL_LABELS.get(model, model) for model in models]
+
+
+def _normalize_stacked_quality_model_labels(models: List[str]) -> List[str]:
+    return [LEAN_VALID_MODEL_LABELS.get(model, model) for model in models]
+
+
 def generate_report(cfg: ReportConfig) -> ReportResult:
     result = ReportResult()
     _emit(cfg, "Loading benchmark datasets…")
@@ -213,15 +249,19 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
         lean_m = _matrix(lambda c: c.lean_valid_rate())
         if np.any(~np.isnan(lean_m)):
             _emit(cfg, "Plot: Lean valid rate heatmap…")
+            lean_tasks, lean_m = _order_tasks_by_mean_value(list(tasks), lean_m)
+            lean_models = _normalize_lean_valid_model_labels(list(models))
             result.output_paths.extend(
                 plot_heatmap(
-                    tasks,
-                    models,
+                    lean_tasks,
+                    lean_models,
                     lean_m,
                     "Lean valid rate",
                     out_dir / "lean_valid_rate_heatmap",
                     fmt,
                     progress=cfg.progress,
+                    text_scale=1.08,
+                    cell_scale=0.92,
                 )
             )
 
@@ -249,9 +289,10 @@ def generate_report(cfg: ReportConfig) -> ReportResult:
             unit_v = np.divide(unit_v, counts, out=np.zeros_like(unit_v), where=counts > 0)
             prop_v = np.divide(prop_v, counts, out=np.zeros_like(prop_v), where=counts > 0)
         _emit(cfg, "Plot: stacked quality composition…")
+        stacked_models = _normalize_stacked_quality_model_labels(models_s)
         result.output_paths.extend(
             plot_stacked_quality(
-                models_s,
+                stacked_models,
                 lean_v,
                 unit_v,
                 prop_v,
